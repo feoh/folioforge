@@ -57,7 +57,18 @@ impl Writer for JatsWriter {
             notes: Vec::new(),
             identifier_prefix: &options.identifier_prefix,
         };
-        let variables = template::begin(document, options, &mut jats)?;
+        let mut variables = template::begin(document, options, &mut jats)?;
+        if let Some(variables) = &mut variables
+            && options.template.variables.value("title").is_none()
+        {
+            // Only a title of one line counts as one.
+            let title = template::line_field(document, "title");
+            let empty = jats.doc.nested();
+            let outer = std::mem::replace(&mut jats.doc, empty);
+            jats.cell_inlines(&title);
+            let title = std::mem::replace(&mut jats.doc, outer);
+            variables.insert("title", title.into_doc());
+        }
         let mut body = sections(&document.blocks).map_err(error)?;
         let references = take_references(&mut body);
         jats.blocks(&body)?;
@@ -79,16 +90,29 @@ impl Writer for JatsWriter {
     }
 }
 
+/// Text in metadata always is a paragraph.
+fn paragraphs(blocks: &[Block]) -> Vec<Block> {
+    blocks
+        .iter()
+        .map(|block| match block {
+            Block::Plain(inlines) => Block::Para(inlines.clone()),
+            block => block.clone(),
+        })
+        .collect()
+}
+
 /// Split a date into its parts for the template. A date that is no single day
 /// is left out, unless the document gives the parts itself.
 fn set_date(variables: &mut TemplateContext, document: &Document) {
     let Some(value) = document.metadata.get("date") else {
         return;
     };
-    if matches!(value, MetaValue::Map(_)) {
-        return;
-    }
-    let Some(date) = crate::html::page::full_date(&crate::html::page::plain_text(value)) else {
+    let date = match value {
+        MetaValue::Map(_) | MetaValue::List(_) | MetaValue::Bool(_) => return,
+        MetaValue::Blocks(_) => None,
+        value => crate::html::page::date_of(value),
+    };
+    let Some(date) = date else {
         variables.remove("date");
         return;
     };
@@ -176,7 +200,7 @@ impl FragmentWriter for Jats<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
-        let result = Jats::blocks(self, blocks);
+        let result = self.wrapped_blocks(&paragraphs(blocks), |_| false);
         let content = std::mem::replace(&mut self.doc, outer);
         result.map(|()| content.into_doc())
     }
@@ -660,7 +684,7 @@ impl Jats<'_> {
         Ok(())
     }
 
-    /// Text placed directly in a cell, the only place that may hold breaks.
+    /// Text placed directly in a cell or a title, which may hold breaks.
     fn cell_inlines(&mut self, inlines: &[Inline]) {
         for inline in inlines {
             if *inline == Inline::LineBreak {

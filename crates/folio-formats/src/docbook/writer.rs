@@ -1,4 +1,5 @@
 //! DocBook 4 and 5 output from the shared document model.
+use crate::html::page::author_lines;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
 use crate::template::{self, FragmentWriter};
@@ -9,7 +10,7 @@ use crate::xml_doc::{
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
-    MetaValue, Table, Target,
+    Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -111,23 +112,10 @@ impl DocBook<'_> {
     /// The authors, with the last word of each name as the surname. Like the
     /// reference, take the markup of a name for text.
     fn authors(&mut self, document: &Document) -> Result<Vec<Doc>, FormatError> {
-        let values = match document.metadata.get("author") {
-            Some(MetaValue::List(authors)) => authors.iter().collect(),
-            Some(author) => vec![author],
-            None => Vec::new(),
-        };
-        let mut authors = Vec::with_capacity(values.len());
-        for value in values {
-            let words;
-            let name = match value {
-                MetaValue::Inlines(inlines) => inlines,
-                MetaValue::String(text) => {
-                    words = template::words(text);
-                    &words
-                }
-                _ => continue,
-            };
-            let name = FragmentWriter::inlines(self, name)?.render(None);
+        let names = author_lines(document);
+        let mut authors = Vec::with_capacity(names.len());
+        for name in names {
+            let name = FragmentWriter::inlines(self, &name)?.render(None);
             authors.push(self.author(&name));
         }
         Ok(authors)

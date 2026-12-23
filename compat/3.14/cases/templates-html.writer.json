@@ -1,0 +1,2348 @@
+[
+  {
+    "id": "templates-html-field-notes-standalone",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-untitled-standalone",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-custom-template",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-standalone",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-untitled-standalone",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-custom-template",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html5-field-notes-standalone",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html5-untitled-standalone",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html5-field-notes-custom-template",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-dzslides-field-notes-standalone",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-dzslides-untitled-standalone",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-dzslides-field-notes-custom-template",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-standalone",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-untitled-standalone",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-custom-template",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-s5-field-notes-standalone",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "s5-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-s5-untitled-standalone",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "s5-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-s5-field-notes-custom-template",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "s5-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slideous-field-notes-standalone",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slideous-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slideous-untitled-standalone",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slideous-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slideous-field-notes-custom-template",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slideous-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slidy-field-notes-standalone",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slidy-untitled-standalone",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slidy-field-notes-custom-template",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook-field-notes-standalone",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook-untitled-standalone",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook-field-notes-custom-template",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook4-field-notes-standalone",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook4-untitled-standalone",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook4-field-notes-custom-template",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook5-field-notes-standalone",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook5-untitled-standalone",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook5-field-notes-custom-template",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats-field-notes-standalone",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats-untitled-standalone",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats-field-notes-custom-template",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_archiving-field-notes-standalone",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_archiving-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_archiving-untitled-standalone",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_archiving-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_archiving-field-notes-custom-template",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_archiving-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_articleauthoring-field-notes-standalone",
+    "reader": "json",
+    "writer": "jats_articleauthoring",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_articleauthoring-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_articleauthoring-untitled-standalone",
+    "reader": "json",
+    "writer": "jats_articleauthoring",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_articleauthoring-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_articleauthoring-field-notes-custom-template",
+    "reader": "json",
+    "writer": "jats_articleauthoring",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_articleauthoring-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_publishing-field-notes-standalone",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_publishing-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_publishing-untitled-standalone",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_publishing-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_publishing-field-notes-custom-template",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_publishing-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-tei-field-notes-standalone",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-tei-untitled-standalone",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-tei-field-notes-custom-template",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-opml-field-notes-standalone",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opml-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-opml-untitled-standalone",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opml-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-opml-field-notes-custom-template",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opml-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-icml-field-notes-standalone",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-icml-untitled-standalone",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-icml-field-notes-custom-template",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-opendocument-field-notes-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-opendocument-untitled-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-opendocument-field-notes-custom-template",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-fb2-field-notes-standalone",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "fb2-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-fb2-untitled-standalone",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "fb2-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-xml-field-notes-standalone",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "xml-writer",
+      "standalone",
+      "default-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-xml-untitled-standalone",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "xml-writer",
+      "standalone",
+      "default-template",
+      "includes-in-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html5-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html5-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html5-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-dzslides-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-dzslides-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-dzslides-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-s5-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "s5-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-s5-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "s5-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-s5-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "s5-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slideous-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slideous-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slideous-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slideous-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slideous-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slideous-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slidy-field-notes-contents-numbered-prefixed",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--toc-depth=2",
+      "--number-sections",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "standalone",
+      "table-of-contents",
+      "number-sections",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slidy-field-notes-mathjax-header",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=mathjax:https://example.org/m.js?a=1&b=2",
+      "--include-in-header",
+      "head.html",
+      "--css=one&two.css",
+      "--title-prefix",
+      "Shore"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "standalone",
+      "mathjax",
+      "include-in-header",
+      "css",
+      "title-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-slidy-field-notes-katex-quotes",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=katex",
+      "--html-q-tags",
+      "--columns=50"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "standalone",
+      "katex",
+      "html-q-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-mail-javascript",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--email-obfuscation=javascript"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "email-obfuscation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-mail-references",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--email-obfuscation=references"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "email-obfuscation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-math-plain",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=plain"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "plain"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-math-webtex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "webtex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-untitled-math-gladtex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=gladtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "gladtex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-mail-javascript",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--email-obfuscation=javascript"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "email-obfuscation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-mail-references",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--email-obfuscation=references"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "email-obfuscation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-math-plain",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=plain"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "plain"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-field-notes-math-webtex",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "webtex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html4-untitled-math-gladtex",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=gladtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "standalone",
+      "gladtex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-mail-javascript",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--email-obfuscation=javascript"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "email-obfuscation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-mail-references",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--email-obfuscation=references"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "email-obfuscation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-math-plain",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=plain"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "plain"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-math-webtex",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "webtex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-untitled-math-gladtex",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/untitled.json",
+    "writer_options": [
+      "--standalone",
+      "--math-method=gladtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "gladtex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-html-field-notes-section-divs-style-variables",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--section-divs",
+      "--variable=fontsize=12pt",
+      "--variable=monobackgroundcolor=#eee"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "standalone",
+      "section-divs",
+      "style-variables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-revealjs-field-notes-settings",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--standalone",
+      "--syntax-highlighting=idiomatic",
+      "--variable=theme=moon",
+      "--variable=revealjs-url=reveal",
+      "--variable=slideNumber=true",
+      "--slide-level=1",
+      "--incremental"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "standalone",
+      "revealjs-settings",
+      "highlight-js"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats-article-standalone",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "standalone",
+      "article-front-matter"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_archiving-article-standalone",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_archiving-writer",
+      "standalone",
+      "article-front-matter"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_articleauthoring-article-standalone",
+    "reader": "json",
+    "writer": "jats_articleauthoring",
+    "input": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_articleauthoring-writer",
+      "standalone",
+      "article-front-matter"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats_publishing-article-standalone",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_publishing-writer",
+      "standalone",
+      "article-front-matter"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-docbook-article-id-prefix",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "writer_options": [
+      "--standalone",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer",
+      "standalone",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-jats-article-id-prefix",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "writer_options": [
+      "--standalone",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "standalone",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-tei-article-id-prefix",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/article.json",
+    "writer_options": [
+      "--standalone",
+      "--id-prefix=n-"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "standalone",
+      "id-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-chunkedhtml-field-notes-standalone",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--toc",
+      "--number-sections",
+      "--css=shore.css"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer",
+      "default-template",
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-chunkedhtml-field-notes-custom-template",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "templates-epub2-field-notes-custom-template",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--css=../../../../reference/epub.css",
+      "--toc"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub2-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "templates-epub3-field-notes-custom-template",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/html/field-notes.json",
+    "writer_options": [
+      "--template=fill.html",
+      "--css=../../../../reference/epub.css",
+      "--toc"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub3-writer",
+      "custom-template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  }
+]

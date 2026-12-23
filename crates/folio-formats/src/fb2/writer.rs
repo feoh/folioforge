@@ -135,8 +135,8 @@ struct Fb2<'a> {
 impl Fb2<'_> {
     fn book(&mut self) -> Result<Element, FormatError> {
         let description = self.description()?;
-        let title = self.metadata_inlines("title");
-        let mut body = vec![element("title", self.title_paragraphs(&title)?)];
+        let title = crate::template::line_field(self.document, "title");
+        let mut body = vec![element("title", vec![element("p", self.inlines(&title)?)])];
         let content = sections(&self.document.blocks).map_err(error)?;
         let start = content
             .iter()
@@ -197,28 +197,16 @@ impl Fb2<'_> {
             _ => "unrecognised".into(),
         };
         let mut info = vec![element("genre", vec![text(genre)])];
-        let authors: Vec<Vec<Inline>> = match self.document.metadata.get("author") {
-            Some(MetaValue::List(authors)) => authors
-                .iter()
-                .filter_map(|author| match author {
-                    MetaValue::Inlines(inlines) => Some(inlines.clone()),
-                    MetaValue::String(name) => Some(vec![Inline::Str(name.clone())]),
-                    MetaValue::Blocks(blocks) => Some(blocks_to_inlines(blocks)),
-                    _ => None,
-                })
-                .collect(),
-            Some(_) => vec![self.metadata_inlines("author")],
-            None => Vec::new(),
-        };
+        let authors = crate::html::page::author_lines(self.document);
         info.extend(authors.iter().map(|author| author_element(&plain(author))));
-        let title = self.metadata_inlines("title");
+        let title = crate::template::line_field(self.document, "title");
         if !title.is_empty() {
             info.push(element("book-title", self.inlines(&title)?));
         }
         if let Some(MetaValue::Blocks(blocks)) = self.document.metadata.get("abstract") {
             info.push(element("annotation", self.blocks(blocks)?));
         }
-        let date = self.metadata_inlines("date");
+        let date = crate::template::line_field(self.document, "date");
         if !date.is_empty() {
             info.push(element("date", self.inlines(&date)?));
         }

@@ -1,9 +1,6 @@
 //! OPML outline writer: sections become outline items, with their content as
 //! Markdown notes.
-use crate::html::{
-    HtmlWriter,
-    page::{full_date, plain_text},
-};
+use crate::html::{HtmlWriter, page::date_of};
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, BufferedOutput, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
@@ -34,10 +31,7 @@ impl Writer for OpmlWriter {
         };
         let variables = if template::is_wanted(options) {
             let mut metadata = template::metadata_context(document, options, &mut outlines)?;
-            let date = document
-                .metadata
-                .get("date")
-                .and_then(|date| full_date(&plain_text(date)));
+            let date = document.metadata.get("date").and_then(date_of);
             metadata.insert("date", date.as_deref().map(opml_date).unwrap_or_default());
             Some(template::with_user_variables(metadata, options)?)
         } else {

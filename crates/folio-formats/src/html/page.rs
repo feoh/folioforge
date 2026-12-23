@@ -5,7 +5,7 @@ use super::render::Renderer;
 use crate::layout::{self, Doc, Node};
 use crate::registry::{FormatError, MathMethod, SyntaxHighlighting};
 use crate::slides::SlideFormat;
-use crate::template::{FragmentWriter, TemplateContext, TemplateValue};
+use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
 use folio_core::model::{Block, Document, Inline, MetaValue};
 
 impl FragmentWriter for Renderer<'_> {
@@ -138,26 +138,26 @@ pub(crate) fn define_variables(
     for (name, url) in FRAMEWORK_URLS {
         context.define(name, url);
     }
-    let authors = match field("author") {
-        Some(MetaValue::List(authors)) => authors.iter().collect(),
-        Some(author) => vec![author],
-        None => Vec::new(),
-    };
     context.define(
         "author-meta",
-        authors
-            .into_iter()
-            .filter(|author| !matches!(author, MetaValue::Map(_) | MetaValue::List(_)))
-            .map(|author| attribute_text(&plain_text(author)))
+        author_lines(document)
+            .iter()
+            .map(|author| attribute_text(&crate::xml_doc::text_of(author)))
             .collect::<Vec<_>>(),
     );
-    if let Some(date) = field("date").and_then(|date| full_date(&plain_text(date))) {
+    if let Some(date) = field("date").and_then(date_of) {
         context.define("date-meta", date);
     }
-    if let Some(description) = field("description") {
-        context.define("description-meta", attribute_text(&plain_text(description)));
+    match field("description") {
+        Some(MetaValue::Bool(value)) => {
+            context.define("description-meta", if *value { "True" } else { "False" });
+        }
+        Some(description) => {
+            context.define("description-meta", attribute_text(&plain_text(description)));
+        }
+        None => {}
     }
-    let title = field("title").map(plain_text).unwrap_or_default();
+    let title = crate::xml_doc::text_of(&template::line_field(document, "title"));
     context.define(
         "pagetitle",
         attribute_text(if title.is_empty() {
@@ -275,9 +275,45 @@ const KATEX_SCRIPT: &str = "document.addEventListener(\"DOMContentLoaded\", func
 }}});
 ";
 
+/// The authors with a line of text each. In a list of mixed kinds the
+/// reference takes one kind after the other.
+pub(crate) fn author_lines(document: &Document) -> Vec<Vec<Inline>> {
+    let mut authors = match document.metadata.get("author") {
+        Some(MetaValue::List(authors)) => authors.iter().collect(),
+        Some(MetaValue::Blocks(_)) | None => Vec::new(),
+        Some(author) => vec![author],
+    };
+    authors.sort_by_key(|author| match author {
+        MetaValue::Inlines(_) => 0,
+        MetaValue::Blocks(blocks) if matches!(blocks.as_slice(), [Block::Plain(_)]) => 1,
+        MetaValue::Blocks(_) => 2,
+        _ => 3,
+    });
+    authors
+        .into_iter()
+        .filter_map(|author| match author {
+            MetaValue::String(text) => Some(template::words(text)),
+            MetaValue::Inlines(inlines) => Some(inlines.clone()),
+            MetaValue::Blocks(blocks) => match blocks.as_slice() {
+                [Block::Plain(inlines) | Block::Para(inlines)] => Some(inlines.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// The complete date that a metadata value names.
+pub(crate) fn date_of(value: &MetaValue) -> Option<String> {
+    match value {
+        MetaValue::Blocks(blocks) if blocks.len() != 1 => None,
+        value => full_date(&plain_text(value)),
+    }
+}
+
 /// A date for the head of a page. Dates without a day are left out, except
 /// for whole years.
-pub(crate) fn full_date(text: &str) -> Option<String> {
+fn full_date(text: &str) -> Option<String> {
     let date = crate::epub::normalize_date(text)?;
     match date.len() {
         4 => Some(format!("{date}-01-01")),
@@ -287,6 +323,9 @@ pub(crate) fn full_date(text: &str) -> Option<String> {
 }
 
 fn attribute_text(text: &str) -> Doc {
+    if text.is_empty() {
+        return Doc::default();
+    }
     Node::Text(escape_attribute(&text.replace('\n', " "))).into()
 }
 

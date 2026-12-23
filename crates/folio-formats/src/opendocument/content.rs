@@ -202,9 +202,37 @@ fn element(tag: &str, attributes: &str, content: Doc) -> Doc {
     ]
 }
 
+/// Direction of writing.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Direction {
+    LeftToRight,
+    RightToLeft,
+}
+
+impl Direction {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        match name {
+            "ltr" => Some(Self::LeftToRight),
+            "rtl" => Some(Self::RightToLeft),
+            _ => None,
+        }
+    }
+
+    fn properties(self) -> &'static str {
+        match self {
+            Self::LeftToRight => "style:writing-mode=\"lr-tb\" fo:text-align=\"left\"",
+            Self::RightToLeft => "style:writing-mode=\"rl-tb\" fo:text-align=\"right\"",
+        }
+    }
+}
+
 enum ParagraphStyle {
     /// A nested quotation, by its left margin in half inches.
-    Quotation(usize),
+    Quotation(usize, Option<Direction>),
+    Directed {
+        parent: String,
+        direction: Direction,
+    },
     Aligned {
         parent: String,
         alignment: &'static str,
@@ -232,6 +260,7 @@ pub(crate) struct ContentWriter<'a> {
     list_styles: BTreeMap<(u8, u8), (usize, ListAttributes)>,
     tables: Vec<TableStyle>,
     quote_level: usize,
+    pub(crate) direction: Option<Direction>,
     /// The next body paragraph opens a section or follows other material.
     first_paragraph: bool,
     notes: usize,
@@ -254,6 +283,7 @@ impl<'a> ContentWriter<'a> {
             list_styles: BTreeMap::new(),
             tables: Vec::new(),
             quote_level: 0,
+            direction: None,
             first_paragraph: false,
             notes: 0,
             pictures: 0,
@@ -293,7 +323,7 @@ impl<'a> ContentWriter<'a> {
                     return self.blocks(&parts);
                 }
                 let content = self.inlines(inlines)?;
-                Ok(paragraph(style, content))
+                Ok(self.paragraph(style, content))
             }
             other => self.block(other),
         }
@@ -367,10 +397,9 @@ impl<'a> ContentWriter<'a> {
             Block::Header(level, attr, inlines) => {
                 self.first_paragraph = true;
                 let content = self.inlines(inlines)?;
+                let style = self.directed_style(&format!("Heading_20_{level}"));
                 Ok(cat![
-                    format!(
-                        "<text:h text:style-name=\"Heading_20_{level}\" text:outline-level=\"{level}\">"
-                    ),
+                    format!("<text:h text:style-name=\"{style}\" text:outline-level=\"{level}\">"),
                     bookmarked(&self.objects.identifier(&attr.identifier), content, false),
                     "</text:h>"
                 ])
@@ -396,7 +425,7 @@ impl<'a> ContentWriter<'a> {
         } else {
             "Text_20_body"
         };
-        Ok(paragraph(style, content))
+        Ok(self.paragraph(style, content))
     }
 
     /// A paragraph around each display formula and each stretch of text
@@ -444,18 +473,55 @@ impl<'a> ContentWriter<'a> {
         Ok(vcat(parts))
     }
 
+    fn paragraph(&mut self, style: &str, content: Doc) -> Doc {
+        paragraph(&self.directed_style(style), content)
+    }
+
+    /// The style for a paragraph in the current direction of writing.
+    fn directed_style(&mut self, parent: &str) -> String {
+        let Some(direction) = self.direction else {
+            return parent.to_owned();
+        };
+        // A nested quotation has a style that already includes it.
+        let own = |style: &ParagraphStyle| {
+            matches!(style, ParagraphStyle::Directed { parent: other, direction: own }
+                if other == parent && *own == direction)
+        };
+        let nested = parent
+            .strip_prefix('P')
+            .and_then(|number| number.parse::<usize>().ok())
+            .and_then(|number| self.paragraph_styles.get(number.checked_sub(1)?))
+            .is_some_and(|style| matches!(style, ParagraphStyle::Quotation(..)));
+        if nested {
+            return parent.to_owned();
+        }
+        let index = self
+            .paragraph_styles
+            .iter()
+            .position(own)
+            .unwrap_or_else(|| {
+                self.paragraph_styles.push(ParagraphStyle::Directed {
+                    parent: parent.to_owned(),
+                    direction,
+                });
+                self.paragraph_styles.len() - 1
+            });
+        format!("P{}", index + 1)
+    }
+
     fn quotation_style(&mut self) -> String {
         let level = self.quote_level;
+        let direction = self.direction;
         if level <= 1 {
             return "Quotations".into();
         }
-        let position = self
-            .paragraph_styles
-            .iter()
-            .position(|style| matches!(style, ParagraphStyle::Quotation(own) if *own == level - 1));
+        let position = self.paragraph_styles.iter().position(|style| {
+            matches!(style, ParagraphStyle::Quotation(own, other)
+                if *own == level - 1 && *other == direction)
+        });
         let index = position.unwrap_or_else(|| {
             self.paragraph_styles
-                .push(ParagraphStyle::Quotation(level - 1));
+                .push(ParagraphStyle::Quotation(level - 1, direction));
             self.paragraph_styles.len() - 1
         });
         format!("P{}", index + 1)
@@ -537,7 +603,7 @@ impl<'a> ContentWriter<'a> {
                 ""
             };
             let content = self.inlines(term)?;
-            parts.push(paragraph(&format!("Definition_20_Term{tight}"), content));
+            parts.push(self.paragraph(&format!("Definition_20_Term{tight}"), content));
             for definition in definitions {
                 parts.push(
                     self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition)?,
@@ -600,17 +666,26 @@ impl<'a> ContentWriter<'a> {
             );
             self.captioned_figures += 1;
         }
-        Ok(cat![content, cr(), paragraph("FigureCaption", description)])
+        Ok(cat![
+            content,
+            cr(),
+            self.paragraph("FigureCaption", description)
+        ])
     }
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Result<Doc, FormatError> {
         let outer = self.marks.clone();
         self.set_language(attr);
+        let outer_direction = self.direction;
+        if let Some(direction) = attribute(attr, "dir").and_then(Direction::parse) {
+            self.direction = Some(direction);
+        }
         let content = match attribute(attr, "custom-style") {
             Some(name) => self.styled_blocks(&encode_style_name(name), blocks),
             None => self.blocks(blocks),
         };
         self.marks = outer;
+        self.direction = outer_direction;
         let content = content?;
         Ok(if attr.identifier.is_empty() {
             content
@@ -675,7 +750,7 @@ impl<'a> ContentWriter<'a> {
                 );
                 self.captioned_tables += 1;
             }
-            paragraph("TableCaption", content)
+            self.paragraph("TableCaption", content)
         };
         let mut column_styles = |base: &str| -> Vec<String> {
             table
@@ -1104,13 +1179,19 @@ impl<'a> ContentWriter<'a> {
         }
         for (index, style) in self.paragraph_styles.iter().enumerate() {
             let (parent, properties) = match style {
-                ParagraphStyle::Quotation(level) => (
+                ParagraphStyle::Quotation(level, direction) => (
                     "Quotations",
                     format!(
-                        "fo:margin-left=\"{:?}in\" fo:margin-right=\"0in\" fo:text-indent=\"0in\" style:auto-text-indent=\"false\"",
-                        *level as f64 / 2.0
+                        "fo:margin-left=\"{:?}in\" fo:margin-right=\"0in\" fo:text-indent=\"0in\" style:auto-text-indent=\"false\"{}",
+                        *level as f64 / 2.0,
+                        direction
+                            .map(|direction| format!(" {}", direction.properties()))
+                            .unwrap_or_default()
                     ),
                 ),
+                ParagraphStyle::Directed { parent, direction } => {
+                    (parent.as_str(), direction.properties().to_owned())
+                }
                 ParagraphStyle::Aligned { parent, alignment } => (
                     parent.as_str(),
                     format!("fo:text-align=\"{alignment}\" style:justify-single-word=\"false\""),

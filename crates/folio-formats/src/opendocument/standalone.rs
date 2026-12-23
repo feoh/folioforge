@@ -1,9 +1,10 @@
 //! Complete OpenDocument content documents around the text itself.
-use super::content::ContentWriter;
+use super::content::{ContentWriter, Direction};
 use crate::{
     layout::{Doc, text},
     registry::{FormatError, FormatOptions},
     template::{self, FragmentWriter, words},
+    xml_doc::{blocks_to_inlines, text_of},
 };
 use folio_core::model::*;
 use std::collections::BTreeMap;
@@ -14,8 +15,35 @@ impl FragmentWriter for ContentWriter<'_> {
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        ContentWriter::blocks(self, blocks)
+        FragmentWriter::inlines(self, &blocks_to_inlines(blocks))
     }
+}
+
+/// Write in the direction that the document asks for.
+pub(crate) fn set_direction(
+    writer: &mut ContentWriter<'_>,
+    metadata: &BTreeMap<String, MetaValue>,
+) {
+    writer.direction = match metadata.get("dir") {
+        Some(MetaValue::String(name)) => Direction::parse(name),
+        Some(MetaValue::Inlines(name)) => Direction::parse(&text_of(name)),
+        _ => None,
+    };
+}
+
+/// The abstract, which has a style of its own. It takes its place in the order
+/// of styles and notes even when only the body is wanted.
+pub(crate) fn summary(
+    writer: &mut ContentWriter<'_>,
+    metadata: &BTreeMap<String, MetaValue>,
+) -> Result<Option<Doc>, FormatError> {
+    let blocks = match metadata.get("abstract") {
+        Some(MetaValue::Blocks(blocks)) => blocks.clone(),
+        Some(MetaValue::Inlines(inlines)) => vec![Block::Para(inlines.clone())],
+        Some(MetaValue::String(source)) => vec![Block::Para(words(source))],
+        _ => return Ok(None),
+    };
+    writer.styled_blocks("Abstract", &blocks).map(Some)
 }
 
 /// The content document made from the template.
@@ -27,16 +55,10 @@ pub(crate) fn content_document(
 ) -> Result<String, FormatError> {
     let mut document = Document::empty();
     document.metadata.clone_from(metadata);
-    // The abstract has a style of its own.
-    let summary = match document.metadata.remove("abstract") {
-        Some(MetaValue::Blocks(blocks)) => blocks,
-        Some(MetaValue::Inlines(inlines)) => vec![Block::Para(inlines)],
-        Some(MetaValue::String(source)) => vec![Block::Para(words(&source))],
-        _ => Vec::new(),
-    };
+    document.metadata.remove("abstract");
     let mut variables = template::context(&document, options, writer)?;
-    if !summary.is_empty() {
-        variables.define("abstract", writer.styled_blocks("Abstract", &summary)?);
+    if let Some(summary) = summary(writer, metadata)? {
+        variables.define("abstract", summary);
     }
     let body = writer.blocks(blocks)?;
     variables.define("toc", options.table_of_contents);

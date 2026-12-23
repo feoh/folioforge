@@ -41,6 +41,7 @@ impl Writer for OpenDocumentWriter {
         let mut objects = LinkedObjects::default();
         let output = {
             let mut writer = ContentWriter::new(options, &mut objects);
+            standalone::set_direction(&mut writer, &document.metadata);
             if crate::template::is_wanted(options) {
                 standalone::content_document(
                     &mut writer,
@@ -49,6 +50,7 @@ impl Writer for OpenDocumentWriter {
                     options,
                 )?
             } else {
+                standalone::summary(&mut writer, &document.metadata)?;
                 let body = writer.blocks(&document.blocks)?;
                 if body.is_empty() {
                     "\n".to_owned()
