@@ -106,6 +106,11 @@ impl Doc {
         Self::single(Token::BeforeNonBlank(doc))
     }
 
+    /// Text that takes no room on the line.
+    pub fn zero_width(text: &str) -> Self {
+        Self::single(Token::Text(text.to_owned(), 0))
+    }
+
     pub fn control(sequence: &str) -> Self {
         Self::single(Token::Control(sequence.to_owned()))
     }
@@ -328,7 +333,28 @@ impl Doc {
     }
 
     pub fn render(&self, columns: Option<usize>) -> String {
+        self.render_with(columns, "", "")
+    }
+
+    /// Whether the document asks for a line end after its last text.
+    pub fn ends_line(&self) -> bool {
+        self.tokens
+            .iter()
+            .rev()
+            .find(|token| **token != Token::Pop)
+            .is_some_and(|token| {
+                matches!(
+                    token,
+                    Token::CarriageReturn | Token::NewLine | Token::BlankLines(_)
+                )
+            })
+    }
+
+    /// Render with every line prefix put between two markers, so that a
+    /// caller that styles text can tell prefixes apart.
+    pub fn render_with(&self, columns: Option<usize>, open: &str, close: &str) -> String {
         let mut renderer = Renderer {
+            prefix_marks: (open.to_owned(), close.to_owned()),
             columns,
             output: String::new(),
             column: 0,
@@ -384,6 +410,7 @@ fn split_to_width(line: &str, width: usize) -> Vec<&str> {
 }
 
 struct Renderer {
+    prefix_marks: (String, String),
     columns: Option<usize>,
     output: String,
     column: usize,
@@ -400,10 +427,7 @@ impl Renderer {
             index += 1;
             match token {
                 Token::Text(text, width) => self.write(text, *width),
-                Token::Control(sequence) => {
-                    self.indent();
-                    self.output.push_str(sequence);
-                }
+                Token::Control(sequence) => self.output.push_str(sequence),
                 Token::Space => {
                     let mut next = index;
                     while matches!(tokens.get(next), Some(Token::Space)) {
@@ -521,7 +545,9 @@ impl Renderer {
 
     fn indent(&mut self) {
         if self.column == 0 && !self.prefix.is_empty() {
+            self.output.push_str(&self.prefix_marks.0);
             self.output.push_str(&self.prefix);
+            self.output.push_str(&self.prefix_marks.1);
             self.column = UnicodeWidthStr::width(self.prefix.as_str());
         }
     }
@@ -534,8 +560,11 @@ impl Renderer {
     }
 
     fn newline(&mut self) {
-        if self.column == 0 {
-            self.output.push_str(self.prefix.trim_end());
+        let prefix = self.prefix.trim_end();
+        if self.column == 0 && !prefix.is_empty() {
+            self.output.push_str(&self.prefix_marks.0);
+            self.output.push_str(prefix);
+            self.output.push_str(&self.prefix_marks.1);
         }
         self.output.push('\n');
         self.column = 0;

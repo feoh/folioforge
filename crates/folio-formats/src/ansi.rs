@@ -1,0 +1,817 @@
+//! Styled text for terminals.
+//!
+//! Styles nest in the document but not on a terminal, and must not leak
+//! across line ends. The layout therefore carries markers, which [`apply`]
+//! turns into complete style settings wherever the visible style changes.
+
+use crate::highlight::{Token, TokenKind};
+use crate::layout::width as text_width;
+use crate::plain::{quotation_marks, subscript, superscript};
+use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
+use crate::tex_layout::{Doc, join, stack};
+use crate::writer::{OrderedListCounter, WrapMode, sanitize_terminal_text};
+use folio_core::model::{
+    Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
+    Row, Table,
+};
+
+const RESET: &str = "\x1b[0m";
+const LINK_END: &str = "\x1b]8;;\x1b\\";
+
+// Markers are control characters, which document text cannot contain.
+const PUSH: char = '\u{1}';
+const POP: char = '\u{2}';
+const RAW_START: char = '\u{3}';
+const RAW_END: char = '\u{4}';
+const PREFIX_START: &str = "\u{5}";
+const PREFIX_END: &str = "\u{6}";
+/// Style numbers follow [`PUSH`] as private-use characters.
+const STYLE_BASE: u32 = 0xf_0000;
+
+pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<String, FormatError> {
+    let numbered;
+    let document = if options.number_sections {
+        numbered = crate::passes::annotate_section_numbers(document, &[]);
+        &numbered
+    } else {
+        document
+    };
+    let mut renderer = Renderer {
+        options,
+        columns: options.columns,
+        changes: Vec::new(),
+        notes: Vec::new(),
+        capitals: false,
+        error: None,
+    };
+    let mut body = renderer.blocks(&document.blocks);
+    let note_section = renderer.note_section();
+    if !note_section.is_empty() {
+        body = body.above_blank(note_section);
+    }
+    if let Some(error) = renderer.error {
+        return Err(error);
+    }
+    let ends_line = body.ends_line();
+    let columns = (options.wrap == WrapMode::Auto).then_some(options.columns);
+    let mut marked = body.render_with(columns, PREFIX_START, PREFIX_END);
+    let text_end = marked.trim_end_matches('\n').len();
+    marked.truncate(text_end);
+    if ends_line {
+        marked.push('\n');
+    }
+    let mut output = apply(&marked, &renderer.changes);
+    output.push_str(RESET);
+    output.push_str(LINK_END);
+    output.push('\n');
+    Ok(output)
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Style {
+    bold: bool,
+    italic: bool,
+    color: Option<u8>,
+    background: Option<u8>,
+    underline: bool,
+    strike: bool,
+    link: Option<String>,
+}
+
+impl Style {
+    fn has_default_look(&self) -> bool {
+        Self {
+            link: None,
+            ..self.clone()
+        } == Self::default()
+    }
+
+    /// The full setting, because a terminal keeps what is not mentioned.
+    fn settings(&self) -> String {
+        if self.has_default_look() {
+            return RESET.into();
+        }
+        let choose = |is_on: bool, on: u8, off: u8| if is_on { on } else { off };
+        [
+            choose(self.bold, 1, 22),
+            choose(self.italic, 3, 23),
+            self.color.unwrap_or(39),
+            self.background.unwrap_or(49),
+            choose(self.underline, 4, 24),
+            choose(self.strike, 9, 29),
+        ]
+        .iter()
+        .map(|code| format!("\x1b[{code}m"))
+        .collect()
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Change {
+    Bold,
+    Italic,
+    Underline,
+    Strike,
+    Code,
+    CodeBlock,
+    Link(String),
+}
+
+impl Change {
+    fn apply(&self, style: &mut Style) {
+        match self {
+            Self::Bold => style.bold = true,
+            Self::Italic => style.italic = true,
+            Self::Underline => style.underline = true,
+            Self::Strike => style.strike = true,
+            Self::Code => {
+                style.color = Some(31);
+                style.background = Some(47);
+            }
+            Self::CodeBlock => style.color = Some(31),
+            Self::Link(target) => {
+                style.color = Some(36);
+                style.underline = true;
+                style.link = Some(target.clone());
+            }
+        }
+    }
+}
+
+/// Replace markers by terminal sequences.
+fn apply(marked: &str, changes: &[Change]) -> String {
+    let mut out = String::with_capacity(marked.len());
+    let mut stack = vec![Style::default()];
+    let mut current = Style::default();
+    let mut in_prefix = false;
+    let mut characters = marked.chars();
+    while let Some(ch) = characters.next() {
+        match ch {
+            PUSH => {
+                let mut style = stack.last().cloned().unwrap_or_default();
+                if let Some(change) = characters.next().and_then(|number| {
+                    changes.get((number as u32).wrapping_sub(STYLE_BASE) as usize)
+                }) {
+                    change.apply(&mut style);
+                }
+                stack.push(style);
+            }
+            POP => {
+                if stack.len() > 1 {
+                    stack.pop();
+                }
+            }
+            RAW_START => {
+                switch(&mut current, &Style::default(), &mut out);
+                for raw in characters.by_ref().take_while(|raw| *raw != RAW_END) {
+                    out.push(raw);
+                }
+            }
+            '\u{5}' => in_prefix = true,
+            '\u{6}' => in_prefix = false,
+            '\n' => {
+                switch(&mut current, &Style::default(), &mut out);
+                out.push('\n');
+            }
+            _ => {
+                let plain = Style::default();
+                let wanted = if in_prefix {
+                    &plain
+                } else {
+                    stack.last().unwrap_or(&plain)
+                };
+                switch(&mut current, wanted, &mut out);
+                out.push(ch);
+            }
+        }
+    }
+    switch(&mut current, &Style::default(), &mut out);
+    out
+}
+
+fn switch(current: &mut Style, wanted: &Style, out: &mut String) {
+    if current == wanted {
+        return;
+    }
+    let look = |style: &Style| Style {
+        link: None,
+        ..style.clone()
+    };
+    if look(current) != look(wanted) {
+        out.push_str(&wanted.settings());
+    }
+    if current.link != wanted.link {
+        match &wanted.link {
+            Some(target) => out.push_str(&format!("\x1b]8;;{target}\x1b\\")),
+            None => out.push_str(LINK_END),
+        }
+    }
+    current.clone_from(wanted);
+}
+
+/// Text with its markers removed.
+fn visible(marked: &str) -> String {
+    let mut out = String::new();
+    let mut characters = marked.chars();
+    while let Some(ch) = characters.next() {
+        match ch {
+            PUSH => {
+                characters.next();
+            }
+            RAW_START => for _ in characters.by_ref().take_while(|raw| *raw != RAW_END) {},
+            '\u{0}'..='\u{9}' | '\u{b}'..='\u{1f}' => {}
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Rebuild a line whose markers must not count as text.
+fn marked_line(line: &str) -> Doc {
+    let mut result = Doc::empty();
+    let mut text = String::new();
+    let mut characters = line.chars();
+    while let Some(ch) = characters.next() {
+        let marker = match ch {
+            PUSH => characters.next().map(|number| format!("{PUSH}{number}")),
+            POP => Some(POP.to_string()),
+            RAW_START => {
+                let raw: String = characters
+                    .by_ref()
+                    .take_while(|raw| *raw != RAW_END)
+                    .collect();
+                result.push(Doc::text(&std::mem::take(&mut text)));
+                result.push(Doc::zero_width(&format!("{RAW_START}{raw}{RAW_END}")));
+                None
+            }
+            _ => {
+                text.push(ch);
+                None
+            }
+        };
+        if let Some(marker) = marker {
+            result.push(Doc::text(&std::mem::take(&mut text)));
+            result.push(Doc::control(&marker));
+        }
+    }
+    result.then(Doc::text(&text))
+}
+
+/// Split rendered text into lines that each open and close their own styles.
+fn balanced_lines(marked: &str) -> Vec<String> {
+    let mut open: Vec<char> = Vec::new();
+    let mut lines = Vec::new();
+    for line in marked.split('\n') {
+        let mut out: String = open.iter().flat_map(|number| [PUSH, *number]).collect();
+        let mut characters = line.chars();
+        while let Some(ch) = characters.next() {
+            match ch {
+                PUSH => {
+                    if let Some(number) = characters.next() {
+                        open.push(number);
+                        out.extend([PUSH, number]);
+                    }
+                }
+                POP => {
+                    open.pop();
+                    out.push(POP);
+                }
+                '\u{5}' | '\u{6}' => {}
+                _ => out.push(ch),
+            }
+        }
+        out.extend(open.iter().map(|_| POP));
+        lines.push(out);
+    }
+    lines
+}
+
+/// Break a line that is too long even without a space to break at.
+fn cut(line: &str, width: usize) -> Vec<String> {
+    let mut out = String::new();
+    let mut used = 0;
+    let mut characters = line.chars();
+    while let Some(ch) = characters.next() {
+        match ch {
+            PUSH => {
+                out.push(ch);
+                out.extend(characters.next());
+            }
+            RAW_START => {
+                out.push(ch);
+                for raw in characters.by_ref() {
+                    out.push(raw);
+                    if raw == RAW_END {
+                        break;
+                    }
+                }
+            }
+            POP => out.push(ch),
+            _ => {
+                let size = text_width(ch.encode_utf8(&mut [0; 4]));
+                if used + size > width && used > 0 {
+                    out.push('\n');
+                    used = 0;
+                }
+                out.push(ch);
+                used += size;
+            }
+        }
+    }
+    balanced_lines(&out)
+}
+
+struct Renderer<'a> {
+    options: &'a FormatOptions,
+    /// Width available to tables.
+    columns: usize,
+    changes: Vec<Change>,
+    notes: Vec<Vec<Block>>,
+    capitals: bool,
+    error: Option<FormatError>,
+}
+
+impl Renderer<'_> {
+    fn styled(&mut self, change: Change, content: Doc) -> Doc {
+        let number = u32::try_from(self.changes.len())
+            .ok()
+            .and_then(|index| char::from_u32(STYLE_BASE + index.min(0xfffd)))
+            .unwrap_or('\u{f0000}');
+        if self.changes.len() < 0xfffe {
+            self.changes.push(change);
+        }
+        Doc::control(&format!("{PUSH}{number}"))
+            .then(content)
+            .then(Doc::control(&POP.to_string()))
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Doc {
+        let mut result = Doc::empty();
+        for block in blocks {
+            let rendered = self.block(block);
+            result = result.above_blank(rendered);
+        }
+        result
+    }
+
+    fn block(&mut self, block: &Block) -> Doc {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
+            Block::LineBlock(lines) => {
+                let lines: Vec<Doc> = lines.iter().map(|line| self.inlines(line)).collect();
+                join(lines, &Doc::text("\n"))
+            }
+            Block::Header(level, attr, title) => self.heading(*level, attr, title),
+            Block::CodeBlock(attr, text) => self.code_block(attr, text),
+            Block::RawBlock(format, text) if format == "ansi" => {
+                Doc::text(&sanitize_terminal_text(text))
+            }
+            Block::RawBlock(..) => Doc::empty(),
+            Block::HorizontalRule => Doc::cr().then("─".repeat(RULE_WIDTH)).then(Doc::blank()),
+            Block::BlockQuote(children) => Doc::cr()
+                .then(self.blocks(children).chomp_blank().prefixed("│ "))
+                .then(Doc::blank()),
+            Block::Div(_, children) => self.blocks(children),
+            Block::BulletList(items) => {
+                let items: Vec<Doc> = items
+                    .iter()
+                    .map(|item| self.blocks(item).chomp_blank().hang(2, "• "))
+                    .collect();
+                join(items, &Doc::blank())
+            }
+            Block::OrderedList(attributes, items) => {
+                let markers = markers(*attributes, items.len());
+                self.ordered_items(&markers, items).then(Doc::blank())
+            }
+            Block::DefinitionList(items) => self.definition_list(items),
+            Block::Figure(_, caption, content) => self.figure(caption, content),
+            Block::Table(table) => self.table(table),
+        }
+    }
+
+    fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
+        let change = || {
+            if level <= 2 {
+                Change::Bold
+            } else {
+                Change::Italic
+            }
+        };
+        let outer = std::mem::replace(&mut self.capitals, level <= 1);
+        let content = self.inlines(title);
+        self.capitals = outer;
+        let content = self.styled(change(), content);
+        let number = self
+            .options
+            .number_sections
+            .then(|| crate::passes::section_number(attr))
+            .flatten()
+            .map(str::to_owned);
+        let content = match number {
+            Some(number) => self
+                .styled(change(), number.into())
+                .then(Doc::space())
+                .then(content),
+            None => content,
+        };
+        Doc::blank().then(content).then(Doc::blank())
+    }
+
+    fn ordered_items(&mut self, markers: &[String], items: &[Vec<Block>]) -> Doc {
+        let widest = markers
+            .iter()
+            .map(|marker| text_width(marker))
+            .max()
+            .unwrap_or(0);
+        let items: Vec<Doc> = items
+            .iter()
+            .zip(markers)
+            .map(|(item, marker)| {
+                self.blocks(item)
+                    .chomp_blank()
+                    .hang(widest + 1, format!("{marker:>widest$} "))
+            })
+            .collect();
+        join(items, &Doc::blank())
+    }
+
+    fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
+        let terms: Vec<Doc> = items
+            .iter()
+            .map(|(term, _)| {
+                let content = self.inlines(term);
+                self.styled(Change::Bold, content)
+            })
+            .collect();
+        let widths: Vec<usize> = terms
+            .iter()
+            .map(|term| text_width(&visible(&term.render(None))))
+            .collect();
+        let widest = widths.iter().copied().max().unwrap_or(0);
+        let mut result = Doc::empty();
+        for (((_, definitions), term), width) in items.iter().zip(terms).zip(widths) {
+            let mut content = Doc::empty();
+            for blocks in definitions {
+                let rendered = self.blocks(blocks);
+                content = content.above_blank(rendered);
+            }
+            let start = Doc::text(&" ".repeat(widest - width)).then(term).then(" ");
+            result = result.above_blank(content.hang(widest + 1, start));
+        }
+        result.then(Doc::blank())
+    }
+
+    fn figure(&mut self, caption: &Caption, content: &[Block]) -> Doc {
+        let body = match content {
+            [Block::Plain(inlines) | Block::Para(inlines)]
+                if matches!(inlines.as_slice(), [Inline::Image(..)]) =>
+            {
+                "[image]".into()
+            }
+            _ => {
+                let mut result = Doc::empty();
+                for block in content {
+                    let rendered = match block {
+                        Block::Plain(inlines) | Block::Para(inlines)
+                            if matches!(inlines.as_slice(), [Inline::Image(..)]) =>
+                        {
+                            "[image]".into()
+                        }
+                        _ => self.block(block),
+                    };
+                    result = result.above_blank(rendered);
+                }
+                result
+            }
+        };
+        let caption = self.blocks(&caption.long).chomp_blank().nest(2);
+        body.above_blank(caption)
+    }
+
+    fn note_section(&mut self) -> Doc {
+        let mut index = 0;
+        let mut contents = Vec::new();
+        while index < self.notes.len() {
+            let note = std::mem::take(&mut self.notes[index]);
+            contents.push(self.blocks(&note));
+            index += 1;
+        }
+        if contents.is_empty() {
+            return Doc::empty();
+        }
+        let widest = contents.len().to_string().len() + 1;
+        let items: Vec<Doc> = contents
+            .into_iter()
+            .enumerate()
+            .map(|(index, content)| {
+                let marker = format!("{}.", index + 1);
+                content.hang(widest + 1, format!("{marker:>widest$} "))
+            })
+            .collect();
+        let indent = self.options.columns.saturating_sub(RULE_WIDTH) / 2;
+        Doc::text(&format!("{}{}", " ".repeat(indent), "─".repeat(RULE_WIDTH)))
+            .above_blank(join(items, &Doc::blank()).nest(2))
+    }
+
+    fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
+        let is_numbered = attr
+            .classes
+            .iter()
+            .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+        let language = attr
+            .classes
+            .iter()
+            .find(|class| crate::highlight::reference_language(class).is_some());
+        if self.options.syntax_highlighting != SyntaxHighlighting::None
+            && (language.is_some() || is_numbered)
+        {
+            let tokens = match language.map(|name| crate::highlight::tokenize(name, text)) {
+                Some(Ok(tokens)) => tokens,
+                None => None,
+                Some(Err(message)) => {
+                    self.error
+                        .get_or_insert_with(|| FormatError::new("ansi", message));
+                    None
+                }
+            };
+            return highlighted(attr, tokens, text, is_numbered);
+        }
+        let (text, ending) = match text.strip_suffix('\n') {
+            Some(text) => (text, Doc::text("\n")),
+            None => (text, Doc::empty()),
+        };
+        let content = Doc::text(&sanitize_terminal_text(text));
+        self.styled(Change::CodeBlock, content).then(ending).nest(4)
+    }
+
+    fn table(&mut self, table: &Table) -> Doc {
+        let count = table.columns.len();
+        let gaps = count.saturating_sub(1);
+        let available = self.columns.saturating_sub(gaps);
+        let has_widths = table.columns.iter().any(|column| column.width.is_some());
+        let widths: Vec<usize> = table
+            .columns
+            .iter()
+            .map(|column| {
+                let share = if has_widths {
+                    column.width.unwrap_or(0.0).clamp(0.0, 1.0) * available as f64
+                } else {
+                    available as f64 / count as f64
+                };
+                (share as usize).max(1)
+            })
+            .collect();
+        let rule = || {
+            join(
+                widths.iter().map(|width| Doc::from("─".repeat(*width))),
+                &Doc::space(),
+            )
+        };
+        let mut result = Doc::empty();
+        for row in &table.head.rows {
+            result = result.above(self.row(row, &widths));
+        }
+        result = result.above(rule());
+        for body in &table.bodies {
+            for row in body.intermediate_head.iter().chain(&body.body_rows) {
+                result = result.above(self.row(row, &widths));
+            }
+        }
+        result = result.above(rule());
+        for row in &table.foot.rows {
+            result = result.above(self.row(row, &widths));
+        }
+        let caption = self.blocks(&table.caption.long).chomp_blank().nest(2);
+        result.above_blank(caption)
+    }
+
+    fn row(&mut self, row: &Row, widths: &[usize]) -> Doc {
+        let outer = self.columns;
+        let mut cells = Vec::new();
+        for (cell, width) in row.cells.iter().zip(widths) {
+            self.columns = *width;
+            let content = self.blocks(&cell.blocks).chomp();
+            let lines: Vec<String> = balanced_lines(&content.render(Some(*width)))
+                .iter()
+                .flat_map(|line| cut(line, *width))
+                .collect();
+            cells.push((cell.alignment, lines));
+        }
+        self.columns = outer;
+        let height = cells
+            .iter()
+            .map(|(_, lines)| lines.len())
+            .max()
+            .unwrap_or(0);
+        let lines = (0..height).map(|line| {
+            let mut out = Doc::empty();
+            for (index, ((alignment, cell), width)) in cells.iter().zip(widths).enumerate() {
+                let text = cell.get(line).map_or("", String::as_str);
+                if index > 0 {
+                    out.push(" ");
+                }
+                let gap = width.saturating_sub(text_width(&visible(text)));
+                let lead = match alignment {
+                    Alignment::Right => gap,
+                    Alignment::Center => gap / 2,
+                    Alignment::Left | Alignment::Default => 0,
+                };
+                out.push(Doc::text(&" ".repeat(lead)));
+                out.push(marked_line(text));
+                if index + 1 < cells.len() {
+                    out.push(Doc::text(&" ".repeat(gap - lead)));
+                }
+            }
+            out
+        });
+        stack(lines.collect::<Vec<_>>())
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let mut result = Doc::empty();
+        for inline in inlines {
+            result.push(self.inline(inline));
+        }
+        result
+    }
+
+    fn wrapped(&mut self, change: Change, children: &[Inline]) -> Doc {
+        let content = self.inlines(children);
+        self.styled(change, content)
+    }
+
+    fn inline(&mut self, inline: &Inline) -> Doc {
+        match inline {
+            Inline::Str(text) => Doc::text(&self.text(text)),
+            Inline::Space => Doc::space(),
+            Inline::SoftBreak => match self.options.wrap {
+                WrapMode::Preserve => Doc::cr(),
+                WrapMode::Auto | WrapMode::None => Doc::space(),
+            },
+            Inline::LineBreak => Doc::cr(),
+            Inline::Emph(children) => self.wrapped(Change::Italic, children),
+            Inline::Strong(children) => self.wrapped(Change::Bold, children),
+            Inline::Underline(children) => self.wrapped(Change::Underline, children),
+            Inline::Strikeout(children) => self.wrapped(Change::Strike, children),
+            Inline::Superscript(children) => script(self.inlines(children), superscript),
+            Inline::Subscript(children) => script(self.inlines(children), subscript),
+            Inline::SmallCaps(children) | Inline::Cite(_, children) | Inline::Span(_, children) => {
+                self.inlines(children)
+            }
+            Inline::Quoted(kind, children) => {
+                let (open, close) = quotation_marks(*kind);
+                self.inlines(children).inside(open, close)
+            }
+            Inline::Code(_, text) => {
+                let text = self.text(text);
+                let mut content = Doc::from(" ");
+                for (index, word) in text.split([' ', '\n']).enumerate() {
+                    if index > 0 {
+                        content.push(Doc::space());
+                    }
+                    content.push(Doc::text(word));
+                }
+                self.styled(Change::Code, content.then(" "))
+            }
+            Inline::Math(kind, source) => {
+                let content = match crate::texmath::tex_to_inlines(source) {
+                    Ok(inlines) => self.inlines(&inlines),
+                    Err(_) => {
+                        let mark = if *kind == MathType::DisplayMath {
+                            "$$"
+                        } else {
+                            "$"
+                        };
+                        Doc::text(&self.text(&format!("{mark}{source}{mark}")))
+                    }
+                };
+                match kind {
+                    MathType::InlineMath => content,
+                    MathType::DisplayMath => Doc::cr().then(content).then(Doc::cr()),
+                }
+            }
+            Inline::RawInline(format, text) if format == "ansi" => Doc::text(&self.text(text)),
+            Inline::RawInline(..) => Doc::empty(),
+            Inline::Link(_, children, target) => {
+                // Control characters could end the terminal sequence early.
+                let address: String = target.url.chars().filter(|ch| !ch.is_control()).collect();
+                self.wrapped(Change::Link(address), children)
+            }
+            Inline::Image(_, alt, _) => {
+                let open = self.text("[image: ");
+                self.inlines(alt).inside(open, "]")
+            }
+            Inline::Note(content) => {
+                self.notes.push(content.clone());
+                self.notes
+                    .len()
+                    .to_string()
+                    .chars()
+                    .filter_map(superscript)
+                    .collect::<String>()
+                    .into()
+            }
+        }
+    }
+
+    fn text(&self, text: &str) -> String {
+        let text = sanitize_terminal_text(text);
+        if self.capitals {
+            text.to_uppercase()
+        } else {
+            text
+        }
+    }
+}
+
+const RULE_WIDTH: usize = 20;
+
+fn script(content: Doc, convert: fn(char) -> Option<char>) -> Doc {
+    let rendered = visible(&content.render(None));
+    match rendered.chars().map(convert).collect::<Option<String>>() {
+        Some(converted) => Doc::text(&converted),
+        None => content.inside("(", ")"),
+    }
+}
+
+fn markers(attributes: ListAttributes, count: usize) -> Vec<String> {
+    let is_roman = matches!(
+        attributes.style,
+        ListNumberStyle::LowerRoman | ListNumberStyle::UpperRoman
+    );
+    let mut counter = OrderedListCounter::new(ListAttributes {
+        style: match attributes.style {
+            ListNumberStyle::Example => ListNumberStyle::Decimal,
+            style => style,
+        },
+        ..attributes
+    });
+    let mut number = attributes.start;
+    (0..count)
+        .map(|_| {
+            let mut marker = counter.next_marker();
+            if is_roman && number <= 0 {
+                // There is no Roman zero.
+                marker.retain(|ch| !ch.is_ascii_digit() && ch != '-');
+            }
+            number = number.saturating_add(1);
+            marker
+        })
+        .collect()
+}
+
+fn token_settings(kind: TokenKind) -> Option<&'static str> {
+    Some(match kind {
+        TokenKind::Normal => return None,
+        TokenKind::Keyword | TokenKind::ControlFlow => "32;1;23;24",
+        TokenKind::BuiltIn | TokenKind::Extension | TokenKind::Tag => "32;22;23;24",
+        TokenKind::Number | TokenKind::Float | TokenKind::String | TokenKind::Character => {
+            "36;22;23;24"
+        }
+        TokenKind::Operator => "90;22;23;24",
+        TokenKind::Comment => "90;22;3;24",
+        TokenKind::Preprocessor | TokenKind::Attribute => "33;22;23;24",
+        TokenKind::Type | TokenKind::Constant => "31;22;23;24",
+        TokenKind::Function => "34;22;23;24",
+    })
+}
+
+/// Code with colors, each token between its own setting and a reset.
+fn highlighted(attr: &Attr, tokens: Option<Vec<Token>>, text: &str, is_numbered: bool) -> Doc {
+    const PLAIN: &str = "\x1b[0m\x1b[22;23;24m";
+    let raw = |sequence: &str| Doc::zero_width(&format!("{RAW_START}{sequence}{RAW_END}"));
+    let start = attr
+        .key_values
+        .iter()
+        .find(|(key, _)| key == "startFrom")
+        .and_then(|(_, value)| value.trim().parse::<i64>().ok())
+        .unwrap_or(1);
+    let lines = crate::latex::engine::token_lines(tokens, text);
+    let widest = start
+        .saturating_add(lines.len() as i64)
+        .saturating_sub(1)
+        .to_string()
+        .len();
+    let mut result = raw(&format!("{RESET}{PLAIN}"));
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 {
+            result.push(Doc::text("\n"));
+        }
+        if is_numbered {
+            let number = start.saturating_add(index as i64);
+            result.push(raw("\x1b[37;22;23;24m"));
+            result.push(format!("{number:>widest$}"));
+            result.push(raw(PLAIN));
+            result.push("\t");
+        }
+        for token in line {
+            result.push(raw(&match token_settings(token.kind) {
+                Some(settings) => format!("\x1b[{settings}m"),
+                None => PLAIN.into(),
+            }));
+            result.push(Doc::text(&sanitize_terminal_text(&token.text)));
+            result.push(raw(PLAIN));
+        }
+    }
+    result.then(raw(RESET)).nest(4)
+}

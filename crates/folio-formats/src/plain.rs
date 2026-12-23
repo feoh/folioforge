@@ -1,54 +1,15 @@
-//! Plain-text and ANSI terminal writers.
-use crate::highlight::{self, TokenKind};
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
-use crate::writer::{self, InlineEnd, InlineEvent, InlineStart, OrderedListCounter, WrapWriter};
-use folio_core::model::{Block, Document, Inline, QuoteType};
+//! Plain-text writer: Markdown's block layout without its markup.
+use crate::layout::grid::{GridOptions, grid_table};
+use crate::layout::{
+    Doc, Justify, blankline, blocks as shared, cat, cr, hang, nest, rect, space, text, vcat, vsep,
+};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::writer::sanitize_terminal_text;
+use folio_core::model::{
+    Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
+    Table,
+};
 use folio_core::resource::ConversionContext;
-use unicode_width::UnicodeWidthStr;
-
-const BOLD: &str = "\x1b[1m\x1b[23m\x1b[39m\x1b[49m\x1b[24m\x1b[29m";
-const ITALIC: &str = "\x1b[22m\x1b[3m\x1b[39m\x1b[49m\x1b[24m\x1b[29m";
-const UNDERLINE: &str = "\x1b[22m\x1b[23m\x1b[39m\x1b[49m\x1b[4m\x1b[29m";
-const STRIKE: &str = "\x1b[22m\x1b[23m\x1b[39m\x1b[49m\x1b[24m\x1b[9m";
-const CODE: &str = "\x1b[22m\x1b[23m\x1b[31m\x1b[49m\x1b[24m\x1b[29m";
-const RESET: &str = "\x1b[0m";
-
-fn ansi_token_style(kind: TokenKind) -> &'static str {
-    match kind {
-        TokenKind::Keyword | TokenKind::ControlFlow => "\x1b[32;1;23;24m",
-        TokenKind::Number => "\x1b[36;22;23;24m",
-        TokenKind::Operator => "\x1b[90;22;23;24m",
-        TokenKind::Comment => "\x1b[90;22;3;24m",
-        _ => "\x1b[0m\x1b[22;23;24m",
-    }
-}
-
-fn inline_text(inlines: &[Inline]) -> String {
-    let mut text = String::new();
-    for inline in inlines {
-        match inline {
-            Inline::Str(value) | Inline::Code(_, value) | Inline::Math(_, value) => {
-                text.push_str(value)
-            }
-            Inline::Space | Inline::SoftBreak => text.push(' '),
-            Inline::LineBreak => text.push('\n'),
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Span(_, children)
-            | Inline::Link(_, children, _)
-            | Inline::Image(_, children, _)
-            | Inline::Cite(_, children) => text.push_str(&inline_text(children)),
-            Inline::Note(_) | Inline::RawInline(_, _) => {}
-        }
-    }
-    text
-}
 
 pub struct PlainWriter {
     ansi: bool,
@@ -67,456 +28,508 @@ impl Writer for PlainWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let numbered;
-        let document = if self.ansi && options.number_sections {
-            numbered = crate::passes::annotate_section_numbers(document, &[]);
-            &numbered
-        } else {
-            document
-        };
-        let mut renderer = Renderer::new(
-            options.columns,
-            options.wrap,
-            self.ansi,
-            self.ansi && matches!(options.syntax_highlighting, SyntaxHighlighting::Default),
-        );
-        renderer.number_sections = options.number_sections;
-        renderer.notes = writer::collect_notes(document)
-            .iter()
-            .map(|blocks| blocks.to_vec())
-            .collect();
-        renderer.blocks(&document.blocks, 0)?;
-        let body = renderer.finish();
         let format = if self.ansi { "ansi" } else { "plain" };
+        let body = if self.ansi {
+            crate::ansi::render(document, options)?
+        } else {
+            render(document, options)
+        };
         let output = options
             .template
             .render(document, &body, format, options.standalone, str::to_owned)
             .map_err(|error| FormatError::new(format, error.to_string()))?;
-        sink.write_main(output.as_bytes()).map_err(|error| {
-            FormatError::new(
-                if self.ansi { "ansi" } else { "plain" },
-                format!("failed writing output: {error}"),
-            )
-        })
+        sink.write_main(output.as_bytes())
+            .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
     }
 }
 
-struct Renderer {
-    output: WrapWriter,
-    ansi: bool,
-    highlight_code: bool,
-    styles: Vec<&'static str>,
-    notes: Vec<Vec<Block>>,
-    note_cursor: usize,
-    number_sections: bool,
-    note_depth: usize,
-    link_targets: Vec<String>,
-    quote_types: Vec<QuoteType>,
-}
-impl Renderer {
-    fn new(
-        columns: usize,
-        wrap: crate::writer::WrapMode,
-        ansi: bool,
-        highlight_code: bool,
-    ) -> Self {
-        Self {
-            output: WrapWriter::new(columns, wrap),
-            ansi,
-            highlight_code,
-            styles: Vec::new(),
-            notes: Vec::new(),
-            note_cursor: 0,
-            number_sections: false,
-            note_depth: 0,
-            link_targets: Vec::new(),
-            quote_types: Vec::new(),
-        }
-    }
-
-    fn blocks(&mut self, blocks: &[Block], depth: usize) -> Result<(), FormatError> {
-        let mut first = true;
-        let target_format = if self.ansi { "ansi" } else { "plain" };
-        for block in blocks {
-            if matches!(block, Block::RawBlock(format, _) if format != target_format) {
-                continue;
-            }
-            if !first {
-                self.paragraph_break();
-            }
-            first = false;
-            match block {
-                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
-                Block::Header(level, attr, inlines) => {
-                    if self.ansi {
-                        let style = if *level <= 2 { BOLD } else { ITALIC };
-                        if self.number_sections
-                            && let Some(number) = crate::passes::section_number(attr)
-                        {
-                            self.style_start(style);
-                            self.output.text(number);
-                            self.style_end(style);
-                            self.output.space();
-                        }
-                        let mut title = inline_text(inlines);
-                        if *level <= 1 {
-                            title = title.to_uppercase();
-                        }
-                        self.style_start(style);
-                        self.output.text(&title);
-                        self.style_end(style);
-                    } else {
-                        self.inlines(inlines)?;
-                    }
-                }
-                Block::LineBlock(lines) => {
-                    for (index, line) in lines.iter().enumerate() {
-                        if index > 0 {
-                            self.output.hard_break();
-                        }
-                        self.inlines(line)?;
-                    }
-                }
-                Block::CodeBlock(attr, code) => {
-                    let tokens = if self.highlight_code {
-                        attr.classes
-                            .first()
-                            .map(|language| highlight::tokenize(language, code))
-                            .transpose()
-                            .map_err(|error| FormatError::new(target_format, error))?
-                            .flatten()
-                    } else {
-                        None
-                    };
-                    if let Some(tokens) = tokens {
-                        self.highlighted_code(&tokens);
-                    } else {
-                        for (line_index, line) in code.lines().enumerate() {
-                            if line_index > 0 {
-                                self.output.hard_break();
-                            }
-                            self.output.raw("    ");
-                            self.style_start(CODE);
-                            self.output.raw_text(line);
-                            self.style_end(CODE);
-                        }
-                    }
-                }
-                Block::RawBlock(format, text)
-                    if (self.ansi && format == "ansi") || (!self.ansi && format == "plain") =>
-                {
-                    self.output.text(text)
-                }
-                Block::RawBlock(_, _) => {}
-                Block::BlockQuote(inner) => {
-                    if self.ansi {
-                        self.output.text("> ");
-                    } else {
-                        self.output.raw("  ");
-                    }
-                    self.blocks(inner, depth + 1)?;
-                }
-                Block::BulletList(items) => {
-                    for (index, item) in items.iter().enumerate() {
-                        if index > 0 {
-                            if self.ansi {
-                                self.paragraph_break();
-                            } else {
-                                self.output.hard_break();
-                            }
-                        }
-                        self.output.text(if self.ansi { "• " } else { "- " });
-                        self.blocks(item, depth + 1)?;
-                    }
-                }
-                Block::OrderedList(attributes, items) => {
-                    let mut counter = OrderedListCounter::new(*attributes);
-                    for (index, item) in items.iter().enumerate() {
-                        if index > 0 {
-                            self.output.hard_break();
-                        }
-                        self.output.text(&format!("{} ", counter.next_marker()));
-                        self.blocks(item, depth + 1)?;
-                    }
-                }
-                Block::DefinitionList(items) => {
-                    for (index, (term, definitions)) in items.iter().enumerate() {
-                        if index > 0 {
-                            self.paragraph_break();
-                        }
-                        self.style_start(BOLD);
-                        self.inlines(term)?;
-                        self.style_end(BOLD);
-                        for definition in definitions {
-                            self.output.hard_break();
-                            self.output.text("  ");
-                            self.blocks(definition, depth + 1)?;
-                        }
-                    }
-                }
-                Block::HorizontalRule => self.output.text(
-                    "------------------------------------------------------------------------",
-                ),
-                Block::Table(table) => self.table(table)?,
-                Block::Figure(_, caption, content) => {
-                    self.blocks(content, depth)?;
-                    if !caption.long.is_empty() {
-                        self.paragraph_break();
-                        self.blocks(&caption.long, depth)?;
-                    }
-                }
-                Block::Div(_, inner) => self.blocks(inner, depth)?,
-            }
-        }
-        let _ = depth;
-        Ok(())
-    }
-
-    fn inlines(&mut self, inlines: &[Inline]) -> Result<(), FormatError> {
-        let mut visitor = |event: InlineEvent<'_>| {
-            if self.note_depth > 0
-                && !matches!(
-                    event,
-                    InlineEvent::Start(InlineStart::Note) | InlineEvent::End(InlineEnd::Note)
-                )
-            {
-                return Ok::<(), std::convert::Infallible>(());
-            }
-            match event {
-                InlineEvent::Text(text) => self.output.text(text),
-                InlineEvent::Space => self.output.space(),
-                InlineEvent::SoftBreak => self.output.soft_break(),
-                InlineEvent::HardBreak => self.output.hard_break(),
-                InlineEvent::Code(_, text) => {
-                    self.style_start(CODE);
-                    self.output.text(text);
-                    self.style_end(CODE);
-                }
-                InlineEvent::Math(kind, text) => {
-                    let _ = kind;
-                    self.output.text(text);
-                }
-                InlineEvent::Raw(format, text)
-                    if (self.ansi && format == "ansi") || (!self.ansi && format == "plain") =>
-                {
-                    self.output.text(text)
-                }
-                InlineEvent::Raw(_, _) => {}
-                InlineEvent::Start(start) => match start {
-                    InlineStart::Emph => self.style_start(ITALIC),
-                    InlineStart::Strong => self.style_start(BOLD),
-                    InlineStart::Underline => self.style_start(UNDERLINE),
-                    InlineStart::Strikeout => self.style_start(STRIKE),
-                    InlineStart::Link(_, target) => {
-                        self.styles.push("");
-                        self.link_targets.push(target.url.clone());
-                    }
-                    InlineStart::Image(_, target) => {
-                        self.output.text(if self.ansi { "[image: " } else { "[" });
-                        self.styles.push("");
-                        self.link_targets.push(target.url.clone());
-                    }
-                    InlineStart::Note => {
-                        self.note_cursor += 1;
-                        self.output.text(&format!("[{}]", self.note_cursor));
-                        self.styles.push("");
-                        self.note_depth += 1;
-                    }
-                    InlineStart::Quoted(kind) => {
-                        self.output.text(if kind == QuoteType::SingleQuote {
-                            "‘"
-                        } else {
-                            "“"
-                        });
-                        self.quote_types.push(kind);
-                        self.styles.push("");
-                    }
-                    InlineStart::Superscript
-                    | InlineStart::Subscript
-                    | InlineStart::SmallCaps
-                    | InlineStart::Span(_)
-                    | InlineStart::Cite(_) => self.styles.push(""),
-                },
-                InlineEvent::End(end) => match end {
-                    InlineEnd::Emph => self.style_end(ITALIC),
-                    InlineEnd::Strong => self.style_end(BOLD),
-                    InlineEnd::Underline => self.style_end(UNDERLINE),
-                    InlineEnd::Strikeout => self.style_end(STRIKE),
-                    InlineEnd::Link => {
-                        if let Some(target) = self.link_targets.pop()
-                            && self.ansi
-                        {
-                            self.output.text(&format!(" <{target}>"));
-                        }
-                        self.styles.pop();
-                    }
-                    InlineEnd::Image => {
-                        self.link_targets.pop();
-                        self.output.text("]");
-                        self.styles.pop();
-                    }
-                    InlineEnd::Quoted => {
-                        if let Some(kind) = self.quote_types.pop() {
-                            self.output.text(if kind == QuoteType::SingleQuote {
-                                "’"
-                            } else {
-                                "”"
-                            });
-                        }
-                        self.styles.pop();
-                    }
-                    InlineEnd::Note => {
-                        self.note_depth = self.note_depth.saturating_sub(1);
-                        self.styles.pop();
-                    }
-                    InlineEnd::Superscript
-                    | InlineEnd::Subscript
-                    | InlineEnd::SmallCaps
-                    | InlineEnd::Span
-                    | InlineEnd::Cite => {
-                        self.styles.pop();
-                    }
-                },
-                InlineEvent::CitationStart(_) | InlineEvent::CitationEnd => {}
-            }
-            Ok::<(), std::convert::Infallible>(())
+fn render(document: &Document, options: &FormatOptions) -> String {
+    let mut renderer = Renderer {
+        options,
+        in_list: false,
+        capitals: false,
+        notes: Vec::new(),
+    };
+    let mut body = renderer.blocks(&document.blocks);
+    let mut index = 0;
+    while index < renderer.notes.len() {
+        let content = std::mem::take(&mut renderer.notes[index]);
+        index += 1;
+        let gap = match content.first() {
+            None | Some(Block::Plain(_) | Block::Para(_)) => space(),
+            Some(_) => cr(),
         };
-        writer::walk_inlines(inlines, &mut visitor).expect("infallible inline rendering");
-        Ok(())
+        let content = renderer.blocks(&content);
+        body.push(cat![
+            blankline(),
+            format!("[{index}]"),
+            gap,
+            content,
+            blankline()
+        ]);
+    }
+    let mut output = body.render(shared::wrap_columns(options));
+    output.truncate(output.trim_end_matches('\n').len());
+    output.push('\n');
+    output
+}
+
+struct Renderer<'a> {
+    options: &'a FormatOptions,
+    /// Plain text in a list item does not close its paragraph.
+    in_list: bool,
+    capitals: bool,
+    notes: Vec<Vec<Block>>,
+}
+
+impl Renderer<'_> {
+    fn blocks(&mut self, blocks: &[Block]) -> Doc {
+        let mut result = Doc::default();
+        for block in blocks {
+            let rendered = self.block(block);
+            result = vcat([result, rendered]);
+        }
+        result
     }
 
-    fn style_start(&mut self, style: &'static str) {
-        if self.ansi {
-            self.output.control(style);
-        }
-        self.styles.push(style);
-    }
-    fn style_end(&mut self, style: &'static str) {
-        if self.styles.pop().is_some() && self.ansi {
-            self.output.control(RESET);
-            for active in self.styles.iter().copied().filter(|s| !s.is_empty()) {
-                self.output.control(active);
-            }
-        }
-        let _ = style;
-    }
-    fn highlighted_code(&mut self, tokens: &[crate::highlight::Token]) {
-        self.output.raw("    ");
-        self.output.control("\x1b[0m\x1b[0m\x1b[22;23;24m");
-        let mut at_line_start = false;
-        let trailing_newline = tokens
-            .last()
-            .is_some_and(|token| token.text.ends_with('\n'));
-        for (token_index, token) in tokens.iter().enumerate() {
-            let mut parts = token.text.split_inclusive('\n').peekable();
-            while let Some(part) = parts.next() {
-                let (text, newline) = part
-                    .strip_suffix('\n')
-                    .map_or((part, false), |text| (text, true));
-                if !text.is_empty() {
-                    if at_line_start {
-                        self.output.raw("    ");
-                        at_line_start = false;
-                    }
-                    self.output.control(ansi_token_style(token.kind));
-                    self.output.raw_text(text);
-                    self.output.control("\x1b[0m\x1b[22;23;24m");
-                }
-                if newline {
-                    let final_source_newline = trailing_newline
-                        && token_index + 1 == tokens.len()
-                        && parts.peek().is_none();
-                    if !final_source_newline {
-                        self.output.hard_break();
-                        at_line_start = true;
-                    }
-                }
-            }
-        }
-        self.output.control(RESET);
-        self.output.control(RESET);
+    /// Blocks of a list item or definition.
+    fn item(&mut self, blocks: &[Block]) -> Doc {
+        let outer = std::mem::replace(&mut self.in_list, true);
+        let content = self.blocks(blocks);
+        self.in_list = outer;
+        content
     }
 
-    fn paragraph_break(&mut self) {
-        self.output.hard_break();
-        self.output.hard_break();
-    }
-    fn finish(mut self) -> String {
-        for (index, blocks) in self.notes.clone().into_iter().enumerate() {
-            self.paragraph_break();
-            self.output.text(&format!("[{}] ", index + 1));
-            let mut nested = Renderer::new(
-                usize::MAX,
-                crate::writer::WrapMode::None,
-                self.ansi,
-                self.highlight_code,
-            );
-            nested.note_cursor = index + 1;
-            let _ = nested.blocks(&blocks, 0);
-            self.output.text(&nested.output.finish());
-        }
-        let mut output = self.output.finish();
-        if self.ansi {
-            let has_newline = output.ends_with('\n');
-            if has_newline {
-                output.pop();
+    fn block(&mut self, block: &Block) -> Doc {
+        match block {
+            Block::Plain(inlines) if self.in_list => cat![self.inlines(inlines), cr()],
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                let content = self.inlines(inlines);
+                if content.is_empty() {
+                    return content;
+                }
+                cat![content, blankline()]
             }
-            if !output.ends_with(RESET) {
-                output.push_str(RESET);
+            Block::LineBlock(lines) => {
+                let mut result = Doc::default();
+                for (index, line) in lines.iter().enumerate() {
+                    if index > 0 {
+                        result.push(text("\n"));
+                    }
+                    result.push(self.inlines(line));
+                }
+                cat![result, blankline()]
             }
-            output.push_str("\x1b]8;;\x1b\\");
-            output.push('\n');
-        } else if !output.is_empty() && !output.ends_with('\n') {
-            output.push('\n');
+            Block::Header(_, _, title) => {
+                let content = self.inlines(title).nowrap();
+                if content.is_empty() {
+                    return content;
+                }
+                cat![blankline(), content, blankline()]
+            }
+            Block::CodeBlock(_, code) => {
+                if code.is_empty() {
+                    return Doc::default();
+                }
+                cat![nest(4, text(&sanitize_terminal_text(code))), blankline()]
+            }
+            Block::RawBlock(format, source) if format == "plain" => {
+                cat![text(&sanitize_terminal_text(source)), blankline()]
+            }
+            Block::RawBlock(..) => Doc::default(),
+            Block::HorizontalRule => {
+                cat![blankline(), "-".repeat(self.options.columns), blankline()]
+            }
+            Block::BlockQuote(children) => cat![nest(2, self.blocks(children)), blankline()],
+            Block::Div(_, children) => self.blocks(children),
+            Block::Figure(_, caption, children) => {
+                if let [Block::Plain(inlines) | Block::Para(inlines)] = children.as_slice()
+                    && let [Inline::Image(_, alt, _)] = inlines.as_slice()
+                    && !alt.is_empty()
+                    && !caption.long.is_empty()
+                {
+                    let content = self.blocks(&caption.long).chomp();
+                    self.inlines(alt);
+                    return cat!["[", content, "]", blankline()];
+                }
+                let content = self.blocks(children);
+                // The caption is not shown, but its notes are.
+                self.blocks(&caption.long);
+                content
+            }
+            Block::BulletList(items) => {
+                let markers = vec!["- ".to_owned(); items.len()];
+                self.list(&markers, items)
+            }
+            Block::OrderedList(attributes, items) => {
+                let markers = markers(*attributes, items.len());
+                self.list(&markers, items)
+            }
+            Block::DefinitionList(items) => self.definition_list(items),
+            Block::Table(table) => self.table(table),
         }
-        output
     }
-    fn table(&mut self, table: &folio_core::model::Table) -> Result<(), FormatError> {
-        let mut rows = Vec::<Vec<String>>::new();
-        for row in table
+
+    fn list(&mut self, markers: &[String], items: &[Vec<Block>]) -> Doc {
+        let tight = items.iter().all(|item| is_tight(item));
+        let mut result = Doc::default();
+        for (item, marker) in items.iter().zip(markers) {
+            let mut content = self.item(item).chomp().nestle();
+            // Code keeps its indentation on the line of the marker.
+            if matches!(item.first(), Some(Block::CodeBlock(..))) {
+                content = cat!["    ", content];
+            }
+            result.push(hang(marker.len(), marker, content));
+            result.push(if tight { cr() } else { blankline() });
+        }
+        cat![result, blankline()]
+    }
+
+    fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
+        let tight = items
+            .iter()
+            .all(|(_, definitions)| definitions.iter().all(|blocks| is_tight(blocks)));
+        let mut result = Doc::default();
+        for (term, definitions) in items {
+            let term = self.inlines(term);
+            let definitions: Vec<Doc> = definitions
+                .iter()
+                .map(|blocks| nest(2, self.item(blocks).chomp()))
+                .collect();
+            let content = if tight {
+                vcat([term].into_iter().chain(definitions))
+            } else {
+                vsep([term].into_iter().chain(definitions))
+            };
+            result.push(cat![content, blankline()]);
+        }
+        result
+    }
+
+    fn table(&mut self, table: &Table) -> Doc {
+        let caption = self.caption(table);
+        let has_widths = table.columns.iter().any(|column| column.width.is_some());
+        let is_simple = table.head.rows.len() <= 1
+            && table.foot.rows.is_empty()
+            && table
+                .bodies
+                .iter()
+                .all(|body| body.intermediate_head.is_empty())
+            && shared::all_rows(table)
+                .flat_map(|row| &row.cells)
+                .all(|cell| {
+                    cell.row_span == 1
+                        && cell.column_span == 1
+                        && match cell.blocks.as_slice() {
+                            [] => true,
+                            [Block::Plain(inlines)] => {
+                                has_widths || !shared::contains_line_break(inlines)
+                            }
+                            _ => false,
+                        }
+                });
+        if !is_simple {
+            let options = GridOptions {
+                columns: self.options.columns,
+                unwrapped: self.options.wrap == crate::writer::WrapMode::None,
+                alignment_marks: true,
+            };
+            let content = grid_table(table, &options, &mut |blocks| self.blocks(blocks));
+            return cat![content, blankline(), caption, blankline()];
+        }
+        let head: Vec<Doc> = table
             .head
             .rows
             .iter()
-            .chain(
-                table
-                    .bodies
+            .flat_map(|row| &row.cells)
+            .map(|cell| self.blocks(&cell.blocks).chomp())
+            .collect();
+        let rows: Vec<Vec<Doc>> = shared::body_rows(table)
+            .map(|row| {
+                row.cells
                     .iter()
-                    .flat_map(|b| b.intermediate_head.iter().chain(b.body_rows.iter())),
-            )
-            .chain(table.foot.rows.iter())
-        {
-            let mut cells = Vec::new();
-            for cell in &row.cells {
-                let mut nested =
-                    Renderer::new(usize::MAX, crate::writer::WrapMode::None, false, false);
-                nested.blocks(&cell.blocks, 0)?;
-                cells.push(nested.output.finish().replace('\n', " "));
-            }
-            rows.push(cells);
-        }
-        let count = rows.iter().map(Vec::len).max().unwrap_or(0);
-        let mut widths = vec![0; count];
-        for row in &rows {
-            for (i, cell) in row.iter().enumerate() {
-                widths[i] = widths[i].max(UnicodeWidthStr::width(cell.as_str()));
-            }
-        }
-        for (index, row) in rows.iter().enumerate() {
-            if index > 0 {
-                self.output.hard_break();
-            }
-            for (col, width) in widths.iter().enumerate() {
-                if col > 0 {
-                    self.output.text(" | ");
-                }
-                let cell = row.get(col).map(String::as_str).unwrap_or("");
-                self.output.text(cell);
-                self.output
-                    .text(&" ".repeat(width.saturating_sub(UnicodeWidthStr::width(cell))));
-            }
-        }
-        Ok(())
+                    .map(|cell| self.blocks(&cell.blocks).chomp())
+                    .collect()
+            })
+            .collect();
+        let content = column_table(table, &head, &rows, has_widths, self.options.columns);
+        cat![nest(2, vsep([content, caption])), blankline()]
     }
+
+    fn caption(&mut self, table: &Table) -> Doc {
+        let mut joined = Vec::new();
+        for block in &table.caption.long {
+            let mut inlines = match block {
+                Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
+                Block::CodeBlock(attr, code) => vec![Inline::Code(attr.clone(), code.clone())],
+                _ => continue,
+            };
+            if !joined.is_empty() {
+                joined.push(Inline::LineBreak);
+            }
+            joined.append(&mut inlines);
+        }
+        if joined.is_empty() {
+            return Doc::default();
+        }
+        let mut caption = cat![": ", self.inlines(&joined)];
+        if let Some(attributes) = attributes(&table.attr) {
+            caption.push(space());
+            caption.push(attributes);
+        }
+        caption
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let mut result = Doc::default();
+        for inline in inlines {
+            result.push(self.inline(inline));
+        }
+        result
+    }
+
+    fn inline(&mut self, inline: &Inline) -> Doc {
+        match inline {
+            Inline::Str(content) => text(&self.text(content)),
+            Inline::Space => space(),
+            Inline::SoftBreak => shared::soft_break(self.options),
+            Inline::LineBreak => cr(),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Cite(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _) => self.inlines(children),
+            Inline::SmallCaps(children) => {
+                let outer = std::mem::replace(&mut self.capitals, true);
+                let content = self.inlines(children);
+                self.capitals = outer;
+                content
+            }
+            Inline::Strikeout(children) => cat!["~~", self.inlines(children), "~~"],
+            Inline::Superscript(children) => {
+                script(self.inlines(children), "^", crate::plain::superscript)
+            }
+            Inline::Subscript(children) => {
+                script(self.inlines(children), "_", crate::plain::subscript)
+            }
+            Inline::Quoted(kind, children) => {
+                let (open, close) = quotation_marks(*kind);
+                cat![open, self.inlines(children), close]
+            }
+            Inline::Code(_, code) => text(&self.text(code)),
+            Inline::Math(kind, source) => {
+                let content = match crate::texmath::tex_to_inlines(source) {
+                    Ok(inlines) => self.inlines(&inlines),
+                    Err(_) => {
+                        let mark = if *kind == MathType::DisplayMath {
+                            "$$"
+                        } else {
+                            "$"
+                        };
+                        text(&self.text(&format!("{mark}{source}{mark}")))
+                    }
+                };
+                match kind {
+                    MathType::InlineMath => content,
+                    MathType::DisplayMath => cat![cr(), content, cr()],
+                }
+            }
+            Inline::RawInline(format, source) if format == "plain" => text(&self.text(source)),
+            Inline::RawInline(..) => Doc::default(),
+            Inline::Image(_, alt, _) => cat!["[", self.inlines(alt), "]"],
+            Inline::Note(content) => {
+                self.notes.push(content.clone());
+                format!("[{}]", self.notes.len()).into()
+            }
+        }
+    }
+
+    fn text(&self, content: &str) -> String {
+        let content = sanitize_terminal_text(content);
+        if self.capitals {
+            content.to_uppercase()
+        } else {
+            content
+        }
+    }
+}
+
+pub(crate) fn quotation_marks(kind: QuoteType) -> (&'static str, &'static str) {
+    match kind {
+        QuoteType::SingleQuote => ("\u{2018}", "\u{2019}"),
+        QuoteType::DoubleQuote => ("\u{201c}", "\u{201d}"),
+    }
+}
+
+/// Raised or lowered text: Unicode characters where all of it has them.
+fn script(content: Doc, mark: &str, convert: fn(char) -> Option<char>) -> Doc {
+    let rendered = content.render(None);
+    match rendered.chars().map(convert).collect::<Option<String>>() {
+        Some(converted) => text(&converted),
+        None => cat![mark, "(", content, ")"],
+    }
+}
+
+pub(crate) fn superscript(ch: char) -> Option<char> {
+    Some(match ch {
+        '1' => '\u{b9}',
+        '2' => '\u{b2}',
+        '3' => '\u{b3}',
+        '0' | '4'..='9' => char::from_u32(0x2070 + ch.to_digit(10)?)?,
+        '+' => '\u{207a}',
+        '-' | '\u{2212}' => '\u{207b}',
+        '=' => '\u{207c}',
+        '(' => '\u{207d}',
+        ')' => '\u{207e}',
+        _ if ch.is_whitespace() => ch,
+        _ => return None,
+    })
+}
+
+pub(crate) fn subscript(ch: char) -> Option<char> {
+    Some(match ch {
+        '0'..='9' => char::from_u32(0x2080 + ch.to_digit(10)?)?,
+        '+' => '\u{208a}',
+        '-' | '\u{2212}' => '\u{208b}',
+        '=' => '\u{208c}',
+        '(' => '\u{208d}',
+        ')' => '\u{208e}',
+        _ if ch.is_whitespace() => ch,
+        _ => return None,
+    })
+}
+
+fn markers(attributes: ListAttributes, count: usize) -> Vec<String> {
+    let is_roman = matches!(
+        attributes.style,
+        ListNumberStyle::LowerRoman | ListNumberStyle::UpperRoman
+    );
+    let mut number = attributes.start;
+    shared::list_markers(attributes, count)
+        .into_iter()
+        .map(|mut marker| {
+            if is_roman && number <= 0 {
+                // There is no Roman zero.
+                marker.retain(|ch| !ch.is_ascii_digit() && ch != '-');
+            }
+            number = number.saturating_add(1);
+            // Text starts at a column that is at least four wide.
+            format!(
+                "{marker} {}",
+                " ".repeat(3usize.saturating_sub(marker.len()))
+            )
+        })
+        .collect()
+}
+
+/// Whether list items of this shape need no blank lines between them.
+fn is_tight(item: &[Block]) -> bool {
+    match item.first() {
+        None | Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+            items.iter().all(|item| is_tight(item))
+        }
+        Some(_) => false,
+    }
+}
+
+fn attributes(attr: &Attr) -> Option<Doc> {
+    let mut parts = Vec::new();
+    if !attr.identifier.is_empty() {
+        parts.push(format!("#{}", attr.identifier));
+    }
+    parts.extend(attr.classes.iter().map(|class| format!(".{class}")));
+    parts.extend(attr.key_values.iter().map(|(key, value)| {
+        format!(
+            "{key}=\"{}\"",
+            value.replace('\\', "\\\\").replace('"', "\\\"")
+        )
+    }));
+    if parts.is_empty() {
+        return None;
+    }
+    let mut result = text("{");
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            result.push(space());
+        }
+        result.push(text(&sanitize_terminal_text(part)));
+    }
+    result.push("}");
+    Some(result)
+}
+
+/// A table whose columns are marked by rules above or below the text.
+fn column_table(
+    table: &Table,
+    head: &[Doc],
+    rows: &[Vec<Doc>],
+    has_widths: bool,
+    columns: usize,
+) -> Doc {
+    let widths: Vec<usize> = table
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            let cells = || {
+                rows.iter()
+                    .map(Vec::as_slice)
+                    .chain([head])
+                    .filter_map(move |row| row.get(index))
+            };
+            let widest = |measure: fn(&Doc) -> usize| cells().map(measure).max().unwrap_or(0) + 2;
+            if !has_widths {
+                return widest(Doc::offset);
+            }
+            let share =
+                column.width.unwrap_or(0.0).clamp(0.0, 1.0) * columns.saturating_sub(1) as f64;
+            (share as usize).max(widest(Doc::min_offset))
+        })
+        .collect();
+    let line = |cells: &[Doc]| {
+        let mut result = Doc::default();
+        for (index, (cell, size)) in cells.iter().zip(&widths).enumerate() {
+            if index > 0 {
+                result.push(rect(Justify::Left, 1, &text(" ")));
+            }
+            let justify = match table.columns[index].alignment {
+                Alignment::Right => Justify::Right,
+                Alignment::Center => Justify::Center,
+                Alignment::Left | Alignment::Default => Justify::Left,
+            };
+            result.push(rect(justify, *size, cell));
+        }
+        result
+    };
+    let underline = text(
+        &widths
+            .iter()
+            .map(|size| "-".repeat(*size))
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    let total = widths.iter().sum::<usize>() + widths.len().saturating_sub(1);
+    let border = if has_widths {
+        text(&"-".repeat(total))
+    } else {
+        Doc::default()
+    };
+    let lines: Vec<Doc> = rows.iter().map(|row| line(row)).collect();
+    let is_headless = head.is_empty();
+    let head = if is_headless {
+        underline.clone()
+    } else {
+        vcat([border.clone(), line(head), underline.clone()])
+    };
+    let mut body = if has_widths { vsep(lines) } else { vcat(lines) };
+    // A lone row needs a blank line to show that rows may wrap.
+    if has_widths && rows.len() == 1 {
+        body.push(blankline());
+    }
+    let foot = if is_headless { underline } else { border };
+    vcat([head, body, foot])
 }
 
 #[cfg(test)]
