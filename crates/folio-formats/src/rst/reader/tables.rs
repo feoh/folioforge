@@ -5,7 +5,6 @@ use folio_core::model::{
 };
 
 /// Pandoc's default `--columns`, used for grid-table column widths.
-const COLUMNS: usize = 72;
 
 struct GridCell {
     top: usize,
@@ -151,7 +150,7 @@ impl Parser<'_, '_> {
         }
         let total = column_marks.last()? - column_marks.first()?;
         let count = column_marks.len() - 1;
-        let divisor = (total + count).saturating_sub(2).max(COLUMNS) as f64;
+        let divisor = (total + count).saturating_sub(2).max(self.st.columns) as f64;
         let columns = column_marks
             .windows(2)
             .map(|pair| ColumnSpec {

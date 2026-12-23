@@ -159,6 +159,7 @@ impl Reader for MarkdownReader {
         let mut markdown_options = MarkdownOptions::for_format(self.format)
             .and_then(|markdown_options| markdown_options.apply_overrides(&options.extensions))
             .map_err(|error| FormatError::new(self.format, error.to_string()))?;
+        markdown_options.columns = options.columns;
         if let Some(tab_stop) = options.tab_stop {
             markdown_options.tab_stop = tab_stop;
         }

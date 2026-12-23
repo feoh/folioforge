@@ -540,6 +540,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let mut pass_options = to.1.pass_options();
     pass_options.shift_heading_level_by = cli.shift_heading_level_by.unwrap_or_default();
     let mut reader_adapter_options = FormatOptions::from(reader_options);
+    // Tables measure their columns against the line width.
+    if let Some(columns) = cli.columns {
+        reader_adapter_options.columns = columns;
+    }
     reader_adapter_options.track_changes = cli.track_changes;
     reader_adapter_options.ipynb_output = cli.ipynb_output.unwrap_or_default();
     reader_adapter_options.ipynb_target_format = Some(to.0.clone());

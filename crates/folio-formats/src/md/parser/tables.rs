@@ -496,7 +496,7 @@ impl Parser<'_> {
         let mut at = start;
         let mut head_lines = Vec::new();
         if !headless {
-            if !self.is_full_rule(at) {
+            if !self.is_full_rule(at) && self.dashes_at(at).is_none() {
                 return None;
             }
             at = self.next_line(at);
@@ -610,10 +610,14 @@ impl Parser<'_> {
         }
         let grid = Grid::trace(&lines)?;
         self.source.pos = at;
-        let widths = grid
-            .column_edges
+        let edges = &grid.column_edges;
+        let total = edges.last()? - edges.first()?;
+        let line = (total + edges.len())
+            .saturating_sub(3)
+            .max(self.options.columns) as f64;
+        let widths = edges
             .windows(2)
-            .map(|edge| Some((edge[1] - edge[0]) as f64 / self.options.columns as f64))
+            .map(|edge| Some((edge[1] - edge[0]) as f64 / line))
             .collect();
         let mut rows: Vec<Row> = (1..grid.row_edges.len()).map(|_| row(Vec::new())).collect();
         let mut contents: Vec<Vec<Block>> = grid
