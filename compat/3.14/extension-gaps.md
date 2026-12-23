@@ -38,3 +38,5 @@ Feed the input on standard input to both tools.
 | `### ` and a heading whose link tag is wider than the line, `-t vimdoc --toc -s` | keeps the indentation: `  ... \|tag\|` | ` \|tag\|` |
 | `{"t":"Space"}` first in a heading, `-f json -t vimdoc` | no space before the heading | writes the space |
 | a `SoftBreak` then a `LineBreak` in a heading, `-f json -t vimdoc --toc -s --wrap=none` | two spaces in the list of contents | one space |
+| a highlighted code block (`{.haskell}`) that ends in several blank lines, `-t latex -s` | one more blank line at the end of the document | without it |
+| a code block that ends in several blank lines, `-t vimdoc` | one blank line fewer after it | one more |
