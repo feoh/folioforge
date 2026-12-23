@@ -31,7 +31,7 @@ impl Writer for LatexWriter {
         let mut engine = Engine::new(options, None);
         let mut variables = template::begin(document, options, &mut engine)?;
         let body = engine
-            .blocks(&document.blocks)
+            .sections(&document.blocks)
             .render(wrap_columns(options));
         if let Some(variables) = &mut variables {
             variables::define(variables, document, options, &engine);

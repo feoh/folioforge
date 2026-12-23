@@ -6,17 +6,7 @@
     "input": "crates/folio-formats/tests/compat/rtf/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/rtf/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": [
-      "rtf-writer",
-      "escaped-braces",
-      "nested-formatting",
-      "unicode-surrogates",
-      "hyperlink-fields",
-      "footnotes",
-      "embedded-png",
-      "tables",
-      "lists"
-    ],
+    "feature_ids": ["rtf-writer", "escaped-braces", "nested-formatting", "unicode-surrogates", "hyperlink-fields", "footnotes", "embedded-png", "tables", "lists"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -27,15 +17,9 @@
     "writer": "rtf",
     "input": "crates/folio-formats/tests/compat/rtf/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/rtf/writer/field-notes.json",
-    "writer_options": [
-      "--standalone"
-    ],
+    "writer_options": ["--standalone"],
     "compare_as": "text",
-    "feature_ids": [
-      "rtf-writer",
-      "standalone-shell",
-      "title-metadata"
-    ],
+    "feature_ids": ["rtf-writer", "standalone-shell", "title-metadata"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -47,10 +31,7 @@
     "input": "crates/folio-formats/tests/compat/rtf/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/rtf/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": [
-      "rtf-writer",
-      "empty-fragment"
-    ],
+    "feature_ids": ["rtf-writer", "empty-fragment"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -61,14 +42,9 @@
     "writer": "rtf",
     "input": "crates/folio-formats/tests/compat/rtf/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/rtf/writer/empty.json",
-    "writer_options": [
-      "--standalone"
-    ],
+    "writer_options": ["--standalone"],
     "compare_as": "text",
-    "feature_ids": [
-      "rtf-writer",
-      "empty-standalone-shell"
-    ],
+    "feature_ids": ["rtf-writer", "empty-standalone-shell"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

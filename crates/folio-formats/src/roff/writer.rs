@@ -247,7 +247,7 @@ impl<'a> Roff<'a> {
         self.first_paragraph = true;
         if self.is_man() {
             let request = if level <= 1 { ".SH " } else { ".SS " };
-            return Doc::from(request).then(self.line(title));
+            return Doc::from(request).then(self.line(title).nowrap());
         }
         let is_numbered = self.options.number_sections && !has_class(attr, "unnumbered");
         let request = if is_numbered { ".NH" } else { ".SH" };
@@ -315,7 +315,10 @@ impl<'a> Roff<'a> {
     }
 
     fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<crate::highlight::Token>> {
-        if self.options.syntax_highlighting == SyntaxHighlighting::None {
+        if matches!(
+            self.options.syntax_highlighting,
+            SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+        ) {
             return None;
         }
         let language = attr
@@ -779,13 +782,14 @@ impl<'a> Roff<'a> {
             }
             Inline::Image(attr, alt, target) => match self.graphic(attr, &target.url) {
                 Some(graphic) => Doc::cr().then(graphic).then(Doc::cr()),
-                None => Doc::text(&format!(
-                    "[IMAGE: {}] \\\" \"{}\"{}",
-                    self.escape(&crate::passes::plain_text(alt)),
-                    self.escape(&target.url),
-                    points(attr)
-                ))
-                .then(Doc::cr()),
+                None => Doc::cr()
+                    .then(Doc::text(&format!(
+                        "[IMAGE: {}] \\\" \"{}\"{}",
+                        self.escape(&crate::passes::plain_text(alt)),
+                        self.escape(&target.url),
+                        points(attr)
+                    )))
+                    .then(Doc::cr()),
             },
             Inline::Note(content) => {
                 if self.is_man() {

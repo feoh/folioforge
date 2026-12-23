@@ -7,7 +7,7 @@ use crate::layout::{self, Doc, Node};
 use std::collections::BTreeMap;
 
 /// Bounds the work of nested loops over long lists.
-const MAX_STEPS: usize = 20_000_000;
+const MAX_STEPS: usize = 2_000_000;
 
 pub(super) fn render(parts: &[Part], root: TemplateValue) -> Result<Doc, TemplateError> {
     let mut renderer = Renderer {

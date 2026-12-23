@@ -546,6 +546,16 @@ impl State<'_> {
                         return whole;
                     }
                 }
+                let direction = attr.key_values.iter().find(|(name, _)| name == "dir");
+                let marks = match direction.map(|(_, value)| value.as_str()) {
+                    Some("rtl") => Some(("<<<", ">>>")),
+                    Some("ltr") => Some((">>>", "<<<")),
+                    _ => None,
+                };
+                if let Some((open, close)) = marks {
+                    whole.push(cat![open, self.inlines(inner), close]);
+                    return whole;
+                }
                 let open = match attr.classes.first() {
                     Some(class) => format!("<class name=\"{class}\">"),
                     None => "<class>".to_owned(),

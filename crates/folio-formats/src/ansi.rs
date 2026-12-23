@@ -658,8 +658,10 @@ impl Renderer<'_> {
             .classes
             .iter()
             .find(|class| crate::highlight::reference_language(class).is_some());
-        if self.options.syntax_highlighting != SyntaxHighlighting::None
-            && !self.in_cell
+        if !matches!(
+            self.options.syntax_highlighting,
+            SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+        ) && !self.in_cell
             && (language.is_some() || is_numbered)
         {
             let tokens = match language.map(|name| crate::highlight::tokenize(name, text)) {

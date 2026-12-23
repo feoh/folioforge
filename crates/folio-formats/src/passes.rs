@@ -377,7 +377,17 @@ fn collect_outline(blocks: &[Block], entries: &mut Vec<SectionEntry>) {
                 unlisted: attr.classes.iter().any(|class| class == "unlisted"),
                 number: None,
             }),
-            Block::Div(_, children) => collect_outline(children, entries),
+            Block::Div(attr, children) => {
+                let first = entries.len();
+                collect_outline(children, entries);
+                // The element around a section names its heading.
+                if matches!(children.first(), Some(Block::Header(..)))
+                    && let Some(heading) = entries.get_mut(first)
+                    && heading.identifier.is_empty()
+                {
+                    heading.identifier.clone_from(&attr.identifier);
+                }
+            }
             _ => {}
         }
     }

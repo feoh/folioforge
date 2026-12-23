@@ -86,6 +86,18 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     template::finish("plain", options, variables, body.nestle())
 }
 
+/// Inlines as plain text on one line.
+pub(crate) fn inline_text(inlines: &[Inline]) -> String {
+    let options = FormatOptions::default();
+    let mut renderer = Renderer {
+        options: &options,
+        in_list: false,
+        capitals: false,
+        notes: Vec::new(),
+    };
+    renderer.inlines(inlines).render(None)
+}
+
 /// The title, the authors and the date on lines of their own.
 fn title_block(variables: &TemplateContext) -> Doc {
     let mut authors = Doc::default();

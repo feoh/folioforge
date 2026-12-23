@@ -198,6 +198,33 @@ impl<'a> Engine<'a> {
         self.deferred_notes.drain(..).fold(content, Doc::above)
     }
 
+    /// Like [`Engine::blocks`], for the sections of the document. One whose
+    /// heading has another language is put in an environment for it.
+    pub fn sections(&mut self, blocks: &[Block]) -> Doc {
+        let mut result = Doc::empty();
+        let mut index = 0;
+        while let Some(block) = blocks.get(index) {
+            index += 1;
+            let mut rendered = self.block(block);
+            if let Block::Header(level, attr, _) = block
+                && let Some(language) = escape::babel_language(attr)
+            {
+                let end = blocks[index..]
+                    .iter()
+                    .position(|next| matches!(next, Block::Header(next, ..) if next <= level))
+                    .map_or(blocks.len(), |length| index + length);
+                let content = self.sections(&blocks[index..end]);
+                rendered = Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
+                    .above_blank(rendered)
+                    .above_blank(content)
+                    .above_blank("\\end{otherlanguage}");
+                index = end;
+            }
+            result = result.above_blank(rendered);
+        }
+        result
+    }
+
     pub fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         for block in blocks {
@@ -321,7 +348,6 @@ impl<'a> Engine<'a> {
             return self.div_content(&attr, &children);
         }
         if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
-            self.features.insert(Feature::References);
             return self.reference_list(attr, children);
         }
         if has_class(attr, "csl-entry") {
@@ -377,11 +403,12 @@ impl<'a> Engine<'a> {
     fn reference_list(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         let content = self.blocks(children);
         let target = phantom_label(&attr.identifier);
-        if content.is_empty() || !has_class(attr, "csl-bib-body") {
-            return target.above(content);
+        if content.is_empty() {
+            return target;
         }
+        self.features.insert(Feature::References);
         let hanging = u8::from(has_class(attr, "hanging-indent"));
-        let spacing = attribute(attr, "entry-spacing").unwrap_or("0");
+        let spacing = attribute(attr, "entry-spacing").unwrap_or("1");
         let spacing: String = spacing
             .chars()
             .filter(|ch| ch.is_ascii_digit() || *ch == '.')
@@ -917,7 +944,7 @@ impl<'a> Engine<'a> {
             {
                 options = format!("[language={language}]");
             }
-            let delimiter = "\"'!@#|$%^*-_+=:;,.?/~"
+            let delimiter = "!\"'()*,-./:;?@"
                 .chars()
                 .find(|ch| !text.contains(*ch))
                 .unwrap_or('"');
@@ -1282,6 +1309,7 @@ fn bookmark_text(inlines: &[Inline]) -> String {
                 out.push_str(close);
             }
             Inline::Image(_, children, _) => out.push_str(&bookmark_text(children)),
+            Inline::RawInline(..) => {}
             other => match children_of(other) {
                 Some(children) => out.push_str(&bookmark_text(children)),
                 None => out.push_str(&escape::escape(
