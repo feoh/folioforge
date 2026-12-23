@@ -463,10 +463,10 @@ impl StarMath {
                     if let Some(under) = under {
                         piece
                             .text
-                            .push_str(&format!(" from {}", self.operand(under)));
+                            .push_str(&format!(" from {}", self.render(under)));
                     }
                     if let Some(over) = over {
-                        piece.text.push_str(&format!(" to {}", self.operand(over)));
+                        piece.text.push_str(&format!(" to {}", self.render(over)));
                     }
                     piece.word = true;
                     piece

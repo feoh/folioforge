@@ -6,9 +6,521 @@
     "input": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
     "compare_as": "xml",
-    "feature_ids": ["opendocument-writer", "minimal-document", "fragment-shape"],
+    "feature_ids": [
+      "opendocument-writer",
+      "minimal-document",
+      "fragment-shape"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-inline-formatting",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "nested-formatting",
+      "bookmarks",
+      "notes",
+      "code",
+      "links",
+      "escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-inline-formatting-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "nested-formatting",
+      "bookmarks",
+      "notes",
+      "code",
+      "links",
+      "escaping"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-block-structure",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "lists",
+      "definition-lists",
+      "figures",
+      "tables",
+      "notes",
+      "sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-block-structure-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "lists",
+      "definition-lists",
+      "figures",
+      "tables",
+      "notes",
+      "sections"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-nested-quotations",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/nested-quotations.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/nested-quotations.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "block-quotes",
+      "nested-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-nested-quotations-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/nested-quotations.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/nested-quotations.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "block-quotes",
+      "nested-lists"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-custom-styles",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/custom-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/custom-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "custom-styles",
+      "languages",
+      "aligned-cells",
+      "ordered-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-custom-styles-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/custom-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/custom-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "custom-styles",
+      "languages",
+      "aligned-cells",
+      "ordered-items"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-list-varieties",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/list-varieties.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/list-varieties.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "list-numbering",
+      "loose-lists",
+      "example-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-list-varieties-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/list-varieties.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/list-varieties.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "list-numbering",
+      "loose-lists",
+      "example-lists"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-sized-tables",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/sized-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/sized-tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "table-widths",
+      "table-alignment",
+      "table-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-sized-tables-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/sized-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/sized-tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "table-widths",
+      "table-alignment",
+      "table-spans"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-paragraph-context",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/paragraph-context.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/paragraph-context.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "first-paragraphs",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-paragraph-context-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/paragraph-context.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/paragraph-context.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "first-paragraphs",
+      "headings"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-title-block",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "metadata",
+      "title-block",
+      "languages"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-title-block-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "metadata",
+      "title-block",
+      "languages"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-metadata-values",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/metadata-values.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/metadata-values.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "metadata",
+      "user-defined-properties"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-metadata-values-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/metadata-values.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/metadata-values.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "metadata",
+      "user-defined-properties"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-formulas",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formulas.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "math",
+      "formula-objects"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-formulas-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formulas.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "math",
+      "formula-objects"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-images",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "images",
+      "image-sizes",
+      "missing-images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-images-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "images",
+      "image-sizes",
+      "missing-images"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-link-targets",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/link-targets.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/link-targets.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "relative-links",
+      "identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-link-targets-standalone",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/link-targets.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/link-targets.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "automatic-styles",
+      "standalone",
+      "relative-links",
+      "identifiers"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-title-block-toc",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "table-of-contents"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--toc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-odf-block-structure-numbered",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "native-numbering",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_spec": "opendocument+native_numbering+empty_paragraphs"
   }
 ]

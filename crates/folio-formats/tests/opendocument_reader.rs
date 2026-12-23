@@ -1,13 +1,9 @@
-use base64::{Engine, engine::general_purpose::STANDARD};
 use folio_core::{
-    model::{Attr, Block, Document, Inline, Target},
+    model::{Block, Inline},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
-use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
-use folio_formats::{
-    odt::OdtWriter,
-    opendocument::{FodtWriter, OpenDocumentReader, emit_content},
-};
+use folio_formats::opendocument::OpenDocumentReader;
+use folio_formats::registry::{FormatOptions, Reader};
 use sha2::{Digest, Sha256};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -66,12 +62,12 @@ fn odt_package_with_styles(manifest: &str, content: &str, media: &[u8], styles: 
     zip.finish().unwrap().into_inner()
 }
 const MANIFEST: &str = r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="Pictures/image.bin" manifest:media-type="application/octet-stream"/></manifest:manifest>"#;
-const IMAGE_CONTENT: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="Pictures/image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+const IMAGE_CONTENT: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles/><office:body><office:text><text:p><draw:frame><draw:image xlink:href="Pictures/image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
 
 #[test]
 fn odt_styles_xml_contributes_shared_style_definitions() {
     let styles = r#"<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:styles><style:style style:name="PackageBold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:styles></office:document-styles>"#;
-    let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p><text:span xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" text:style-name="PackageBold">package style</text:span></text:p></office:text></office:body></office:document-content>"#;
+    let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:automatic-styles/><office:body><office:text><text:p><text:span xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" text:style-name="PackageBold">package style</text:span></text:p></office:text></office:body></office:document-content>"#;
     let package = odt_package_with_styles(MANIFEST, content, b"pixels", styles);
     let document = OpenDocumentReader
         .read(
@@ -158,7 +154,7 @@ fn odt_repeated_picture_references_share_one_hashed_asset() {
 
 #[test]
 fn odt_minimal_empty_document_reads_and_truncated_packages_fail() {
-    let empty_content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"><office:body><office:text/></office:body></office:document-content>"#;
+    let empty_content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"><office:automatic-styles/><office:body><office:text/></office:body></office:document-content>"#;
     let package = odt_package(MANIFEST, empty_content, b"");
     let document = OpenDocumentReader
         .read(
@@ -251,7 +247,7 @@ fn fodt_local_images_require_an_explicit_allowed_root() {
     ));
     fs::create_dir_all(&directory).unwrap();
     fs::write(directory.join("image.bin"), b"pixels").unwrap();
-    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles/><office:body><office:text><text:p><draw:frame><draw:image xlink:href="image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
     let mut conversion = ConversionContext::new(ResourceOptions {
         input_base: directory.clone(),
         allowed_roots: vec![directory.clone()],
@@ -269,7 +265,7 @@ fn fodt_local_images_require_an_explicit_allowed_root() {
 
 #[test]
 fn fodt_data_images_are_registered_through_conversion_context() {
-    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="data:image/png;base64,aW1hZ2U="/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles/><office:body><office:text><text:p><draw:frame><draw:image xlink:href="data:image/png;base64,aW1hZ2U="/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
     let document = OpenDocumentReader
         .read(
             xml.as_bytes(),
@@ -327,7 +323,7 @@ fn fodt_ignores_malformed_binary_image_outside_office_text() {
 
 #[test]
 fn text_links_read_xlink_href_in_fodt_and_odt() {
-    let linked = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><text:a xlink:href="https://example.org/map">map</text:a></text:p></office:text></office:body></office:document-content>"#;
+    let linked = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles/><office:body><office:text><text:p><text:a xlink:href="https://example.org/map">map</text:a></text:p></office:text></office:body></office:document-content>"#;
     let expected = vec![Block::Para(vec![Inline::Link(
         folio_core::model::Attr::empty(),
         vec![Inline::Str("map".into())],
@@ -369,462 +365,8 @@ fn styles_are_resolved_and_missing_styles_fall_back_to_plain_text() {
 }
 
 #[test]
-fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
-    let mut document = read(CONTENT.as_bytes());
-    document.blocks = vec![
-        Block::Header(
-            2,
-            folio_core::model::Attr::empty(),
-            vec![Inline::Strong(vec![Inline::Str("styled".into())])],
-        ),
-        Block::BulletList(vec![
-            vec![Block::Plain(vec![Inline::Str("outer".into())])],
-            vec![
-                Block::Plain(vec![Inline::Str("parent".into())]),
-                Block::BulletList(vec![vec![Block::Plain(vec![Inline::Str("nested".into())])]]),
-            ],
-        ]),
-    ];
-
-    let mut output = BufferedOutput::default();
-    FodtWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-
-    let xml = String::from_utf8(output.main).unwrap();
-    assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
-    assert!(xml.contains("<office:document "));
-    assert!(xml.contains("xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""));
-    assert!(xml.contains("office:version=\"1.3\""));
-    assert!(xml.contains("xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""));
-    assert!(xml.contains(
-        "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
-    ));
-    assert!(xml.contains("xmlns:xhtml=\"http://www.w3.org/1999/xhtml\""));
-    assert!(
-        xml.contains("<text:h text:outline-level=\"2\"><text:span text:style-name=\"Bold\">styled")
-    );
-    assert!(xml.matches("<text:list>").count() == 2);
-    assert!(xml.contains("nested"));
-    let roundtrip = read(xml.as_bytes());
-    assert!(matches!(
-        roundtrip.blocks.first(),
-        Some(Block::Header(2, _, _))
-    ));
-    let Some(Block::BulletList(items)) = roundtrip.blocks.get(1) else {
-        panic!("expected an outer bullet list");
-    };
-    assert_eq!(items.len(), 2);
-    assert!(matches!(
-        items.get(1).and_then(|item| item.get(1)),
-        Some(Block::BulletList(nested))
-            if nested.len() == 1
-                && nested[0].len() == 1
-                && matches!(&nested[0][0], Block::Plain(inlines) if inlines == &[Inline::Str("nested".into())])
-    ));
-}
-
-#[test]
-fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
-    const PNG_BYTES: &[u8] = &[
-        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
-        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x04, 0x00, 0x00, 0x00, 0xb5,
-        0x1c, 0x0c, 0x02, 0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xfc,
-        0xff, 0x1f, 0x00, 0x03, 0x03, 0x02, 0x00, 0xef, 0xa3, 0xf3, 0xc7, 0x00, 0x00, 0x00, 0x00,
-        0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-    ];
-    assert!(PNG_BYTES.starts_with(b"\x89PNG\r\n\x1a\n"));
-    let encoded_png = STANDARD.encode(PNG_BYTES);
-    let image = |attr| {
-        Inline::Image(
-            attr,
-            Vec::new(),
-            Target {
-                url: format!("data:image/png;base64,{encoded_png}"),
-                title: String::new(),
-            },
-        )
-    };
-    let png_2x3 = STANDARD
-        .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
-        .unwrap();
-    assert_eq!(png_2x3.len(), 73);
-    let image_2x3 = |attr| {
-        Inline::Image(
-            attr,
-            Vec::new(),
-            Target {
-                url: format!("data:image/png;base64,{}", STANDARD.encode(&png_2x3)),
-                title: String::new(),
-            },
-        )
-    };
-    let mut sized = Attr::empty();
-    sized.key_values = vec![
-        ("width".into(), "2in".into()),
-        ("height".into(), "3in".into()),
-    ];
-    let mut one_sided = Attr::empty();
-    one_sided.key_values = vec![("width".into(), "10pt".into())];
-    let mut document = Document::empty();
-    document.blocks = vec![Block::Para(vec![
-        image(Attr::empty()),
-        image(sized),
-        image(Attr::empty()),
-        image_2x3(Attr::empty()),
-        image_2x3(one_sided),
-    ])];
-
-    let mut output = BufferedOutput::default();
-    FodtWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-
-    let xml = String::from_utf8(output.main).unwrap();
-    for (name, width, height) in [
-        ("img1", "1.0pt", "1.0pt"),
-        ("img2", "2in", "3in"),
-        ("img3", "1.0pt", "1.0pt"),
-        ("img4", "2.0pt", "3.0pt"),
-        ("img5", "0.13889in", "0.20833333333333334in"),
-    ] {
-        let frame = format!(
-            "<draw:frame draw:name=\"{name}\" text:anchor-type=\"as-char\" svg:width=\"{width}\" svg:height=\"{height}\"><draw:image draw:mime-type=\"image/png\"><office:binary-data>"
-        );
-        assert!(xml.contains(&frame), "missing structural frame {name}");
-    }
-    assert_eq!(xml.matches("draw:name=\"img").count(), 5);
-    assert_eq!(xml.matches("<office:binary-data>").count(), 5);
-    assert!(!xml.contains("xlink:href=\"data:image/png"));
-    let encoded_body = xml
-        .split("<office:binary-data>")
-        .nth(1)
-        .unwrap()
-        .split("</office:binary-data>")
-        .next()
-        .unwrap();
-    assert_eq!(
-        encoded_body.lines().map(str::len).collect::<Vec<_>>(),
-        vec![76, 16]
-    );
-    assert_eq!(encoded_body.lines().collect::<String>(), encoded_png);
-
-    let quotas = ResourceQuotas {
-        max_resource_bytes: 1,
-        ..ResourceQuotas::default()
-    };
-    let mut rejected = BufferedOutput::default();
-    let result = FodtWriter.write(
-        &document,
-        &FormatOptions::default(),
-        &mut context(quotas),
-        &mut rejected,
-    );
-    assert!(
-        result.is_err(),
-        "oversized embedded image must be quota rejected"
-    );
-}
-
-#[test]
-fn fodt_writer_rejects_malformed_png_dimensions_and_preserves_tiny_lengths() {
-    let valid_png = STANDARD
-        .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
-        .unwrap();
-    let mut bad_ihdr_length = valid_png.clone();
-    bad_ihdr_length[11] = 12;
-    let mut oversized_width = valid_png.clone();
-    oversized_width[16..20].copy_from_slice(&0x8000_0000_u32.to_be_bytes());
-    let mut oversized_height = valid_png;
-    oversized_height[20..24].copy_from_slice(&0x8000_0000_u32.to_be_bytes());
-
-    let image = |bytes: &[u8], attr: Attr| {
-        Inline::Image(
-            attr,
-            Vec::new(),
-            Target {
-                url: format!("data:image/png;base64,{}", STANDARD.encode(bytes)),
-                title: String::new(),
-            },
-        )
-    };
-    let mut tiny_width = Attr::empty();
-    tiny_width.key_values = vec![("width".into(), "0.000001pt".into())];
-    let mut document = Document::empty();
-    document.blocks = vec![Block::Para(vec![
-        image(&bad_ihdr_length, Attr::empty()),
-        image(&oversized_width, Attr::empty()),
-        image(&oversized_height, Attr::empty()),
-        image(
-            &STANDARD
-                .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
-                .unwrap(),
-            tiny_width,
-        ),
-    ])];
-
-    let mut output = BufferedOutput::default();
-    FodtWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-    let xml = String::from_utf8(output.main).unwrap();
-    for name in ["img1", "img2", "img3"] {
-        let fallback = format!(
-            "<draw:frame draw:name=\"{name}\" text:anchor-type=\"as-char\" svg:width=\"1.0pt\" svg:height=\"1.0pt\">"
-        );
-        assert!(
-            xml.contains(&fallback),
-            "malformed PNG {name} did not use fallback"
-        );
-    }
-    assert!(xml.contains("svg:width=\"1.3888888888888889e-8in\""));
-    assert!(xml.contains("svg:height=\"2.0833333333333335e-8in\""));
-}
-
-#[test]
-fn fodt_writer_matches_pinned_pandoc_314_opening_tag() {
-    let mut output = BufferedOutput::default();
-    FodtWriter
-        .write(
-            &Document::empty(),
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-
-    let xml = String::from_utf8(output.main).unwrap();
-    let start = xml.find("<office:document ").unwrap();
-    let end = xml[start..].find('>').unwrap() + start + 1;
-    let expected = include_str!("compat/fodt/writer/pandoc-3.14-opening-tag.txt")
-        .strip_suffix('\n')
-        .unwrap();
-    assert_eq!(
-        &xml[start..end],
-        expected,
-        "FODT opening root tag differs from the pinned Pandoc 3.14 profile"
-    );
-}
-
-#[test]
-fn fodt_writer_emits_code_block_lines_as_escaped_preformatted_paragraphs() {
-    let mut document = Document::empty();
-    document.blocks = vec![Block::CodeBlock(
-        Attr::empty(),
-        "first line\nsecond <line>\n".into(),
-    )];
-    let mut output = BufferedOutput::default();
-    FodtWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-
-    let xml = String::from_utf8(output.main).unwrap();
-    assert!(xml.contains(
-        "<text:p text:style-name=\"Preformatted_20_Text\">first line</text:p><text:p text:style-name=\"Preformatted_20_Text\">second &lt;line&gt;</text:p>"
-    ));
-    assert_eq!(
-        xml.matches("text:style-name=\"Preformatted_20_Text\"")
-            .count(),
-        2
-    );
-}
-
-#[test]
-fn odt_writer_emits_a_valid_package_with_first_stored_mimetype() {
-    let document = read(CONTENT.as_bytes());
-    let mut output = BufferedOutput::default();
-    OdtWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-    let mut zip = zip::ZipArchive::new(Cursor::new(output.main.clone())).unwrap();
-    let mimetype = zip.by_index(0).unwrap();
-    assert_eq!(mimetype.name(), "mimetype");
-    assert_eq!(mimetype.compression(), CompressionMethod::Stored);
-    let roundtrip = OpenDocumentReader
-        .read(
-            &output.main,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-        )
-        .unwrap();
-    assert_eq!(roundtrip.blocks, document.blocks);
-}
-
-#[test]
-fn odt_writer_packages_referenced_document_media_and_manifest_entry() {
-    let directory = std::env::temp_dir().join(format!(
-        "folioforge-opendocument-writer-image-{}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&directory).unwrap();
-    fs::write(directory.join("image.bin"), b"image").unwrap();
-    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
-    let mut conversion = ConversionContext::new(ResourceOptions {
-        input_base: directory.clone(),
-        allowed_roots: vec![directory.clone()],
-        search_paths: Vec::new(),
-        quotas: ResourceQuotas::default(),
-        source: None,
-    })
-    .unwrap();
-    let document = OpenDocumentReader
-        .read(xml.as_bytes(), &FormatOptions::default(), &mut conversion)
-        .unwrap();
-    let mut output = BufferedOutput::default();
-    OdtWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-    let mut zip = zip::ZipArchive::new(Cursor::new(output.main)).unwrap();
-    let mut content = String::new();
-    use std::io::Read;
-    zip.by_name("content.xml")
-        .unwrap()
-        .read_to_string(&mut content)
-        .unwrap();
-    let href = content
-        .split("xlink:href=\"")
-        .nth(1)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap();
-    let mut image = Vec::new();
-    zip.by_name(href).unwrap().read_to_end(&mut image).unwrap();
-    assert_eq!(image, b"image");
-    let mut manifest = String::new();
-    zip.by_name("META-INF/manifest.xml")
-        .unwrap()
-        .read_to_string(&mut manifest)
-        .unwrap();
-    assert!(manifest.contains(&format!("manifest:full-path=\"{href}\"")));
-    fs::remove_dir_all(directory).unwrap();
-}
-
-#[test]
-fn fodt_rejects_list_numbering_metadata_while_odt_emits_list_style() {
-    use folio_formats::opendocument::FodtWriter;
-    let mut document = read(CONTENT.as_bytes());
-    document.blocks = vec![Block::OrderedList(
-        folio_core::model::ListAttributes {
-            start: 4,
-            style: folio_core::model::ListNumberStyle::LowerRoman,
-            delimiter: folio_core::model::ListNumberDelimiter::OneParen,
-        },
-        vec![vec![Block::Plain(vec![Inline::Str("four".into())])]],
-    )];
-    let mut flat = BufferedOutput::default();
-    assert!(
-        FodtWriter
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context(ResourceQuotas::default()),
-                &mut flat
-            )
-            .unwrap_err()
-            .to_string()
-            .contains("ordered-list numbering metadata")
-    );
-    let mut output = BufferedOutput::default();
-    OdtWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-            &mut output,
-        )
-        .unwrap();
-    let mut zip = zip::ZipArchive::new(Cursor::new(output.main)).unwrap();
-    let mut content = String::new();
-    use std::io::Read;
-    zip.by_name("content.xml")
-        .unwrap()
-        .read_to_string(&mut content)
-        .unwrap();
-    assert!(content.contains(
-        "<text:list text:style-name=\"Pandoc_5f_Numbering_5f_1\" text:start-value=\"4\">"
-    ));
-    assert!(content.contains("style:num-format=\"i\""));
-    assert!(content.contains("text:start-value=\"4\""));
-    assert!(content.contains("style:num-suffix=\")\""));
-}
-
-#[test]
-fn fodt_rejects_ordered_lists_nested_in_notes() {
-    use folio_formats::opendocument::FodtWriter;
-    let mut document = read(CONTENT.as_bytes());
-    document.blocks = vec![Block::Para(vec![Inline::Note(vec![Block::OrderedList(
-        folio_core::model::ListAttributes {
-            start: 1,
-            style: folio_core::model::ListNumberStyle::Decimal,
-            delimiter: folio_core::model::ListNumberDelimiter::Period,
-        },
-        vec![vec![Block::Plain(vec![Inline::Str("nested".into())])]],
-    )])])];
-    let mut output = BufferedOutput::default();
-    assert!(
-        FodtWriter
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context(ResourceQuotas::default()),
-                &mut output
-            )
-            .unwrap_err()
-            .to_string()
-            .contains("ordered-list numbering metadata")
-    );
-}
-
-#[test]
-fn same_office_text_subtree_maps_in_flat_and_odt_wrappers() {
-    let doc = read(CONTENT.as_bytes());
-    let subtree = r#"<office:text xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><text:p>same</text:p></office:text>"#;
-    let flat = format!(
-        r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body>{subtree}</office:body></office:document-content>"#
-    );
-    let wrapped = read(flat.as_bytes());
-    assert_eq!(doc.blocks.len(), 1);
-    assert_eq!(
-        wrapped.blocks,
-        vec![Block::Para(vec![Inline::Str("same".into())])]
-    );
-    assert!(emit_content(&wrapped).contains("same"));
-}
-
-#[test]
 fn alternate_namespace_prefixes_are_resolved_by_namespace_uri() {
-    let xml = r#"<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><o:body><o:text><t:p>prefix independent</t:p></o:text></o:body></o:document-content>"#;
+    let xml = r#"<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><o:automatic-styles/><o:body><o:text><t:p>prefix independent</t:p></o:text></o:body></o:document-content>"#;
     assert_eq!(
         read(xml.as_bytes()).blocks,
         vec![Block::Para(vec![
@@ -836,47 +378,16 @@ fn alternate_namespace_prefixes_are_resolved_by_namespace_uri() {
 }
 
 #[test]
-fn namespace_prefix_rebindings_do_not_escape_their_element_scope() {
-    let xml = r#"<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:s="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:f="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><o:automatic-styles><s:style s:name="Bold"><s:text-properties f:font-weight="bold"/></s:style></o:automatic-styles><o:body><o:text><t:p><t:span xmlns:t="urn:invalid">wrong namespace</t:span><t:span t:style-name="Bold">right namespace</t:span></t:p></o:text></o:body></o:document-content>"#;
-    assert!(matches!(
-        &read(xml.as_bytes()).blocks[0],
-        Block::Para(inlines)
-            if matches!(&inlines[0], Inline::Str(text) if text == "wrong")
-                && matches!(&inlines[3], Inline::Strong(children) if children.len() == 3)
-    ));
-}
-
-#[test]
-fn automatic_style_inheritance_resolves_parent_formatting() {
-    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="Parent" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Child" style:family="text" style:parent-style-name="Parent"/></office:automatic-styles><office:body><office:text><text:p><text:span text:style-name="Child">inherited</text:span></text:p></office:text></office:body></office:document-content>"#;
-    assert!(matches!(
-        &read(xml.as_bytes()).blocks[0],
-        Block::Para(inlines) if matches!(&inlines[0], Inline::Strong(children) if children == &[Inline::Str("inherited".into())])
-    ));
-}
-
-#[test]
-fn list_styles_define_numbering_format_and_start_value() {
-    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><office:automatic-styles><text:list-style style:name="roman"><text:list-level-style-number text:level="1" style:num-format="i" style:num-suffix=")"/></text:list-style></office:automatic-styles><office:body><office:text><text:list text:style-name="roman" text:start-value="4"><text:list-item><text:p>four</text:p></text:list-item></text:list></office:text></office:body></office:document-content>"#;
-    assert!(matches!(
-        &read(xml.as_bytes()).blocks[0],
-        Block::OrderedList(attributes, items)
-            if attributes.start == 4
-                && attributes.style == folio_core::model::ListNumberStyle::LowerRoman
-                && attributes.delimiter == folio_core::model::ListNumberDelimiter::OneParen
-                && items.len() == 1
-    ));
-}
-
-#[test]
 fn table_headers_cells_and_spans_are_mapped() {
-    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body><office:text><table:table><table:table-header-rows><table:table-row><table:table-cell table:number-columns-spanned="2"><text:p>head</text:p></table:table-cell></table:table-row></table:table-header-rows><table:table-rows><table:table-row><table:table-cell table:number-rows-spanned="3"><text:p>body</text:p></table:table-cell></table:table-row></table:table-rows></table:table></office:text></office:body></office:document-content>"#;
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:automatic-styles/><office:body><office:text><table:table><table:table-header-rows><table:table-row><table:table-cell table:number-columns-spanned="2"><text:p>head</text:p></table:table-cell></table:table-row></table:table-header-rows><table:table-rows><table:table-row><table:table-cell table:number-rows-spanned="3"><text:p>body</text:p></table:table-cell></table:table-row></table:table-rows></table:table></office:text></office:body></office:document-content>"#;
     let Block::Table(table) = &read(xml.as_bytes()).blocks[0] else {
         panic!("expected table")
     };
     assert_eq!(table.head.rows.len(), 1);
     assert_eq!(table.head.rows[0].cells[0].column_span, 2);
-    assert_eq!(table.bodies[0].body_rows[0].cells[0].row_span, 3);
+    assert_eq!(table.bodies[0].body_rows[0].cells[0].row_span, 1);
+    assert_eq!(table.bodies[0].body_rows[0].cells.len(), 2);
+    assert_eq!(table.columns.len(), 2);
 }
 
 #[test]
@@ -898,4 +409,184 @@ fn fodt_minimal_empty_document_and_truncated_xml_probe() {
         )
         .unwrap_err();
     assert!(truncated.to_string().contains("XML"), "{truncated}");
+}
+
+/// Flat XML around a style section and a text body.
+fn flat(styles: &str, body: &str) -> String {
+    format!(
+        r#"<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles>{styles}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document>"#
+    )
+}
+
+fn word(text: &str) -> Inline {
+    Inline::Str(text.into())
+}
+
+// The expectations below were observed with pinned Pandoc 3.14.
+
+#[test]
+fn formatting_is_the_difference_from_the_enclosing_style() {
+    let styles = r#"<style:style style:name="I" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="N" style:family="text"><style:text-properties fo:font-style="normal"/></style:style><style:style style:name="U" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style><style:style style:name="Child" style:family="text" style:parent-style-name="I"/>"#;
+    let body = r#"<text:p><text:span text:style-name="I">a<text:span text:style-name="N">b</text:span><text:span text:style-name="I">c</text:span></text:span> <text:span text:style-name="U">u</text:span><text:span text:style-name="Child">d</text:span></text:p>"#;
+    assert_eq!(
+        read(flat(styles, body).as_bytes()).blocks,
+        vec![Block::Para(vec![
+            Inline::Emph(vec![word("a"), Inline::Emph(vec![word("b")]), word("c")]),
+            Inline::Space,
+            Inline::Emph(vec![word("u")]),
+            word("d"),
+        ])]
+    );
+}
+
+#[test]
+fn entities_and_spaces_survive_in_text() {
+    let body = r#"<text:p>Fish &amp; chips&#x2014;<text:s text:c="2"/>x<text:tab/>y<text:line-break/>z</text:p>"#;
+    assert_eq!(
+        read(flat("", body).as_bytes()).blocks,
+        vec![Block::Para(vec![
+            word("Fish"),
+            Inline::Space,
+            word("&"),
+            Inline::Space,
+            word("chips\u{2014}"),
+            Inline::Space,
+            Inline::Space,
+            word("x"),
+            Inline::Space,
+            word("y"),
+            Inline::LineBreak,
+            word("z"),
+        ])]
+    );
+}
+
+#[test]
+fn elements_outside_the_known_namespaces_are_dropped() {
+    let xml = r#"<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:s="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:f="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><o:automatic-styles><s:style s:name="Bold"><s:text-properties f:font-weight="bold"/></s:style></o:automatic-styles><o:body><o:text><t:p><t:span xmlns:t="urn:invalid">wrong</t:span><t:span t:style-name="Bold">right</t:span></t:p></o:text></o:body></o:document-content>"#;
+    assert_eq!(
+        read(xml.as_bytes()).blocks,
+        vec![Block::Para(vec![Inline::Strong(vec![word("right")])])]
+    );
+}
+
+#[test]
+fn lists_take_numbering_from_their_level_and_can_continue() {
+    let styles = r#"<text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-format="i" style:num-suffix=")"/><text:list-level-style-bullet text:level="2" text:bullet-char="-"/></text:list-style>"#;
+    let item = |text: &str| format!("<text:list-item><text:p>{text}</text:p></text:list-item>");
+    let body = format!(
+        r#"<text:list text:style-name="L"><text:list-item><text:p>a</text:p><text:list>{}</text:list></text:list-item>{}</text:list><text:list text:style-name="L" text:continue-numbering="true">{}</text:list>"#,
+        item("n"),
+        item("b"),
+        item("c")
+    );
+    let blocks = read(flat(styles, &body).as_bytes()).blocks;
+    let attributes = |start| folio_core::model::ListAttributes {
+        start,
+        style: folio_core::model::ListNumberStyle::LowerRoman,
+        delimiter: folio_core::model::ListNumberDelimiter::OneParen,
+    };
+    let plain = |text: &str| vec![Block::Plain(vec![word(text)])];
+    assert_eq!(
+        blocks,
+        vec![
+            Block::OrderedList(
+                attributes(1),
+                vec![
+                    vec![
+                        Block::Para(vec![word("a")]),
+                        Block::BulletList(vec![plain("n")]),
+                    ],
+                    plain("b"),
+                ],
+            ),
+            Block::OrderedList(attributes(3), vec![plain("c")]),
+        ]
+    );
+}
+
+#[test]
+fn text_box_with_image_and_caption_becomes_a_figure() {
+    let body = r#"<text:p><draw:frame><draw:text-box><text:p><draw:frame svg:width="1in"><draw:image xlink:href="a.png"/></draw:frame>Cap</text:p></draw:text-box></draw:frame></text:p>"#;
+    let blocks = read(flat("", body).as_bytes()).blocks;
+    assert!(matches!(
+        blocks.as_slice(),
+        [Block::Figure(_, caption, content)]
+            if caption.long == [Block::Plain(vec![word("Cap")])]
+                && matches!(content.as_slice(), [Block::Plain(inlines)]
+                    if matches!(inlines.as_slice(), [Inline::Image(attr, _, _)]
+                        if attr.key_values == [("width".to_owned(), "1in".to_owned())]))
+    ));
+}
+
+#[test]
+fn hostile_repetition_and_nesting_are_bounded() {
+    let body = r#"<table:table><table:table-row table:number-rows-repeated="4000000000"><table:table-cell table:number-columns-repeated="4000000000"><text:p>x</text:p></table:table-cell></table:table-row></table:table><text:p><text:s text:c="4000000000"/></text:p>"#;
+    let blocks = read(flat("", body).as_bytes()).blocks;
+    assert_eq!(blocks.len(), 2);
+    // Expansion is limited for the whole document, whatever is repeated.
+    let huge = "x".repeat(100_000);
+    let row = |attributes: &str, cells: &str| {
+        format!("<table:table-row {attributes}>{cells}</table:table-row>")
+    };
+    let cell = |attributes: &str, content: &str| {
+        format!("<table:table-cell {attributes}><text:p>{content}</text:p></table:table-cell>")
+    };
+    let table = |rows: &str| format!("<table:table>{rows}</table:table>");
+    let wide = row(
+        "",
+        &cell(r#"table:number-columns-spanned="4000000000""#, "x"),
+    );
+    let tall = row(r#"table:number-rows-repeated="4000000000""#, &cell("", "x"));
+    let nested = table(&row(
+        r#"table:number-rows-repeated="4000000000""#,
+        &format!("<table:table-cell>{}</table:table-cell>", table(&tall)),
+    ));
+    for body in [
+        table(&row(
+            "",
+            &cell(r#"table:number-columns-repeated="4000000000""#, &huge),
+        )),
+        table(&format!("{wide}{tall}")),
+        table(&wide).repeat(200),
+        nested,
+        format!(
+            "<text:p>{}</text:p>",
+            r#"<text:s text:c="4000000000"/>"#.repeat(1000)
+        ),
+        table(&format!(
+            "{}{}",
+            row(
+                "",
+                &cell(
+                    r#"table:number-columns-spanned="500000" table:number-rows-spanned="4000000000""#,
+                    "x"
+                )
+            ),
+            tall
+        )),
+    ] {
+        let mut context = context(ResourceQuotas::default());
+        OpenDocumentReader
+            .read(
+                flat("", &body).as_bytes(),
+                &FormatOptions::default(),
+                &mut context,
+            )
+            .unwrap();
+        assert_eq!(context.take_warnings().len(), 1);
+    }
+    let deep = format!(
+        "{}{}",
+        "<text:section>".repeat(600),
+        "</text:section>".repeat(600)
+    );
+    let error = OpenDocumentReader
+        .read(
+            flat("", &deep).as_bytes(),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("nesting"));
 }

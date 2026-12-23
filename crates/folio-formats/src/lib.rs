@@ -28,6 +28,7 @@ pub mod haddock;
 pub mod highlight;
 pub mod html;
 pub mod icml;
+mod image_size;
 pub mod ipynb;
 pub mod jats;
 pub mod jira;

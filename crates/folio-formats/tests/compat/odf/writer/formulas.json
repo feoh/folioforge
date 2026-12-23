@@ -1,0 +1,237 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Inline"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "a^2 + b_{ij}"
+     ]
+    },
+    {
+     "t": "Str",
+     "c": ","
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\alpha \\leq \\mathbf{v}"
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "and"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\sin x"
+     ]
+    },
+    {
+     "t": "Str",
+     "c": ","
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "too"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "tall"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\frac{a+b}{c}"
+     ]
+    },
+    {
+     "t": "Str",
+     "c": "."
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Before"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "DisplayMath"
+      },
+      "\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}"
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "after."
+    }
+   ]
+  },
+  {
+   "t": "BulletList",
+   "c": [
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Str",
+        "c": "item"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Math",
+        "c": [
+         {
+          "t": "DisplayMath"
+         },
+         "\\sqrt[3]{x}"
+        ]
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "rest"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Math",
+        "c": [
+         {
+          "t": "InlineMath"
+         },
+         "\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}"
+        ]
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "BlockQuote",
+   "c": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Math",
+       "c": [
+        {
+         "t": "InlineMath"
+        },
+        "\\unknowncommand{x}"
+       ]
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "and"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Emph",
+       "c": [
+        {
+         "t": "Math",
+         "c": [
+          {
+           "t": "InlineMath"
+          },
+          "x"
+         ]
+        }
+       ]
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Code",
+       "c": [
+        [
+         "",
+         [],
+         []
+        ],
+        "$y$"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

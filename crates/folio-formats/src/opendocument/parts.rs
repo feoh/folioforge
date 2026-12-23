@@ -1,0 +1,962 @@
+//! The parts of an OpenDocument text package, and their flat XML form.
+use super::{
+    content::{ContentWriter, Objects, Picture, escape},
+    fail, highlight_styles, metadata,
+    standalone::{self, Includes},
+};
+use crate::{
+    image_size::{ImageSize, Length, round_number, show_number},
+    package::{Package, PackageLimits},
+    registry::{FormatError, FormatOptions, SyntaxHighlighting},
+    texmath,
+    writer::WrapMode,
+};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use folio_core::{
+    model::*,
+    resource::{ConversionContext, ResolvedResource},
+};
+use quick_xml::{Reader as XmlReader, XmlVersion, events::BytesStart, events::Event};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    io::Cursor,
+};
+
+pub(crate) const MIMETYPE: &str = "application/vnd.oasis.opendocument.text";
+const DEFAULT_STYLES: &str = include_str!("../../reference/odt-styles.xml");
+const DEFAULT_RDF: &str = include_str!("../../reference/odt-manifest.rdf");
+const MAX_XML_DEPTH: usize = 512;
+
+/// Text width assumed when the reference document does not lay out a page.
+const DEFAULT_TEXT_WIDTH: f64 = 6.5;
+
+struct Entry {
+    path: String,
+    media_type: String,
+    bytes: Vec<u8>,
+}
+
+/// Images and formulas for a package, or embedded in flat XML.
+struct PackagedObjects<'a> {
+    document: &'a Document,
+    context: &'a mut ConversionContext,
+    embed: bool,
+    /// Width between the page margins, in inches.
+    text_width: f64,
+    entries: Vec<Entry>,
+    formulas: Vec<String>,
+    warnings: Vec<(DiagnosticCode, String)>,
+}
+
+impl PackagedObjects<'_> {
+    /// The bytes behind an image, or why the image is unavailable.
+    fn load(&mut self, url: &str) -> Result<Result<MediaAsset, String>, FormatError> {
+        let stored = self
+            .document
+            .media_references
+            .iter()
+            .find(|reference| reference.logical_path == url)
+            .and_then(|reference| self.document.media.get(&reference.digest));
+        if let Some(asset) = stored {
+            return Ok(Ok(asset.clone()));
+        }
+        match self.context.resolve(url) {
+            Ok(ResolvedResource::Embedded { asset, .. }) => Ok(Ok(asset)),
+            Ok(ResolvedResource::Remote(_)) => Ok(Err("remote resources are not fetched".into())),
+            Err(error)
+                if matches!(
+                    error.code,
+                    DiagnosticCode::ResourceLimitExceeded
+                        | DiagnosticCode::MediaLimitExceeded
+                        | DiagnosticCode::ResourceTimeout
+                ) =>
+            {
+                Err(fail(error.to_string()))
+            }
+            Err(error) => Ok(Err(error.to_string())),
+        }
+    }
+}
+
+fn has_scheme(url: &str) -> bool {
+    url.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    })
+}
+
+fn frame_size(attr: &Attr, bytes: &[u8], text_width: f64) -> (String, bool) {
+    let natural = ImageSize::read(bytes);
+    let (width, height) = natural.map_or((100.0, 100.0), ImageSize::points);
+    let ratio = width / height;
+    let requested = (
+        Length::from_attribute(attr, "width"),
+        Length::from_attribute(attr, "height"),
+    );
+    let points = |relative: String| {
+        format!(
+            "{relative} svg:width=\"{}pt\" svg:height=\"{}pt\"",
+            show_number(width),
+            show_number(height)
+        )
+    };
+    let size = |width: String, height: String| {
+        format!(" svg:width=\"{width}in\" svg:height=\"{height}in\"")
+    };
+    let attributes = match requested {
+        (None, None) => points(String::new()),
+        (Some(Length::Percent(percent)), None) => points(format!(
+            " style:rel-width=\"{}%\" style:rel-height=\"scale\"",
+            show_number(percent)
+        )),
+        (None, Some(Length::Percent(percent))) => points(format!(
+            " style:rel-width=\"scale\" style:rel-height=\"{}%\"",
+            show_number(percent)
+        )),
+        (Some(Length::Percent(percent)), Some(_)) => {
+            let width = percent / 100.0 * text_width;
+            size(round_number(width), round_number(width / ratio))
+        }
+        (Some(Length::Inches(width)), Some(Length::Percent(_))) => {
+            size(round_number(width), round_number(width / ratio))
+        }
+        (Some(Length::Inches(width)), Some(Length::Inches(height))) => {
+            size(round_number(width), round_number(height))
+        }
+        (Some(Length::Inches(width)), None) => {
+            size(round_number(width), show_number(width / ratio))
+        }
+        (None, Some(Length::Inches(height))) => {
+            size(show_number(height * ratio), round_number(height))
+        }
+    };
+    (attributes, natural.is_some())
+}
+
+fn extension(url: &str, media_type: Option<&str>) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let is_data = url
+        .get(..5)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"));
+    if !is_data
+        && let Some((stem, extension)) = name.rsplit_once('.')
+        && !stem.is_empty()
+        && !extension.is_empty()
+        && extension.len() <= 8
+        && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    {
+        return format!(".{extension}");
+    }
+    match media_type {
+        Some("image/png") => ".png",
+        Some("image/jpeg") => ".jpg",
+        Some("image/gif") => ".gif",
+        Some("image/svg+xml") => ".svg",
+        Some("image/webp") => ".webp",
+        Some("image/tiff") => ".tiff",
+        Some("image/bmp") => ".bmp",
+        Some("application/pdf") => ".pdf",
+        _ => "",
+    }
+    .to_owned()
+}
+
+fn media_type_for(extension: &str) -> Option<&'static str> {
+    Some(match extension.to_ascii_lowercase().as_str() {
+        ".png" => "image/png",
+        ".jpg" | ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".svg" => "image/svg+xml",
+        ".webp" => "image/webp",
+        ".tif" | ".tiff" => "image/tiff",
+        ".bmp" => "image/bmp",
+        ".pdf" => "application/pdf",
+        ".eps" => "application/postscript",
+        ".emf" => "application/emf",
+        ".wmf" => "application/wmf",
+        _ => return None,
+    })
+}
+
+const FORMULA_SETTINGS: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<office:document-settings xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" office:version=\"1.3\">
+  <office:settings><config:config-item-set config:name=\"ooo:configuration-settings\"><config:config-item config:name=\"IsTextMode\" config:type=\"boolean\">IS_INLINE</config:config-item></config:config-item-set></office:settings>
+</office:document-settings>";
+
+impl Objects for PackagedObjects<'_> {
+    fn picture(&mut self, attr: &Attr, target: &Target) -> Result<Picture, FormatError> {
+        let asset = match self.load(&target.url)? {
+            Ok(asset) => asset,
+            Err(reason) => {
+                self.warn(
+                    DiagnosticCode::ResourceNotFound,
+                    format!(
+                        "could not fetch resource {}: {reason}",
+                        if target.url.len() > 200 {
+                            "data"
+                        } else {
+                            &target.url
+                        }
+                    ),
+                );
+                return Ok(Picture::Description);
+            }
+        };
+        let (attributes, sized) = frame_size(attr, &asset.bytes, self.text_width);
+        if !sized {
+            self.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "could not determine the image size of {}",
+                    asset
+                        .logical_paths
+                        .first()
+                        .map_or("an image", String::as_str)
+                ),
+            );
+        }
+        let extension = extension(&target.url, asset.media_type.as_deref());
+        let media_type = media_type_for(&extension)
+            .map(str::to_owned)
+            .or_else(|| asset.media_type.clone())
+            .unwrap_or_default();
+        let content = if self.embed {
+            let encoded = STANDARD.encode(&asset.bytes);
+            let mut lines = String::with_capacity(encoded.len() + encoded.len() / 76);
+            for (index, character) in encoded.chars().enumerate() {
+                if index > 0 && index % 76 == 0 {
+                    lines.push('\n');
+                }
+                lines.push(character);
+            }
+            format!(
+                "<draw:image draw:mime-type=\"{}\"><office:binary-data>{lines}</office:binary-data></draw:image>",
+                escape(&media_type)
+            )
+        } else {
+            let path = format!("Pictures/{}{extension}", self.entries.len());
+            let content = super::content::linked_image(&path);
+            self.entries.push(Entry {
+                path,
+                media_type,
+                bytes: asset.bytes.to_vec(),
+            });
+            content
+        };
+        Ok(Picture::Frame {
+            attributes,
+            content,
+        })
+    }
+
+    fn formula(&mut self, kind: MathType, tex: &str) -> Result<Option<String>, FormatError> {
+        let Ok(math) = texmath::tex_to_formula_object(tex, kind) else {
+            return Ok(None);
+        };
+        let (style, anchor) = match kind {
+            MathType::DisplayMath => ("fr2", "paragraph"),
+            MathType::InlineMath => ("fr1", "as-char"),
+        };
+        let object = if self.embed {
+            format!("<draw:object>{math}</draw:object>")
+        } else {
+            let directory = format!("Formula-{}/", self.entries.len());
+            let is_inline = kind == MathType::InlineMath;
+            for (name, bytes) in [
+                ("content.xml", format!("<?xml version='1.0' ?>\n{math}\n")),
+                (
+                    "settings.xml",
+                    FORMULA_SETTINGS.replace("IS_INLINE", if is_inline { "true" } else { "false" }),
+                ),
+            ] {
+                self.entries.push(Entry {
+                    path: format!("{directory}{name}"),
+                    media_type: "application/xml".into(),
+                    bytes: bytes.into_bytes(),
+                });
+            }
+            self.formulas.push(directory.clone());
+            format!(
+                "<draw:object xlink:href=\"{directory}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" />"
+            )
+        };
+        Ok(Some(format!(
+            "<draw:frame draw:style-name=\"{style}\" text:anchor-type=\"{anchor}\">{object}</draw:frame>"
+        )))
+    }
+
+    fn separates_display_math(&self) -> bool {
+        true
+    }
+
+    /// Editors only accept names that begin with a letter.
+    fn identifier(&self, identifier: &str) -> String {
+        if identifier.is_empty() || identifier.starts_with(char::is_alphabetic) {
+            identifier.to_owned()
+        } else {
+            format!("id_{identifier}")
+        }
+    }
+
+    /// Addresses inside a package are relative to the package itself, so ones
+    /// relative to its directory need to leave it first.
+    fn link_target(&self, url: &str) -> String {
+        if let Some(fragment) = url.strip_prefix('#') {
+            return format!("#{}", self.identifier(fragment));
+        }
+        let is_uri = url
+            .chars()
+            .all(|character| character.is_ascii_graphic() && !"\"<>[]\\^`{|}".contains(character))
+            && url.split('%').skip(1).all(|escape| {
+                escape.len() >= 2
+                    && escape
+                        .bytes()
+                        .take(2)
+                        .all(|digit| digit.is_ascii_hexdigit())
+            });
+        if self.embed || !is_uri || has_scheme(url) {
+            return url.to_owned();
+        }
+        let path_start = url.strip_prefix("//").map_or(0, |rest| {
+            2 + rest.find(['/', '?', '#']).unwrap_or(rest.len())
+        });
+        if url[path_start..].is_empty() || url[path_start..].starts_with(['?', '#']) {
+            return url.to_owned();
+        }
+        format!("{}../{}", &url[..path_start], &url[path_start..])
+    }
+
+    fn warn(&mut self, code: DiagnosticCode, message: String) {
+        self.warnings.push((code, message));
+    }
+}
+
+/// Members of a reference document that carry over into the result.
+struct Reference {
+    /// Paths in archive order, including `styles.xml`.
+    order: Vec<String>,
+    members: BTreeMap<String, Vec<u8>>,
+    styles: Vec<u8>,
+}
+
+impl Reference {
+    fn bundled() -> Self {
+        Self {
+            order: ["manifest.rdf", "styles.xml", "meta.xml"]
+                .map(str::to_owned)
+                .to_vec(),
+            members: BTreeMap::from([("manifest.rdf".to_owned(), DEFAULT_RDF.as_bytes().to_vec())]),
+            styles: DEFAULT_STYLES.as_bytes().to_vec(),
+        }
+    }
+
+    fn open(bytes: &[u8]) -> Result<Self, FormatError> {
+        let invalid = |error: String| fail(format!("invalid ODT reference document: {error}"));
+        let mut package = Package::open(Cursor::new(bytes), PackageLimits::default())
+            .map_err(|error| invalid(error.to_string()))?;
+        let mimetype = package
+            .read("mimetype")
+            .map_err(|error| invalid(error.to_string()))?;
+        if mimetype != MIMETYPE.as_bytes() {
+            return Err(invalid("it is not an ODT package".into()));
+        }
+        let order: Vec<String> = package
+            .archive_order()
+            .filter(|name| !matches!(*name, "mimetype" | "content.xml" | "META-INF/manifest.xml"))
+            .map(str::to_owned)
+            .collect();
+        let styles = package
+            .read("styles.xml")
+            .map_err(|error| invalid(format!("no styles.xml: {error}")))?;
+        let mut members = BTreeMap::new();
+        for name in &order {
+            if !matches!(name.as_str(), "styles.xml" | "meta.xml") {
+                let bytes = package
+                    .read(name)
+                    .map_err(|error| invalid(error.to_string()))?;
+                members.insert(name.clone(), bytes);
+            }
+        }
+        Ok(Self {
+            order,
+            members,
+            styles,
+        })
+    }
+}
+
+/// Everything a text document consists of, ready to be packed or flattened.
+pub(crate) struct Parts {
+    content: String,
+    styles: String,
+    meta: String,
+    entries: Vec<Entry>,
+    formulas: Vec<String>,
+    reference: Reference,
+}
+
+pub(crate) fn build(
+    document: &Document,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+    embed: bool,
+) -> Result<Parts, FormatError> {
+    let reference = match &options.reference_doc {
+        Some(bytes) => {
+            context
+                .check_input_size(bytes.len())
+                .map_err(|error| fail(error.message))?;
+            Reference::open(bytes)?
+        }
+        None => Reference::bundled(),
+    };
+    let styles = StyleSheet::parse(&reference.styles, metadata::language(document))?;
+    let mut options = options.clone();
+    options.wrap = WrapMode::None;
+    let includes = Includes::read(&options)?;
+    let mut objects = PackagedObjects {
+        document,
+        context,
+        embed,
+        text_width: styles.text_width().unwrap_or(DEFAULT_TEXT_WIDTH),
+        entries: Vec::new(),
+        formulas: Vec::new(),
+        warnings: Vec::new(),
+    };
+    let metadata = metadata_with_formulas(&document.metadata, &mut objects)?;
+    let mut writer = ContentWriter::new(&options, &mut objects);
+    let body = standalone::body(
+        &mut writer,
+        &document.blocks,
+        &metadata,
+        &options,
+        &includes,
+    )?;
+    let content = standalone::document_content(&writer.automatic_styles(), &body);
+    let PackagedObjects {
+        entries,
+        formulas,
+        warnings,
+        context,
+        ..
+    } = objects;
+    for (code, warning) in warnings {
+        context.warn(code, warning, None);
+    }
+    let token_styles = match &options.syntax_highlighting {
+        SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic => String::new(),
+        SyntaxHighlighting::Style(name) => highlight_styles::token_styles(name),
+        _ => highlight_styles::token_styles("pygments"),
+    };
+    Ok(Parts {
+        content,
+        styles: styles
+            .with_token_styles(&token_styles)
+            .with_list_styles()
+            .serialize(),
+        meta: metadata::document_meta(document),
+        entries,
+        formulas,
+        reference,
+    })
+}
+
+/// Metadata whose math is already a formula object. Every field is converted,
+/// shown or not, because the objects are numbered in this order.
+fn metadata_with_formulas(
+    metadata: &BTreeMap<String, MetaValue>,
+    objects: &mut PackagedObjects<'_>,
+) -> Result<BTreeMap<String, MetaValue>, FormatError> {
+    fn convert_inlines(
+        inlines: &mut [Inline],
+        objects: &mut PackagedObjects<'_>,
+    ) -> Result<(), FormatError> {
+        for inline in inlines {
+            if let Inline::Math(kind, tex) = inline {
+                if let Some(formula) = objects.formula(*kind, tex)? {
+                    *inline = Inline::RawInline("opendocument".into(), formula);
+                }
+            } else if let Some(children) = crate::layout::blocks::children_mut(inline) {
+                convert_inlines(children, objects)?;
+            }
+        }
+        Ok(())
+    }
+    fn convert(
+        value: &mut MetaValue,
+        objects: &mut PackagedObjects<'_>,
+    ) -> Result<(), FormatError> {
+        match value {
+            MetaValue::Inlines(content) => convert_inlines(content, objects)?,
+            MetaValue::Blocks(blocks) => {
+                for block in blocks {
+                    if let Block::Para(content) | Block::Plain(content) = block {
+                        convert_inlines(content, objects)?;
+                    }
+                }
+            }
+            MetaValue::List(values) => {
+                for item in values {
+                    convert(item, objects)?;
+                }
+            }
+            MetaValue::Map(values) => {
+                for item in values.values_mut() {
+                    convert(item, objects)?;
+                }
+            }
+            MetaValue::Bool(_) | MetaValue::String(_) => {}
+        }
+        Ok(())
+    }
+    let mut metadata = metadata.clone();
+    for field in metadata.values_mut() {
+        convert(field, objects)?;
+    }
+    Ok(metadata)
+}
+
+fn guess_type(path: &str) -> &'static str {
+    let extension = path.rfind('.').map_or("", |dot| &path[dot..]);
+    match extension {
+        ".xml" => "application/xml",
+        ".rdf" => "application/rdf+xml",
+        ".txt" => "text/plain",
+        extension => media_type_for(extension).unwrap_or("application/octet-stream"),
+    }
+}
+
+impl Parts {
+    /// Package members by path, without the leading `mimetype`.
+    pub(crate) fn into_members(self) -> BTreeMap<String, Vec<u8>> {
+        let mut manifest = format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\">\n  <manifest:file-entry manifest:media-type=\"{MIMETYPE}\" manifest:full-path=\"/\" manifest:version=\"1.3\" />\n"
+        );
+        let mut declare = |media_type: &str, path: &str| {
+            let _ = writeln!(
+                manifest,
+                "  <manifest:file-entry manifest:media-type=\"{}\" manifest:full-path=\"{}\" />",
+                escape(media_type),
+                escape(path)
+            );
+        };
+        declare("application/xml", "content.xml");
+        for entry in self.entries.iter().rev() {
+            declare(&entry.media_type, &entry.path);
+        }
+        for path in &self.reference.order {
+            declare(guess_type(path), path);
+        }
+        for directory in self.formulas.iter().rev() {
+            // Pandoc declares a formula directory once for each of its parts.
+            for _ in 0..2 {
+                declare("application/vnd.oasis.opendocument.formula", directory);
+            }
+        }
+        manifest.push_str("</manifest:manifest>");
+        let mut members = self.reference.members;
+        members.insert("content.xml".into(), self.content.into_bytes());
+        members.insert("styles.xml".into(), self.styles.into_bytes());
+        members.insert("meta.xml".into(), self.meta.into_bytes());
+        members.insert("META-INF/manifest.xml".into(), manifest.into_bytes());
+        members.extend(
+            self.entries
+                .into_iter()
+                .map(|entry| (entry.path, entry.bytes)),
+        );
+        members
+    }
+
+    /// One XML document holding all parts.
+    pub(crate) fn flatten(self) -> Result<String, FormatError> {
+        let content = StyleSheet::parse(self.content.as_bytes(), None)?;
+        let styles = StyleSheet::parse(self.styles.as_bytes(), None)?;
+        let meta = StyleSheet::parse(self.meta.as_bytes(), None)?;
+        let settings = match self.reference.members.get("settings.xml") {
+            Some(bytes) => Some(StyleSheet::parse(bytes, None)?),
+            None => None,
+        };
+        let mut namespaces = BTreeMap::new();
+        for part in [&content, &styles, &meta].into_iter().chain(&settings) {
+            for (name, value) in &part.attributes {
+                if name.starts_with("xmlns") {
+                    namespaces.insert(name.clone(), value.clone());
+                }
+            }
+        }
+        let mut out = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document office:mimetype=\"{MIMETYPE}\" office:version=\"1.3\""
+        );
+        for (name, value) in &namespaces {
+            let _ = write!(out, " {name}=\"{}\"", escape_attribute(value));
+        }
+        out.push('>');
+        if let Some(meta) = meta.section("office:meta") {
+            meta.write(&mut out);
+        }
+        if let Some(settings) = settings
+            .as_ref()
+            .and_then(|settings| settings.section("office:settings"))
+        {
+            settings.write(&mut out);
+        }
+        for (name, first, second) in [
+            ("office:font-face-decls", &content, &styles),
+            ("office:styles", &styles, &content),
+            ("office:automatic-styles", &content, &styles),
+        ] {
+            let mut merged = first.section(name).cloned();
+            match (&mut merged, second.section(name)) {
+                (Some(section), Some(other)) => section.append_missing(other),
+                (None, Some(other)) => merged = Some(other.clone()),
+                _ => {}
+            }
+            if let Some(section) = merged {
+                section.write(&mut out);
+            }
+        }
+        for (part, name) in [(&styles, "office:master-styles"), (&content, "office:body")] {
+            if let Some(section) = part.section(name) {
+                section.write(&mut out);
+            }
+        }
+        out.push_str("</office:document>\n");
+        Ok(out)
+    }
+}
+
+/// A child element of a section with the text around it.
+#[derive(Clone)]
+enum Piece {
+    Text(String),
+    Element { name: Option<String>, xml: String },
+}
+
+#[derive(Clone)]
+struct Section {
+    tag: String,
+    attributes: String,
+    pieces: Vec<Piece>,
+}
+
+impl Section {
+    fn write(&self, out: &mut String) {
+        let _ = write!(out, "<{}{}", self.tag, self.attributes);
+        if self.pieces.is_empty() {
+            out.push_str(" />");
+            return;
+        }
+        out.push('>');
+        for piece in &self.pieces {
+            match piece {
+                Piece::Text(text) => out.push_str(text),
+                Piece::Element { xml, .. } => out.push_str(xml),
+            }
+        }
+        let _ = write!(out, "</{}>", self.tag);
+    }
+
+    /// Add the elements of another section whose names are not taken.
+    fn append_missing(&mut self, other: &Self) {
+        let names: BTreeSet<String> = self
+            .pieces
+            .iter()
+            .filter_map(|piece| match piece {
+                Piece::Element { name, .. } => name.clone(),
+                Piece::Text(_) => None,
+            })
+            .collect();
+        self.pieces.extend(
+            other
+                .pieces
+                .iter()
+                .filter(|piece| match piece {
+                    Piece::Element { name, .. } => {
+                        name.as_ref().is_none_or(|name| !names.contains(name))
+                    }
+                    Piece::Text(_) => false,
+                })
+                .cloned(),
+        );
+    }
+}
+
+/// An OpenDocument XML part split into the children of its root element.
+struct StyleSheet {
+    tag: String,
+    attributes: Vec<(String, String)>,
+    children: Vec<Result<Section, String>>,
+}
+
+fn escape_attribute(value: &str) -> String {
+    escape(value).replace('\'', "&#39;")
+}
+
+fn read_attributes(
+    start: &BytesStart<'_>,
+    reader: &XmlReader<&[u8]>,
+) -> Result<Vec<(String, String)>, FormatError> {
+    start
+        .attributes()
+        .map(|attribute| {
+            let attribute = attribute.map_err(|error| fail(error.to_string()))?;
+            let value = attribute
+                .decoded_and_normalized_value(XmlVersion::Implicit1_0, reader.decoder())
+                .map_err(|error| fail(error.to_string()))?;
+            Ok((
+                String::from_utf8_lossy(attribute.key.as_ref()).into_owned(),
+                value.into_owned(),
+            ))
+        })
+        .collect()
+}
+
+impl StyleSheet {
+    /// Split a part, declaring `language` wherever the part sets one.
+    fn parse(xml: &[u8], language: Option<(String, Option<String>)>) -> Result<Self, FormatError> {
+        let malformed = |error: String| fail(format!("malformed OpenDocument part: {error}"));
+        let mut reader = XmlReader::from_reader(xml);
+        reader.config_mut().trim_text(false);
+        let mut sheet = Self {
+            tag: String::new(),
+            attributes: Vec::new(),
+            children: Vec::new(),
+        };
+        let mut depth = 0usize;
+        loop {
+            let event = reader
+                .read_event()
+                .map_err(|error| malformed(error.to_string()))?;
+            let (mut xml, opens, name) = match &event {
+                Event::Start(start) | Event::Empty(start) => {
+                    let mut attributes = read_attributes(start, &reader)?;
+                    let tag = String::from_utf8_lossy(start.name().as_ref()).into_owned();
+                    let opens = matches!(event, Event::Start(_));
+                    if depth == 0 {
+                        if !opens || !sheet.tag.is_empty() {
+                            return Err(malformed("unexpected root element".into()));
+                        }
+                        sheet.tag = tag;
+                        sheet.attributes = attributes;
+                        depth = 1;
+                        continue;
+                    }
+                    if let Some((code, country)) = &language {
+                        for (name, value) in &mut attributes {
+                            match name.as_str() {
+                                "fo:language" => value.clone_from(code),
+                                "fo:country" => {
+                                    *value = country.clone().unwrap_or_default();
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    let name = attributes
+                        .iter()
+                        .find(|(name, _)| name == "style:name")
+                        .map(|(_, value)| value.clone());
+                    let mut written = String::new();
+                    for (name, value) in &attributes {
+                        let _ = write!(written, " {name}=\"{}\"", escape_attribute(value));
+                    }
+                    if depth == 1 {
+                        sheet.children.push(Ok(Section {
+                            tag,
+                            attributes: written,
+                            pieces: Vec::new(),
+                        }));
+                        depth += usize::from(opens);
+                        continue;
+                    }
+                    let close = if opens { ">" } else { " />" };
+                    (format!("<{tag}{written}{close}"), opens, name)
+                }
+                Event::End(end) => {
+                    depth = depth
+                        .checked_sub(1)
+                        .ok_or_else(|| malformed("unexpected closing tag".into()))?;
+                    if depth < 2 {
+                        continue;
+                    }
+                    (
+                        format!("</{}>", String::from_utf8_lossy(end.name().as_ref())),
+                        false,
+                        None,
+                    )
+                }
+                Event::Text(text) => (
+                    text.decode()
+                        .map_err(|error| malformed(error.to_string()))?
+                        .into_owned(),
+                    false,
+                    None,
+                ),
+                Event::CData(text) => (
+                    escape(
+                        &text
+                            .decode()
+                            .map_err(|error| malformed(error.to_string()))?,
+                    ),
+                    false,
+                    None,
+                ),
+                Event::GeneralRef(reference) => (
+                    format!(
+                        "&{};",
+                        reference
+                            .decode()
+                            .map_err(|error| malformed(error.to_string()))?
+                    ),
+                    false,
+                    None,
+                ),
+                Event::DocType(_) => return Err(malformed("DOCTYPE is not allowed".into())),
+                Event::Eof => break,
+                Event::Comment(_) | Event::PI(_) | Event::Decl(_) => continue,
+            };
+            let is_element = matches!(event, Event::Start(_) | Event::Empty(_));
+            match (depth, sheet.children.last_mut()) {
+                (0, _) => {}
+                (1, Some(Err(text))) => text.push_str(&xml),
+                (1, _) => sheet.children.push(Err(xml)),
+                (2, Some(Ok(section))) if is_element => {
+                    section.pieces.push(Piece::Element { name, xml });
+                }
+                (2, Some(Ok(section))) if matches!(event, Event::End(_)) => {
+                    if let Some(Piece::Element { xml: open, .. }) = section.pieces.last_mut() {
+                        // An element left without content closes itself.
+                        if open.ends_with('>') && !open.ends_with("/>") && !open[1..].contains('<')
+                        {
+                            open.truncate(open.len() - 1);
+                            open.push_str(" />");
+                            xml.clear();
+                        }
+                        open.push_str(&xml);
+                    }
+                }
+                (2, Some(Ok(section))) => match section.pieces.last_mut() {
+                    Some(Piece::Text(text)) => text.push_str(&xml),
+                    _ => section.pieces.push(Piece::Text(xml)),
+                },
+                (_, Some(Ok(section))) => {
+                    if let Some(Piece::Element { xml: open, .. }) = section.pieces.last_mut() {
+                        open.push_str(&xml);
+                    }
+                }
+                _ => return Err(malformed("misplaced content".into())),
+            }
+            if opens {
+                depth += 1;
+                if depth > MAX_XML_DEPTH {
+                    return Err(malformed("nesting exceeds the limit".into()));
+                }
+            }
+        }
+        if depth != 0 || sheet.tag.is_empty() {
+            return Err(malformed("unclosed element".into()));
+        }
+        Ok(sheet)
+    }
+
+    /// Width between the margins of the first page layout, in inches.
+    fn text_width(&self) -> Option<f64> {
+        let layouts = self.section("office:automatic-styles")?;
+        let xml = layouts.pieces.iter().find_map(|piece| match piece {
+            Piece::Element { xml, .. } if xml.contains("<style:page-layout-properties") => {
+                Some(xml.as_str())
+            }
+            _ => None,
+        })?;
+        let start = xml.find("<style:page-layout-properties")?;
+        let tag = &xml[start..start + xml[start..].find('>')?];
+        let inches = |name: &str| {
+            let (_, value) = tag.split_once(&format!(" {name}=\""))?;
+            Length::parse(value.split('"').next()?)?.inches()
+        };
+        Some(inches("fo:page-width")? - inches("fo:margin-left")? - inches("fo:margin-right")?)
+    }
+
+    fn section(&self, tag: &str) -> Option<&Section> {
+        self.children
+            .iter()
+            .flatten()
+            .find(|section| section.tag == tag)
+    }
+
+    fn with_token_styles(mut self, styles: &str) -> Self {
+        let section = self
+            .children
+            .iter_mut()
+            .flatten()
+            .find(|section| section.tag == "office:styles");
+        if let Some(section) = section
+            && !styles.is_empty()
+        {
+            section.pieces.push(Piece::Element {
+                name: None,
+                xml: styles.to_owned(),
+            });
+        }
+        self
+    }
+
+    /// Define the list paragraph styles that older reference documents lack.
+    fn with_list_styles(mut self) -> Self {
+        let Some(section) = self
+            .children
+            .iter_mut()
+            .flatten()
+            .find(|section| section.tag == "office:styles")
+        else {
+            return self;
+        };
+        let has = |section: &Section, wanted: &str| {
+            section.pieces.iter().any(
+                |piece| matches!(piece, Piece::Element { name: Some(name), .. } if name == wanted),
+            )
+        };
+        for (name, label, tight) in [
+            ("List_20_Bullet", "List Bullet", false),
+            ("List_20_Bullet_20_Tight", "List Bullet Tight", true),
+            ("List_20_Number", "List Number", false),
+            ("List_20_Number_20_Tight", "List Number Tight", true),
+        ] {
+            if has(section, name) {
+                continue;
+            }
+            let end = if tight {
+                "><style:paragraph-properties fo:margin-top=\"0in\" fo:margin-bottom=\"0in\" style:contextual-spacing=\"false\" /></style:style>"
+            } else {
+                " />"
+            };
+            section.pieces.push(Piece::Element {
+                name: Some(name.to_owned()),
+                xml: format!(
+                    "<style:style style:name=\"{name}\" style:display-name=\"{label}\" style:family=\"paragraph\" style:parent-style-name=\"List\" style:class=\"list\"{end}"
+                ),
+            });
+        }
+        self
+    }
+
+    fn serialize(&self) -> String {
+        let mut out = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><{}", self.tag);
+        for (name, value) in &self.attributes {
+            let _ = write!(out, " {name}=\"{}\"", escape_attribute(value));
+        }
+        out.push('>');
+        for child in &self.children {
+            match child {
+                Ok(section) => section.write(&mut out),
+                Err(text) => out.push_str(text),
+            }
+        }
+        let _ = write!(out, "</{}>", self.tag);
+        out
+    }
+}

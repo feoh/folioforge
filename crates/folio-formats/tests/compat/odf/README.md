@@ -1,0 +1,14 @@
+# OpenDocument fixtures
+
+Everything here was written for Folioforge; nothing comes from Pandoc's own
+tests or data files.
+
+`writer/`: documents in Pandoc JSON, serialized by pinned Pandoc 3.14 from
+Folioforge-authored Markdown and native sources. The images are synthetic
+headers with a few bytes of data. `styles.odt` packs Folioforge's bundled
+`reference/odt-styles.xml`; the cases give it to both tools as
+`--reference-doc`, so that every package member can be compared exactly. Only
+the conversion times in `meta.xml` are masked.
+
+`reader/`: flat OpenDocument text exercising one group of features each. The
+`.expected.json` files record what pinned Pandoc 3.14 reads from them.

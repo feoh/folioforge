@@ -73,6 +73,8 @@ impl From<zip::result::ZipError> for PackageError {
 pub struct Package<R: Read + Seek> {
     archive: ZipArchive<R>,
     names: BTreeSet<String>,
+    /// Member names in central-directory order.
+    order: Vec<String>,
     limits: PackageLimits,
     total_read: u64,
 }
@@ -90,6 +92,7 @@ impl<R: Read + Seek> Package<R> {
             return Err(PackageError::Limit("member count"));
         }
         let mut names = BTreeSet::new();
+        let mut order = Vec::new();
         for i in 0..archive.len() {
             let member = archive.by_index(i)?;
             let raw_name = member.name();
@@ -103,10 +106,12 @@ impl<R: Read + Seek> Package<R> {
             if !names.insert(name.clone()) {
                 return Err(PackageError::DuplicateName(name));
             }
+            order.push(name);
         }
         Ok(Self {
             archive,
             names,
+            order,
             limits,
             total_read: 0,
         })
@@ -116,6 +121,10 @@ impl<R: Read + Seek> Package<R> {
     }
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().map(String::as_str)
+    }
+    /// Member names in the order the archive lists them.
+    pub fn archive_order(&self) -> impl Iterator<Item = &str> {
+        self.order.iter().map(String::as_str)
     }
     pub(crate) fn reset_read_total(&mut self) {
         self.total_read = 0;

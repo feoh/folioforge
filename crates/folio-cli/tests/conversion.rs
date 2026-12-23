@@ -337,7 +337,7 @@ fn syntax_highlighting_options_reject_writers_without_native_renderers() {
     );
     assert!(!output.status.success());
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("supported only for HTML, LaTeX and DOCX")
+        String::from_utf8_lossy(&output.stderr).contains("options are not supported by the")
     );
     assert!(output.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
@@ -2684,7 +2684,7 @@ fn unsupported_conversion_options_fail_explicitly() {
     assert!(!unsupported_reference.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported_reference.stderr)
-            .contains("--reference-doc is only supported when writing odt or docx")
+            .contains("--reference-doc is only supported when writing odt, fodt or docx")
     );
     assert!(unsupported_reference.stdout.is_empty());
     let target = "pptx";
@@ -2705,7 +2705,7 @@ fn unsupported_conversion_options_fail_explicitly() {
     );
     assert!(
         String::from_utf8_lossy(&unavailable_office_target.stderr)
-            .contains("--reference-doc is only supported when writing odt or docx"),
+            .contains("--reference-doc is only supported when writing odt, fodt or docx"),
         "{target}: {}",
         String::from_utf8_lossy(&unavailable_office_target.stderr)
     );

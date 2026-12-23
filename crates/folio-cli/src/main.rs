@@ -108,7 +108,7 @@ const OPTION_HELP: &[&str] = &[
     "      --toc-depth N        Heading depth for the table of contents (default: 3)",
     "      --slide-level N      Slide heading level for slide-capable writers (0-6)",
     "      --template FILE     Use a custom standalone template",
-    "      --reference-doc FILE Use a local reference document when writing ODT or DOCX",
+    "      --reference-doc FILE Use a local reference document when writing ODT, FODT or DOCX",
     "      --track-changes MODE DOCX readers apply accept, reject, or all; ODT readers and writers accept a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
@@ -1784,10 +1784,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
                     .and_then(|path| path.extension().and_then(|extension| extension.to_str()))
             });
         if requested.is_some_and(|format| {
-            !format.eq_ignore_ascii_case("odt") && !format.eq_ignore_ascii_case("docx")
+            !["odt", "fodt", "docx"]
+                .iter()
+                .any(|supported| format.eq_ignore_ascii_case(supported))
         }) {
             return Err(format!(
-                "--reference-doc is only supported when writing odt or docx (requested output {:?} is unavailable or unsupported)",
+                "--reference-doc is only supported when writing odt, fodt or docx (requested output {:?} is unavailable or unsupported)",
                 requested.unwrap()
             ));
         }
@@ -1941,7 +1943,17 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         && cli.include_before_body.is_empty()
         && cli.include_after_body.is_empty()
         && cli.language.is_none();
+    // These accept text to include but build the surrounding document
+    // themselves instead of from a template.
+    let assembled_package = matches!(
+        to.0.as_str(),
+        "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3"
+    ) && cli.template.is_none()
+        && cli.data_dir.is_none()
+        && cli.variables.is_empty()
+        && cli.language.is_none();
     if template_requested
+        && !assembled_package
         && !matches!(
             to.0.as_str(),
             "plain"
@@ -1988,9 +2000,9 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
 
     // Project the CLI's shared format syntax onto direction-specific adapter
     // settings, while keeping template context in its own pass-owned type.
-    if cli.reference_doc.is_some() && to.0 != "odt" && to.0 != "docx" {
+    if cli.reference_doc.is_some() && !matches!(to.0.as_str(), "odt" | "fodt" | "docx") {
         return Err(format!(
-            "--reference-doc is only supported when writing odt or docx (requested output {:?} is unavailable or unsupported)",
+            "--reference-doc is only supported when writing odt, fodt or docx (requested output {:?} is unavailable or unsupported)",
             to.0
         ));
     }

@@ -6,7 +6,11 @@
     "input": "compat/3.14/odf-readers/tab-options.fodt",
     "json_document": "compat/3.14/odf-readers/tab-options.expected.json",
     "compare_as": "json",
-    "feature_ids": ["fodt-reader", "tab-options-noop-default", "literal-tab-in-paragraph"],
+    "feature_ids": [
+      "fodt-reader",
+      "tab-options-noop-default",
+      "literal-tab-in-paragraph"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -17,9 +21,16 @@
     "writer": "json",
     "input": "compat/3.14/odf-readers/tab-options.fodt",
     "json_document": "compat/3.14/odf-readers/tab-options.expected.json",
-    "reader_options": ["--preserve-tabs", "--tab-stop=2"],
+    "reader_options": [
+      "--preserve-tabs",
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["fodt-reader", "tab-options-noop-preserve", "tab-options-noop-width-2"],
+    "feature_ids": [
+      "fodt-reader",
+      "tab-options-noop-preserve",
+      "tab-options-noop-width-2"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,9 +41,16 @@
     "writer": "json",
     "input": "compat/3.14/odf-readers/tab-options.fodt",
     "json_document": "compat/3.14/odf-readers/tab-options.expected.json",
-    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "reader_options": [
+      "--preserve-tabs=false",
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["fodt-reader", "tab-options-noop-explicit-false", "tab-options-noop-width-8"],
+    "feature_ids": [
+      "fodt-reader",
+      "tab-options-noop-explicit-false",
+      "tab-options-noop-width-8"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -44,7 +62,15 @@
     "input": "compat/3.14/odf-readers/rich.fodt",
     "json_document": "compat/3.14/odf-readers/rich.expected.json",
     "compare_as": "json",
-    "feature_ids": ["heading", "paragraph", "lists", "table-spans", "notes", "images", "shared-content"],
+    "feature_ids": [
+      "heading",
+      "paragraph",
+      "lists",
+      "table-spans",
+      "notes",
+      "images",
+      "shared-content"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -56,7 +82,10 @@
     "input": "compat/3.14/odf-readers/comprehensive.fodt",
     "json_document": "compat/3.14/odf-readers/comprehensive.expected.json",
     "compare_as": "json",
-    "feature_ids": ["fodt-reader", "office-text-subtree"],
+    "feature_ids": [
+      "fodt-reader",
+      "office-text-subtree"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -68,7 +97,15 @@
     "input": "tests/compat/flatodf/reader/field-notes.fodt",
     "json_document": "tests/compat/flatodf/reader/field-notes.expected.json",
     "compare_as": "json",
-    "feature_ids": ["fodt-reader", "styled-text", "nested-lists", "tables", "image-targets", "whitespace", "metadata-reference-limit"],
+    "feature_ids": [
+      "fodt-reader",
+      "styled-text",
+      "nested-lists",
+      "tables",
+      "image-targets",
+      "whitespace",
+      "metadata-reference-limit"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -80,7 +117,11 @@
     "input": "tests/compat/flatodf/reader/embedded-image.fodt",
     "json_document": "tests/compat/flatodf/reader/embedded-image.expected.json",
     "compare_as": "json",
-    "feature_ids": ["fodt-reader", "embedded-binary-image", "registered-media"],
+    "feature_ids": [
+      "fodt-reader",
+      "embedded-binary-image",
+      "registered-media"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -92,7 +133,216 @@
     "input": "tests/compat/flatodf/reader/minimal.fodt",
     "json_document": "tests/compat/flatodf/reader/minimal.expected.json",
     "compare_as": "json",
-    "feature_ids": ["fodt-reader", "minimal-document", "empty-office-text"],
+    "feature_ids": [
+      "fodt-reader",
+      "minimal-document",
+      "empty-office-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-text-properties",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/text-properties.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/text-properties.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "style-differences",
+      "font-weight",
+      "vertical-position",
+      "fields",
+      "references",
+      "citations",
+      "notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-enclosing-styles",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/enclosing-styles.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/enclosing-styles.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "default-styles",
+      "code-style"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-paragraph-styles",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/paragraph-styles.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/paragraph-styles.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "quotations",
+      "preformatted-paragraphs",
+      "heading-identifiers",
+      "bookmarks",
+      "sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-list-levels",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/list-levels.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/list-levels.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "list-styles",
+      "list-numbering",
+      "nested-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-list-tightness",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/list-tightness.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/list-tightness.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "tight-items",
+      "continued-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-list-counters",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/list-counters.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/list-counters.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "continued-numbering",
+      "figures"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-list-fallbacks",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/list-fallbacks.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/list-fallbacks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "list-styles",
+      "preformatted-runs",
+      "row-layout"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-table-grids",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/table-grids.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/table-grids.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "table-spans",
+      "repeated-cells",
+      "header-rows",
+      "nested-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-frames",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/frames.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/frames.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "images",
+      "text-boxes",
+      "formula-objects"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-fields",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/fields.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/fields.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "text-fields",
+      "ruby"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-indentation",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/indentation.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/indentation.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "quotation-threshold"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-odf-unicode-text",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/unicode-text.fodt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/unicode-text.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "fodt-reader",
+      "identifiers",
+      "whitespace",
+      "decoded-entities"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
