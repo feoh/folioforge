@@ -1,6 +1,6 @@
 //! PresentationML to the document model: a heading for each slide, then the
 //! content of its shapes in file order.
-mod graphics;
+pub(crate) mod graphics;
 mod tables;
 #[cfg(test)]
 mod tests;

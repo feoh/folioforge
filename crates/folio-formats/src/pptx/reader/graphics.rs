@@ -63,7 +63,7 @@ impl Slides<'_> {
                     None => None,
                 };
                 let block = match chart {
-                    Some(chart) => self.chart(&chart)?,
+                    Some(chart) => chart_tables(&chart, &mut self.cells)?,
                     None => None,
                 };
                 output.push(
@@ -73,102 +73,6 @@ impl Slides<'_> {
             _ => output.push(placeholder_text(format!("[Graphic: other: {uri}]"))),
         }
         Ok(())
-    }
-
-    /// The data of a chart, or `None` if it has no series with values.
-    fn chart(&mut self, root: &Element) -> Result<Option<Block>, String> {
-        let Some(chart) = root.child("c:chart") else {
-            return Ok(None);
-        };
-        let plots: Vec<(&str, &Element)> = chart
-            .child("c:plotArea")
-            .into_iter()
-            .flat_map(Element::elements)
-            .filter_map(|plot| {
-                let kind = plot.name.strip_prefix("c:")?.strip_suffix("Chart")?;
-                Some((kind, plot))
-            })
-            .collect();
-        let mut series = Vec::new();
-        let all = plots.iter().flat_map(|(_, plot)| named(plot, "c:ser"));
-        for (index, source) in all.enumerate() {
-            if let Some(found) = self.series(source, index + 1)? {
-                series.push(found);
-            }
-        }
-        if series.is_empty() {
-            return Ok(None);
-        }
-        let caption = chart
-            .child("c:title")
-            .map(chart_title)
-            .filter(|title| !title.is_empty())
-            .map(|title| vec![Block::Plain(title)])
-            .unwrap_or_default();
-        let mut kinds: Vec<&str> = Vec::new();
-        for (kind, _) in &plots {
-            if !kinds.contains(kind) {
-                kinds.push(kind);
-            }
-        }
-        // Series share a table only if all of them have the same categories.
-        let is_uniform = series
-            .iter()
-            .all(|other| other.categories == series[0].categories);
-        let tables = series
-            .chunks(if is_uniform { series.len() } else { 1 })
-            .map(|group| series_table(group, caption.clone()))
-            .collect();
-        Ok(Some(Block::Div(
-            attr(&["chart"], "type", &kinds.join(" ")),
-            tables,
-        )))
-    }
-
-    fn series(&mut self, source: &Element, number: usize) -> Result<Option<Series>, String> {
-        let points = |names: [&str; 2]| {
-            names
-                .iter()
-                .find_map(|name| source.child(name))
-                .map(cached_points)
-                .unwrap_or_default()
-        };
-        let labels = points(["c:cat", "c:xVal"]);
-        let mut values = points(["c:val", "c:yVal"]);
-        if values.is_empty() {
-            return Ok(None);
-        }
-        let last = labels.keys().chain(values.keys()).max().copied();
-        let count = last.map_or(0, |last| last.saturating_add(1));
-        self.cells = self
-            .cells
-            .checked_sub(count)
-            .ok_or("charts hold more points than the limit allows")?;
-        let name = match source.child("c:tx") {
-            Some(name) => {
-                let cached = cached_points(name);
-                if cached.is_empty() {
-                    name.child("c:v").map(Element::text).unwrap_or_default()
-                } else {
-                    cached.into_values().collect::<Vec<_>>().join(" ")
-                }
-            }
-            None => format!("Series{number}"),
-        };
-        Ok(Some(Series {
-            name,
-            categories: (0..count)
-                .map(|index| {
-                    labels
-                        .get(&index)
-                        .cloned()
-                        .unwrap_or_else(|| (index + 1).to_string())
-                })
-                .collect(),
-            values: (0..count)
-                .map(|index| values.remove(&index).unwrap_or_default())
-                .collect(),
-        }))
     }
 
     /// A SmartArt diagram: each node with children, followed by them.
@@ -250,8 +154,106 @@ impl Slides<'_> {
 
 struct Series {
     name: String,
+    has_values: bool,
     categories: Vec<String>,
     values: Vec<String>,
+}
+
+/// The data of a chart, or `None` if it has no series with values.
+/// Its points count against `cells`.
+pub(crate) fn chart_tables(root: &Element, cells: &mut usize) -> Result<Option<Block>, String> {
+    let Some(chart) = root.child("c:chart") else {
+        return Ok(None);
+    };
+    let plots: Vec<(&str, &Element)> = chart
+        .child("c:plotArea")
+        .into_iter()
+        .flat_map(Element::elements)
+        .filter_map(|plot| {
+            let kind = plot.name.strip_prefix("c:")?.strip_suffix("Chart")?;
+            Some((kind, plot))
+        })
+        .collect();
+    let mut series = Vec::new();
+    let all = plots.iter().flat_map(|(_, plot)| named(plot, "c:ser"));
+    for (index, source) in all.enumerate() {
+        series.push(read_series(source, index + 1, cells)?);
+    }
+    if !series.iter().any(|series| series.has_values) {
+        return Ok(None);
+    }
+    let caption = chart
+        .child("c:title")
+        .map(chart_title)
+        .filter(|title| !title.is_empty())
+        .map(|title| vec![Block::Plain(title)])
+        .unwrap_or_default();
+    let mut kinds: Vec<&str> = Vec::new();
+    for (kind, _) in &plots {
+        if !kinds.contains(kind) {
+            kinds.push(kind);
+        }
+    }
+    // Series share a table only if all of them have the same categories.
+    let is_uniform = series
+        .iter()
+        .all(|other| other.categories == series[0].categories);
+    let tables = series
+        .chunks(if is_uniform { series.len() } else { 1 })
+        .map(|group| series_table(group, caption.clone()))
+        .collect();
+    Ok(Some(Block::Div(
+        attr(&["chart"], "type", &kinds.join(" ")),
+        tables,
+    )))
+}
+
+fn read_series(
+    source: &Element,
+    number: usize,
+    cells: &mut usize,
+) -> Result<Series, String> {
+    let points = |names: [&str; 2]| {
+        names
+            .iter()
+            .find_map(|name| source.child(name))
+            .map(cached_points)
+            .unwrap_or_default()
+    };
+    let labels = points(["c:cat", "c:xVal"]);
+    let mut values = points(["c:val", "c:yVal"]);
+    let has_values = !values.is_empty();
+    let last = labels.keys().chain(values.keys()).max().copied();
+    let count = last.map_or(0, |last| last.saturating_add(1));
+    *cells = cells
+        .checked_sub(count)
+        .ok_or("charts hold more points than the limit allows")?;
+    let name = match source.child("c:tx") {
+        Some(name) => {
+            let cached = cached_points(name);
+            if cached.is_empty() {
+                name.child("c:v").map(Element::text).unwrap_or_default()
+            } else {
+                cached.into_values().collect::<Vec<_>>().join(" ")
+            }
+        }
+        None => format!("Series{number}"),
+    };
+    Ok(Series {
+        name,
+        has_values,
+        categories: (0..count)
+            .map(|index| {
+                labels
+                    .get(&index)
+                    .cloned()
+                    .unwrap_or_else(|| (index + 1).to_string())
+            })
+            .collect(),
+        values: (0..count)
+            .map(|index| values.remove(&index).unwrap_or_default())
+            .collect(),
+    })
 }
 
 /// Values that a chart keeps from its workbook, by index. Of a label with

@@ -4,7 +4,9 @@ mod values;
 
 use self::values::{DateFormat, parse_number, print_number};
 use crate::{
+    docx::xml,
     office_parts::OfficeParts,
+    pptx::reader::graphics::chart_tables,
     registry::{FormatError, FormatOptions, Reader},
     xml_tree::{Element, words},
 };
@@ -147,8 +149,50 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, String> 
         document
             .blocks
             .extend(sheet_table(&worksheet, &workbook, &mut budget)?);
+        document
+            .blocks
+            .extend(sheet_charts(part, &mut parts, &mut budget)?);
     }
     Ok(document)
+}
+
+/// Charts of the drawing that belongs to a sheet, as tables of their data.
+/// Like Pandoc, this leaves out parts that are missing or malformed.
+fn sheet_charts(
+    sheet: &str,
+    parts: &mut OfficeParts<'_>,
+    budget: &mut CellBudget,
+) -> Result<Vec<Block>, String> {
+    let relationships = parts.relationships(sheet)?;
+    let Some(drawing) = relationships.by_kind("drawing") else {
+        return Ok(Vec::new());
+    };
+    let Ok(Some(root)) = parts.normalized_part(&drawing.target) else {
+        return Ok(Vec::new());
+    };
+    let relationships = parts.relationships(&drawing.target)?;
+    let mut references = Vec::new();
+    chart_references(&root, &mut references);
+    let mut charts = Vec::new();
+    for reference in references {
+        let Some(relationship) = relationships.by_id(reference) else {
+            continue;
+        };
+        if let Ok(Some(chart)) = parts.normalized_part(&relationship.target) {
+            charts.extend(chart_tables(&chart, &mut budget.cells)?);
+        }
+    }
+    Ok(charts)
+}
+
+/// Relationships of the charts anywhere in a drawing, in document order.
+fn chart_references<'a>(element: &'a xml::Element, references: &mut Vec<&'a str>) {
+    if element.name.rsplit(':').next() == Some("chart") {
+        references.extend(element.attr("r:id"));
+    }
+    for child in element.elements() {
+        chart_references(child, references);
+    }
 }
 
 /// Children without a namespace prefix, the only ones that Pandoc looks at
