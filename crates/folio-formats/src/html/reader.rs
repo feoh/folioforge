@@ -4,6 +4,7 @@ mod builder;
 mod elements;
 mod inlines;
 mod parser;
+mod smart;
 mod tables;
 
 use super::tags::{Tag, tokenize};
@@ -31,6 +32,7 @@ impl Reader for HtmlReader {
                 | "native_divs"
                 | "native_spans"
                 | "raw_html"
+                | "smart"
                 | "tex_math_dollars"
                 | "tex_math_double_backslash"
                 | "tex_math_single_backslash"
