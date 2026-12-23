@@ -269,6 +269,9 @@ pub(super) fn render(tags: &[Tag]) -> String {
                 for (name, value) in &open.attributes {
                     output.push(' ');
                     output.push_str(name);
+                    if value.is_empty() {
+                        continue;
+                    }
                     output.push_str("=\"");
                     output.push_str(&super::markup::escape_text(value).replace('"', "&quot;"));
                     output.push('"');

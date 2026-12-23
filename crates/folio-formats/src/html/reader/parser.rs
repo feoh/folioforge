@@ -499,6 +499,9 @@ impl<'a> Parser<'a> {
         {
             return Some(vec![Block::LineBlock(self.line_block()?)]);
         }
+        if !self.has_extension("native_divs") && !open.has_role("doc-endnotes") {
+            return None;
+        }
         let mut blocks = self.blocks_until_end_of(&open.name);
         if open.has_role("doc-endnotes") {
             blocks.retain(|block| {
