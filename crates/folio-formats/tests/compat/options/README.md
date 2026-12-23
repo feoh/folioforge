@@ -24,6 +24,8 @@ Nothing here comes from Pandoc's tests.
 
 `epub-identifiers.json` and `epub-identifiers-digits.json` were made from Markdown written for Folioforge, read without `auto_identifiers`, and stored as the pinned Pandoc JSON. They cover the identifiers that the EPUB writers make from titles under `gfm_auto_identifiers` and `ascii_identifiers`.
 
+`empty-links.json` was written for Folioforge as JSON. It covers links without text, or with a text that only looks empty, to places within and outside the document.
+
 `table-heads-and-feet.json` was written for Folioforge as JSON. It covers tables with several rows in the head, a foot, line breaks in cells and cells that end in a space.
 
 `element-citations.json` was made from Markdown written for Folioforge; its works are invented. It covers references as `element-citation` elements in JATS. `reference-list-without-references.json` was made the same way: without references, the list keeps its text.

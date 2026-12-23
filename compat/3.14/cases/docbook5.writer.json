@@ -222,5 +222,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-links-without-text",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/options/empty-links.json",
+    "json_document": "crates/folio-formats/tests/compat/options/empty-links.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "internal-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

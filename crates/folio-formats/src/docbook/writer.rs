@@ -698,7 +698,11 @@ impl DocBook<'_> {
             return;
         }
         let (tag, address) = match (target.url.strip_prefix('#'), self.version) {
-            (Some(fragment), _) => ("link", attribute("linkend", self.prefixed_id(fragment))),
+            // Without a text of its own, the reference takes the target's.
+            (Some(fragment), _) => (
+                if label.is_empty() { "xref" } else { "link" },
+                attribute("linkend", self.prefixed_id(fragment)),
+            ),
             (None, DocBookVersion::V4) => ("ulink", attribute("url", target.url.as_str())),
             (None, DocBookVersion::V5) => ("link", attribute("xlink:href", target.url.as_str())),
         };
