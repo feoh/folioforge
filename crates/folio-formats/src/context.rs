@@ -57,7 +57,14 @@ struct Renderer<'a> {
     enumerations: usize,
     error: Option<FormatError>,
 }
-template::fragment_writer!(Renderer<'_>);
+impl template::FragmentWriter for Renderer<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines).chomp().into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::blocks(self, blocks).into())
+    }
+}
 
 impl Renderer<'_> {
     /// Blocks at document level, where headings open sections that last until
@@ -226,8 +233,10 @@ impl Renderer<'_> {
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
         let is_numbered = has_class(attr, "numberLines") || has_class(attr, "number-lines");
         let tokens = self.tokens(attr, text);
-        if self.options.syntax_highlighting == SyntaxHighlighting::None
-            || tokens.is_none() && !is_numbered
+        if matches!(
+            self.options.syntax_highlighting,
+            SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+        ) || tokens.is_none() && !is_numbered
         {
             return Doc::from("\\starttyping")
                 .then(Doc::cr())
@@ -256,7 +265,10 @@ impl Renderer<'_> {
         match crate::highlight::tokenize(language, text) {
             Ok(tokens) => {
                 self.highlights |= tokens.is_some()
-                    && self.options.syntax_highlighting != SyntaxHighlighting::None;
+                    && !matches!(
+                        self.options.syntax_highlighting,
+                        SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+                    );
                 tokens
             }
             Err(message) => {
@@ -436,8 +448,10 @@ impl Renderer<'_> {
             Inline::Quoted(QuoteType::DoubleQuote, children) => self.command("quotation", children),
             Inline::Cite(_, children) => self.inlines(children),
             Inline::Code(attr, text) => {
-                if self.options.syntax_highlighting != SyntaxHighlighting::None
-                    && let Some(tokens) = self.tokens(attr, text)
+                if !matches!(
+                    self.options.syntax_highlighting,
+                    SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+                ) && let Some(tokens) = self.tokens(attr, text)
                 {
                     return Doc::text(&format!("\\highlight{{{}}}", highlighted_line(&tokens)));
                 }
@@ -455,9 +469,12 @@ impl Renderer<'_> {
             Inline::Link(_, children, target) => self.link(children, &target.url),
             Inline::Image(attr, _, target) => Doc::text(&image(attr, &target.url)),
             Inline::Note(content) => {
-                let body = self.blocks(content).chomp().nest(2);
+                let mut body = self.blocks(content).chomp().nest(2);
                 // Verbatim text cannot be the argument of a command.
                 if content.iter().any(contains_code) {
+                    if self.highlights && matches!(content.last(), Some(Block::CodeBlock(..))) {
+                        body.push(Doc::cr());
+                    }
                     body.inside("\\startbuffer ", "\\stopbuffer\\footnote{\\getbuffer}")
                 } else {
                     body.inside("\\footnote{", "}")
@@ -505,7 +522,7 @@ fn joined(arguments: Vec<Doc>) -> Doc {
 }
 
 fn is_unlisted(attr: &Attr) -> bool {
-    has_class(attr, "unnumbered") && has_class(attr, "unlisted")
+    has_class(attr, "unlisted")
 }
 
 fn section_name(division: Option<TopLevelDivision>, level: i64, attr: &Attr) -> String {
@@ -599,7 +616,7 @@ fn references(blocks: &[Block]) -> Option<&Attr> {
         blocks,
         &mut |block| {
             if let Block::Div(attr, _) = block
-                && (attr.identifier == "refs" || has_class(attr, "csl-bib-body"))
+                && attr.identifier == "refs"
             {
                 found.get_or_insert(attr);
             }

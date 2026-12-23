@@ -369,7 +369,8 @@ pub fn table_of_contents(document: &Document, options: &FormatOptions) -> Block 
     )
     .into_iter()
     .filter(|entry| {
-        !entry.unlisted
+        // A number brings an unlisted heading back.
+        !(entry.unlisted && entry.number.is_none())
             && usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
     })
     .collect::<Vec<_>>();

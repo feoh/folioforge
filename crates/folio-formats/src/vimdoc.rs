@@ -155,8 +155,11 @@ impl Renderer {
                             }
                             title => title,
                         };
-                        label.push_str(&self.inlines(title).render(None));
-                        let tag = format!("|{}{}|", self.prefix, target.trim_start_matches('#'));
+                        label.push_str(&crate::plain::inline_text(title));
+                        let tag = match target.trim_start_matches('#') {
+                            "" => String::new(),
+                            target => format!("|{}{target}|", self.prefix),
+                        };
                         lines.push(self.contents_line(&label, &tag));
                     }
                     Block::BulletList(items) => self.contents(items, depth + 1, numbered, lines),
@@ -175,7 +178,9 @@ impl Renderer {
         }
         let kept = free.saturating_sub(FEWEST_DOTS);
         let label: String = label.chars().take(kept).collect();
-        format!("{label}... {tag}")
+        let label = label.trim_end();
+        let dots = free.saturating_sub(label.chars().count());
+        format!("{label}{} {tag}", ".".repeat(dots))
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {

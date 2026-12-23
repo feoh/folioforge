@@ -2,7 +2,7 @@
 pub(crate) mod reader;
 
 use crate::highlight::Token;
-use crate::latex::engine::{has_class, token_lines};
+use crate::latex::engine::{attribute, has_class, token_lines};
 use crate::layout::blocks::{extension, wrap_columns};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
 use crate::template::{self, TemplateContext};
@@ -62,6 +62,23 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
         let definitions = crate::highlight::preamble::typst(name);
         variables.define("highlighting-definitions", definitions);
     }
+    crate::xml_doc::walk_blocks(
+        &document.blocks,
+        &mut |block| {
+            if let Block::Div(attr, _) = block
+                && has_class(attr, "csl-bib-body")
+            {
+                variables.define("csl-settings", true);
+                if has_class(attr, "hanging-indent") {
+                    variables.define("csl-hanging-indent", "1.5em");
+                }
+                if let Some(spacing) = attribute(attr, "entry-spacing") {
+                    variables.define("csl-entry-spacing", format!("{spacing}em"));
+                }
+            }
+        },
+        &mut |_| {},
+    );
     variables.define("page-numbering", "1");
     variables.define("table-caption-position", "top");
     variables.define("figure-caption-position", "bottom");
@@ -269,7 +286,8 @@ impl Renderer {
             title.inside(format!("#heading({options})["), "]")
         } else {
             let marks = "=".repeat(usize::try_from(level).unwrap_or(1).clamp(1, 512));
-            Doc::from(format!("{marks} ")).then(title)
+            // The line end closes the heading.
+            Doc::from(format!("{marks} ")).then(title.nowrap())
         };
         heading.above(label(&attr.identifier))
     }
