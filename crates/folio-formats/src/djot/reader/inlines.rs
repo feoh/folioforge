@@ -11,6 +11,10 @@
 //! up as.
 use super::ast::{Container, Inline, InlineKind, Target};
 use super::attr::{self, Attr};
+use std::collections::BTreeMap;
+
+/// Containers allowed inside one another; later passes recurse once per level.
+const MAX_DEPTH: usize = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Delim {
@@ -95,18 +99,26 @@ struct Parser {
     pieces: Vec<Piece>,
     /// Indices into `pieces` of openers still waiting for a closer.
     openers: Vec<usize>,
+    /// Nesting depth of the containers in `pieces`, by index.
+    depths: BTreeMap<usize, usize>,
+    too_deep: bool,
 }
 
 /// Parse the inline content of a paragraph, heading, caption or cell.
-pub(super) fn parse(text: &str) -> Vec<Inline> {
+pub(super) fn parse(text: &str) -> Result<Vec<Inline>, String> {
     let mut parser = Parser {
         chars: text.chars().collect(),
         pos: 0,
         pieces: Vec::new(),
         openers: Vec::new(),
+        depths: BTreeMap::new(),
+        too_deep: false,
     };
     parser.run();
-    resolve(parser.pieces)
+    if parser.too_deep {
+        return Err(format!("inline nesting exceeds {MAX_DEPTH} levels"));
+    }
+    Ok(resolve(parser.pieces))
 }
 
 fn is_special(ch: char) -> bool {
@@ -202,6 +214,10 @@ impl Parser {
         self.openers.truncate(slot);
         let content: Vec<Piece> = self.pieces.drain(index + 1..).collect();
         self.pieces.truncate(index);
+        let inner = self.depths.split_off(&index);
+        let depth = 1 + inner.into_values().max().unwrap_or(0);
+        self.too_deep |= depth > MAX_DEPTH;
+        self.depths.insert(index, depth);
         resolve(content)
     }
 
@@ -211,7 +227,7 @@ impl Parser {
     }
 
     fn run(&mut self) {
-        while let Some(ch) = self.peek(0) {
+        while let Some(ch) = self.peek(0).filter(|_| !self.too_deep) {
             match ch {
                 '\\' => self.escape(),
                 '\n' => {
