@@ -1,16 +1,22 @@
-//! Bounded reader for Jupyter's nbformat JSON representation.
+//! Reader for Jupyter's nbformat 3 and 4 JSON.
+use super::images::for_each_image;
 use super::json::{self, JsonValue};
+use super::output;
 use crate::markdown::{MarkdownOptions, parse as parse_markdown};
 use crate::md::reader::normalize_source;
-use crate::registry::{FormatError, FormatOptions, IpynbOutput, Reader};
+use crate::registry::{FormatError, FormatOptions, Reader};
+use base64::Engine;
+use folio_core::model::DiagnosticCode;
 use folio_core::model::{Attr, Block, Document, Inline, MediaReference, MetaValue, Target};
-use folio_core::resource::{ConversionContext, ResolvedResource};
+use folio_core::resource::{ConversionContext, validate_media_name};
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
 
 const FORMAT: &str = "ipynb";
 const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_CELLS: usize = 100_000;
+
+type Object = BTreeMap<String, JsonValue>;
 
 pub struct IpynbReader;
 
@@ -26,402 +32,366 @@ impl Reader for IpynbReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         if source.len() > MAX_SOURCE_BYTES {
-            return Err(FormatError::new(
-                FORMAT,
-                "notebook exceeds the 32 MiB limit",
-            ));
+            return Err(invalid("notebook exceeds the 32 MiB limit"));
         }
         let source = std::str::from_utf8(source)
-            .map_err(|error| FormatError::new(FORMAT, format!("input is not UTF-8: {error}")))?;
-        let notebook = json::parse(source).map_err(|error| FormatError::new(FORMAT, error))?;
-        let notebook = as_object(&notebook, "notebook")?;
-        let cells = notebook
-            .get("cells")
-            .ok_or_else(|| invalid("missing cells array"))?
-            .as_array()
-            .ok_or_else(|| invalid("cells must be an array"))?;
-        if cells.len() > MAX_CELLS {
-            return Err(invalid("notebook exceeds the 100000-cell limit"));
-        }
+            .map_err(|error| invalid(format!("input is not UTF-8: {error}")))?;
         let tab_stop = options.tab_stop.unwrap_or(4);
         if tab_stop == 0 {
-            return Err(FormatError::new(
-                FORMAT,
-                "tab stop must be greater than zero",
-            ));
+            return Err(invalid("tab stop must be greater than zero"));
         }
-        let mut markdown_options = MarkdownOptions::for_format(FORMAT)
+        let mut markdown = MarkdownOptions::for_format(FORMAT)
             .and_then(|profile| profile.apply_overrides(&options.extensions))
-            .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
-        if let Some(tab_stop) = options.tab_stop {
-            markdown_options.tab_stop = tab_stop;
-        }
+            .map_err(|error| invalid(error.to_string()))?;
+        markdown.tab_stop = tab_stop;
 
-        let notebook_metadata = notebook
+        let notebook = json::parse(source).map_err(invalid)?;
+        let notebook = object(&notebook, "notebook")?;
+        let major = notebook
+            .get("nbformat")
+            .ok_or_else(|| invalid("missing nbformat"))
+            .and_then(|value| integer(value, "nbformat"))?;
+        let minor = notebook
+            .get("nbformat_minor")
+            .map_or(Ok(0), |value| integer(value, "nbformat_minor"))?;
+        if major > 4 {
+            return Err(invalid(format!("unsupported nbformat {major}")));
+        }
+        let mut metadata = notebook
             .get("metadata")
-            .map(|value| metadata_object(value, "notebook metadata"))
+            .map(|value| object(value, "notebook metadata"))
             .transpose()?
-            .cloned()
-            .unwrap_or_default();
-        let mut metadata = notebook_metadata
-            .iter()
+            .into_iter()
+            .flatten()
             .map(|(key, value)| Ok((key.clone(), metadata_value(value)?)))
             .collect::<Result<BTreeMap<_, _>, FormatError>>()?;
-        for key in ["nbformat", "nbformat_minor"] {
-            if let Some(value) = notebook.get(key) {
-                metadata.insert(key.to_owned(), MetaValue::String(scalar_text(value)?));
-            }
+        let language = kernel_language(&metadata);
+        for (key, value) in [("nbformat", major), ("nbformat_minor", minor)] {
+            metadata.insert(key.to_owned(), MetaValue::String(value.to_string()));
         }
-
-        let language = notebook_language(&notebook_metadata);
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
         document
             .metadata
             .insert("jupyter".to_owned(), MetaValue::Map(metadata));
-        for cell in cells {
-            let cell = as_object(cell, "cell")?;
-            let cell_type = required_string(cell, "cell_type")?;
-            let source = cell
-                .get("source")
-                .map(source_text)
-                .transpose()?
-                .unwrap_or_default();
-            let id = cell.get("id").and_then(JsonValue::as_str).unwrap_or("");
-            let cell_metadata = cell
-                .get("metadata")
-                .map(|value| metadata_object(value, "cell metadata"))
-                .transpose()?
-                .cloned()
-                .unwrap_or_default();
-            let mut attributes = cell_attributes(id, cell_type, &cell_metadata)?;
-            let body = match cell_type {
-                "markdown" => {
-                    let source = rewrite_attachments(
-                        &source,
-                        id,
-                        cell.get("attachments"),
-                        context,
-                        &mut document,
-                    )?;
-                    // Pandoc's notebook reader preserves tabs inside Markdown/code
-                    // content and lets the Markdown parser use the effective width
-                    // only for indentation, regardless of `--preserve-tabs`.
-                    let source = normalize_source(&source, tab_stop, true)
-                        .map_err(|message| FormatError::new(FORMAT, message))?;
-                    let parsed = parse_markdown(&source, &markdown_options)
-                        .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
-                    parsed.document.blocks
-                }
-                "code" => {
-                    if let Some(execution_count) = cell.get("execution_count")
-                        && !matches!(execution_count, JsonValue::Null)
-                    {
-                        attributes
-                            .key_values
-                            .push(("execution_count".to_owned(), scalar_text(execution_count)?));
-                    }
-                    let mut code_attr = Attr::empty();
-                    code_attr.classes.push(language.clone());
-                    let mut blocks = vec![Block::CodeBlock(code_attr, source)];
-                    if let Some(outputs) = cell.get("outputs") {
-                        let outputs = outputs
-                            .as_array()
-                            .ok_or_else(|| invalid("code cell outputs must be an array"))?;
-                        for output in outputs {
-                            blocks.extend(output_blocks(output, context, &mut document, options)?);
-                        }
-                    }
-                    blocks
-                }
-                "raw" => vec![Block::RawBlock(FORMAT.to_owned(), source)],
-                _ => return Err(invalid(format!("unsupported cell_type {cell_type:?}"))),
-            };
-            attributes
-                .key_values
-                .sort_by(|left, right| left.0.cmp(&right.0));
-            document.blocks.push(Block::Div(attributes, body));
+
+        let converted;
+        let cells = if major == 4 {
+            array(notebook.get("cells"), "cells")?
+        } else {
+            converted = super::v3::cells(notebook)?;
+            &converted
+        };
+        if cells.len() > MAX_CELLS {
+            return Err(invalid("notebook exceeds the 100000-cell limit"));
         }
+        let mut reader = CellReader {
+            markdown,
+            language,
+            context,
+            document,
+        };
+        for cell in cells {
+            let block = reader.cell(cell)?;
+            reader.document.blocks.push(block);
+        }
+        let mut document = reader.document;
+        output::select(
+            &mut document.blocks,
+            options.ipynb_output,
+            options.ipynb_target_format.as_deref().unwrap_or_default(),
+        );
         Ok(document)
     }
 }
 
-fn output_blocks(
-    value: &JsonValue,
-    context: &mut ConversionContext,
-    document: &mut Document,
-    options: &FormatOptions,
-) -> Result<Vec<Block>, FormatError> {
-    let output = as_object(value, "cell output")?;
-    let output_type = required_string(output, "output_type")?;
-    match output_type {
-        "stream" => {
-            let name = output
-                .get("name")
-                .and_then(JsonValue::as_str)
-                .unwrap_or("stdout");
-            let text = output
-                .get("text")
-                .map(source_text)
-                .transpose()?
-                .unwrap_or_default();
-            let mut attr = Attr::empty();
-            attr.classes = vec!["output".into(), "stream".into(), name.into()];
-            let body = if options.ipynb_output == IpynbOutput::None {
-                Vec::new()
-            } else {
-                vec![Block::CodeBlock(Attr::empty(), text)]
-            };
-            Ok(vec![Block::Div(attr, body)])
+struct CellReader<'a> {
+    markdown: MarkdownOptions,
+    language: String,
+    context: &'a mut ConversionContext,
+    document: Document,
+}
+
+impl CellReader<'_> {
+    fn cell(&mut self, value: &JsonValue) -> Result<Block, FormatError> {
+        let cell = object(value, "cell")?;
+        let kind = string(cell, "cell_type")?;
+        let source = text(member(cell, "source")?)?;
+        let identifier = match cell.get("id") {
+            None | Some(JsonValue::Null) => String::new(),
+            Some(_) => string(cell, "id")?.to_owned(),
+        };
+        let metadata = object(member(cell, "metadata")?, "cell metadata")?;
+        let mut key_values = attribute_pairs(metadata)?;
+        if let Some(attachments) = cell.get("attachments") {
+            self.attachments(&identifier, attachments)?;
         }
-        "execute_result" | "display_data" => {
-            let mut attr = Attr::empty();
-            attr.classes = vec!["output".into(), output_type.into()];
-            if output_type == "execute_result"
-                && let Some(count) = output.get("execution_count")
-                && !matches!(count, JsonValue::Null)
-            {
-                attr.key_values
-                    .push(("execution_count".into(), scalar_text(count)?));
+        let blocks = match kind {
+            "markdown" => self.markdown_cell(&identifier, &source)?,
+            "raw" => {
+                let format = ["raw_mimetype", "format"]
+                    .iter()
+                    .find_map(|name| key_values.iter().find(|(key, _)| key == name))
+                    .map_or(FORMAT, |(_, value)| raw_format(value));
+                vec![Block::RawBlock(format.to_owned(), source)]
             }
-            let body = output
-                .get("data")
-                .map(|data| {
-                    mime_blocks(
-                        data,
-                        context,
-                        document,
-                        options.ipynb_output,
-                        options.ipynb_target_format.as_deref(),
-                    )
-                })
-                .transpose()?
-                .unwrap_or_default();
-            Ok(vec![Block::Div(attr, body)])
+            "code" => {
+                if let Some(count) = optional_integer(cell, "execution_count")? {
+                    key_values.insert(0, ("execution_count".to_owned(), count.to_string()));
+                }
+                let mut blocks = vec![Block::CodeBlock(class_attr(&[&self.language]), source)];
+                for output in array(cell.get("outputs"), "outputs")? {
+                    blocks.push(self.output(object(output, "cell output")?)?);
+                }
+                blocks
+            }
+            _ => return Err(invalid(format!("unsupported cell_type {kind:?}"))),
+        };
+        let mut attr = class_attr(&["cell", kind]);
+        attr.identifier = identifier;
+        attr.key_values = key_values;
+        Ok(Block::Div(attr, blocks))
+    }
+
+    fn markdown_cell(
+        &mut self,
+        identifier: &str,
+        source: &str,
+    ) -> Result<Vec<Block>, FormatError> {
+        if self.markdown.extension_enabled("raw_markdown") {
+            return Ok(vec![Block::RawBlock(
+                "markdown".to_owned(),
+                source.to_owned(),
+            )]);
         }
-        "error" => {
-            let name = output
-                .get("ename")
-                .and_then(JsonValue::as_str)
-                .unwrap_or("Error");
-            let value = output
-                .get("evalue")
-                .and_then(JsonValue::as_str)
-                .unwrap_or("");
-            let traceback = output
-                .get("traceback")
-                .map(source_text)
-                .transpose()?
-                .unwrap_or_default();
-            let text = if traceback.is_empty() {
-                format!("{name}: {value}")
-            } else {
-                format!("{}\n{name}: {value}", traceback.trim_end())
-            };
-            let mut attr = Attr::empty();
-            attr.classes = vec!["output".into(), "error".into()];
-            let body = if options.ipynb_output == IpynbOutput::None {
-                Vec::new()
-            } else {
-                vec![Block::CodeBlock(Attr::empty(), text)]
-            };
-            Ok(vec![Block::Div(attr, body)])
+        // Tabs inside a cell only matter for indentation, whatever
+        // `--preserve-tabs` says.
+        let source = normalize_source(source, self.markdown.tab_stop, true).map_err(invalid)?;
+        let mut parsed = parse_markdown(&source, &self.markdown)
+            .map_err(|error| invalid(error.to_string()))?
+            .document;
+        crate::md::media::resolve_embedded_images(&mut parsed, self.context, FORMAT)?;
+        for asset in parsed.media_references.drain(..) {
+            self.document.media_references.push(asset);
         }
-        _ => Err(invalid(format!("unsupported output_type {output_type:?}"))),
+        for_each_image(&mut parsed.blocks, &mut |target| {
+            if let Some(name) = target.url.strip_prefix("attachment:") {
+                target.url = attachment_path(identifier, name);
+            }
+            Ok::<_, FormatError>(())
+        })?;
+        for reference in &self.document.media_references {
+            if let Some(asset) = parsed.media.get(&reference.digest) {
+                self.document
+                    .media
+                    .insert(asset.clone())
+                    .map_err(|error| invalid(error.to_string()))?;
+            }
+        }
+        if self.markdown.extension_enabled("east_asian_line_breaks") {
+            crate::common::east_asian::remove_soft_breaks(&mut parsed);
+        }
+        Ok(parsed.blocks)
+    }
+
+    fn attachments(&mut self, identifier: &str, value: &JsonValue) -> Result<(), FormatError> {
+        for (name, bundle) in object(value, "attachments")? {
+            let bundle = object(bundle, "attachment MIME bundle")?;
+            let Some((mime, payload)) = bundle.first_key_value() else {
+                continue;
+            };
+            let bytes = payload_bytes(mime, payload)?;
+            self.add_media(&attachment_path(identifier, name), mime, bytes)?;
+        }
+        Ok(())
+    }
+
+    fn output(&mut self, output: &Object) -> Result<Block, FormatError> {
+        let kind = string(output, "output_type")?;
+        let mut attr = class_attr(&["output", kind]);
+        let blocks = match kind {
+            "stream" => {
+                attr.classes.push(string(output, "name")?.to_owned());
+                vec![Block::CodeBlock(
+                    Attr::empty(),
+                    text(member(output, "text")?)?,
+                )]
+            }
+            "execute_result" | "display_data" => {
+                if kind == "execute_result" {
+                    let count = integer(member(output, "execution_count")?, "execution_count")?;
+                    attr.key_values
+                        .push(("execution_count".to_owned(), count.to_string()));
+                }
+                self.mime_bundle(output)?
+            }
+            "error" => {
+                for key in ["ename", "evalue"] {
+                    attr.key_values
+                        .push((key.to_owned(), string(output, key)?.to_owned()));
+                }
+                let mut traceback = String::new();
+                for line in array(output.get("traceback"), "traceback")? {
+                    traceback.push_str(
+                        line.as_str()
+                            .ok_or_else(|| invalid("traceback lines must be strings"))?,
+                    );
+                    traceback.push('\n');
+                }
+                vec![Block::CodeBlock(Attr::empty(), traceback)]
+            }
+            _ => return Err(invalid(format!("unsupported output_type {kind:?}"))),
+        };
+        Ok(Block::Div(attr, blocks))
+    }
+
+    fn mime_bundle(&mut self, output: &Object) -> Result<Vec<Block>, FormatError> {
+        let metadata = output
+            .get("metadata")
+            .map(|value| object(value, "output metadata"))
+            .transpose()?;
+        let mut blocks = Vec::new();
+        for (mime, payload) in object(member(output, "data")?, "MIME bundle")? {
+            if is_json_mime(mime) {
+                blocks.push(Block::CodeBlock(
+                    class_attr(&["json"]),
+                    json::encode(payload).map_err(invalid)?,
+                ));
+                continue;
+            }
+            // Every other representation must be text, even one that is skipped.
+            let content = text(payload)?;
+            if mime.starts_with("image/") || mime == "application/pdf" {
+                let mut attr = Attr::empty();
+                if let Some(JsonValue::Object(pairs)) = metadata.and_then(|all| all.get(mime)) {
+                    attr.key_values = attribute_pairs(pairs)?;
+                }
+                let bytes = payload_bytes(mime, payload)?;
+                let digest = format!("{:x}", Sha1::digest(&bytes));
+                let url = match mime_extension(mime) {
+                    Some(extension) => format!("{digest}.{extension}"),
+                    None => digest,
+                };
+                self.add_media(&url, mime, bytes)?;
+                let target = Target {
+                    url,
+                    title: String::new(),
+                };
+                blocks.push(Block::Para(vec![Inline::Image(attr, Vec::new(), target)]));
+                continue;
+            }
+            match mime.as_str() {
+                "text/html" => blocks.push(Block::RawBlock("html".to_owned(), content)),
+                "text/latex" => blocks.push(Block::RawBlock("latex".to_owned(), content)),
+                "text/markdown" => blocks.push(Block::RawBlock("markdown".to_owned(), content)),
+                "text/plain" => blocks.push(Block::CodeBlock(Attr::empty(), content)),
+                _ => {}
+            }
+        }
+        Ok(blocks)
+    }
+
+    fn add_media(&mut self, path: &str, mime: &str, bytes: Vec<u8>) -> Result<(), FormatError> {
+        if let Err(cause) = validate_media_name(path) {
+            self.context.warn(
+                DiagnosticCode::InvalidMediaPath,
+                format!("skipped notebook media with the unsafe name {path:?}"),
+                Some(cause),
+            );
+            return Ok(());
+        }
+        let asset = self
+            .context
+            .register_internal(path.to_owned(), Some(mime.to_owned()), bytes)
+            .map_err(|error| invalid(error.to_string()))?;
+        let digest = asset.digest;
+        self.document
+            .media
+            .insert(asset)
+            .map_err(|error| invalid(error.to_string()))?;
+        self.document.media_references.push(MediaReference {
+            logical_path: path.to_owned(),
+            digest,
+        });
+        Ok(())
     }
 }
 
-fn mime_blocks(
-    value: &JsonValue,
-    context: &mut ConversionContext,
-    document: &mut Document,
-    selection: IpynbOutput,
-    target_format: Option<&str>,
-) -> Result<Vec<Block>, FormatError> {
-    if selection == IpynbOutput::None {
-        return Ok(Vec::new());
+/// Binary representations are base64. A payload that does not decode, such as
+/// SVG markup, stands for itself.
+fn payload_bytes(mime: &str, payload: &JsonValue) -> Result<Vec<u8>, FormatError> {
+    if is_json_mime(mime) {
+        return json::encode(payload)
+            .map(String::into_bytes)
+            .map_err(invalid);
     }
-    let data = as_object(value, "MIME bundle")?;
-    // Pandoc orders image MIME types lexically. Text representations follow
-    // their own target-specific priority order.
-    let text_order: &[&str] = if selection == IpynbOutput::All {
-        &["text/html", "text/latex", "text/markdown", "text/plain"]
-    } else if matches!(target_format, Some("html" | "markdown")) {
-        &["text/html", "text/markdown", "text/latex", "text/plain"]
+    let content = text(payload)?;
+    if mime.starts_with("text/") {
+        return Ok(content.into_bytes());
+    }
+    let digits = content.replace(['\n', '\r'], "");
+    Ok(base64::engine::general_purpose::STANDARD
+        .decode(digits)
+        .unwrap_or_else(|_| content.into_bytes()))
+}
+
+fn is_json_mime(mime: &str) -> bool {
+    mime == "application/json" || mime.ends_with("+json")
+}
+
+fn attachment_path(identifier: &str, name: &str) -> String {
+    if identifier.is_empty() {
+        name.to_owned()
     } else {
-        &["text/plain", "text/html", "text/markdown", "text/latex"]
-    };
-    let mut order: Vec<&str> = data
-        .keys()
-        .filter(|mime| mime.starts_with("image/"))
-        .map(String::as_str)
-        .collect();
-    order.sort_unstable();
-    order.extend_from_slice(text_order);
-
-    let mut blocks = Vec::new();
-    for mime in order {
-        let Some(value) = data.get(mime) else {
-            continue;
-        };
-        blocks.extend(mime_value_blocks(mime, value, context, document)?);
-        if selection == IpynbOutput::Best {
-            break;
-        }
+        format!("{identifier}-{name}")
     }
-    Ok(blocks)
 }
 
-fn mime_value_blocks(
-    mime: &str,
-    value: &JsonValue,
-    context: &mut ConversionContext,
-    document: &mut Document,
-) -> Result<Vec<Block>, FormatError> {
-    if mime.starts_with("image/") {
-        let encoded = value
-            .as_str()
-            .ok_or_else(|| invalid(format!("{mime} payload must be a base64 string")))?;
-        let extension = mime_extension(mime)?;
-        let data_uri = format!("data:{mime};base64,{encoded}");
-        let asset = embedded_asset(context, &data_uri)?;
-        let digest = format!("{:x}", Sha1::digest(asset.bytes.as_ref()));
-        let logical_path = if extension.is_empty() {
-            digest
-        } else {
-            format!("{digest}.{extension}")
-        };
-        add_media(
-            context,
-            document,
-            asset.bytes.as_ref().to_vec(),
-            mime,
-            &logical_path,
-        )?;
-        return Ok(vec![Block::Para(vec![Inline::Image(
-            Attr::empty(),
-            Vec::new(),
-            Target {
-                url: logical_path,
-                title: String::new(),
-            },
-        )])]);
-    }
-    let text = source_text(value)?;
+fn raw_format(mime: &str) -> &str {
     match mime {
-        "text/html" => Ok(vec![Block::RawBlock("html".into(), text)]),
-        "text/markdown" => Ok(vec![Block::RawBlock("markdown".into(), text)]),
-        "text/latex" => Ok(vec![Block::RawBlock("latex".into(), text)]),
-        "text/plain" => Ok(vec![Block::CodeBlock(Attr::empty(), text)]),
-        _ => Ok(Vec::new()),
+        "text/html" | "slides" => "html",
+        "text/latex" | "application/pdf" | "pdf" => "latex",
+        "text/markdown" => "markdown",
+        "text/x-rst" | "text/restructuredtext" => "rst",
+        "text/asciidoc" => "asciidoc",
+        _ => mime,
     }
 }
 
-fn rewrite_attachments(
-    source: &str,
-    cell_id: &str,
-    attachments: Option<&JsonValue>,
-    context: &mut ConversionContext,
-    document: &mut Document,
-) -> Result<String, FormatError> {
-    let Some(attachments) = attachments else {
-        return Ok(source.to_owned());
-    };
-    let attachments = as_object(attachments, "attachments")?;
-    let mut rewritten = source.to_owned();
-    for (name, payloads) in attachments {
-        let payloads = as_object(payloads, "attachment MIME bundle")?;
-        let Some((mime, value)) = ["image/png", "image/jpeg", "image/gif", "image/svg+xml"]
-            .into_iter()
-            .find_map(|mime| payloads.get(mime).map(|value| (mime, value)))
-        else {
-            continue;
-        };
-        let encoded = value
-            .as_str()
-            .ok_or_else(|| invalid(format!("{mime} attachment must be a base64 string")))?;
-        let data_uri = format!("data:{mime};base64,{encoded}");
-        let asset = embedded_asset(context, &data_uri)?;
-        let logical_path = attachment_path(cell_id, name);
-        add_media(
-            context,
-            document,
-            asset.bytes.as_ref().to_vec(),
-            mime,
-            &logical_path,
-        )?;
-        rewritten = rewritten.replace(&format!("attachment:{name}"), &logical_path);
-    }
-    Ok(rewritten)
+fn class_attr(classes: &[&str]) -> Attr {
+    let mut attr = Attr::empty();
+    attr.classes = classes.iter().map(|class| (*class).to_owned()).collect();
+    attr
 }
 
-fn embedded_asset(
-    context: &mut ConversionContext,
-    data_uri: &str,
-) -> Result<folio_core::model::MediaAsset, FormatError> {
-    match context
-        .resolve(data_uri)
-        .map_err(|error| FormatError::new(FORMAT, error.to_string()))?
-    {
-        ResolvedResource::Embedded { asset, .. } => Ok(asset),
-        ResolvedResource::Remote(_) => Err(invalid("data URI unexpectedly resolved remotely")),
-    }
-}
-
-fn add_media(
-    context: &mut ConversionContext,
-    document: &mut Document,
-    bytes: Vec<u8>,
-    mime: &str,
-    logical_path: &str,
-) -> Result<(), FormatError> {
-    let asset = context
-        .register_internal(logical_path.to_owned(), Some(mime.to_owned()), bytes)
-        .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
-    let digest = asset.digest;
-    document
-        .media
-        .insert(asset)
-        .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
-    document.media_references.push(MediaReference {
-        logical_path: logical_path.to_owned(),
-        digest,
-    });
-    Ok(())
-}
-
-fn cell_attributes(
-    id: &str,
-    cell_type: &str,
-    metadata: &BTreeMap<String, JsonValue>,
-) -> Result<Attr, FormatError> {
-    let mut attr = Attr {
-        identifier: id.to_owned(),
-        classes: vec!["cell".into(), cell_type.to_owned()],
-        key_values: Vec::new(),
-    };
-    for (key, value) in metadata {
-        attr.key_values
-            .push((key.clone(), json::encode(value).map_err(invalid)?));
-    }
-    Ok(attr)
-}
-
-fn notebook_language(metadata: &BTreeMap<String, JsonValue>) -> String {
+/// Metadata as attributes: strings stand for themselves unless they would
+/// read back as a number or a boolean, everything else is JSON.
+fn attribute_pairs(metadata: &Object) -> Result<Vec<(String, String)>, FormatError> {
     metadata
-        .get("kernelspec")
-        .and_then(as_object_opt)
-        .and_then(|value| value.get("language"))
-        .and_then(JsonValue::as_str)
-        .or_else(|| {
-            metadata
-                .get("language_info")
-                .and_then(as_object_opt)
-                .and_then(|value| value.get("name"))
-                .and_then(JsonValue::as_str)
+        .iter()
+        .map(|(key, value)| {
+            let text = match value {
+                JsonValue::String(text)
+                    if !text.bytes().all(|byte| byte.is_ascii_digit())
+                        && !matches!(text.as_str(), "true" | "false") =>
+                {
+                    text.clone()
+                }
+                _ => json::encode(value).map_err(invalid)?,
+            };
+            Ok((key.clone(), text))
         })
-        .unwrap_or("python")
-        .to_owned()
+        .collect()
+}
+
+fn kernel_language(metadata: &BTreeMap<String, MetaValue>) -> String {
+    match metadata.get("kernelspec") {
+        Some(MetaValue::Map(kernel)) => match kernel.get("language") {
+            Some(MetaValue::String(language)) => language.clone(),
+            _ => "python".to_owned(),
+        },
+        _ => "python".to_owned(),
+    }
 }
 
 fn metadata_value(value: &JsonValue) -> Result<MetaValue, FormatError> {
@@ -443,41 +413,51 @@ fn metadata_value(value: &JsonValue) -> Result<MetaValue, FormatError> {
     }
 }
 
-fn metadata_object<'a>(
-    value: &'a JsonValue,
-    name: &str,
-) -> Result<&'a BTreeMap<String, JsonValue>, FormatError> {
-    as_object(value, name)
-}
-
-fn as_object<'a>(
-    value: &'a JsonValue,
-    name: &str,
-) -> Result<&'a BTreeMap<String, JsonValue>, FormatError> {
+pub(super) fn object<'a>(value: &'a JsonValue, name: &str) -> Result<&'a Object, FormatError> {
     match value {
         JsonValue::Object(value) => Ok(value),
         _ => Err(invalid(format!("{name} must be an object"))),
     }
 }
 
-fn as_object_opt(value: &JsonValue) -> Option<&BTreeMap<String, JsonValue>> {
-    match value {
-        JsonValue::Object(value) => Some(value),
-        _ => None,
-    }
+pub(super) fn array<'a>(
+    value: Option<&'a JsonValue>,
+    name: &str,
+) -> Result<&'a [JsonValue], FormatError> {
+    value
+        .ok_or_else(|| invalid(format!("missing {name} array")))?
+        .as_array()
+        .ok_or_else(|| invalid(format!("{name} must be an array")))
 }
 
-fn required_string<'a>(
-    value: &'a BTreeMap<String, JsonValue>,
-    key: &str,
-) -> Result<&'a str, FormatError> {
-    value
+fn member<'a>(object: &'a Object, key: &str) -> Result<&'a JsonValue, FormatError> {
+    object
         .get(key)
-        .and_then(JsonValue::as_str)
+        .ok_or_else(|| invalid(format!("missing {key}")))
+}
+
+pub(super) fn string<'a>(object: &'a Object, key: &str) -> Result<&'a str, FormatError> {
+    member(object, key)?
+        .as_str()
         .ok_or_else(|| invalid(format!("{key} must be a string")))
 }
 
-fn source_text(value: &JsonValue) -> Result<String, FormatError> {
+fn integer(value: &JsonValue, name: &str) -> Result<i64, FormatError> {
+    match value {
+        JsonValue::Number(number) => number.to_i64(),
+        _ => None,
+    }
+    .ok_or_else(|| invalid(format!("{name} must be an integer")))
+}
+
+fn optional_integer(object: &Object, key: &str) -> Result<Option<i64>, FormatError> {
+    match object.get(key) {
+        None | Some(JsonValue::Null) => Ok(None),
+        Some(value) => integer(value, key).map(Some),
+    }
+}
+
+fn text(value: &JsonValue) -> Result<String, FormatError> {
     match value {
         JsonValue::String(value) => Ok(value.clone()),
         JsonValue::Array(values) => values
@@ -485,73 +465,35 @@ fn source_text(value: &JsonValue) -> Result<String, FormatError> {
             .map(|value| {
                 value
                     .as_str()
-                    .map(str::to_owned)
                     .ok_or_else(|| invalid("source/output arrays must contain only strings"))
             })
-            .collect::<Result<Vec<_>, _>>()
-            .map(|values| values.concat()),
+            .collect(),
         _ => Err(invalid(
             "source/output must be a string or an array of strings",
         )),
     }
 }
 
-fn scalar_text(value: &JsonValue) -> Result<String, FormatError> {
-    match value {
-        JsonValue::Null => Ok(String::new()),
-        JsonValue::String(value) => Ok(value.clone()),
-        JsonValue::Number(value) => {
-            if let Some(integer) = value.to_i64() {
-                Ok(integer.to_string())
-            } else {
-                value.meta_text().map_err(invalid)
-            }
-        }
-        JsonValue::Bool(value) => Ok(value.to_string()),
-        _ => Err(invalid("expected a scalar value")),
-    }
+fn mime_extension(mime: &str) -> Option<&'static str> {
+    Some(match mime {
+        "application/pdf" => "pdf",
+        "image/avif" => "avif",
+        "image/bmp" | "image/x-ms-bmp" => "bmp",
+        "image/gif" => "gif",
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/svg+xml" => "svg",
+        "image/tiff" => "tiff",
+        "image/vnd.microsoft.icon" => "ico",
+        "image/webp" => "webp",
+        "image/x-emf" => "emf",
+        "image/x-tga" => "tga",
+        "image/x-wmf" => "wmf",
+        "image/x-xbitmap" => "xbm",
+        _ => return None,
+    })
 }
 
-fn attachment_path(cell_id: &str, name: &str) -> String {
-    let mut path = String::new();
-    for part in [cell_id, name].into_iter().filter(|part| !part.is_empty()) {
-        if !path.is_empty() {
-            path.push('-');
-        }
-        for character in part.chars() {
-            if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-') {
-                path.push(character);
-            } else {
-                path.push('-');
-            }
-        }
-    }
-    if path.is_empty() {
-        "attachment.png".into()
-    } else {
-        path
-    }
-}
-
-fn mime_extension(mime: &str) -> Result<&'static str, FormatError> {
-    match mime {
-        "image/avif" => Ok("avif"),
-        "image/bmp" | "image/x-ms-bmp" => Ok("bmp"),
-        "image/gif" => Ok("gif"),
-        "image/jpeg" => Ok("jpg"),
-        "image/png" => Ok("png"),
-        "image/svg+xml" => Ok("svg"),
-        "image/tiff" => Ok("tiff"),
-        "image/vnd.microsoft.icon" => Ok("ico"),
-        "image/webp" => Ok("webp"),
-        "image/x-emf" => Ok("emf"),
-        "image/x-tga" => Ok("tga"),
-        "image/x-wmf" => Ok("wmf"),
-        "image/x-xbitmap" => Ok("xbm"),
-        _ => Ok(""),
-    }
-}
-
-fn invalid(message: impl Into<String>) -> FormatError {
+pub(super) fn invalid(message: impl Into<String>) -> FormatError {
     FormatError::new(FORMAT, message)
 }
