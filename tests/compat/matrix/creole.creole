@@ -1,0 +1,33 @@
+= Survey day
+
+Low water exposes //three// pools and **two** ledges; see
+[[https://example.org/tides|the club site]] or [[Results]].
+Type {{{count --all}}} at the desk.\\Then lock up.
+
+== Before you leave
+
+* Check the tide table
+** low water at 06:40
+*** carry a lamp
+* Pack the quadrat
+
+# Walk to the marker post
+# Lay the quadrat
+## Photograph it
+## Count the limpets
+
+== Results
+
+|=Pool |=Limpets |=Notes |
+|North |14 |shaded |
+|South |9 |//exposed// |
+
+{{limpet.png|A limpet on wet rock}}
+
+{{{
+density = count / area
+}}}
+
+----
+
+Fish & chips ~* afterwards.

@@ -1,0 +1,74 @@
+=head1 Survey day
+
+Low water exposes I<three> pools and B<two> ledges; see
+L<the club site|https://example.org/tides> or L</Results>.
+Type C<< count --all >> at the desk.X<counting> Read F<may.csv> first.
+
+=head2 Before you leave
+
+=over 4
+
+=item *
+
+Check the tide table
+
+=over 4
+
+=item *
+
+low water at 06:40
+
+=back
+
+=item *
+
+Pack the quadrat
+
+=back
+
+=over 4
+
+=item 1.
+
+Walk to the marker post
+
+=item 2.
+
+Lay the quadrat
+
+=back
+
+=over 4
+
+=item Quadrat
+
+A square frame, 0.5 m a side.
+
+=item Splash zone
+
+Rock wetted by B<spray I<only>>.
+
+=back
+
+=head2 Results
+
+    North  14
+    South   9
+
+=over 4
+
+Leave every stone as you found it.
+
+=back
+
+=begin html
+
+<p>Counts for <em>May</em></p>
+
+=end html
+
+=for comment Not shown to readers.
+
+Fish E<amp> chips S<afterwards at noon>.
+
+=cut

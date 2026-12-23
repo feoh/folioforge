@@ -1,0 +1,62 @@
+.\" Authored for the Folioforge conversion matrix.
+.TH COUNT 1 "2024-05-11" "count 1.2" "Tidepool survey handbook"
+.SH NAME
+count \- tally limpets from a survey sheet
+.SH SYNOPSIS
+.B count
+.RB [ \-\-all ]
+.RI [ sheet ...]
+.SH DESCRIPTION
+Reads each
+.I sheet
+and prints one
+.B total
+per pool.
+See
+.UR https://example.org/tides
+the club site
+.UE
+for the \fIblank\fR forms, or run \fB\-\-help\fR.
+.SS Before you leave
+.IP \(bu 2
+Check the tide table
+.RS
+.IP \(bu 2
+low water at 06:40
+.RE
+.IP \(bu 2
+Pack the quadrat
+.IP 1. 4
+Walk to the marker post
+.IP 2. 4
+Lay the quadrat
+.SH OPTIONS
+.TP
+.B \-\-all
+Include the splash zone.
+.TP
+.BI \-\-pool " name"
+Count one pool only.
+.SH RESULTS
+.TS
+tab(@);
+l r l.
+Pool@Limpets@Notes
+_
+North@14@shaded
+South@9@exposed
+.TE
+.PP
+Leave every stone as you found it.
+.RS 4
+.PP
+Even the small ones.
+.RE
+.SH EXAMPLES
+.nf
+\f(CRcount \-\-all may.csv
+count \-\-pool North may.csv\fR
+.fi
+.SH SEE ALSO
+.BR tides (5),
+.BR cron (8)

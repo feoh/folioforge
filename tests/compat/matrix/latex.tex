@@ -1,0 +1,81 @@
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\newcommand{\cove}{Gannet Cove}
+\title{Tidepool survey handbook}
+\author{Mara Quill \and Ines Oduya}
+\date{2024-05-11}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+How we count \emph{limpets} at \cove.
+\end{abstract}
+
+\section{Survey day}\label{sec:day}
+
+Low water exposes \emph{three} pools and \textbf{two} ledges --- see
+\href{https://example.org/tides}{the club site} or Section~\ref{sec:results}.
+Write H\textsubscript{2}O and m\textsuperscript{2} by hand; type \texttt{count} or
+\verb|count --all| at the desk.\footnote{The kit lives in the \emph{blue} shed.}
+
+\subsection{Before you leave}
+
+\begin{itemize}
+\item Check the tide table
+  \begin{itemize}
+  \item low water at 06:40
+  \end{itemize}
+\item Pack the quadrat
+\end{itemize}
+
+\begin{enumerate}
+\item Walk to the marker post
+\item Lay the quadrat
+  \begin{enumerate}
+  \item Photograph it
+  \item Count the limpets
+  \end{enumerate}
+\end{enumerate}
+
+\begin{description}
+\item[Quadrat] A square frame, 0.5\,m a side.
+\end{description}
+
+\subsection{Results}\label{sec:results}
+
+\begin{table}
+\caption{Counts for May}\label{tab:may}
+\begin{tabular}{lrc}
+\hline
+Pool & Limpets & Notes \\
+\hline
+North & 14 & shaded \\
+South & 9 & \emph{exposed} \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}
+\includegraphics[width=0.4\textwidth]{limpet.png}
+\caption{A limpet on wet rock}\label{fig:limpet}
+\end{figure}
+
+\begin{quote}
+Leave every stone as you found it.
+\end{quote}
+
+\begin{lstlisting}[language=Python]
+def density(count, area):
+    return count / area
+\end{lstlisting}
+
+The density is $d = n / a$, so
+\[ d = \frac{14}{0.25} \]
+as Quill found~\cite[p.~4]{quill2019}.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+``Fish \& chips'' afterwards.
+\end{document}
