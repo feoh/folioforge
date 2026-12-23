@@ -90,8 +90,8 @@ impl Reader for HtmlReader {
         {
             document.blocks = std::mem::take(blocks);
         }
-        document = crate::passes::assign_header_ids(
-            &document,
+        crate::passes::assign_header_ids_in_place(
+            &mut document.blocks,
             crate::passes::IdentifierOptions {
                 enabled: has_extension("auto_identifiers", true),
                 gfm: has_extension("gfm_auto_identifiers", false),

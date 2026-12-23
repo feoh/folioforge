@@ -2,10 +2,12 @@
 //! core document model is encoded/decoded; malformed and unknown input fails
 //! explicitly with a JSON-pointer location and is never silently discarded.
 use folio_core::model::*;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{self, BufWriter, Write};
+
+mod stream;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JsonCodecError {
@@ -249,6 +251,35 @@ fn citation(v: &Value, p: &str) -> Result<Citation> {
         hash: int(get("citationHash")?, &format!("{p}/citationHash"))?,
     })
 }
+fn list_attributes(v: &Value, p: &str) -> Result<ListAttributes> {
+    let z = args(v, 3, p)?;
+    Ok(ListAttributes {
+        start: int(&z[0], &format!("{p}/0"))?,
+        style: enum_value(
+            &z[1],
+            &format!("{p}/1"),
+            &[
+                ("DefaultStyle", ListNumberStyle::DefaultStyle),
+                ("Example", ListNumberStyle::Example),
+                ("Decimal", ListNumberStyle::Decimal),
+                ("LowerRoman", ListNumberStyle::LowerRoman),
+                ("UpperRoman", ListNumberStyle::UpperRoman),
+                ("LowerAlpha", ListNumberStyle::LowerAlpha),
+                ("UpperAlpha", ListNumberStyle::UpperAlpha),
+            ],
+        )?,
+        delimiter: enum_value(
+            &z[2],
+            &format!("{p}/2"),
+            &[
+                ("DefaultDelim", ListNumberDelimiter::DefaultDelim),
+                ("Period", ListNumberDelimiter::Period),
+                ("OneParen", ListNumberDelimiter::OneParen),
+                ("TwoParens", ListNumberDelimiter::TwoParens),
+            ],
+        )?,
+    })
+}
 fn block(v: &Value, p: &str) -> Result<Block> {
     let (t, c) = tagged(v, p)?;
     let cp = format!("{p}/c");
@@ -277,34 +308,8 @@ fn block(v: &Value, p: &str) -> Result<Block> {
         "BulletList" => Block::BulletList(items(need()?, &cp, |x, q| blocks(x, q))?),
         "OrderedList" => {
             let a = args(need()?, 2, &cp)?;
-            let z = args(&a[0], 3, &format!("{cp}/0"))?;
             Block::OrderedList(
-                ListAttributes {
-                    start: int(&z[0], &format!("{cp}/0/0"))?,
-                    style: enum_value(
-                        &z[1],
-                        &format!("{cp}/0/1"),
-                        &[
-                            ("DefaultStyle", ListNumberStyle::DefaultStyle),
-                            ("Example", ListNumberStyle::Example),
-                            ("Decimal", ListNumberStyle::Decimal),
-                            ("LowerRoman", ListNumberStyle::LowerRoman),
-                            ("UpperRoman", ListNumberStyle::UpperRoman),
-                            ("LowerAlpha", ListNumberStyle::LowerAlpha),
-                            ("UpperAlpha", ListNumberStyle::UpperAlpha),
-                        ],
-                    )?,
-                    delimiter: enum_value(
-                        &z[2],
-                        &format!("{cp}/0/2"),
-                        &[
-                            ("DefaultDelim", ListNumberDelimiter::DefaultDelim),
-                            ("Period", ListNumberDelimiter::Period),
-                            ("OneParen", ListNumberDelimiter::OneParen),
-                            ("TwoParens", ListNumberDelimiter::TwoParens),
-                        ],
-                    )?,
-                },
+                list_attributes(&a[0], &format!("{cp}/0"))?,
                 items(&a[1], &format!("{cp}/1"), |x, q| blocks(x, q))?,
             )
         }
@@ -465,11 +470,29 @@ fn validate_api_version(ver: &[u64]) -> Result<()> {
     Ok(())
 }
 pub fn decode(bytes: &[u8]) -> Result<Document> {
+    if let Some((members, blocks)) = stream::document(bytes)
+        && let Ok(document) = decode_members(&members, |_| Ok(blocks))
+    {
+        return Ok(document);
+    }
     let v: Value =
         serde_json::from_slice(bytes).map_err(|e| error("", format!("invalid JSON: {e}")))?;
     let o = v
         .as_object()
         .ok_or_else(|| error("", "document must be an object"))?;
+    decode_members(o, |o| {
+        items(
+            o.get("blocks")
+                .ok_or_else(|| error("/blocks", "missing field"))?,
+            "/blocks",
+            block,
+        )
+    })
+}
+fn decode_members(
+    o: &Map<String, Value>,
+    blocks: impl FnOnce(&Map<String, Value>) -> Result<Vec<Block>>,
+) -> Result<Document> {
     let ver = items(
         o.get("pandoc-api-version")
             .ok_or_else(|| error("/pandoc-api-version", "missing field"))?,
@@ -480,12 +503,7 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
         },
     )?;
     validate_api_version(&ver)?;
-    let blocks = items(
-        o.get("blocks")
-            .ok_or_else(|| error("/blocks", "missing field"))?,
-        "/blocks",
-        block,
-    )?;
+    let blocks = blocks(o)?;
     let m = o
         .get("meta")
         .ok_or_else(|| error("/meta", "missing field"))?

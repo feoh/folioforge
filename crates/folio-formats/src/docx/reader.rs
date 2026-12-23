@@ -1006,14 +1006,17 @@ impl<'a> Converter<'a> {
                 }
             }
         });
+        let is_unused = |attr: &Attr| is_anchor(attr) && !targets.contains(&attr.identifier);
         for_each_inline_list(blocks, &mut |inlines| {
+            let has_unused = inlines
+                .iter()
+                .any(|inline| matches!(inline, Inline::Span(attr, _) if is_unused(attr)));
+            if !has_unused {
+                return;
+            }
             for inline in std::mem::take(inlines) {
                 match inline {
-                    Inline::Span(attr, inner)
-                        if is_anchor(&attr) && !targets.contains(&attr.identifier) =>
-                    {
-                        inlines.extend(inner);
-                    }
+                    Inline::Span(attr, inner) if is_unused(&attr) => inlines.extend(inner),
                     other => inlines.push(other),
                 }
             }

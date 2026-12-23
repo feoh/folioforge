@@ -744,7 +744,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     } else {
         deliver(destination, &to.0, |sink| {
             writer
-                .write(&document, &writer_adapter_options, &mut context, sink)
+                .write_owned(document, &writer_adapter_options, &mut context, sink)
                 .map_err(io::Error::other)
         })?;
         finish_warnings(&mut context, &mut warnings, &messages)?;

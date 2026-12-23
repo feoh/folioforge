@@ -59,3 +59,46 @@ fn malformed_and_unsupported_trees_have_pointer_context() {
     assert_eq!(error.pointer, "/blocks/0/c/0");
     assert!(error.message.contains("nullary"));
 }
+
+#[test]
+fn layout_and_member_order_do_not_change_the_document() {
+    let document = r#" { "meta" : {} , "unknown" : [ {"a":1} ] ,
+        "blocks" : [
+            {"t":"Div","c":[["",["a"],[]],[
+                {"t" : "BulletList" , "c" : [ [ {"t":"Plain","c":[{"t":"Str","c":"x\n\u00e9"}]} ] , [ ] ] },
+                {"t":"OrderedList","c":[[3,{"t":"Decimal"},{"t":"Period"}],[[{"t":"Para","c":[]}]]]}
+            ]]},
+            {"t":"BlockQuote","c":[{"t":"HorizontalRule"}]}
+        ],
+        "pandoc-api-version" : [1,23,1,2] } "#;
+    let expected = decode(document.as_bytes()).unwrap();
+    assert_eq!(expected.blocks.len(), 2);
+    // Values are maps in alphabetical order, so the content comes first.
+    let reordered: serde_json::Value = serde_json::from_str(document).unwrap();
+    let reordered = serde_json::to_string_pretty(&reordered).unwrap();
+    assert!(reordered.find("\"c\"") < reordered.find("\"t\""));
+    assert_eq!(decode(reordered.as_bytes()).unwrap(), expected);
+    assert_eq!(decode(&encode(&expected).unwrap()).unwrap(), expected);
+}
+
+#[test]
+fn errors_inside_containers_and_after_them_are_reported() {
+    let document = |blocks: &str| {
+        format!(r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{blocks}]}}"#)
+    };
+    let nested = document(r#"{"t":"Div","c":[["",[],[]],[{"t":"Nope"}]]}"#);
+    assert_eq!(
+        decode(nested.as_bytes()).unwrap_err().pointer,
+        "/blocks/0/c/1/0"
+    );
+    for malformed in [
+        document(r#"{"t":"Para","c":[}"#),
+        document(r#"{"t":"Para","c":[]},"#),
+        format!("{} x", document("")),
+        document(r#"{"t":"Para","c":[]"#),
+        r#"{"pandoc-api-version":[1,23],"meta":{}"#.to_owned(),
+    ] {
+        let error = decode(malformed.as_bytes()).unwrap_err();
+        assert!(error.message.contains("invalid JSON"), "{error}");
+    }
+}

@@ -431,9 +431,13 @@ pub(crate) fn advance_section_number(level: i64, counters: &mut Vec<i64>) -> Opt
 /// identity map rather than generating IDs independently.
 pub fn assign_header_ids(document: &Document, options: IdentifierOptions) -> Document {
     let mut output = document.clone();
-    let mut used = HashSet::<String>::new();
-    assign_blocks(&mut output.blocks, options, &mut used);
+    assign_header_ids_in_place(&mut output.blocks, options);
     output
+}
+
+/// [`assign_header_ids`] without a second copy of the document.
+pub(crate) fn assign_header_ids_in_place(blocks: &mut [Block], options: IdentifierOptions) {
+    assign_blocks(blocks, options, &mut HashSet::new());
 }
 
 /// Shift header levels recursively without changing IDs or mutating the source.

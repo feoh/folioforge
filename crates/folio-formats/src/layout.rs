@@ -213,7 +213,14 @@ fn chop(columns: usize, line: &str) -> Vec<&str> {
 
 impl Doc {
     pub fn push(&mut self, part: impl Into<Doc>) {
-        self.0.extend(part.into().0);
+        let mut part = part.into().0;
+        if part.len() > self.0.len() {
+            // The longer list keeps its place in memory.
+            part.splice(..0, self.0.drain(..));
+            self.0 = part;
+        } else {
+            self.0.append(&mut part);
+        }
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()

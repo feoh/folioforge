@@ -32,6 +32,21 @@ impl Wrapper {
         }
     }
 
+    fn is_wrapped(inline: &Inline) -> bool {
+        matches!(
+            inline,
+            Inline::Emph(_)
+                | Inline::Strong(_)
+                | Inline::SmallCaps(_)
+                | Inline::Strikeout(_)
+                | Inline::Superscript(_)
+                | Inline::Subscript(_)
+                | Inline::Underline(_)
+                | Inline::Span(..)
+                | Inline::Link(..)
+        )
+    }
+
     fn unwrap(inline: Inline) -> Result<(Self, Vec<Inline>), Box<Inline>> {
         Ok(match inline {
             Inline::Emph(content) => (Self::Emph, content),
@@ -91,10 +106,15 @@ fn is_space(inline: &Inline) -> bool {
 
 /// Append one inline, merging text, spaces and equal formatting.
 pub(crate) fn push(output: &mut Vec<Inline>, next: Inline) {
-    let Some(last) = output.last_mut() else {
-        output.push(next);
-        return;
+    let unmerged = match output.last_mut() {
+        Some(last) => merge(last, next),
+        None => Some(next),
     };
+    output.extend(unmerged);
+}
+
+/// Merge an inline into the one before it, or give it back.
+fn merge(last: &mut Inline, next: Inline) -> Option<Inline> {
     match (&mut *last, next) {
         (Inline::Str(left), Inline::Str(right)) => left.push_str(&right),
         (Inline::Space | Inline::SoftBreak, Inline::Space) | (Inline::LineBreak, Inline::Space) => {
@@ -109,11 +129,36 @@ pub(crate) fn push(output: &mut Vec<Inline>, next: Inline) {
         | (Inline::Superscript(left), Inline::Superscript(right))
         | (Inline::Subscript(left), Inline::Subscript(right))
         | (Inline::SmallCaps(left), Inline::SmallCaps(right)) => extend(left, right),
-        (_, next) => output.push(next),
+        (_, next) => return Some(next),
     }
+    None
+}
+
+/// Merge neighbours where they are, without a second list. The first `merged`
+/// inlines are left alone.
+fn merge_neighbours(inlines: &mut Vec<Inline>, merged: usize) {
+    let mut index = 0;
+    inlines.dedup_by(|next, last| {
+        index += 1;
+        if index < merged {
+            return false;
+        }
+        match merge(last, std::mem::replace(next, Inline::Space)) {
+            Some(unmerged) => {
+                *next = unmerged;
+                false
+            }
+            None => true,
+        }
+    });
 }
 
 pub(crate) fn extend(output: &mut Vec<Inline>, items: Vec<Inline>) {
+    if output.is_empty() {
+        *output = items;
+        merge_neighbours(output, 0);
+        return;
+    }
     for item in items {
         push(output, item);
     }
@@ -187,9 +232,11 @@ fn combine_edges(left: Inline, right: Inline) -> Vec<Inline> {
 }
 
 /// Join two stretches of text, merging the formatting where they meet.
-pub(super) fn combine(left: &mut Vec<Inline>, right: Vec<Inline>) {
-    let mut right = right.into_iter();
-    match (left.pop(), right.next()) {
+pub(super) fn combine(left: &mut Vec<Inline>, mut right: Vec<Inline>) {
+    let first = right
+        .first_mut()
+        .map(|first| std::mem::replace(first, Inline::Space));
+    match (left.pop(), first) {
         (Some(last), Some(first)) => extend(left, combine_edges(last, first)),
         (Some(last), None) => {
             let (wrappers, content) = unstack(vec![last]);
@@ -207,13 +254,25 @@ pub(super) fn combine(left: &mut Vec<Inline>, right: Vec<Inline>) {
         }
         (None, None) => {}
     }
-    for item in right {
+    if right.len() > left.len() {
+        // The longer list keeps its place in memory.
+        let merged = left.len();
+        right.splice(..1, left.drain(..));
+        merge_neighbours(&mut right, merged);
+        *left = right;
+        return;
+    }
+    for item in right.into_iter().skip(1) {
         push(left, item);
     }
 }
 
 /// Move the spaces at the ends of finished text out of its formatting.
 pub(super) fn settle(content: &mut Vec<Inline>) {
+    if !content.iter().any(Wrapper::is_wrapped) {
+        merge_neighbours(content, 0);
+        return;
+    }
     for inline in std::mem::take(content) {
         let (wrappers, inner) = unstack(vec![inline]);
         extend(content, space_out(wrappers, inner));
@@ -347,4 +406,35 @@ fn visit_inlines(content: &mut Vec<Inline>, visit: &mut dyn FnMut(&mut Vec<Inlin
         }
     }
     visit(content);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joining_gives_the_same_text_whichever_side_is_longer() {
+        let words = |text: &str| -> Vec<Inline> {
+            // Neighbours that are not merged yet.
+            text.chars()
+                .map(|character| match character {
+                    ' ' => Inline::Space,
+                    letter => Inline::Str(letter.to_string()),
+                })
+                .collect()
+        };
+        for (left, right, expected) in [
+            ("a", "b  cd e", "ab cd e"),
+            ("a  ", " b c d", "a b c d"),
+            ("a b c d ", " e", "a b c d e"),
+            ("", " a bb", " a bb"),
+        ] {
+            let mut joined = Vec::new();
+            extend(&mut joined, words(left));
+            combine(&mut joined, words(right));
+            assert_eq!(joined, text(expected), "{left:?} and {right:?}");
+            settle(&mut joined);
+            assert_eq!(joined, text(expected));
+        }
+    }
 }

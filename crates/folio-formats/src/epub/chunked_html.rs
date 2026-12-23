@@ -4,7 +4,7 @@ use super::{
     chapters::{self, FileIndex},
     reader::unescape_uri,
     walk::{self, Rewrite},
-    writer::{first_title, with_metadata_options},
+    writer::{add_metadata_options, first_title},
 };
 use crate::{
     html::{
@@ -57,6 +57,16 @@ impl Writer for ChunkedHtmlWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        mut document: Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
         if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting
             && !crate::highlight::is_supported_style(style)
         {
@@ -64,9 +74,10 @@ impl Writer for ChunkedHtmlWriter {
                 "unsupported syntax-highlighting style {style:?}"
             )));
         }
-        let document = &with_metadata_options(document, options);
-        crate::html::warn_about_math(document, options, context);
+        add_metadata_options(&mut document, options);
+        crate::html::warn_about_math(&document, options, context);
         let mut blocks = document.blocks.clone();
+        let document = &document;
         chapters::identify_inner_sections_first(&mut blocks);
         let title = document
             .metadata

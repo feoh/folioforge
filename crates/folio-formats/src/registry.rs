@@ -648,6 +648,18 @@ pub trait Writer: Send + Sync {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError>;
 
+    /// Write a document that is not needed afterwards. Writers that change
+    /// the document first do without a copy of it.
+    fn write_owned(
+        &self,
+        document: Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        self.write(&document, options, context, sink)
+    }
+
     fn supports_extension(&self, _name: &str) -> bool {
         false
     }
