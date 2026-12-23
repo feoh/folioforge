@@ -116,6 +116,16 @@ fn package_setup(writer: &str) -> Option<PackageSetup> {
             path: "tests/compat/pptx/writer/reference.pptx",
             exceptions: &["pptx-core-created-modified-timestamps"],
         },
+        "odt" => PackageSetup {
+            option: "--reference-doc",
+            path: "crates/folio-formats/tests/compat/odf/writer/styles.odt",
+            exceptions: &["odt-meta-timestamps"],
+        },
+        "fodt" => PackageSetup {
+            option: "--reference-doc",
+            path: "crates/folio-formats/tests/compat/odf/writer/styles.odt",
+            exceptions: &["fodt-meta-timestamps"],
+        },
         "epub" | "epub2" | "epub3" => PackageSetup {
             option: "--css",
             path: "crates/folio-formats/reference/epub.css",
