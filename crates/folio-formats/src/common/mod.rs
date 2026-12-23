@@ -487,3 +487,11 @@ fn max_consecutive_backticks(text: &str) -> usize {
     }
     longest
 }
+
+/// The text of a named character reference such as `amp`.
+pub(crate) fn decode_named_entity(name: &str) -> Option<String> {
+    let reference = format!("&{name};");
+    scan::decode_entity(&reference)
+        .filter(|(_, length)| *length == reference.len())
+        .map(|(text, _)| text)
+}

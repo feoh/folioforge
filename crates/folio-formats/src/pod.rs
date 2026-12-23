@@ -1,6 +1,9 @@
 //! Reader for Perl Plain Old Documentation (POD).
 use crate::registry::{FormatError, FormatOptions, Reader};
-use folio_core::model::{Attr, Block, Document, Inline, Target};
+use crate::tiki::identifiers::inline_list_to_identifier;
+use folio_core::model::{
+    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, Target,
+};
 use folio_core::resource::ConversionContext;
 
 const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
@@ -25,14 +28,16 @@ impl Reader for PodReader {
             .map_err(|error| FormatError::new("pod", format!("input is not UTF-8: {error}")))?;
         let tab_stop = options.tab_stop.unwrap_or(4);
         let normalized = normalize_source(input, tab_stop, options.preserve_tabs)?;
-        let lines: Vec<&str> = normalized.lines().collect();
         let mut parser = Parser {
-            lines: &lines,
+            lines: normalized.lines().collect(),
             at: 0,
-            active: false,
-            stopped: false,
+            depth: 0,
         };
-        let blocks = parser.blocks(false)?;
+        parser.skip_to_command();
+        let blocks = parser.blocks()?;
+        if parser.at < parser.lines.len() {
+            return Err(parser.error("unexpected command"));
+        }
         Ok(Document {
             api_version: vec![1, 23, 1, 2],
             blocks,
@@ -85,377 +90,576 @@ fn normalize_source(
     Ok(normalized)
 }
 
+/// Lists and formatting codes nested deeper than this are rejected.
+const MAX_DEPTH: usize = 128;
+
 struct Parser<'a> {
-    lines: &'a [&'a str],
+    lines: Vec<&'a str>,
     at: usize,
-    active: bool,
-    stopped: bool,
+    depth: usize,
+}
+
+/// How the items of a list are introduced.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Marker {
+    Bullet,
+    Number,
+    Term,
 }
 
 impl Parser<'_> {
-    fn blocks(&mut self, nested: bool) -> Result<Vec<Block>, FormatError> {
-        let mut blocks = Vec::new();
-        while self.at < self.lines.len() && !self.stopped {
-            let line = self.lines[self.at];
-            if !self.active {
-                if is_command(line, "pod")
-                    || is_command(line, "head1")
-                    || is_command(line, "head2")
-                    || is_command(line, "head3")
-                    || is_command(line, "head4")
-                    || is_command(line, "over")
-                    || is_command(line, "begin")
-                {
-                    self.active = true;
-                } else {
-                    self.at += 1;
-                    continue;
-                }
-            }
-            if line.trim().is_empty() {
-                self.at += 1;
-                continue;
-            }
-            if line.starts_with([' ', '\t']) {
-                let mut code = String::new();
-                while self.at < self.lines.len()
-                    && !self.lines[self.at].trim().is_empty()
-                    && self.lines[self.at].starts_with([' ', '\t'])
-                {
-                    code.push_str(self.lines[self.at]);
-                    code.push('\n');
-                    self.at += 1;
-                }
-                blocks.push(Block::CodeBlock(Attr::empty(), code));
-                continue;
-            }
-            if let Some((command, argument)) = command(line) {
-                match command {
-                    "cut" => {
-                        self.stopped = true;
-                        self.at += 1;
-                    }
-                    "pod" | "encoding" => self.at += 1,
-                    "head1" | "head2" | "head3" | "head4" => {
-                        let level = command[4..].parse::<i64>().unwrap_or(1);
-                        blocks.push(Block::Header(
-                            level,
-                            Attr::empty(),
-                            parse_inlines(argument)?,
-                        ));
-                        self.at += 1;
-                    }
-                    "over" => blocks.push(self.list()?),
-                    "item" => return Err(self.error("=item outside =over")),
-                    "back" => {
-                        if nested {
-                            return Ok(blocks);
-                        }
-                        return Err(self.error("=back outside =over"));
-                    }
-                    "begin" => blocks.push(self.raw_block(argument)?),
-                    "end" => return Err(self.error("=end without matching =begin")),
-                    "for" => {
-                        let mut parts = argument.splitn(2, char::is_whitespace);
-                        let format = parts.next().unwrap_or("");
-                        let text = parts.next().unwrap_or("").trim_start();
-                        if !format.is_empty() {
-                            blocks.push(Block::RawBlock(format.to_owned(), format!("{text}\n")));
-                        }
-                        self.at += 1;
-                    }
-                    _ => {
-                        self.at += 1;
-                    }
-                }
-            } else {
-                let mut paragraph = Vec::new();
-                while self.at < self.lines.len()
-                    && !self.lines[self.at].trim().is_empty()
-                    && command(self.lines[self.at]).is_none()
-                {
-                    paragraph.push(self.lines[self.at].trim());
-                    self.at += 1;
-                }
-                let text = paragraph.join(" ");
-                if !text.is_empty() {
-                    blocks.push(Block::Para(parse_inlines(&text)?));
-                }
-            }
-        }
-        Ok(blocks)
+    fn error(&self, message: &str) -> FormatError {
+        FormatError::new("pod", format!("line {}: {message}", self.at + 1))
     }
 
-    fn list(&mut self) -> Result<Block, FormatError> {
-        self.at += 1;
-        let mut items: Vec<(Vec<Inline>, Vec<Vec<Block>>)> = Vec::new();
-        while self.at < self.lines.len() && !self.stopped {
-            while self.at < self.lines.len() && self.lines[self.at].trim().is_empty() {
-                self.at += 1;
-            }
-            if self.at >= self.lines.len() {
-                break;
-            }
-            match command(self.lines[self.at]) {
-                Some(("back", _)) => {
-                    self.at += 1;
-                    return Ok(Block::DefinitionList(items));
-                }
-                Some(("item", title)) => {
-                    self.at += 1;
-                    let title = title.trim();
-                    let term = if title.is_empty() {
-                        Vec::new()
-                    } else {
-                        vec![Inline::Span(Attr::empty(), parse_inlines(title)?)]
-                    };
-                    let mut body = Vec::new();
-                    while self.at < self.lines.len() {
-                        let next = command(self.lines[self.at]);
-                        if matches!(next, Some(("item", _)) | Some(("back", _))) {
-                            break;
-                        }
-                        if matches!(next, Some(("over", _))) {
-                            body.push(self.list()?);
-                        } else if self.lines[self.at].trim().is_empty() {
-                            self.at += 1;
-                        } else if let Some((cmd, arg)) = next {
-                            if cmd == "head1" || cmd == "head2" || cmd == "head3" || cmd == "head4"
-                            {
-                                let level = cmd[4..].parse::<i64>().unwrap_or(1);
-                                body.push(Block::Header(level, Attr::empty(), parse_inlines(arg)?));
-                                self.at += 1;
-                            } else if cmd == "cut" {
-                                self.stopped = true;
-                                self.at += 1;
-                                break;
-                            } else {
-                                self.at += 1;
-                            }
-                        } else {
-                            let mut para = Vec::new();
-                            while self.at < self.lines.len()
-                                && !self.lines[self.at].trim().is_empty()
-                                && command(self.lines[self.at]).is_none()
-                            {
-                                para.push(self.lines[self.at].trim());
-                                self.at += 1;
-                            }
-                            body.push(Block::Para(parse_inlines(&para.join(" "))?));
-                        }
-                    }
-                    items.push((
-                        term,
-                        if body.is_empty() {
-                            Vec::new()
-                        } else {
-                            vec![body]
-                        },
-                    ));
-                }
-                _ => return Err(self.error("expected =item or =back in =over")),
-            }
-        }
-        Err(self.error("unterminated =over (expected =back)"))
-    }
-
-    fn raw_block(&mut self, argument: &str) -> Result<Block, FormatError> {
-        let format = argument.trim().to_owned();
-        if format.is_empty() {
-            return Err(self.error("=begin requires a format"));
-        }
-        self.at += 1;
-        while self.at < self.lines.len() && self.lines[self.at].trim().is_empty() {
+    /// Text outside commands is program source.
+    fn skip_to_command(&mut self) {
+        while self
+            .lines
+            .get(self.at)
+            .is_some_and(|line| command(line).is_none())
+        {
             self.at += 1;
         }
-        let mut text = String::new();
-        while self.at < self.lines.len() {
-            if let Some(("end", end_format)) = command(self.lines[self.at]) {
-                if end_format.trim() != format {
-                    return Err(self.error("=end format does not match =begin"));
-                }
-                self.at += 1;
-                return Ok(Block::RawBlock(format, text));
+    }
+
+    fn skip_blank(&mut self) {
+        while self
+            .lines
+            .get(self.at)
+            .is_some_and(|line| line.trim().is_empty())
+        {
+            self.at += 1;
+        }
+    }
+
+    /// The rest of a paragraph, from `first` to the next blank line.
+    fn paragraph(&mut self, first: &str) -> String {
+        let mut text = first.to_owned();
+        self.at += 1;
+        while let Some(line) = self
+            .lines
+            .get(self.at)
+            .filter(|line| !line.trim().is_empty())
+        {
+            text.push('\n');
+            text.push_str(line);
+            self.at += 1;
+        }
+        text
+    }
+
+    /// Blocks up to a command that ends the enclosing structure.
+    fn blocks(&mut self) -> Result<Vec<Block>, FormatError> {
+        let mut blocks = Vec::new();
+        loop {
+            self.skip_blank();
+            let Some(&line) = self.lines.get(self.at) else {
+                return Ok(blocks);
+            };
+            if line.starts_with([' ', '\t']) {
+                blocks.push(self.verbatim());
+                continue;
             }
-            text.push_str(self.lines[self.at]);
+            let Some((name, argument)) = command(line) else {
+                let text = self.paragraph(line);
+                blocks.push(Block::Para(trim_start(inlines(&text)?)));
+                continue;
+            };
+            match name {
+                "item" | "back" | "end" => return Ok(blocks),
+                "cut" => {
+                    self.at += 1;
+                    self.skip_to_command();
+                }
+                "pod" | "encoding" => {
+                    self.paragraph(argument);
+                }
+                "head1" | "head2" | "head3" | "head4" | "head5" | "head6" => {
+                    let level = i64::from(name.as_bytes()[4] - b'0');
+                    let mut title = self.paragraph(argument.trim_start());
+                    if title.is_empty() {
+                        // The title may follow a blank line.
+                        self.skip_blank();
+                        if let Some(&line) = self.lines.get(self.at) {
+                            title = format!(" {}", self.paragraph(line));
+                        }
+                    }
+                    blocks.push(Block::Header(level, Attr::empty(), inlines(&title)?));
+                }
+                "over" => {
+                    self.paragraph(argument);
+                    blocks.push(self.nested(Self::list)?);
+                }
+                "begin" => {
+                    let format = argument.split_whitespace().next().unwrap_or("").to_owned();
+                    if format.is_empty() || format == ":" {
+                        return Err(self.error("=begin requires a format"));
+                    }
+                    self.paragraph(argument);
+                    blocks.push(match format.strip_prefix(':') {
+                        Some(class) => {
+                            let contents = self.nested(Self::blocks)?;
+                            self.end(&format)?;
+                            Block::Div(class_attr(class), contents)
+                        }
+                        None => self.raw_block(&format)?,
+                    });
+                }
+                "for" => {
+                    let argument = argument.trim_start();
+                    let end = argument.find(char::is_whitespace).unwrap_or(argument.len());
+                    let (format, first) = argument.split_at(end);
+                    let text = self.paragraph(first);
+                    blocks.push(match format.strip_prefix(':') {
+                        Some(class) => Block::Div(
+                            class_attr(class),
+                            vec![Block::Para(trim_start(inlines(&text)?))],
+                        ),
+                        None => Block::RawBlock(format.to_owned(), text + "\n"),
+                    });
+                }
+                _ => return Err(self.error("unknown command")),
+            }
+        }
+    }
+
+    fn nested<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Result<T, FormatError>,
+    ) -> Result<T, FormatError> {
+        if self.depth == MAX_DEPTH {
+            return Err(self.error("nesting exceeds 128 levels"));
+        }
+        self.depth += 1;
+        let result = parse(self);
+        self.depth -= 1;
+        result
+    }
+
+    /// Consume `=end format`.
+    fn end(&mut self, format: &str) -> Result<(), FormatError> {
+        match self.lines.get(self.at).and_then(|line| command(line)) {
+            Some(("end", argument)) if argument.trim() == format => {
+                self.paragraph(argument);
+                Ok(())
+            }
+            _ => Err(self.error("unexpected end of =begin (expected =end)")),
+        }
+    }
+
+    fn raw_block(&mut self, format: &str) -> Result<Block, FormatError> {
+        self.skip_blank();
+        let mut text = String::new();
+        while let Some(line) = self.lines.get(self.at) {
+            if matches!(command(line), Some(("end", _))) {
+                break;
+            }
+            text.push_str(line);
             text.push('\n');
             self.at += 1;
         }
-        Err(self.error("unexpected end of input (unterminated =begin; expected =end)"))
+        self.end(format)?;
+        Ok(Block::RawBlock(format.to_owned(), text))
     }
 
-    fn error(&self, message: &str) -> FormatError {
-        FormatError::new("pod", format!("line {}: {message}", self.at + 1))
+    /// Verbatim paragraphs separated only by blank lines belong together.
+    fn verbatim(&mut self) -> Block {
+        let mut code = String::new();
+        loop {
+            let first = self.lines[self.at];
+            code.push_str(&self.paragraph(first));
+            code.push('\n');
+            let end = self.at;
+            self.skip_blank();
+            let continues = self
+                .lines
+                .get(self.at)
+                .is_some_and(|line| line.starts_with([' ', '\t']));
+            if !continues {
+                self.at = end;
+                return Block::CodeBlock(Attr::empty(), code);
+            }
+            code.push_str(&"\n".repeat(self.at - end));
+        }
+    }
+
+    /// The contents of `=over`, up to and including `=back`.
+    fn list(&mut self) -> Result<Block, FormatError> {
+        let leading = self.blocks()?;
+        let mut items: Vec<(String, Vec<Block>)> = Vec::new();
+        while let Some(("item", argument)) = self.lines.get(self.at).and_then(|line| command(line))
+        {
+            if !leading.is_empty() {
+                return Err(self.error("=item after text in =over"));
+            }
+            let title = self.item_title(argument);
+            items.push((title, self.blocks()?));
+        }
+        let Some(("back", argument)) = self.lines.get(self.at).and_then(|line| command(line))
+        else {
+            return Err(self.error("=over without matching =back"));
+        };
+        self.paragraph(argument);
+        if items.is_empty() {
+            return Ok(Block::BlockQuote(leading));
+        }
+        let mut markers: Vec<Marker> = items.iter().map(|(title, _)| marker(title)).collect();
+        let starts_at_one = matches!(items[0].0.as_str(), "1" | "1.");
+        if markers[0] == Marker::Number && !starts_at_one {
+            markers[0] = Marker::Term;
+        }
+        let kind = markers[0];
+        let uniform = markers.iter().all(|marker| *marker == kind);
+        Ok(match kind {
+            Marker::Bullet if uniform => {
+                Block::BulletList(items.into_iter().map(|(_, contents)| contents).collect())
+            }
+            Marker::Number if uniform => Block::OrderedList(
+                ListAttributes {
+                    start: 1,
+                    style: ListNumberStyle::DefaultStyle,
+                    delimiter: ListNumberDelimiter::DefaultDelim,
+                },
+                items.into_iter().map(|(_, contents)| contents).collect(),
+            ),
+            _ => {
+                let mut entries = Vec::new();
+                for (title, contents) in items {
+                    let term = Inline::Span(Attr::empty(), inlines(&title)?);
+                    entries.push((vec![term], vec![contents]));
+                }
+                Block::DefinitionList(entries)
+            }
+        })
+    }
+
+    /// A bullet may share its paragraph with the item's text.
+    fn item_title(&mut self, argument: &str) -> String {
+        let argument = argument.trim();
+        let continues = self
+            .lines
+            .get(self.at + 1)
+            .is_some_and(|line| !line.trim().is_empty());
+        if marker(argument) != Marker::Term && continues {
+            self.at += 1;
+            return argument.to_owned();
+        }
+        self.paragraph(argument)
+    }
+}
+
+fn marker(title: &str) -> Marker {
+    let digits = title.strip_suffix('.').unwrap_or(title);
+    if title.is_empty() || title == "*" {
+        Marker::Bullet
+    } else if !digits.is_empty() && digits.chars().all(|ch| ch.is_ascii_digit()) {
+        Marker::Number
+    } else {
+        Marker::Term
+    }
+}
+
+fn class_attr(class: &str) -> Attr {
+    Attr {
+        classes: vec![class.to_owned()],
+        ..Attr::empty()
     }
 }
 
 fn command(line: &str) -> Option<(&str, &str)> {
     let text = line.strip_prefix('=')?;
+    if !text.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
+        return None;
+    }
     let end = text.find(char::is_whitespace).unwrap_or(text.len());
-    Some((&text[..end], text[end..].trim_start()))
-}
-fn is_command(line: &str, name: &str) -> bool {
-    matches!(command(line), Some((found, _)) if found == name)
+    Some((&text[..end], &text[end..]))
 }
 
-fn parse_inlines(text: &str) -> Result<Vec<Inline>, FormatError> {
-    let mut output = Vec::new();
-    let mut plain = String::new();
+fn inlines(text: &str) -> Result<Vec<Inline>, FormatError> {
     let chars: Vec<char> = text.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i] == '<' && i > 0 && chars[i - 1].is_ascii_alphabetic() {
-            let code = chars[i - 1];
-            if matches!(code, 'B' | 'I' | 'C' | 'F' | 'S' | 'X' | 'Z' | 'L') {
-                let mut delimiter_end = i + 1;
-                while delimiter_end < chars.len() && chars[delimiter_end] == '<' {
-                    delimiter_end += 1;
-                }
-                let count = delimiter_end - i;
-                if plain.ends_with(code) {
-                    plain.pop();
-                }
-                let inner_start = delimiter_end;
-                let end = find_close(&chars, inner_start, count).ok_or_else(|| {
-                    FormatError::new("pod", format!("unterminated {code}<...> formatting code"))
-                })?;
-                if !plain.is_empty() {
-                    push_text(&mut output, std::mem::take(&mut plain));
-                }
-                let inner: String = chars[inner_start..end].iter().collect();
-                let content = if count > 1 {
-                    inner.trim().to_owned()
-                } else {
-                    inner
-                };
-                let inlines = parse_inlines(&content)?;
-                let inline = match code {
-                    'B' => Inline::Strong(inlines),
-                    'I' => Inline::Emph(inlines),
-                    'C' | 'F' => Inline::Code(Attr::empty(), content),
-                    'S' => Inline::Span(
-                        Attr {
-                            identifier: String::new(),
-                            classes: vec!["pod-nobreak".into()],
-                            key_values: Vec::new(),
-                        },
-                        inlines,
-                    ),
-                    'X' | 'Z' => Inline::Str(String::new()),
-                    'L' => parse_link(&content)?,
-                    _ => unreachable!(),
-                };
-                if !matches!(code, 'X' | 'Z') {
-                    output.push(inline);
-                }
-                i = end + count;
-                continue;
-            }
-        }
-        if chars[i].is_whitespace() {
-            if !plain.is_empty() {
-                push_text(&mut output, std::mem::take(&mut plain));
-            }
-            if !matches!(output.last(), Some(Inline::Space)) {
-                output.push(Inline::Space);
-            }
-            i += 1;
-        } else if chars[i] == 'E' && i + 1 < chars.len() && chars[i + 1] == '<' {
-            if let Some(end) = chars[i + 2..].iter().position(|ch| *ch == '>') {
-                let entity: String = chars[i + 2..i + 2 + end].iter().collect();
-                plain.push(match entity.as_str() {
-                    "lt" => '<',
-                    "gt" => '>',
-                    "verbar" => '|',
-                    "sol" => '/',
-                    _ => '\u{fffd}',
-                });
-                i += end + 3;
-            } else {
-                plain.push(chars[i]);
-                i += 1;
-            }
-        } else {
-            plain.push(chars[i]);
-            i += 1;
-        }
-    }
-    if !plain.is_empty() {
-        push_text(&mut output, plain);
-    }
-    Ok(output)
+    let mut parser = InlineParser {
+        chars: &chars,
+        at: 0,
+        depth: 0,
+    };
+    let parsed = parser.sequence(None)?;
+    Ok(finish(parsed))
 }
-fn find_close(chars: &[char], start: usize, count: usize) -> Option<usize> {
-    let mut delimiters = vec![count];
-    let mut i = start;
-    while i < chars.len() {
-        if i + 1 < chars.len()
-            && matches!(chars[i], 'B' | 'I' | 'C' | 'F' | 'S' | 'X' | 'Z' | 'L')
-            && chars[i + 1] == '<'
-        {
-            let mut opener_end = i + 1;
-            while opener_end < chars.len() && chars[opener_end] == '<' {
-                opener_end += 1;
-            }
-            delimiters.push(opener_end - i - 1);
-            i = opener_end;
-            continue;
+
+/// Drop trailing space and join neighbouring text.
+fn finish(parsed: Vec<Inline>) -> Vec<Inline> {
+    let mut result: Vec<Inline> = Vec::with_capacity(parsed.len());
+    for inline in parsed {
+        match (result.last_mut(), inline) {
+            (Some(Inline::Str(first)), Inline::Str(second)) => first.push_str(&second),
+            (Some(Inline::Space), Inline::Space) => {}
+            (_, inline) => result.push(inline),
         }
-        if chars[i] == '>' {
-            let close_count = *delimiters.last().unwrap();
-            if i + close_count <= chars.len()
-                && chars[i..i + close_count]
-                    .iter()
-                    .all(|character| *character == '>')
+    }
+    while result.last() == Some(&Inline::Space) {
+        result.pop();
+    }
+    result
+}
+
+fn trim_start(mut inlines: Vec<Inline>) -> Vec<Inline> {
+    let blank = inlines
+        .iter()
+        .take_while(|inline| **inline == Inline::Space)
+        .count();
+    inlines.drain(..blank);
+    inlines
+}
+
+struct InlineParser<'a> {
+    chars: &'a [char],
+    at: usize,
+    depth: usize,
+}
+
+impl InlineParser<'_> {
+    /// The brackets that open a formatting code here, if one does.
+    fn opening(&self) -> Option<usize> {
+        if !self.chars.get(self.at)?.is_ascii_uppercase() {
+            return None;
+        }
+        let count = self.chars[self.at + 1..]
+            .iter()
+            .take_while(|ch| **ch == '<')
+            .count();
+        if count == 0 {
+            return None;
+        }
+        // Several brackets only count when a space sets them off.
+        let spaced = self
+            .chars
+            .get(self.at + 1 + count)
+            .is_some_and(|ch| ch.is_whitespace());
+        Some(if count > 1 && spaced { count } else { 1 })
+    }
+
+    fn closes(&self, count: usize) -> bool {
+        let closed = self.chars[self.at..]
+            .iter()
+            .take(count)
+            .filter(|ch| **ch == '>')
+            .count()
+            == count;
+        closed && (count == 1 || self.at > 0 && self.chars[self.at - 1].is_whitespace())
+    }
+
+    /// Inlines up to the given closing brackets, which are consumed.
+    fn sequence(&mut self, close: Option<usize>) -> Result<Vec<Inline>, FormatError> {
+        let mut out = Vec::new();
+        while self.at < self.chars.len() {
+            if let Some(count) = close
+                && self.closes(count)
             {
-                if delimiters.len() == 1 {
-                    return Some(i);
+                self.at += count;
+                return Ok(out);
+            }
+            let ch = self.chars[self.at];
+            if let Some(count) = self.opening() {
+                self.formatting(ch, count, &mut out)?;
+            } else if ch.is_whitespace() {
+                out.push(Inline::Space);
+                self.at += 1;
+            } else {
+                match out.last_mut() {
+                    Some(Inline::Str(text)) => text.push(ch),
+                    _ => out.push(Inline::Str(ch.to_string())),
                 }
-                delimiters.pop();
-                i += close_count;
-                continue;
+                self.at += 1;
             }
         }
-        i += 1;
-    }
-    None
-}
-fn push_text(output: &mut Vec<Inline>, text: String) {
-    if !text.is_empty() {
-        output.push(Inline::Str(text));
-    }
-}
-fn parse_link(inner: &str) -> Result<Inline, FormatError> {
-    let (label, target) = inner
-        .split_once('|')
-        .map_or((inner, inner), |(label, target)| (label, target));
-    let label_inlines = parse_inlines(label)?;
-    let url = if target.starts_with("http:")
-        || target.starts_with("https:")
-        || target.starts_with("mailto:")
-        || target.contains('/')
-    {
-        target.to_owned()
-    } else {
-        String::new()
-    };
-    let attr = if url.is_empty() {
-        Attr {
-            identifier: String::new(),
-            classes: Vec::new(),
-            key_values: vec![("manual".into(), target.to_owned())],
+        if close.is_some() {
+            return Err(FormatError::new("pod", "unterminated formatting code"));
         }
-    } else {
-        Attr::empty()
-    };
-    Ok(Inline::Link(
+        Ok(out)
+    }
+
+    fn formatting(
+        &mut self,
+        code: char,
+        count: usize,
+        out: &mut Vec<Inline>,
+    ) -> Result<(), FormatError> {
+        if self.depth == MAX_DEPTH {
+            return Err(FormatError::new("pod", "nesting exceeds 128 levels"));
+        }
+        self.at += 1 + count;
+        let start = self.at;
+        self.depth += 1;
+        let inner = match code {
+            'L' => Vec::new(),
+            _ => trim_edges(self.sequence(Some(count))?, count),
+        };
+        self.depth -= 1;
+        match code {
+            'B' => out.push(Inline::Strong(inner)),
+            'I' => out.push(Inline::Emph(inner)),
+            'C' => out.push(Inline::Code(Attr::empty(), plain(&inner))),
+            'F' => out.push(Inline::Span(class_attr("filename"), inner)),
+            'S' => out.extend(inner),
+            'X' | 'Z' => {}
+            'E' => {
+                let name: String = self.chars[start..self.at - count].iter().collect();
+                let text = entity(&name).unwrap_or_else(|| format!("E<{name}>"));
+                out.push(Inline::Str(text));
+            }
+            'L' => {
+                let link = self.link(count)?;
+                out.push(link);
+            }
+            _ => {
+                return Err(FormatError::new(
+                    "pod",
+                    format!("unknown Pod formatting code {code}"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn link(&mut self, count: usize) -> Result<Inline, FormatError> {
+        let start = self.at;
+        self.depth += 1;
+        self.sequence(Some(count))?;
+        self.depth -= 1;
+        let source = &self.chars[start..self.at - count];
+        let mut level = 0_usize;
+        let bar = source.iter().position(|ch| {
+            match ch {
+                '<' => level += 1,
+                '>' => level = level.saturating_sub(1),
+                _ => {}
+            }
+            *ch == '|' && level == 0
+        });
+        let (label, target) = match bar {
+            Some(bar) => (Some(&source[..bar]), &source[bar + 1..]),
+            None => (None, source),
+        };
+        let target: String = target.iter().collect();
+        let target = target.trim();
+        let label = match label {
+            Some(label) => {
+                let mut parser = InlineParser {
+                    chars: label,
+                    at: 0,
+                    depth: self.depth,
+                };
+                Some(finish(parser.sequence(None)?))
+            }
+            None => None,
+        };
+        let is_address = target.split_once(':').is_some_and(|(scheme, rest)| {
+            !scheme.is_empty()
+                && scheme
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
+                && !rest.starts_with(':')
+        });
+        if is_address {
+            let label = label.unwrap_or_else(|| vec![Inline::Str(target.to_owned())]);
+            return Ok(link_to(Attr::empty(), label, target.to_owned()));
+        }
+        let (manual, section) = match target.split_once('/') {
+            Some((manual, section)) => (manual, section.trim_matches('"')),
+            None => (target, ""),
+        };
+        if manual.is_empty() && section.is_empty() {
+            return Err(FormatError::new("pod", "link without a target"));
+        }
+        let quoted = || Inline::Quoted(folio_core::model::QuoteType::DoubleQuote, words(section));
+        if manual.is_empty() {
+            let title = words(section);
+            let label = label.unwrap_or_else(|| vec![quoted()]);
+            let anchor = inline_list_to_identifier(Default::default(), &title);
+            return Ok(link_to(Attr::empty(), label, format!("#{anchor}")));
+        }
+        let mut key_values = vec![("manual".to_owned(), manual.to_owned())];
+        if !section.is_empty() {
+            key_values.push(("section".to_owned(), section.to_owned()));
+        }
+        let label = label.unwrap_or_else(|| {
+            let mut label = Vec::new();
+            if !section.is_empty() {
+                label.extend([
+                    quoted(),
+                    Inline::Space,
+                    Inline::Str("in".into()),
+                    Inline::Space,
+                ]);
+            }
+            label.extend(words(manual));
+            label
+        });
+        let attr = Attr {
+            key_values,
+            ..Attr::empty()
+        };
+        Ok(link_to(attr, label, String::new()))
+    }
+}
+
+fn trim_edges(inner: Vec<Inline>, count: usize) -> Vec<Inline> {
+    let mut inner = finish(inner);
+    if count > 1 {
+        inner = trim_start(inner);
+    }
+    trim_start(inner)
+}
+
+fn link_to(attr: Attr, label: Vec<Inline>, url: String) -> Inline {
+    Inline::Link(
         attr,
-        label_inlines,
+        label,
         Target {
             url,
             title: String::new(),
         },
-    ))
+    )
+}
+
+fn words(text: &str) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for word in text.split_whitespace() {
+        if !out.is_empty() {
+            out.push(Inline::Space);
+        }
+        out.push(Inline::Str(word.to_owned()));
+    }
+    out
+}
+
+fn plain(inlines: &[Inline]) -> String {
+    crate::layout::blocks::stringify(inlines)
+}
+
+fn entity(name: &str) -> Option<String> {
+    let number = |digits: &str, radix| {
+        u32::from_str_radix(digits, radix)
+            .ok()
+            .and_then(char::from_u32)
+            .map(String::from)
+    };
+    if let Some(digits) = name.strip_prefix("0x") {
+        return number(digits, 16);
+    }
+    if name.starts_with(|ch: char| ch.is_ascii_digit()) {
+        return if name.len() > 1 && name.starts_with('0') {
+            number(name, 8)
+        } else {
+            number(name, 10)
+        };
+    }
+    match name {
+        "sol" => Some("/".into()),
+        "verbar" => Some("|".into()),
+        _ => crate::common::decode_named_entity(name),
+    }
 }
 
 #[cfg(test)]
