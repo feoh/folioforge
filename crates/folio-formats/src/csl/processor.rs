@@ -71,8 +71,9 @@ struct Named {
 struct Piece<'i> {
     item: &'i CitationItem,
     node: Node,
-    /// Names as text, for grouping.
-    names: String,
+    /// Names as text, for grouping. Items with neither names nor a year stay
+    /// apart.
+    names: Option<String>,
     /// The year, for collapsing suffixes.
     year: String,
     /// The people that the citation names, and whether it leaves some out.
@@ -85,8 +86,12 @@ impl Piece<'_> {
         self.node.find(Tag::Locator).is_none()
     }
 
+    fn is_affixed(&self) -> bool {
+        !(self.item.prefix.is_empty() && self.item.suffix.is_empty())
+    }
+
     fn is_blank(&self) -> bool {
-        self.node.is_empty() && self.item.prefix.is_empty() && self.item.suffix.is_empty()
+        self.node.is_empty() && !self.is_affixed()
     }
 
     /// Whether this is only the author of an author-in-text citation.
@@ -268,7 +273,7 @@ impl<'a> Processor<'a> {
             };
             pieces.push(Piece {
                 item,
-                names: node.leading_names().map(plain).unwrap_or_default(),
+                names: node.find(Tag::Names).map(plain),
                 year: String::new(),
                 people,
                 node,
@@ -280,18 +285,18 @@ impl<'a> Processor<'a> {
             match piece.item.mode {
                 CitationMode::NormalCitation => {}
                 CitationMode::SuppressAuthor => {
-                    piece.node.take_leading_names();
+                    piece.node.take(Tag::Names);
                 }
                 CitationMode::AuthorInText => {
                     let whole = piece.node.clone();
-                    let names = piece.node.take_leading_names().unwrap_or_default();
+                    let names = piece.node.take(Tag::Names).unwrap_or_default();
                     let names = match piece.item.entry {
                         // "Ibid." names nobody, but the text still does.
                         Some(entry) if names.is_empty() => {
                             piece.node = whole.clone();
                             let first = Cite::default();
                             let mut first = self.evaluate_citation(entry, &first, false)?.0;
-                            first.take_leading_names().unwrap_or_default()
+                            first.take(Tag::Names).unwrap_or_default()
                         }
                         _ => names,
                     };
@@ -304,12 +309,12 @@ impl<'a> Processor<'a> {
                 }
             }
             piece.year = piece.node.find(Tag::Year).map(plain).unwrap_or_default();
-            if piece.names.is_empty() {
+            if piece.names.is_none() && !piece.year.is_empty() {
                 let mut rest = piece.node.clone();
                 for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
                     rest.take(tag);
                 }
-                piece.names = plain(&rest);
+                piece.names = Some(plain(&rest));
             }
         }
         let sorts = !self.style.citation.sort.is_empty() && pieces.len() > 1;
@@ -390,23 +395,25 @@ impl<'a> Processor<'a> {
         })
     }
 
-    /// Sort the items. One with a prefix or suffix stays where it is and
-    /// divides those around it.
+    /// Divide the items where one has a prefix or suffix, and sort those
+    /// without. One with only a prefix leads the items after it.
     fn sorted_chunks<'i>(&self, pieces: Vec<(Piece<'i>, Keys)>) -> Vec<Vec<Piece<'i>>> {
         let area = &self.style.citation;
         let mut chunks: Vec<Vec<_>> = Vec::new();
         let mut open = false;
         for (piece, keys) in pieces {
-            let affixed =
-                !piece.is_name() && !(piece.item.prefix.is_empty() && piece.item.suffix.is_empty());
+            let affixed = !piece.is_name() && piece.is_affixed();
+            let ends = !piece.is_name() && !piece.item.suffix.is_empty();
             match chunks.last_mut() {
                 Some(chunk) if open && !affixed => chunk.push((piece, keys)),
                 _ => chunks.push(vec![(piece, keys)]),
             }
-            open = !affixed;
+            open = !ends;
         }
         for chunk in &mut chunks {
-            chunk.sort_by(|(_, left), (_, right)| sort::compare(area, left, right));
+            let (first, _) = &chunk[0];
+            let fixed = usize::from(!first.is_name() && first.is_affixed());
+            chunk[fixed..].sort_by(|(_, left), (_, right)| sort::compare(area, left, right));
         }
         chunks
             .into_iter()
@@ -469,8 +476,13 @@ impl<'a> Processor<'a> {
             previous_size = group.len();
             if collapse {
                 for piece in group.iter_mut().skip(1).filter(|piece| !piece.is_name()) {
-                    piece.node.take_leading_names();
+                    piece.node.take_all_names();
                 }
+                let mut position = 0;
+                group.retain(|piece| {
+                    position += 1;
+                    position == 1 || !piece.is_blank()
+                });
             }
             let runs = self.suffix_runs(&group);
             let suffixes = matches!(
@@ -512,9 +524,8 @@ impl<'a> Processor<'a> {
             match runs.last_mut() {
                 Some(run)
                     if collapse
-                        && group[run.start].year == piece.year
-                        && self.year_suffix(&group[run.start]).is_some()
-                        && self.year_suffix(piece).is_some() =>
+                        && !group[run.start].is_name()
+                        && group[run.start].year == piece.year =>
                 {
                     run.end = index + 1;
                 }
@@ -552,11 +563,13 @@ impl<'a> Processor<'a> {
             }
             let delimiter = if end > index { "–" } else { delimiter };
             let end = if end > index { end } else { index };
-            append(output, output::style_text(delimiter));
             let piece = &mut group[end];
-            piece.node.take_leading_names();
+            piece.node.take_all_names();
             piece.node.take(Tag::Year);
-            append(output, self.finished(piece));
+            if !piece.is_blank() {
+                append(output, output::style_text(delimiter));
+                append(output, self.finished(piece));
+            }
             index = end + 1;
         }
     }
@@ -764,7 +777,11 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
     let mut by_names: HashMap<(String, (Vec<usize>, bool)), usize> = HashMap::new();
     for piece in pieces {
-        let key = (piece.names.clone(), piece.people.clone());
+        let Some(names) = piece.names.clone() else {
+            groups.push(vec![piece]);
+            continue;
+        };
+        let key = (names, piece.people.clone());
         let known = by_names.get(&key).copied();
         match known {
             Some(group) => groups[group].push(piece),

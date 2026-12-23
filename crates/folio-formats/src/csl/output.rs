@@ -171,24 +171,8 @@ impl Node {
         }
     }
 
-    /// The names that the output starts with.
-    pub(super) fn leading_names(&self) -> Option<&Self> {
-        match self {
-            Self::Tagged(Tag::Names, _) => Some(self),
-            Self::Join(_, children) => children
-                .iter()
-                .find(|child| !child.is_empty())?
-                .leading_names(),
-            Self::Format(_, child) | Self::Tagged(_, child) | Self::Link(_, child) => {
-                child.leading_names()
-            }
-            Self::Empty | Self::Text(_) | Self::NoCase(_) => None,
-        }
-    }
-
-    pub(super) fn take_leading_names(&mut self) -> Option<Self> {
-        self.leading_names()?;
-        self.take(Tag::Names)
+    pub(super) fn take_all_names(&mut self) {
+        while self.take(Tag::Names).is_some() {}
     }
 
     /// Take the first part with a tag out of the output.
