@@ -38,6 +38,7 @@ pub(super) fn parse(text: &str) -> Result<Parsed, String> {
         auto_references: HashMap::new(),
         footnotes: HashMap::new(),
         used_ids: HashSet::new(),
+        error: None,
     };
     let mut index = 0;
     while index < parser.lines.len() {
@@ -51,6 +52,9 @@ pub(super) fn parse(text: &str) -> Result<Parsed, String> {
     parser.close_to(1);
     let mut document = parser.stack.pop().expect("the document is always open");
     parser.close_sections(&mut document, 0);
+    if let Some(error) = parser.error {
+        return Err(error);
+    }
     Ok(Parsed {
         blocks: document.children,
         references: parser.references,
@@ -204,6 +208,7 @@ struct BlockParser {
     auto_references: HashMap<String, String>,
     footnotes: HashMap<String, Vec<Block>>,
     used_ids: HashSet<String>,
+    error: Option<String>,
 }
 
 fn skip_spaces(line: &[char], mut pos: usize) -> usize {
@@ -971,20 +976,22 @@ impl BlockParser {
             table.alignments = alignments;
             return;
         }
+        let alignments = table.alignments.clone();
         let row = cells
             .iter()
             .enumerate()
             .map(|(column, text)| Cell {
                 head: false,
-                alignment: table
-                    .alignments
+                alignment: alignments
                     .get(column)
                     .copied()
                     .unwrap_or(Alignment::Default),
-                inlines: inlines::parse(text),
+                inlines: self.inlines(text),
             })
             .collect();
-        table.rows.push(row);
+        if let Kind::Table(table) = &mut self.stack.last_mut().expect("open").kind {
+            table.rows.push(row);
+        }
     }
 
     /// A line starting with `{`: block attributes, possibly continued on
@@ -1010,6 +1017,13 @@ impl BlockParser {
     }
 
     /// Close every open container from `depth` upward.
+    fn inlines(&mut self, text: &str) -> Vec<super::ast::Inline> {
+        inlines::parse(text).unwrap_or_else(|error| {
+            self.error.get_or_insert(error);
+            Vec::new()
+        })
+    }
+
     fn close_to(&mut self, depth: usize) {
         while self.stack.len() > depth {
             let open = self.stack.pop().expect("open");
@@ -1101,17 +1115,15 @@ impl BlockParser {
                     .insert(inlines::normalize_label(&label), (url, attr));
                 return;
             }
-            Kind::Para(lines) => BlockKind::Para(inlines::parse(&join_lines(&lines))),
+            Kind::Para(lines) => BlockKind::Para(self.inlines(&join_lines(&lines))),
             Kind::Attributes { lines, .. } => {
                 let attr = self.take_attr();
-                self.push_child(Block {
-                    attr,
-                    kind: BlockKind::Para(inlines::parse(&join_lines(&lines))),
-                });
+                let kind = BlockKind::Para(self.inlines(&join_lines(&lines)));
+                self.push_child(Block { attr, kind });
                 return;
             }
             Kind::Heading { level, lines } => {
-                let content = inlines::parse(join_lines(&lines).trim_start());
+                let content = self.inlines(join_lines(&lines).trim_start());
                 let mut parent = self.stack.pop().expect("open");
                 self.close_sections(&mut parent, level);
                 parent.sections.push(Section {
@@ -1140,7 +1152,7 @@ impl BlockParser {
                 rows: table.rows,
             },
             Kind::Caption(lines) => {
-                let caption = inlines::parse(&join_lines(&lines));
+                let caption = self.inlines(&join_lines(&lines));
                 let parent = self.stack.last_mut().expect("open");
                 if let Some(Block {
                     kind: BlockKind::Table { caption: slot, .. },

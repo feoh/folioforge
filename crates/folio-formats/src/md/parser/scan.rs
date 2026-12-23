@@ -250,9 +250,7 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
             value
         } else {
             let length = text[at..]
-                .find(|ch: char| {
-                    ch.is_whitespace() || matches!(ch, '"' | '\'' | '=' | '<' | '>' | '`')
-                })
+                .find(|ch: char| is_space(ch) || matches!(ch, '"' | '\'' | '=' | '<' | '>' | '`'))
                 .unwrap_or(text.len() - at);
             if length == 0 {
                 return None;
@@ -349,7 +347,7 @@ pub(super) fn decode_references(text: &str) -> String {
 pub(super) fn escape_uri(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
-        if ch.is_whitespace() || "<>|\"{}[]^`".contains(ch) {
+        if is_space(ch) || "<>|\"{}[]^`".contains(ch) {
             let mut buffer = [0; 4];
             for byte in ch.encode_utf8(&mut buffer).bytes() {
                 out.push_str(&format!("%{byte:02X}"));
@@ -381,3 +379,9 @@ pub(super) fn run(text: &str, ch: char) -> usize {
 
 /// Blanks and line ends, but no other Unicode spaces.
 pub(super) const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
+
+/// What Haskell's `isSpace` accepts, which is what Pandoc tests: no-break and
+/// other space separators, but not U+0085 or the line and paragraph separators.
+pub(super) fn is_space(ch: char) -> bool {
+    ch.is_whitespace() && !matches!(ch, '\u{85}' | '\u{2028}' | '\u{2029}')
+}

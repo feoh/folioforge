@@ -44,7 +44,7 @@ impl Parser<'_> {
     fn literal_character(&mut self, blocks: &mut Vec<Block>) {
         if let Some(ch) = self.peek() {
             self.source.pos += ch.len_utf8();
-            if !ch.is_whitespace() {
+            if !scan::is_space(ch) {
                 blocks.push(Block::Plain(vec![Inline::Str(ch.to_string())]));
             }
         }
@@ -276,7 +276,7 @@ impl Parser<'_> {
             return Some(FenceInfo::Raw(format));
         }
         let word = info
-            .find(|ch: char| ch.is_whitespace() || matches!(ch, '`' | '{' | '}'))
+            .find(|ch: char| scan::is_space(ch) || matches!(ch, '`' | '{' | '}'))
             .unwrap_or(info.len());
         let rest = info[word..].trim_start_matches(scan::BLANK);
         let mut attr = Attr::empty();
@@ -552,7 +552,7 @@ impl Parser<'_> {
         let after = start + level;
         let next = text[after..].chars().next();
         if (self.ext.fancy_lists && matches!(next, Some('.' | ')')))
-            || (self.ext.space_in_atx_header && next.is_some_and(|ch| !ch.is_whitespace()))
+            || (self.ext.space_in_atx_header && next.is_some_and(|ch| !scan::BLANK.contains(&ch)))
         {
             return false;
         }
@@ -684,7 +684,7 @@ impl Parser<'_> {
         let (attr, rest) = if let Some((attr, length)) = attributes(body) {
             (attr, &body[length..])
         } else {
-            let word = body.find(char::is_whitespace).unwrap_or(body.len());
+            let word = body.find(scan::is_space).unwrap_or(body.len());
             let mut attr = Attr::empty();
             if word > 0 && !body.starts_with('{') {
                 attr.classes.push(body[..word].to_owned());
@@ -978,7 +978,12 @@ impl Parser<'_> {
                     url.push(' ');
                     at += gap;
                 }
-                while let Some(ch) = text[at..].chars().next().filter(|ch| !ch.is_whitespace()) {
+                // A space that is neither blank nor part of a URL ends the
+                // attempt: this is not a definition.
+                if text[at..].starts_with(scan::is_space) {
+                    return false;
+                }
+                while let Some(ch) = text[at..].chars().next().filter(|ch| !scan::is_space(*ch)) {
                     let (decoded, length) = self.literal_char(at, ch);
                     url.push_str(&decoded);
                     at += length;
@@ -1103,7 +1108,7 @@ impl Parser<'_> {
 /// `[^label]` at the start of `text`: the label and the marker's length.
 pub(super) fn note_label(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix("[^")?;
-    let length = rest.find(|ch: char| ch.is_whitespace() || matches!(ch, '^' | '[' | ']'))?;
+    let length = rest.find(|ch: char| scan::is_space(ch) || matches!(ch, '^' | '[' | ']'))?;
     (length > 0 && rest[length..].starts_with(']')).then(|| (&rest[..length], length + 3))
 }
 
