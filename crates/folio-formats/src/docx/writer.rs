@@ -415,10 +415,10 @@ impl DocumentWriter<'_> {
         let has_display = content.iter().any(is_display);
         if !has_display {
             parts = vec![content];
-        } else if parts.len() > 1 {
-            self.first_paragraph = true;
         }
         let is_split = parts.len() > 1;
+        let outer_first = self.first_paragraph;
+        self.first_paragraph |= is_split;
         for part in parts {
             let style = match &format.style {
                 Some(style) => style.clone(),
@@ -437,7 +437,9 @@ impl DocumentWriter<'_> {
                 output.push(self.paragraph(part, Some(&style), format, run));
             }
         }
-        self.first_paragraph |= is_split;
+        if is_split {
+            self.first_paragraph = outer_first;
+        }
     }
 
     fn warn_not_rendered(&mut self, what: &str, format: &str) {
@@ -563,10 +565,35 @@ impl DocumentWriter<'_> {
         if attr.identifier == "refs" {
             inner.style = Some("Bibliography".to_owned());
         }
-        self.first_paragraph |= !children.is_empty();
+        // A section's name belongs on its heading.
+        let named_heading = match children.first() {
+            Some(Block::Header(level, heading, content))
+                if heading.identifier.is_empty() && !attr.identifier.is_empty() =>
+            {
+                Some(Block::Header(
+                    *level,
+                    Attr {
+                        identifier: attr.identifier.clone(),
+                        ..heading.clone()
+                    },
+                    content.clone(),
+                ))
+            }
+            _ => None,
+        };
+        if let Some(heading) = named_heading {
+            let mut children = children.to_vec();
+            children[0] = heading;
+            output.append(&mut self.blocks(&children, &inner, &inner_run));
+            return;
+        }
+        // Text after the division goes on as if it were not there.
+        let outer_first = self.first_paragraph;
+        self.first_paragraph = true;
         self.with_bookmark(&attr.identifier, output, |writer, output| {
             output.append(&mut writer.blocks(children, &inner, &inner_run));
         });
+        self.first_paragraph = outer_first;
     }
 
     /// Code as highlighted runs, one line break between lines.
