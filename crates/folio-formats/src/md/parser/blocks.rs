@@ -772,7 +772,11 @@ impl Parser<'_> {
         }
         if tag.kind == TagKind::Open {
             let verbatim = matches!(tag.name.as_str(), "pre" | "script" | "style" | "textarea");
-            if verbatim && let Some(length) = scan::html_balanced(self.rest()) {
+            let closes = self.source.closes_element(&tag.name, start);
+            if verbatim
+                && closes
+                && let Some(length) = scan::html_balanced(self.rest())
+            {
                 self.raw_html_block(start + length, out);
                 return true;
             }
@@ -793,6 +797,7 @@ impl Parser<'_> {
                 return true;
             }
             if !tag.is_inline()
+                && closes
                 && let Some(length) = scan::html_balanced(self.rest())
             {
                 self.raw_html_block(start + length, out);

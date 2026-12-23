@@ -114,7 +114,7 @@ impl Parser {
             position += 1;
         }
         let level = position - at;
-        if level == 0 || level >= 7 {
+        if level == 0 || level >= 7 || !self.closings.occurs_from(&self.chars, "==", position) {
             return None;
         }
         let mut content = Inlines::default();

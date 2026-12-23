@@ -270,6 +270,7 @@ impl Parser<'_> {
                 .source
                 .failed
                 .contains(&(Construct::SingleQuote, start))
+            || !self.source.closes_quotation(start)
         {
             return false;
         }
@@ -1000,7 +1001,7 @@ impl Parser<'_> {
     /// `(url "title")` at `at`.
     fn inline_target(&self, at: usize) -> Option<(Target, usize)> {
         let text = &self.source.text;
-        if !text[at..].starts_with('(') {
+        if !text[at..].starts_with('(') || !self.source.closes_parenthesis(at) {
             return None;
         }
         let start = at + 1 + scan::spaces(&text[at + 1..]);

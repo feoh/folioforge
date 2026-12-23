@@ -545,6 +545,16 @@ impl<'a> Parser<'a> {
         Ok((Block::Table(Box::new(table)), position))
     }
 
+    /// The first data row of a table, which is enough to tell that it is one.
+    fn table_start(&mut self, at: usize) -> Parsed<Vec<Vec<Block>>> {
+        let position = match attempt(self.table_row(at, true)) {
+            Ok((_, end)) => end,
+            Err(Fail::Empty) => at,
+            Err(fail) => return Err(fail),
+        };
+        self.table_row(position, false)
+    }
+
     /// One table row of `|=` header cells or `|` data cells.
     fn table_row(&mut self, at: usize, header: bool) -> Parsed<Vec<Vec<Block>>> {
         let mut position = self.skip_spaces(at);
@@ -615,7 +625,7 @@ impl<'a> Parser<'a> {
         let next = newline + 1;
         let ends = self.blankline(next).is_some()
             || self.any_list_item_ok(1, next)
-            || match attempt(self.table(next)) {
+            || match attempt(self.table_start(next)) {
                 Ok(_) => true,
                 Err(Fail::Empty) => false,
                 Err(fail) => return Err(fail),

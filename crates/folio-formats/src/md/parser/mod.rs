@@ -17,6 +17,7 @@ mod tex;
 use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -158,6 +159,11 @@ struct Source {
     /// Matching `]` for each `[`, computed on first use.
     brackets: Option<Rc<HashMap<usize, usize>>>,
     failed: FailedConstructs,
+    /// The last `'` that can close a quotation and the last `)`.
+    last_quote: OnceCell<Option<usize>>,
+    last_parenthesis: OnceCell<Option<usize>>,
+    /// The last end tag of each element, by its name.
+    last_end_tags: RefCell<HashMap<String, Option<usize>>>,
     /// For a code-span or fence length, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
 }
@@ -170,8 +176,40 @@ impl Source {
             last_word: usize::MAX,
             brackets: None,
             failed: HashSet::new(),
+            last_quote: OnceCell::new(),
+            last_parenthesis: OnceCell::new(),
+            last_end_tags: RefCell::default(),
             unclosed_code: HashMap::new(),
         }
+    }
+
+    /// Whether a `'` that can close a quotation comes after `at`.
+    fn closes_quotation(&self, at: usize) -> bool {
+        let last = self.last_quote.get_or_init(|| {
+            self.text.rmatch_indices('\'').map(|(at, _)| at).find(|at| {
+                let next = self.text[at + 1..].chars().next();
+                !next.is_some_and(crate::tiki::identifiers::is_alpha_num)
+            })
+        });
+        last.is_some_and(|last| last >= at)
+    }
+
+    fn closes_parenthesis(&self, at: usize) -> bool {
+        let last = self.last_parenthesis.get_or_init(|| self.text.rfind(')'));
+        last.is_some_and(|last| last >= at)
+    }
+
+    /// Whether an end tag of the element comes after `at`.
+    fn closes_element(&self, name: &str, at: usize) -> bool {
+        let mut tags = self.last_end_tags.borrow_mut();
+        let last = tags.entry(name.to_owned()).or_insert_with(|| {
+            self.text.rmatch_indices("</").map(|(at, _)| at).find(|at| {
+                self.text.as_bytes()[at + 2..]
+                    .get(..name.len())
+                    .is_some_and(|found| found.eq_ignore_ascii_case(name.as_bytes()))
+            })
+        });
+        last.is_some_and(|last| last >= at)
     }
 }
 

@@ -1049,7 +1049,13 @@ impl Parser<'_> {
             }
             parser.pos > begin
         };
-        if !dotted(self, &email_word) || !self.eat('@') || !dotted(self, &subdomain) {
+        if !self.address_free.allows(0, start) {
+            return None;
+        }
+        let has_words = dotted(self, &email_word);
+        let words_end = self.pos;
+        if !has_words || !self.eat('@') || !dotted(self, &subdomain) {
+            self.address_free.exclude(0, start, words_end);
             self.pos = start;
             return None;
         }

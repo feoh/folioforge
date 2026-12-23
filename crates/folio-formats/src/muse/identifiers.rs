@@ -5,13 +5,15 @@
 //! recorded too, so later automatic identifiers avoid them.
 use crate::tiki::identifiers::{IdentifierOptions, inline_list_to_identifier};
 use folio_core::model::Inline;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(super) struct HeaderIdentifiers {
     options: IdentifierOptions,
     used: HashSet<String>,
     /// Newly inserted identifiers in insertion order, for rollback.
     inserted: Vec<String>,
+    /// For repeated identifiers, the number up to which all are used.
+    numbered: HashMap<String, u32>,
 }
 
 impl HeaderIdentifiers {
@@ -20,6 +22,7 @@ impl HeaderIdentifiers {
             options,
             used: HashSet::new(),
             inserted: Vec::new(),
+            numbered: HashMap::new(),
         }
     }
 
@@ -28,6 +31,9 @@ impl HeaderIdentifiers {
     }
 
     pub(super) fn truncate(&mut self, len: usize) {
+        if self.inserted.len() > len {
+            self.numbered.clear();
+        }
         while self.inserted.len() > len {
             if let Some(identifier) = self.inserted.pop() {
                 self.used.remove(&identifier);
@@ -58,10 +64,17 @@ impl HeaderIdentifiers {
             base = "section".to_owned();
         }
         let identifier = if self.used.contains(&base) {
-            (1..=60000)
-                .map(|number| format!("{base}-{number}"))
-                .find(|candidate| !self.used.contains(candidate))
-                .unwrap_or(base)
+            let first = self.numbered.get(&base).map_or(1, |number| number + 1);
+            let free = (first..=60000)
+                .map(|number| (number, format!("{base}-{number}")))
+                .find(|(_, candidate)| !self.used.contains(candidate));
+            match free {
+                Some((number, candidate)) => {
+                    self.numbered.insert(base, number);
+                    candidate
+                }
+                None => base,
+            }
         } else {
             base
         };
