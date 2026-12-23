@@ -122,6 +122,9 @@ impl<'c> Sources<'c> {
             return self.fail("source expansion byte limit exceeded");
         };
         self.remaining_bytes = remaining;
+        if !crate::repetition::may_include(&path, &text) {
+            return self.fail("files are included too many times");
+        }
         if self.open.contains(&path) {
             return self.fail(format!(
                 "source expansion cycle detected at {}",

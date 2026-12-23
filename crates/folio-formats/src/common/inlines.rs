@@ -10,6 +10,7 @@ use super::scan::{
     is_unicode_whitespace, normalize_label, parse_link_destination, parse_link_label,
     parse_link_title,
 };
+use crate::repetition;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -383,8 +384,9 @@ impl InlineParser<'_, '_> {
             if !label.is_empty()
                 && !label.contains(|ch: char| ch.is_whitespace() || ch == '[')
                 && let Some(blocks) = self.ctx.footnotes.get(&normalize_label(label))
+                && let Some(blocks) = repetition::copy(blocks)
             {
-                self.pieces.push(Piece::Node(Inline::Note(blocks.clone())));
+                self.pieces.push(Piece::Node(Inline::Note(blocks)));
                 self.pos += close + 1;
                 return;
             }
@@ -495,8 +497,8 @@ impl InlineParser<'_, '_> {
         let definition = self.ctx.references.get(&normalize_label(label))?;
         Some((
             Target {
-                url: definition.url.clone(),
-                title: definition.title.clone(),
+                url: repetition::copy(&definition.url)?,
+                title: repetition::copy(&definition.title)?,
             },
             end,
         ))

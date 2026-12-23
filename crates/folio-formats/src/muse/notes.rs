@@ -5,20 +5,17 @@
 //! content is resolved with its own marker removed, so a note that refers to
 //! itself (directly or through other notes) keeps the inner marker as text.
 use super::builder::{is_barrier, note_ref_marker};
+use crate::repetition;
 use folio_core::model::{Block, Caption, Inline, MetaValue, Row, Table};
 use std::collections::HashMap;
 
-/// Resolution stops with an error after producing this many nodes; mutually
-/// referencing notes otherwise grow exponentially, as in the reference.
-const MAX_RESOLVED_NODES: usize = 20_000_000;
-
+/// The notes are used so often that their copies are too large.
 #[derive(Debug)]
 pub(super) struct TooLarge;
 
 pub(super) struct Notes {
     definitions: HashMap<String, Vec<Block>>,
     removed: Vec<String>,
-    budget: usize,
 }
 
 impl Notes {
@@ -28,17 +25,10 @@ impl Notes {
         Self {
             definitions: definitions.into_iter().collect(),
             removed: Vec::new(),
-            budget: MAX_RESOLVED_NODES,
         }
     }
 
-    fn spend(&mut self, nodes: usize) -> Result<(), TooLarge> {
-        self.budget = self.budget.checked_sub(nodes).ok_or(TooLarge)?;
-        Ok(())
-    }
-
     pub(super) fn blocks(&mut self, blocks: Vec<Block>) -> Result<Vec<Block>, TooLarge> {
-        self.spend(blocks.len())?;
         blocks.into_iter().map(|block| self.block(block)).collect()
     }
 
@@ -129,7 +119,6 @@ impl Notes {
     }
 
     pub(super) fn inlines(&mut self, inlines: Vec<Inline>) -> Result<Vec<Inline>, TooLarge> {
-        self.spend(inlines.len())?;
         let mut out: Vec<Inline> = Vec::with_capacity(inlines.len());
         // Whether the previous source item was a reference that became text,
         // and whether a merge barrier separates the current item from it.
@@ -177,9 +166,10 @@ impl Notes {
         if self.removed.iter().any(|removed| removed == marker) {
             return Ok(None);
         }
-        let Some(content) = self.definitions.get(marker).cloned() else {
+        let Some(content) = self.definitions.get(marker) else {
             return Ok(None);
         };
+        let content = repetition::copy(content).ok_or(TooLarge)?;
         self.removed.push(marker.to_owned());
         let resolved = self.blocks(content);
         self.removed.pop();

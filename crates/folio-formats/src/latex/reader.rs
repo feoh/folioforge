@@ -21,11 +21,13 @@ mod tokens;
 mod units;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::repetition;
 use crate::tiki::identifiers::IdentifierOptions;
 use folio_core::model::{Block, DiagnosticCode, Document, MediaStore, MetaValue};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use parser::{Miss, Parser};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_NESTING: usize = 512;
@@ -109,11 +111,14 @@ fn parse_on_dedicated_stack(
     extensions: Extensions,
     context: &mut ConversionContext,
 ) -> Result<Parsed, FormatError> {
+    let budgets = repetition::Budgets::current();
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("latex-reader".into())
             .stack_size(PARSER_STACK_BYTES)
-            .spawn_scoped(scope, || parse(text, extensions, context))
+            .spawn_scoped(scope, || {
+                budgets.within(|| parse(text, extensions, context))
+            })
             .map_err(|e| error(format!("cannot start the parser thread: {e}")))?
             .join()
             .map_err(|_| error("internal error: the parser thread panicked"))?
@@ -149,6 +154,10 @@ fn include(path: &str, report: bool, context: &mut ConversionContext) -> Option<
         && let Ok(text) = decode(&asset.bytes)
         && let Ok(text) = normalize_tabs(text, 4, false)
     {
+        let path = asset.logical_paths.first().map_or(path, String::as_str);
+        if !repetition::may_include(Path::new(path), &text) {
+            return None;
+        }
         return Some(text);
     }
     if report {

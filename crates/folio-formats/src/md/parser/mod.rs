@@ -15,6 +15,7 @@ mod tables;
 pub(crate) mod tex;
 
 use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
+use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
 use std::cell::{OnceCell, RefCell};
@@ -493,13 +494,16 @@ impl<'o> Parser<'o> {
         }
         let key = scan::normalize_label(label);
         if let Some(link) = self.definitions().links.get(&key) {
-            return Some((link.attr.clone(), link.target.clone()));
+            return Some((
+                repetition::copy(&link.attr)?,
+                repetition::copy(&link.target)?,
+            ));
         }
         if self.ext.implicit_header_references
             && let Some(url) = self.definitions().headings.get(&key)
         {
             let target = Target {
-                url: url.clone(),
+                url: repetition::copy(url)?,
                 title: String::new(),
             };
             // An explicit definition further on would take precedence.
@@ -648,7 +652,9 @@ impl NoteExpander<'_> {
                                     message: "footnote references expand beyond the 64 MiB limit"
                                         .into(),
                                 })?;
-                        *blocks = note.map(|note| note.blocks.clone()).unwrap_or_default();
+                        *blocks = note
+                            .and_then(|note| repetition::copy(&note.blocks))
+                            .unwrap_or_default();
                         renumber_note(blocks, number);
                     } else {
                         self.blocks(blocks)?;

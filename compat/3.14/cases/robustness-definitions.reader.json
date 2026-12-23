@@ -1,0 +1,100 @@
+[
+  {
+    "id": "robustness-muse-reader-notes-in-notes",
+    "reader": "muse",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/notes-in-notes.muse",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/notes-in-notes.muse.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-notes-in-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-djot-reader-notes-in-notes",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/notes-in-notes.djot",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/notes-in-notes.djot.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-notes-in-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-markdown-reader-reused-definitions",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/reuse.md",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/reuse.md.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-reused-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-rst-reader-reused-definitions",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/reuse.rst",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/reuse.rst.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-reused-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-org-reader-reused-definitions",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/reuse.org",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/reuse.org.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-reused-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-asciidoc-reader-reused-definitions",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/reuse.adoc",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/reuse.adoc.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-reused-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-man-reader-reused-definitions",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/reuse.man",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/reuse.man.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-reused-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

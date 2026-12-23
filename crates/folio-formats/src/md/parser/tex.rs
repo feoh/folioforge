@@ -561,7 +561,8 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
         {
             next.push(' ');
         }
-        if next.len() + tail.len() > MAX_EXPANDED_BYTES {
+        if next.len() + tail.len() > MAX_EXPANDED_BYTES || !crate::repetition::may_copy(next.len())
+        {
             out.push_str(rest);
             return out;
         }

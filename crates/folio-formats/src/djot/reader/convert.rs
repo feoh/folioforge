@@ -13,8 +13,12 @@ use super::ast::{
 use super::attr::{self, Attr};
 use super::blocks::Parsed;
 use crate::common::emoji::EMOJI;
+use crate::repetition::{may_copy, may_insert};
 use folio_core::model::{self as pandoc, Attr as PandocAttr};
 use std::collections::HashSet;
+
+/// What a node of a copied note counts for besides its text.
+const NOTE_NODE_BYTES: usize = 2 * size_of::<pandoc::Inline>();
 
 pub(super) struct Converter<'a> {
     parsed: &'a Parsed,
@@ -228,6 +232,13 @@ impl<'a> Converter<'a> {
     }
 
     fn inline(&mut self, inline: &Inline) -> Vec<pandoc::Inline> {
+        // A copied note is counted node by node, as notes inside it are found,
+        // so that notes which use each other stop at the limit.
+        if !self.active_notes.is_empty()
+            && !(may_copy(NOTE_NODE_BYTES) && may_insert(text_of(inline)))
+        {
+            return Vec::new();
+        }
         let mut node_attr = inline.attr.clone();
         let converted = match &inline.kind {
             InlineKind::Str(text) => builder_text(text),
@@ -356,12 +367,26 @@ impl<'a> Converter<'a> {
 
     fn lookup(&self, label: &str) -> Option<(String, Attr)> {
         if let Some((url, attr)) = self.parsed.references.get(label) {
-            return Some((url.clone(), attr.clone()));
+            let size = url.len() + attr.weigh();
+            return may_copy(size).then(|| (url.clone(), attr.clone()));
         }
         self.parsed
             .auto_references
             .get(label)
+            .filter(|url| may_copy(url.len()))
             .map(|url| (url.clone(), Attr::default()))
+    }
+}
+
+fn text_of(inline: &Inline) -> &str {
+    match &inline.kind {
+        InlineKind::Str(text)
+        | InlineKind::Verbatim(text)
+        | InlineKind::Math { text, .. }
+        | InlineKind::RawInline { text, .. }
+        | InlineKind::UrlLink(text)
+        | InlineKind::EmailLink(text) => text,
+        _ => "",
     }
 }
 

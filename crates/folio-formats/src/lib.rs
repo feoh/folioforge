@@ -60,6 +60,7 @@ pub mod plain;
 pub mod pod;
 pub mod pptx;
 pub mod registry;
+mod repetition;
 pub mod ris;
 pub mod roff;
 pub mod rst;
