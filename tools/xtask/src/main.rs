@@ -1023,6 +1023,23 @@ fn apply_normalization_exceptions(
                     }
                 }
             }
+            "fodt-meta-timestamps" if kind == "xml" => {
+                let events = normalized
+                    .as_array_mut()
+                    .ok_or_else(|| "timestamp normalization requires XML events".to_owned())?;
+                let mut in_timestamp = false;
+                for event in events {
+                    match (event[0].as_str(), event[1].as_str()) {
+                        (Some("start"), name) => {
+                            in_timestamp = matches!(name, Some("dc:date" | "meta:creation-date"));
+                        }
+                        (Some("text"), _) if in_timestamp => {
+                            event[1] = Value::String("<generated timestamp>".into());
+                        }
+                        _ => in_timestamp = false,
+                    }
+                }
+            }
             _ => {
                 return Err(format!(
                     "unsupported normalization exception {exception:?} for {kind}"
@@ -2266,6 +2283,27 @@ mod tests {
         assert_eq!(result["docProps/core.xml"][1][1], "retained");
         assert_eq!(result["docProps/core.xml"][4][1], "<generated timestamp>");
         assert_eq!(result["docProps/core.xml"][7][1], "<generated timestamp>");
+    }
+
+    #[test]
+    fn fodt_timestamp_exception_changes_only_the_two_generated_dates() {
+        let normalized = serde_json::json!([
+            ["start", "meta:creation-date", []],
+            ["text", "10:00:01"],
+            ["end", "meta:creation-date"],
+            ["start", "dc:date", []],
+            ["text", "10:00:02"],
+            ["end", "dc:date"],
+            ["start", "text:date", []],
+            ["text", "kept"],
+            ["end", "text:date"]
+        ]);
+        let result =
+            apply_normalization_exceptions("xml", &["fodt-meta-timestamps".to_owned()], normalized)
+                .unwrap();
+        assert_eq!(result[1][1], "<generated timestamp>");
+        assert_eq!(result[4][1], "<generated timestamp>");
+        assert_eq!(result[7][1], "kept");
     }
 
     #[test]
