@@ -417,6 +417,8 @@ pub(super) enum PageRange {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Style {
     pub(super) is_note: bool,
+    /// Whether later citations of a reference may look different.
+    pub(super) varies_by_position: bool,
     pub(super) default_locale: Option<String>,
     pub(super) demote: DemoteParticle,
     pub(super) initialize_with_hyphen: bool,
@@ -458,6 +460,9 @@ pub(super) fn parse(source: &str) -> Result<Parsed, String> {
     let outer_text = attribute_text(root);
     let mut style = Style {
         is_note: root.value("class") == "note",
+        varies_by_position: [" position=", "et-al-subsequent-"]
+            .iter()
+            .any(|attribute| source.contains(attribute)),
         default_locale: root.attribute("default-locale").map(str::to_owned),
         demote: match root.value("demote-non-dropping-particle") {
             "never" => DemoteParticle::Never,

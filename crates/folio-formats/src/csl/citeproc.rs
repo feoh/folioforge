@@ -62,21 +62,20 @@ fn process_within(
     let words = locales.locator_words();
     let near = style.citation_options.near_note_distance;
     let groups = positioned(&collected.groups, &by_id, &words, near);
-    for item in groups.iter().flatten() {
-        if let (Some(entry), Some(note)) = (item.entry, item.cite.first_note) {
-            processor.first_notes[entry] = Some(note);
+    for (group, items) in collected.groups.iter().zip(&groups) {
+        for entry in items.iter().filter_map(|item| item.entry) {
+            processor.first_notes[entry].get_or_insert(group.note);
         }
     }
-    // References that only `nocite` names are compared as if cited once. All
-    // look the same as "ibid.".
-    let all = (0..processor.entries.len()).map(|entry| (entry, Position::First));
-    let uses = groups
-        .iter()
-        .flatten()
-        .filter_map(|item| Some((item.entry?, item.cite.position)))
-        .filter(|(_, position)| matches!(position, Position::First | Position::Subsequent))
-        .chain(all)
+    let entries = 0..processor.entries.len();
+    let mut uses = entries
+        .clone()
+        .map(|entry| (entry, Position::First))
         .collect::<Vec<_>>();
+    if style.varies_by_position {
+        // Later citations have to differ too, even where there are none.
+        uses.extend(entries.map(|entry| (entry, Position::Subsequent)));
+    }
     processor.disambiguate(&uses)?;
     let mut rendered = Vec::with_capacity(groups.len());
     for group in &groups {

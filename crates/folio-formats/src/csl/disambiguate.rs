@@ -124,7 +124,10 @@ impl Disambiguator<'_, '_> {
             }
         }
         if options.add_year_suffix {
-            for group in self.ambiguous(&seen)? {
+            // Later citations may leave out the year, which the suffix is for.
+            let first = seen.iter().copied();
+            let first = first.filter(|(_, position)| *position == Position::First);
+            for group in self.ambiguous(&first.collect::<Vec<_>>())? {
                 let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
                 entries.sort_unstable_by_key(|entry| self.processor.order[*entry]);
                 entries.dedup();
@@ -376,8 +379,21 @@ impl Disambiguator<'_, '_> {
     /// that changes nothing.
     fn expansions(&mut self, group: &[Use], start: usize) -> Result<Vec<Expansion>, String> {
         let mut shown = Vec::with_capacity(group.len());
-        for used in group {
-            shown.push((used.0, self.rendering(*used)?));
+        if self.processor.style.citation_options.add_names {
+            for used in group {
+                shown.push((used.0, self.rendering(*used)?));
+            }
+        } else {
+            // Names that "et al." stands for show their given names in the
+            // bibliography.
+            let before = self.states(group);
+            for (entry, _) in &before {
+                self.change(*entry).shown_names = Some(usize::MAX);
+            }
+            for used in group {
+                shown.push((used.0, self.rendering(*used)?));
+            }
+            self.restore(before);
         }
         let budget = self.processor.budget;
         let most = shown.iter().map(|(_, rendering)| rendering.people.len());
