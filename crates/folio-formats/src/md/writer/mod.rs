@@ -56,11 +56,6 @@ impl MarkdownWriter {
 }
 
 impl Writer for MarkdownWriter {
-    fn supports_extension(&self, name: &str) -> bool {
-        MarkdownOptions::for_writer_format(self.format)
-            .is_ok_and(|options| options.supports_extension(name))
-    }
-
     fn write(
         &self,
         document: &Document,

@@ -14,41 +14,25 @@ pub(super) use blocks::identifier;
 mod convert;
 mod inlines;
 
+use crate::extensions::Extensions;
 use crate::md::reader::normalize_source;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 
-/// The extension Pandoc 3.14 lists for `djot` input that this reader
-/// implements (off by default). `sourcepos` is not implemented.
-const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
 const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 
 pub struct DjotReader;
 
 impl Reader for DjotReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let mut east_asian_line_breaks = false;
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "east_asian_line_breaks" => east_asian_line_breaks = extension.enabled,
-                other => {
-                    return Err(FormatError::new(
-                        "djot",
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
-        }
+        let east_asian_line_breaks =
+            Extensions::of_reader("djot", options)?.has("east_asian_line_breaks");
         if source.len() > MAX_SOURCE_BYTES {
             return Err(FormatError::new("djot", "input exceeds the 32 MiB limit"));
         }

@@ -28,10 +28,6 @@ const MAX_SPINE_ITEMS: usize = 100_000;
 pub struct EpubReader;
 
 impl Reader for EpubReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        HtmlReader.supports_extension(name)
-    }
-
     fn read(
         &self,
         source: &[u8],

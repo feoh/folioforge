@@ -1,8 +1,9 @@
 //! Native ConTeXt writer for the modeled document tree.
 
+use crate::extensions::Extensions;
 use crate::highlight::{Token, TokenKind};
 use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
-use crate::layout::blocks::{extension, wrap_columns};
+use crate::layout::blocks::wrap_columns;
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
 };
@@ -561,7 +562,10 @@ fn define_variables(
     variables.define("number-sections", options.number_sections);
     variables.define("lof", options.list_of_figures);
     variables.define("lot", options.list_of_tables);
-    variables.define("tagging", extension(options, "tagging", false));
+    variables.define(
+        "tagging",
+        Extensions::of_writer("context", options).has("tagging"),
+    );
     let references = references(&document.blocks);
     variables.define("csl-refs", references.is_some());
     variables.define(

@@ -22,10 +22,6 @@ const CAPTION_LEVEL: i64 = 6;
 pub struct JatsReader;
 
 impl Reader for JatsReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        matches!(name, "xml" | "jats" | "bits")
-    }
-
     fn read(
         &self,
         source: &[u8],

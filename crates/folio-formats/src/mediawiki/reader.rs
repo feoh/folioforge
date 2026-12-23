@@ -1,18 +1,10 @@
 //! Registry adapter for the MediaWiki reader.
 use super::dialect::{self, Dialect};
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::vimwiki::east_asian_blocks;
 use folio_core::model::{Document, MetaValue};
 use folio_core::resource::ConversionContext;
-
-/// Reader extensions with an observable effect that this adapter implements.
-const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-    "smart",
-];
 
 const DEFAULT_TAB_STOP: usize = 4;
 const MAX_NORMALIZED_CHARS: usize = 64 * 1024 * 1024;
@@ -24,10 +16,6 @@ const PARSER_STACK_BYTES: usize = 64 * 1024 * 1024;
 pub struct MediaWikiReader;
 
 impl Reader for MediaWikiReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        SUPPORTED_EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -37,25 +25,12 @@ impl Reader for MediaWikiReader {
         let input = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("mediawiki", format!("input is not valid UTF-8: {error}"))
         })?;
-        let mut dialect = Dialect::default();
-        dialect.identifiers.auto = true;
-        let mut joins_wide_lines = false;
-        for extension in &options.extensions {
-            let setting = match extension.name.as_str() {
-                "ascii_identifiers" => &mut dialect.identifiers.ascii,
-                "auto_identifiers" => &mut dialect.identifiers.auto,
-                "gfm_auto_identifiers" => &mut dialect.identifiers.gfm,
-                "smart" => &mut dialect.smart,
-                "east_asian_line_breaks" => &mut joins_wide_lines,
-                other => {
-                    return Err(FormatError::new(
-                        "mediawiki",
-                        format!("unsupported extension {other:?}"),
-                    ));
-                }
-            };
-            *setting = extension.enabled;
-        }
+        let extensions = Extensions::of_reader("mediawiki", options)?;
+        let dialect = Dialect {
+            identifiers: extensions.identifiers(),
+            smart: extensions.has("smart"),
+        };
+        let joins_wide_lines = extensions.has("east_asian_line_breaks");
         let tab_stop = options.tab_stop.unwrap_or(DEFAULT_TAB_STOP);
         let normalized = normalize(input, tab_stop, options.preserve_tabs)?;
         // Bound rule recursion by the conversion's structural depth quota so

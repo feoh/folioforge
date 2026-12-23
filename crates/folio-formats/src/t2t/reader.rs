@@ -7,38 +7,22 @@
 //! appended (so a trailing blank line is significant). The header and
 //! `%!` settings are only read in standalone mode, as in the reference.
 use super::parser::{self, Fail, Macros, Parser};
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 
-/// Extensions Pandoc 3.14 lists for `t2t` (all off by default).
-const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
-
 pub struct T2tReader;
 
 impl Reader for T2tReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let mut east_asian_line_breaks = false;
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "east_asian_line_breaks" => east_asian_line_breaks = extension.enabled,
-                other => {
-                    return Err(FormatError::new(
-                        "t2t",
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
-        }
+        let east_asian_line_breaks =
+            Extensions::of_reader("t2t", options)?.has("east_asian_line_breaks");
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("t2t", format!("input is not UTF-8: {error}")))?;
         let macros = Macros {

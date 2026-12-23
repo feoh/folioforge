@@ -1,9 +1,10 @@
 //! Native Typst readers and writers for the modeled document tree.
 pub(crate) mod reader;
 
+use crate::extensions::Extensions;
 use crate::highlight::{CustomSyntaxDefinition, Token};
 use crate::latex::engine::{attribute, has_class, token_lines};
-use crate::layout::blocks::{extension, wrap_columns};
+use crate::layout::blocks::wrap_columns;
 use crate::registry::{
     ArtifactSink, CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, Writer,
 };
@@ -23,10 +24,6 @@ use std::cell::RefCell;
 pub struct TypstWriter;
 
 impl Writer for TypstWriter {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "citations"
-    }
-
     fn write(
         &self,
         document: &Document,
@@ -34,9 +31,10 @@ impl Writer for TypstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let extensions = Extensions::of_writer("typst", options);
         let mut writer = Renderer {
             wrap: options.wrap,
-            citations: extension(options, "citations", true),
+            citations: extensions.has("citations"),
             highlighting: options.syntax_highlighting.clone(),
             syntax_definition: options.syntax_definition.clone(),
             error: RefCell::new(None),
@@ -58,9 +56,10 @@ impl Writer for TypstWriter {
 }
 
 fn define_variables(variables: &mut TemplateContext, document: &Document, options: &FormatOptions) {
+    let extensions = Extensions::of_writer("typst", options);
     variables.define("toc-depth", options.toc_depth.to_string());
-    variables.define("smart", extension(options, "smart", true));
-    variables.define("citations", extension(options, "citations", true));
+    variables.define("smart", extensions.has("smart"));
+    variables.define("citations", extensions.has("citations"));
     if options.number_sections {
         variables.define("section-numbering", "1.1.1.1.1");
     }

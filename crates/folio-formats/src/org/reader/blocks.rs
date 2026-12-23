@@ -4,7 +4,7 @@ use super::inlines::{self, Notes};
 use super::{Extensions, MAX_NESTING};
 use crate::layout::blocks::{children_mut, edit_inline_lists};
 use crate::registry::FormatError;
-use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
+use crate::tiki::identifiers::IdentifierRegistry;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
@@ -539,11 +539,8 @@ impl State {
         }
         let head_block = if level <= self.heading_levels {
             let mut attr = head.attr;
-            if self.extensions.auto_identifiers {
-                let options = IdentifierOptions {
-                    auto: true,
-                    ..Default::default()
-                };
+            let options = self.extensions.identifiers;
+            if options.auto {
                 if attr.identifier.is_empty() {
                     attr.identifier = self.identifiers.register(options, &head.name);
                 } else {

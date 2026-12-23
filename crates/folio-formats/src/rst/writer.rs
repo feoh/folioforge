@@ -5,9 +5,10 @@
 //! are printed. Notes and images are collected and defined after the body.
 
 use super::reader::{escape_uri, is_uri};
+use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, extension,
-    full_rows, is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines,
+    Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, full_rows,
+    is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
@@ -33,10 +34,11 @@ impl Writer for RstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let extensions = Extensions::of_writer("rst", options);
         let mut state = State {
             options,
-            smart: extension(options, "smart", false),
-            literate: extension(options, "literate_haskell", false),
+            smart: extensions.has("smart"),
+            literate: extensions.has("literate_haskell"),
             notes: Vec::new(),
             images: Vec::new(),
             links: Vec::new(),

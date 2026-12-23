@@ -12,37 +12,24 @@ mod lex;
 mod macros;
 mod markers;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 use std::fmt;
 
-/// Extensions Pandoc 3.14 lists for `mdoc`. `east_asian_line_breaks` has no
-/// observable effect: the reader joins lines with spaces, never soft breaks.
-pub const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
 pub const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 
 pub struct MdocReader;
 
 impl Reader for MdocReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        for extension in &options.extensions {
-            if !EXTENSIONS.contains(&extension.name.as_str()) {
-                return Err(FormatError::new(
-                    "mdoc",
-                    format!("unknown extension {:?}", extension.name),
-                ));
-            }
-        }
+        Extensions::of_reader("mdoc", options)?;
         if source.len() > MAX_SOURCE_BYTES {
             return Err(FormatError::new("mdoc", "input exceeds the 32 MiB limit"));
         }

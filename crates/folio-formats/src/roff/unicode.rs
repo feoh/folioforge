@@ -298,11 +298,6 @@ pub(super) fn is_alpha_num(character: char) -> bool {
     character.is_alphanumeric() && !non_letter(character)
 }
 
-/// Haskell's `isAlpha`, approximated as alphabetic with a letter category.
-pub(super) fn is_alpha(character: char) -> bool {
-    character.is_alphabetic() && !non_letter(character)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,7 +306,7 @@ mod tests {
     fn combining_marks_are_not_alphanumeric() {
         assert!(is_alpha_num('a') && is_alpha_num('7') && is_alpha_num('\u{0627}'));
         assert!(!is_alpha_num('\u{064B}'));
-        assert!(!is_alpha('\u{24B6}'));
+        assert!(!is_alpha_num('\u{24B6}'));
         assert!(
             NON_LETTER_ALPHANUMERIC
                 .windows(2)

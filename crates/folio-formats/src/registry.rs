@@ -362,6 +362,15 @@ pub struct BookOptions {
 }
 
 impl FormatOptions {
+    /// Whether an extension is on, given whether the format has it on by default.
+    pub fn has_extension(&self, name: &str, default: bool) -> bool {
+        self.extensions
+            .iter()
+            .rev()
+            .find(|extension| extension.name == name)
+            .map_or(default, |extension| extension.enabled)
+    }
+
     /// The built-in style that shows highlighted code.
     pub fn style_name(&self) -> &str {
         match &self.syntax_highlighting {
@@ -584,10 +593,6 @@ impl From<JsonCodecError> for FormatError {
 /// enforce the source-byte quota; callers should use `FormatRegistry::reader`
 /// (which returns a quota-enforcing wrapper) or call `check_input_size` first.
 pub trait Reader: Send + Sync {
-    fn supports_extension(&self, _name: &str) -> bool {
-        false
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -648,10 +653,6 @@ pub trait Writer: Send + Sync {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError>;
 
-    fn supports_extension(&self, _name: &str) -> bool {
-        false
-    }
-
     fn output_kind(&self) -> OutputKind {
         OutputKind::Text
     }
@@ -705,10 +706,6 @@ struct QuotaReader {
     inner: Box<dyn Reader>,
 }
 impl Reader for QuotaReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        self.inner.supports_extension(name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -718,7 +715,11 @@ impl Reader for QuotaReader {
         context
             .check_input_size(source.len())
             .map_err(|error| FormatError::new(self.name, error.to_string()))?;
-        self.inner.read(source, options, context)
+        let mut document = self.inner.read(source, options, context)?;
+        if options.has_extension("east_asian_line_breaks", false) {
+            crate::common::east_asian::remove_soft_breaks(&mut document);
+        }
+        Ok(document)
     }
 }
 
@@ -853,20 +854,12 @@ impl FormatRegistry {
         let registration = self.registration(direction, format)?;
         for extension in &options.extensions {
             let name = extension.name.as_str();
-            let supported_by_adapter = match direction {
-                Direction::Input => registration
-                    .reader
-                    .as_ref()
-                    .is_some_and(|reader| reader.supports_extension(name)),
-                Direction::Output => registration
-                    .writer
-                    .as_ref()
-                    .is_some_and(|writer| writer.supports_extension(name)),
-            };
-            if !registration.extensions.contains(&name) && !supported_by_adapter {
+            if !registration.extensions.contains(&name)
+                && !crate::extensions::accepts(direction, format, name)
+            {
                 return Err(FormatError::new(
-                    registration.name,
-                    format!("unknown extension {:?}", extension.name),
+                    format,
+                    format!("unknown extension {name:?}"),
                 ));
             }
         }

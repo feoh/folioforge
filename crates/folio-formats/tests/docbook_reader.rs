@@ -1,3 +1,5 @@
+use folio_formats::extensions::accepts;
+use folio_formats::registry::Direction;
 use folio_formats::registry::{FormatOptions, FormatRegistry};
 use folio_formats::{ConversionContext, ResourceOptions};
 use serde_json::Value;
@@ -279,18 +281,14 @@ fn docbook_alias_and_empty_minimal_malformed_inputs() {
     let registry = FormatRegistry::builtins();
     assert!(registry.reader("docbook4").is_err());
     assert!(registry.reader("docbook5").is_err());
-    assert!(
-        registry
-            .reader("docbook")
-            .unwrap()
-            .supports_extension("xml")
-    );
-    assert!(
-        registry
-            .reader("docbook")
-            .unwrap()
-            .supports_extension("dbk")
-    );
+    // File name extensions are not extensions of the format.
+    for (name, accepted) in [
+        ("east_asian_line_breaks", true),
+        ("xml", false),
+        ("dbk", false),
+    ] {
+        assert_eq!(accepts(Direction::Input, "docbook", name), accepted);
+    }
     assert_eq!(
         read("unnamespaced-v4.xml", "docbook").unwrap(),
         read("unnamespaced-v4.xml", "docbook").unwrap()

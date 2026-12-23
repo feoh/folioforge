@@ -105,7 +105,7 @@ fn reader_rejects_extensions_it_does_not_implement() {
     let error = OrgReader
         .read(b"A note.", &options, &mut context())
         .expect_err("an unknown extension must not be ignored");
-    assert!(error.message.contains("unsupported extension \"raw_tex\""));
+    assert!(error.message.contains("unknown extension \"raw_tex\""));
 }
 
 #[test]

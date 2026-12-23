@@ -177,9 +177,4 @@ impl Reader for MarkdownReader {
         }
         Ok(document)
     }
-
-    fn supports_extension(&self, name: &str) -> bool {
-        MarkdownOptions::for_format(self.format)
-            .is_ok_and(|options| options.supports_extension(name))
-    }
 }

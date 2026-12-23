@@ -1,7 +1,8 @@
 //! Native Org mode writer.
 
+use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    ends_in_line, escape_uri, extension, is_tight_list, list_markers, soft_break, task_item,
+    ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
 };
 use crate::layout::{
     Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text,
@@ -19,10 +20,6 @@ use folio_core::resource::ConversionContext;
 pub struct OrgWriter;
 
 impl Writer for OrgWriter {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "citations"
-    }
-
     fn write(
         &self,
         document: &Document,
@@ -30,13 +27,14 @@ impl Writer for OrgWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let extensions = Extensions::of_writer("org", options);
         let mut state = State {
             options,
-            special_strings: extension(options, "special_strings", true),
-            smart: extension(options, "smart", false),
-            smart_quotes: extension(options, "smart_quotes", false),
-            task_lists: extension(options, "task_lists", true),
-            citations: extension(options, "citations", true),
+            special_strings: extensions.has("special_strings"),
+            smart: extensions.has("smart"),
+            smart_quotes: extensions.has("smart_quotes"),
+            task_lists: extensions.has("task_lists"),
+            citations: extensions.has("citations"),
             notes: Vec::new(),
             has_math: false,
         };

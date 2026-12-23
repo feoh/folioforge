@@ -27,10 +27,6 @@ use std::{
 pub struct PptxReader;
 
 impl Reader for PptxReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "pptx"
-    }
-
     fn read(
         &self,
         source: &[u8],

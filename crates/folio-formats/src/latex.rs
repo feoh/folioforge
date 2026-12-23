@@ -17,10 +17,6 @@ use folio_core::resource::ConversionContext;
 pub struct LatexWriter;
 
 impl Writer for LatexWriter {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "smart"
-    }
-
     fn write(
         &self,
         document: &Document,
@@ -67,16 +63,6 @@ fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
         return Err(FormatError::new(
             "latex",
             "PDF engine options are unsupported",
-        ));
-    }
-    if options
-        .extensions
-        .iter()
-        .any(|extension| extension.name != "raw_tex")
-    {
-        return Err(FormatError::new(
-            "latex",
-            "only the raw_tex extension override is supported",
         ));
     }
     Ok(())

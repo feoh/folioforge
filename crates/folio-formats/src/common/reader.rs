@@ -7,7 +7,6 @@ use super::blocks::{
 };
 use super::inlines::{InlineContext, MAX_INLINE_DEPTH, parse_inlines};
 use super::scan::{LinkRefDefinition, normalize_label, unescape};
-use crate::markdown::MarkdownOptions;
 use crate::md::yaml;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::identifiers::{IdentifierOptions, inline_list_to_identifier};
@@ -17,74 +16,6 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 use std::collections::{BTreeMap, HashMap};
-
-/// Every extension name Pandoc 3.14 lists for the CommonMark-family readers.
-const PROFILE_EXTENSIONS: &[&str] = &[
-    "alerts",
-    "ascii_identifiers",
-    "attributes",
-    "autolink_bare_uris",
-    "bracketed_spans",
-    "definition_lists",
-    "east_asian_line_breaks",
-    "emoji",
-    "fancy_lists",
-    "fenced_divs",
-    "footnotes",
-    "gfm_auto_identifiers",
-    "hard_line_breaks",
-    "implicit_figures",
-    "implicit_header_references",
-    "pipe_tables",
-    "raw_attribute",
-    "raw_html",
-    "rebase_relative_paths",
-    "smart",
-    "sourcepos",
-    "strikeout",
-    "subscript",
-    "superscript",
-    "task_lists",
-    "tex_math_dollars",
-    "tex_math_gfm",
-    "wikilinks_title_after_pipe",
-    "wikilinks_title_before_pipe",
-    "yaml_metadata_block",
-];
-
-/// Extensions this reader implements; others may be disabled but not enabled.
-/// `raw_html` is accepted but, as in Pandoc 3.14, raw HTML is always parsed.
-const IMPLEMENTED_EXTENSIONS: &[&str] = &[
-    "alerts",
-    "ascii_identifiers",
-    "attributes",
-    "autolink_bare_uris",
-    "bracketed_spans",
-    "definition_lists",
-    "east_asian_line_breaks",
-    "emoji",
-    "fancy_lists",
-    "fenced_divs",
-    "footnotes",
-    "gfm_auto_identifiers",
-    "hard_line_breaks",
-    "implicit_figures",
-    "implicit_header_references",
-    "pipe_tables",
-    "raw_attribute",
-    "raw_html",
-    "rebase_relative_paths",
-    "smart",
-    "strikeout",
-    "subscript",
-    "superscript",
-    "task_lists",
-    "tex_math_dollars",
-    "tex_math_gfm",
-    "wikilinks_title_after_pipe",
-    "wikilinks_title_before_pipe",
-    "yaml_metadata_block",
-];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Extensions {
@@ -121,39 +52,40 @@ pub(super) struct Extensions {
 }
 
 impl Extensions {
-    fn set(&mut self, name: &str, enabled: bool) {
-        let flag = match name {
-            "alerts" => &mut self.alerts,
-            "ascii_identifiers" => &mut self.ascii_identifiers,
-            "attributes" => &mut self.attributes,
-            "bracketed_spans" => &mut self.bracketed_spans,
-            "definition_lists" => &mut self.definition_lists,
-            "east_asian_line_breaks" => &mut self.east_asian_line_breaks,
-            "fenced_divs" => &mut self.fenced_divs,
-            "fancy_lists" => &mut self.fancy_lists,
-            "raw_attribute" => &mut self.raw_attribute,
-            "autolink_bare_uris" => &mut self.autolink_bare_uris,
-            "emoji" => &mut self.emoji,
-            "footnotes" => &mut self.footnotes,
-            "gfm_auto_identifiers" => &mut self.gfm_auto_identifiers,
-            "hard_line_breaks" => &mut self.hard_line_breaks,
-            "implicit_figures" => &mut self.implicit_figures,
-            "implicit_header_references" => &mut self.implicit_header_references,
-            "pipe_tables" => &mut self.pipe_tables,
-            "rebase_relative_paths" => &mut self.rebase_relative_paths,
-            "smart" => &mut self.smart,
-            "strikeout" => &mut self.strikeout,
-            "subscript" => &mut self.subscript,
-            "superscript" => &mut self.superscript,
-            "task_lists" => &mut self.task_lists,
-            "tex_math_dollars" => &mut self.tex_math_dollars,
-            "tex_math_gfm" => &mut self.tex_math_gfm,
-            "wikilinks_title_after_pipe" => &mut self.wikilinks_title_after_pipe,
-            "wikilinks_title_before_pipe" => &mut self.wikilinks_title_before_pipe,
-            "yaml_metadata_block" => &mut self.yaml_metadata_block,
-            _ => return,
-        };
-        *flag = enabled;
+    fn new(known: &crate::extensions::Extensions, options: &FormatOptions) -> Self {
+        let has = |name| known.has(name);
+        Self {
+            preserve_tabs: options.preserve_tabs,
+            tab_stop: options.tab_stop,
+            alerts: has("alerts"),
+            ascii_identifiers: has("ascii_identifiers"),
+            attributes: has("attributes"),
+            autolink_bare_uris: has("autolink_bare_uris"),
+            bracketed_spans: has("bracketed_spans"),
+            definition_lists: has("definition_lists"),
+            east_asian_line_breaks: has("east_asian_line_breaks"),
+            emoji: has("emoji"),
+            fancy_lists: has("fancy_lists"),
+            fenced_divs: has("fenced_divs"),
+            footnotes: has("footnotes"),
+            gfm_auto_identifiers: has("gfm_auto_identifiers"),
+            hard_line_breaks: has("hard_line_breaks"),
+            implicit_figures: has("implicit_figures"),
+            implicit_header_references: has("implicit_header_references"),
+            pipe_tables: has("pipe_tables"),
+            raw_attribute: has("raw_attribute"),
+            rebase_relative_paths: has("rebase_relative_paths"),
+            smart: has("smart"),
+            strikeout: has("strikeout"),
+            subscript: has("subscript"),
+            superscript: has("superscript"),
+            task_lists: has("task_lists"),
+            tex_math_dollars: has("tex_math_dollars"),
+            tex_math_gfm: has("tex_math_gfm"),
+            wikilinks_title_after_pipe: has("wikilinks_title_after_pipe"),
+            wikilinks_title_before_pipe: has("wikilinks_title_before_pipe"),
+            yaml_metadata_block: has("yaml_metadata_block"),
+        }
     }
 }
 
@@ -170,44 +102,12 @@ pub struct CommonMarkReader(pub Profile);
 
 impl CommonMarkReader {
     fn extensions(&self, options: &FormatOptions) -> Result<Extensions, FormatError> {
-        let name = profile_name(self.0);
-        let defaults = MarkdownOptions::for_format(name)
-            .map_err(|error| FormatError::new(name, error.to_string()))?;
-        let mut extensions = Extensions {
-            preserve_tabs: options.preserve_tabs,
-            tab_stop: options.tab_stop,
-            ..Extensions::default()
-        };
-        for extension in IMPLEMENTED_EXTENSIONS {
-            extensions.set(extension, defaults.extension_enabled(extension));
-        }
-        for override_ in &options.extensions {
-            if !PROFILE_EXTENSIONS.contains(&override_.name.as_str()) {
-                return Err(FormatError::new(
-                    name,
-                    format!("unknown extension {:?}", override_.name),
-                ));
-            }
-            if override_.enabled && !IMPLEMENTED_EXTENSIONS.contains(&override_.name.as_str()) {
-                return Err(FormatError::new(
-                    name,
-                    format!(
-                        "extension {:?} is not implemented by the CommonMark reader",
-                        override_.name
-                    ),
-                ));
-            }
-            extensions.set(&override_.name, override_.enabled);
-        }
-        Ok(extensions)
+        let known = crate::extensions::Extensions::of_reader(profile_name(self.0), options)?;
+        Ok(Extensions::new(&known, options))
     }
 }
 
 impl Reader for CommonMarkReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        PROFILE_EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],

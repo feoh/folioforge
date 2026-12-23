@@ -19,23 +19,12 @@ pub(crate) use resolve::{walk_blocks, walk_inlines};
 mod resolve;
 mod tables;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use std::collections::{BTreeMap, HashMap};
-
-/// Extensions Pandoc 3.14 lists for `rst` input. `smart` and
-/// `literate_haskell` are listed but not implemented; enabling them is an
-/// error rather than a silent difference.
-const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-    "literate_haskell",
-    "smart",
-];
 
 /// Nesting limit for block containers and inline recursion, so hostile
 /// input cannot exhaust the native stack.
@@ -44,46 +33,15 @@ pub(super) const MAX_DEPTH: usize = 64;
 pub struct RstReader;
 
 impl Reader for RstReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let mut identifiers = IdentifierOptions {
-            auto: true,
-            gfm: false,
-            ascii: false,
-        };
-        let mut east_asian_line_breaks = false;
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "auto_identifiers" => identifiers.auto = extension.enabled,
-                "gfm_auto_identifiers" => identifiers.gfm = extension.enabled,
-                "ascii_identifiers" => identifiers.ascii = extension.enabled,
-                "east_asian_line_breaks" => east_asian_line_breaks = extension.enabled,
-                "smart" | "literate_haskell" if !extension.enabled => {}
-                "smart" | "literate_haskell" => {
-                    return Err(FormatError::new(
-                        "rst",
-                        format!(
-                            "extension {:?} is not implemented by this reader",
-                            extension.name
-                        ),
-                    ));
-                }
-                other => {
-                    return Err(FormatError::new(
-                        "rst",
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
-        }
+        let extensions = Extensions::of_reader("rst", options)?;
+        let identifiers = extensions.identifiers();
+        let east_asian_line_breaks = extensions.has("east_asian_line_breaks");
         let text = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("rst", format!("input is not valid UTF-8: {error}"))
         })?;

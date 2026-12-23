@@ -27,10 +27,6 @@ use std::{
 pub struct XlsxReader;
 
 impl Reader for XlsxReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "xlsx"
-    }
-
     fn read(
         &self,
         source: &[u8],

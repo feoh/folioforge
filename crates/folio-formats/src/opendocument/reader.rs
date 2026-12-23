@@ -127,10 +127,6 @@ const TRANSPARENT_FIELDS: &[&str] = &[
 pub struct OpenDocumentReader;
 
 impl Reader for OpenDocumentReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        matches!(name, "odt" | "fodt")
-    }
-
     fn read(
         &self,
         source: &[u8],

@@ -8,20 +8,13 @@ mod dialect;
 pub(crate) mod identifiers;
 mod nfd_ascii;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 pub(crate) use builder::Inlines;
 use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 pub(crate) use identifiers::{IdentifierOptions, IdentifierRegistry, inline_list_to_identifier};
 use unicode_width::UnicodeWidthChar;
-
-/// Reader extensions Pandoc 3.14 accepts for `tikiwiki`.
-pub const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-];
 
 /// Pandoc expands tabs to this stop before handing text to the reader.
 const TAB_STOP: usize = 4;
@@ -59,32 +52,13 @@ impl TikiOptions {
                 "tab stop must be greater than zero",
             ));
         }
-        let mut resolved = Self {
-            identifiers: IdentifierOptions {
-                auto: true,
-                gfm: false,
-                ascii: false,
-            },
-            east_asian_line_breaks: false,
+        let extensions = Extensions::of_reader("tikiwiki", options)?;
+        Ok(Self {
+            identifiers: extensions.identifiers(),
+            east_asian_line_breaks: extensions.has("east_asian_line_breaks"),
             tab_stop,
             preserve_tabs: options.preserve_tabs,
-        };
-        for extension in &options.extensions {
-            let enabled = extension.enabled;
-            match extension.name.as_str() {
-                "auto_identifiers" => resolved.identifiers.auto = enabled,
-                "gfm_auto_identifiers" => resolved.identifiers.gfm = enabled,
-                "ascii_identifiers" => resolved.identifiers.ascii = enabled,
-                "east_asian_line_breaks" => resolved.east_asian_line_breaks = enabled,
-                other => {
-                    return Err(FormatError::new(
-                        "tikiwiki",
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
-        }
-        Ok(resolved)
+        })
     }
 }
 

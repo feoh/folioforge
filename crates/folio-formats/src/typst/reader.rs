@@ -10,6 +10,7 @@ mod names;
 mod show;
 pub(crate) mod value;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::{IdentifierOptions, IdentifierRegistry};
 use document::Converter;
@@ -28,14 +29,6 @@ const MAX_PARSER_NESTING: usize = 2048;
 const MAX_CLOSING_ROUNDS: usize = 32;
 /// Parsing and evaluation recurse; debug builds use the most stack.
 const STACK_BYTES: usize = 512 * 1024 * 1024;
-const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "citations",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-    "smart",
-];
 
 pub struct TypstReader;
 
@@ -82,10 +75,6 @@ fn normalize_source(
 }
 
 impl Reader for TypstReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -110,21 +99,7 @@ impl Reader for TypstReader {
         }
         let normalized = normalize_source(text, tab_stop, options.preserve_tabs)?;
         check_nesting(&normalized).map_err(|error| FormatError::new("typst", error))?;
-        let mut identifier_options = IdentifierOptions::default();
-        for extension in &options.extensions {
-            if !EXTENSIONS.contains(&extension.name.as_str()) {
-                return Err(FormatError::new(
-                    "typst",
-                    format!("unknown extension {:?}", extension.name),
-                ));
-            }
-            match extension.name.as_str() {
-                "auto_identifiers" => identifier_options.auto = extension.enabled,
-                "gfm_auto_identifiers" => identifier_options.gfm = extension.enabled,
-                "ascii_identifiers" => identifier_options.ascii = extension.enabled,
-                _ => {}
-            }
-        }
+        let identifier_options = Extensions::of_reader("typst", options)?.identifiers();
         let document = std::thread::scope(|scope| {
             std::thread::Builder::new()
                 .name("typst-reader".into())

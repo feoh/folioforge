@@ -8,6 +8,7 @@ mod tables;
 mod tests;
 
 use super::xml::escape;
+use crate::extensions::Extensions;
 use crate::{
     layout::blocks::task_item,
     registry::{
@@ -47,15 +48,6 @@ impl Writer for DocxWriter {
     fn output_kind(&self) -> OutputKind {
         OutputKind::Binary
     }
-}
-
-fn extension_enabled(options: &FormatOptions, name: &str) -> bool {
-    options
-        .extensions
-        .iter()
-        .rev()
-        .find(|extension| extension.name == name)
-        .is_some_and(|extension| extension.enabled)
 }
 
 /// Direct run formatting in effect.
@@ -822,7 +814,7 @@ fn encode(
         follows_division: false,
         custom_paragraph_styles: BTreeMap::new(),
         custom_character_styles: BTreeMap::new(),
-        empty_paragraphs: extension_enabled(options, "empty_paragraphs"),
+        empty_paragraphs: Extensions::of_writer("docx", options).has("empty_paragraphs"),
     };
     let body = writer.document_body();
     writer.package(&body)

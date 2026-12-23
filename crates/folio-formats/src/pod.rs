@@ -11,10 +11,6 @@ const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 pub struct PodReader;
 
 impl Reader for PodReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name.eq_ignore_ascii_case("pod")
-    }
-
     fn read(
         &self,
         source: &[u8],

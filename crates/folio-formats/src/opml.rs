@@ -29,11 +29,6 @@ const TITLE_EXTENSIONS: [&str; 7] = [
 pub struct OpmlReader;
 
 impl Reader for OpmlReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        MarkdownOptions::for_format("markdown")
-            .is_ok_and(|options| options.supports_extension(name))
-    }
-
     fn read(
         &self,
         source: &[u8],

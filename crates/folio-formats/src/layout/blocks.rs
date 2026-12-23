@@ -274,15 +274,6 @@ pub fn wrap_columns(options: &FormatOptions) -> Option<usize> {
     (options.wrap == WrapMode::Auto).then_some(options.columns)
 }
 
-pub fn extension(options: &FormatOptions, name: &str, default: bool) -> bool {
-    options
-        .extensions
-        .iter()
-        .rev()
-        .find(|extension| extension.name == name)
-        .map_or(default, |extension| extension.enabled)
-}
-
 pub fn trim_inlines(mut inlines: &[Inline]) -> &[Inline] {
     let blank = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
     while let [first, rest @ ..] = inlines

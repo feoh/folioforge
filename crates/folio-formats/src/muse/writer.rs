@@ -1,8 +1,8 @@
 //! Native Muse writer for the Text::Amuse and Emacs Muse dialects.
 
+use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    Dimension, all_rows, breaks_lines, escape_uri, extension, list_markers, one_line, soft_break,
-    trim_inlines,
+    Dimension, all_rows, breaks_lines, escape_uri, list_markers, one_line, soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
@@ -30,10 +30,11 @@ impl Writer for MuseWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let extensions = Extensions::of_writer("muse", options);
         let mut state = State {
             options,
-            amuse: extension(options, "amuse", true),
-            automatic_identifiers: extension(options, "auto_identifiers", true),
+            amuse: extensions.has("amuse"),
+            automatic_identifiers: extensions.has("auto_identifiers"),
             identifiers: IdentifierRegistry::default(),
             notes: Vec::new(),
             written_notes: 0,

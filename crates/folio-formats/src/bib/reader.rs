@@ -18,7 +18,6 @@ use std::rc::Rc;
 
 /// The reference accepts this extension, but soft breaks in fields are
 /// already spaces, so it never changes the output.
-const EAST_ASIAN_LINE_BREAKS: &str = "east_asian_line_breaks";
 /// Tab stop the reference uses when it expands tabs in text input.
 const TAB_STOP: usize = 4;
 /// Longest chain of entries that name several parents at once.
@@ -32,10 +31,6 @@ pub struct BibtexReader;
 pub struct BiblatexReader;
 
 impl Reader for BibtexReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == EAST_ASIAN_LINE_BREAKS
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -47,10 +42,6 @@ impl Reader for BibtexReader {
 }
 
 impl Reader for BiblatexReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == EAST_ASIAN_LINE_BREAKS
-    }
-
     fn read(
         &self,
         source: &[u8],

@@ -1,9 +1,10 @@
 //! Writes model blocks as OpenDocument text content, collecting the automatic
 //! styles the content refers to.
+use crate::extensions::Extensions;
 use crate::registry::CaptionPosition;
 use crate::{
     highlight::{self, TokenKind},
-    layout::{Doc, Node, blocks::extension, cat, cr, flush, nest, space, text, vcat},
+    layout::{Doc, Node, cat, cr, flush, nest, space, text, vcat},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,
     writer::WrapMode,
@@ -279,6 +280,7 @@ pub(crate) struct ContentWriter<'a> {
 
 impl<'a> ContentWriter<'a> {
     pub(crate) fn new(options: &'a FormatOptions, objects: &'a mut dyn Objects) -> Self {
+        let extensions = Extensions::of_writer("odt", options);
         Self {
             options,
             objects,
@@ -295,8 +297,8 @@ impl<'a> ContentWriter<'a> {
             pictures: 0,
             captioned_figures: 0,
             captioned_tables: 0,
-            empty_paragraphs: extension(options, "empty_paragraphs", false),
-            native_numbering: extension(options, "native_numbering", false),
+            empty_paragraphs: extensions.has("empty_paragraphs"),
+            native_numbering: extensions.has("native_numbering"),
         }
     }
 

@@ -15,6 +15,7 @@ use super::{
     math, symbols,
     xml::{self, Element, Node},
 };
+use crate::extensions::Extensions;
 use crate::{
     package::{Package, PackageError, PackageLimits},
     registry::{FormatError, FormatOptions, Reader, TrackChanges},
@@ -32,14 +33,6 @@ use std::{
 };
 
 const FORMAT: &str = "docx";
-const EXTENSIONS: [&str; 6] = [
-    "docx",
-    "ascii_identifiers",
-    "auto_identifiers",
-    "empty_paragraphs",
-    "gfm_auto_identifiers",
-    "styles",
-];
 const VERBATIM_STYLE: &str = "verbatim char";
 /// English Metric Units per inch.
 const EMU_PER_INCH: f64 = 914_400.0;
@@ -47,10 +40,6 @@ const EMU_PER_INCH: f64 = 914_400.0;
 pub struct DocxReader;
 
 impl Reader for DocxReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -60,7 +49,7 @@ impl Reader for DocxReader {
         context
             .check_input_size(source.len())
             .map_err(|error| FormatError::new(FORMAT, error.message))?;
-        read(source, ReaderSettings::new(options), context)
+        read(source, ReaderSettings::new(options)?, context)
     }
 }
 
@@ -72,26 +61,18 @@ pub(super) struct ReaderSettings {
 }
 
 impl ReaderSettings {
-    fn new(options: &FormatOptions) -> Self {
-        let enabled = |name: &str, default: bool| {
-            options
-                .extensions
-                .iter()
-                .rev()
-                .find(|extension| extension.name == name)
-                .map_or(default, |extension| extension.enabled)
-        };
-        Self {
+    fn new(options: &FormatOptions) -> Result<Self, FormatError> {
+        let extensions = Extensions::of_reader(FORMAT, options)?;
+        Ok(Self {
             track_changes: options.track_changes.unwrap_or(TrackChanges::Accept),
-            styles: enabled("styles", false),
-            empty_paragraphs: enabled("empty_paragraphs", false),
+            styles: extensions.has("styles"),
+            empty_paragraphs: extensions.has("empty_paragraphs"),
             identifiers: IdentifierOptions {
                 // Pandoc's reader names headings whether or not this is on.
                 auto: true,
-                gfm: enabled("gfm_auto_identifiers", false),
-                ascii: enabled("ascii_identifiers", false),
+                ..extensions.identifiers()
             },
-        }
+        })
     }
 }
 

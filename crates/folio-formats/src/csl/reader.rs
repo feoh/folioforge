@@ -8,6 +8,7 @@
 
 use super::json::{self, Json};
 use super::{date, markup};
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Document, Inline, MetaValue, QuoteType};
 use folio_core::resource::ConversionContext;
@@ -15,17 +16,12 @@ use std::collections::BTreeMap;
 use unicode_width::UnicodeWidthChar;
 
 const FORMAT: &str = "csljson";
-const EAST_ASIAN_LINE_BREAKS: &str = "east_asian_line_breaks";
 /// Tab stop the reference uses when it expands tabs in text input.
 const TAB_STOP: usize = 4;
 
 pub struct CslJsonReader;
 
 impl Reader for CslJsonReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == EAST_ASIAN_LINE_BREAKS
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -35,12 +31,8 @@ impl Reader for CslJsonReader {
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new(FORMAT, format!("input is not UTF-8: {error}")))?;
         let mut document = read(source)?;
-        let east_asian_line_breaks = options
-            .extensions
-            .iter()
-            .rev()
-            .find(|extension| extension.name == EAST_ASIAN_LINE_BREAKS)
-            .is_some_and(|extension| extension.enabled);
+        let east_asian_line_breaks =
+            Extensions::of_reader("csljson", options)?.has("east_asian_line_breaks");
         if east_asian_line_breaks {
             for value in document.metadata.values_mut() {
                 remove_east_asian_line_breaks(value);

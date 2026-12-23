@@ -3,6 +3,7 @@
 //! A list item holds one line of text, optionally followed by a nested list or
 //! a code block. Any other item is put in the Wrap plugin's `<WRAP>` markup.
 
+use crate::extensions::Extensions;
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -26,11 +27,7 @@ impl Writer for DokuWikiWriter {
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
             keep_line_ends: options.wrap == WrapMode::Preserve,
-            keep_html: options
-                .extensions
-                .iter()
-                .rfind(|extension| extension.name == "raw_html")
-                .is_some_and(|extension| extension.enabled),
+            keep_html: Extensions::of_writer("dokuwiki", options).has("raw_html"),
             ..Renderer::default()
         };
         let variables = template::begin(document, options, &mut renderer)?;

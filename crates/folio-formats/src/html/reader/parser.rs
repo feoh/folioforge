@@ -8,7 +8,7 @@ use super::super::attributes::is_html5_attribute;
 use super::super::tags::{Open, Tag, tokenize};
 use super::builder::{Inlines, is_space};
 use super::elements::{ends_element, is_block_element};
-use crate::registry::FormatOptions;
+use crate::extensions::Extensions;
 use base64::Engine as _;
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
@@ -35,7 +35,7 @@ pub(super) struct Parser<'a> {
     pub index: usize,
     end: usize,
     depth: usize,
-    pub options: &'a FormatOptions,
+    extensions: &'a Extensions,
     pub position: Position,
     pub code: Attr,
     pub in_single_quote: bool,
@@ -181,14 +181,14 @@ impl<'a> Parser<'a> {
     pub fn new(
         tags: &'a [Tag],
         notes: &'a HashMap<String, NoteSource>,
-        options: &'a FormatOptions,
+        extensions: &'a Extensions,
     ) -> Self {
         Self {
             tags,
             index: 0,
             end: tags.len(),
             depth: 0,
-            options,
+            extensions,
             position: Position::default(),
             code: Attr::empty(),
             in_single_quote: false,
@@ -210,20 +210,7 @@ impl<'a> Parser<'a> {
     }
 
     pub fn has_extension(&self, name: &str) -> bool {
-        self.options
-            .extensions
-            .iter()
-            .rev()
-            .find(|extension| extension.name == name)
-            .map_or_else(
-                || {
-                    matches!(
-                        name,
-                        "auto_identifiers" | "line_blocks" | "native_divs" | "native_spans"
-                    )
-                },
-                |extension| extension.enabled,
-            )
+        self.extensions.has(name)
     }
 
     /// Read an element whose start tag is next. When `read` finds no end for
@@ -679,7 +666,7 @@ impl<'a> Parser<'a> {
         let source = String::from_utf8_lossy(&bytes);
         let tags = tokenize(&source);
         let notes = note_sources(&tags, self.has_extension("epub_html_exts"));
-        let mut inner = Parser::new(&tags, &notes, self.options);
+        let mut inner = Parser::new(&tags, &notes, self.extensions);
         inner.depth = self.depth;
         let blocks = inner.document_blocks();
         self.error = self.error.take().or(inner.error);

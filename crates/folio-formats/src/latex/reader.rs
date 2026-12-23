@@ -32,26 +32,10 @@ const MAX_NESTING: usize = 512;
 const MAX_INCLUDES: usize = 100;
 /// The nesting quota needs well under this even in unoptimized builds.
 const PARSER_STACK_BYTES: usize = 128 * 1024 * 1024;
-const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "empty_paragraphs",
-    "gfm_auto_identifiers",
-    "latex_macros",
-    "literate_haskell",
-    "raw_tex",
-    "smart",
-    "task_lists",
-];
 
 pub struct LatexReader;
 
 impl Reader for LatexReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -59,23 +43,15 @@ impl Reader for LatexReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let text = decode(source)?;
-        let mut extensions = Extensions::default();
-        let mut joins_wide_lines = false;
-        for item in &options.extensions {
-            match item.name.as_str() {
-                "raw_tex" => extensions.raw_tex = item.enabled,
-                "latex_macros" => extensions.macros = item.enabled,
-                "smart" => extensions.smart = item.enabled,
-                "auto_identifiers" => extensions.identifiers.auto = item.enabled,
-                "gfm_auto_identifiers" => extensions.identifiers.gfm = item.enabled,
-                "ascii_identifiers" => extensions.identifiers.ascii = item.enabled,
-                "literate_haskell" => extensions.literate_haskell = item.enabled,
-                "east_asian_line_breaks" => joins_wide_lines = item.enabled,
-                // The reference reads LaTeX alike with and without these.
-                "empty_paragraphs" | "task_lists" => {}
-                name => return Err(error(format!("unknown extension {name:?}"))),
-            }
-        }
+        let known = crate::extensions::Extensions::of_reader("latex", options)?;
+        let extensions = Extensions {
+            raw_tex: known.has("raw_tex"),
+            macros: known.has("latex_macros"),
+            smart: known.has("smart"),
+            literate_haskell: known.has("literate_haskell"),
+            identifiers: known.identifiers(),
+        };
+        let joins_wide_lines = known.has("east_asian_line_breaks");
         let tab_stop = options.tab_stop.unwrap_or(4);
         if tab_stop == 0 {
             return Err(error("tab stop must be greater than zero"));

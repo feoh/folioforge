@@ -1,8 +1,8 @@
 //! Block and inline rendering shared by the LaTeX and Beamer writers.
 
 use super::escape::{self, Context, babel_language, breakable, label};
+use crate::extensions::Extensions;
 use crate::highlight::{Token, TokenKind};
-use crate::layout::blocks::extension;
 use crate::registry::{
     CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision,
 };
@@ -138,7 +138,7 @@ impl<'a> Engine<'a> {
         Self {
             options,
             slides,
-            text: if extension(options, "smart", true) {
+            text: if Extensions::of_writer("latex", options).has("smart") {
                 Context::Text
             } else {
                 Context::Unsmart

@@ -62,10 +62,10 @@ fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
             format!("unsupported syntax-highlighting style {style:?}"),
         ));
     }
-    if options.pdf_engine.is_some() || !options.extensions.is_empty() {
+    if options.pdf_engine.is_some() {
         return Err(FormatError::new(
             "beamer",
-            "PDF engine options and extension overrides are unsupported",
+            "PDF engine options are unsupported",
         ));
     }
     Ok(())

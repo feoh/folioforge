@@ -4,9 +4,10 @@
 //! targets the original Python tool, which quotes, escapes code and marks
 //! mathematics differently.
 
+use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    all_rows, begins_with_ordered_marker, escape_uri, extension, is_punctuation, is_uri,
-    soft_break, stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
+    all_rows, begins_with_ordered_marker, escape_uri, is_punctuation, is_uri, soft_break,
+    stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -69,10 +70,11 @@ fn write_document(
     options: &FormatOptions,
     sink: &mut dyn ArtifactSink,
 ) -> Result<(), FormatError> {
+    let extensions = Extensions::of_writer(format, options);
     let mut state = State {
         options,
         legacy: format == "asciidoc_legacy",
-        automatic_identifiers: extension(options, "auto_identifiers", true),
+        automatic_identifiers: extensions.has("auto_identifiers"),
         identifiers: IdentifierRegistry::default(),
         bullet_level: 0,
         ordered_level: 0,
