@@ -334,14 +334,13 @@ enum Meeting {
 
 fn meet(left: char, right: char) -> Meeting {
     match (left, right) {
-        (' ', ' ')
-        | (',', ',')
+        (',', ',')
         | ('.', '.')
         | ('?', '.' | '?' | ':')
         | ('!', '.' | '!' | ':')
         | (';', '.' | ';' | ':')
         | (':', '.' | ':') => Meeting::DropRight,
-        (';' | ':', '?' | '!') | (' ', '.' | ',') => Meeting::DropLeft,
+        (';' | ':', '?' | '!') | (' ', ' ' | '.' | ',') => Meeting::DropLeft,
         _ => Meeting::Keep,
     }
 }
@@ -376,12 +375,28 @@ fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     }
 }
 
+/// Where the text of a span ends, before the closing mark if it is a
+/// quotation from [`mark_quotations`].
+fn text_end(attr: &Attr, children: &[Inline]) -> usize {
+    let is_mark = |inline: &Inline| {
+        matches!(inline, Inline::Str(mark)
+            if !mark.is_empty() && mark.chars().all(|c| "\"'“”„‚‘’«»‹›「」『』".contains(c)))
+    };
+    match children {
+        [open, .., close] if *attr == Attr::empty() && is_mark(open) && is_mark(close) => {
+            children.len() - 1
+        }
+        _ => children.len(),
+    }
+}
+
 pub(super) fn last_character(inlines: &[Inline]) -> Option<char> {
     match inlines.last()? {
         Inline::Str(text) => text.chars().next_back(),
         Inline::Space | Inline::SoftBreak => Some(' '),
         // Punctuation also meets across a closing quotation mark.
         Inline::Quoted(_, children) => last_character(children),
+        Inline::Span(attr, children) => last_character(&children[..text_end(attr, children)]),
         inline => last_character(children(inline)?),
     }
 }
@@ -431,6 +446,11 @@ pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
             inlines.pop();
         }
         Some(Inline::Quoted(_, children)) => remove_last(children),
+        Some(Inline::Span(attr, children)) => {
+            let marks = children.split_off(text_end(attr, children));
+            remove_last(children);
+            children.extend(marks);
+        }
         Some(inline) => {
             if let Some(children) = children_mut(inline) {
                 remove_last(children);

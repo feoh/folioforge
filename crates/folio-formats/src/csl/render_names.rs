@@ -227,6 +227,10 @@ impl Evaluator<'_> {
         if !self.budget.spend(NAMES) {
             return Node::Empty;
         }
+        if self.listed.is_empty() {
+            let people = lists.iter().flat_map(|list| list.people);
+            self.listed = people.map(|person| person.id).collect();
+        }
         self.merge_editor_and_translator(&mut lists);
         let name_format = merged(&names.name_format, format);
         if options.form == Some(NameForm::Count) {

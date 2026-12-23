@@ -112,6 +112,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) inherited_names: Option<Rc<Names>>,
     /// Everyone named so far.
     pub(super) people: Vec<Person>,
+    /// Everyone in the first list of names, shown or not.
+    pub(super) listed: Vec<usize>,
     /// How often each of them was named.
     pub(super) named: HashMap<usize, usize>,
     /// Whether any list of names was cut short.
@@ -185,6 +187,7 @@ impl<'a> Evaluator<'a> {
             substituting: false,
             inherited_names: None,
             people: Vec::new(),
+            listed: Vec::new(),
             named: HashMap::new(),
             truncated: false,
             called: 0,
@@ -300,7 +303,13 @@ impl<'a> Evaluator<'a> {
                 {
                     let suffix = self.year_suffix();
                     self.year_suffix_done = !suffix.is_empty();
-                    node = Node::Join(String::new(), vec![node.tagged(Tag::Year), suffix]);
+                    // An abbreviation such as "n.d." needs no space.
+                    let space = if text.ends_with(char::is_alphabetic) {
+                        " "
+                    } else {
+                        ""
+                    };
+                    node = Node::Join(space.into(), vec![node.tagged(Tag::Year), suffix]);
                 }
                 self.styled(node, format)
             }

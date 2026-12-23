@@ -63,6 +63,8 @@ pub(super) struct Processor<'a> {
 /// Who a citation names.
 struct Named {
     people: Vec<Person>,
+    /// Everyone in the first list of names, shown or not.
+    listed: Vec<usize>,
     truncated: bool,
     warnings: Vec<String>,
 }
@@ -70,9 +72,14 @@ struct Named {
 /// What the items of a group have in common.
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum GroupKey {
-    /// The people first named, and whether some are left out.
-    People(Vec<usize>, bool),
-    /// The whole text, where nobody is named.
+    /// All people in the list that is named first, shown or not.
+    People(Vec<usize>),
+    /// The names that are shown, who they belong to, and whether some are left
+    /// out.
+    Shown(String, Vec<usize>, bool),
+    /// Text that stands in for names, before any change of case.
+    Substitute(String),
+    /// The text apart from the year, where nothing stands in for names.
     Text(String),
 }
 
@@ -80,9 +87,9 @@ enum GroupKey {
 struct Piece<'i> {
     item: &'i CitationItem,
     node: Node,
-    /// What groups the item with others. Items with neither names nor a year
-    /// stay apart.
-    group: Option<GroupKey>,
+    /// Any of these groups the item with others. Items with neither names nor
+    /// a year stay apart.
+    groups: Vec<GroupKey>,
     /// The year, for collapsing suffixes.
     year: String,
     /// The citation number, if the citation shows it.
@@ -214,6 +221,7 @@ impl<'a> Processor<'a> {
                 Node::Join(String::new(), nodes),
                 Named {
                     people: evaluator.people,
+                    listed: evaluator.listed,
                     truncated: evaluator.truncated,
                     warnings: evaluator.warnings,
                 },
@@ -265,21 +273,31 @@ impl<'a> Processor<'a> {
             // Every item takes delimiters and affixes of the layout.
             budget.copy(self.style.citation.text);
             budget.check()?;
-            let mut group = None;
+            let mut groups = Vec::new();
             let (node, number) = match item.entry {
                 Some(entry) => {
                     keys.push(Rc::clone(&self.citation_keys[entry]));
                     let (node, named) = self.evaluate_citation(entry, &item.cite, None)?;
                     self.warnings.extend(named.warnings);
-                    let count = node.find(Tag::Names).map_or(0, count_names);
-                    if count > 0 {
+                    if let Some(names) = node.find(Tag::Names) {
+                        let count = count_names(names);
                         let people = named.people.iter().take(count);
                         let ids = people.map(|person| person.identity.id).collect();
-                        group = Some(GroupKey::People(ids, named.truncated));
-                    } else if node.find(Tag::Names).or(node.find(Tag::Year)).is_some() {
-                        let mut text = node.clone();
-                        text.take(Tag::Locator);
-                        group = Some(GroupKey::Text(plain(&text)));
+                        if count > 0 {
+                            groups.push(GroupKey::People(named.listed));
+                            groups.push(GroupKey::Shown(plain(names), ids, named.truncated));
+                        } else {
+                            let compared = Some(Compared::Text);
+                            let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;
+                            let text = raw.find(Tag::Names).map(plain).unwrap_or_default();
+                            groups.push(GroupKey::Substitute(text));
+                        }
+                    } else if node.find(Tag::Year).is_some() {
+                        let mut rest = node.clone();
+                        for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
+                            rest.take(tag);
+                        }
+                        groups.push(GroupKey::Text(plain(&rest)));
                     }
                     let number = node.find(Tag::CitationNumber);
                     let number = number.map(|_| self.entries[entry].number);
@@ -293,7 +311,7 @@ impl<'a> Processor<'a> {
             };
             pieces.push(Piece {
                 item,
-                group,
+                groups,
                 year: String::new(),
                 unprinted: node.is_empty(),
                 node,
@@ -331,7 +349,12 @@ impl<'a> Processor<'a> {
                     }
                 }
             }
-            piece.year = piece.node.find(Tag::Year).map(plain).unwrap_or_default();
+            let entry = piece.item.entry.map(|entry| &self.entries[entry]);
+            let issued = entry.and_then(|entry| entry.item.date("issued"));
+            if let Some((year, issued)) = piece.node.find(Tag::Year).zip(issued) {
+                // A span of time is not the same as the year it is in.
+                piece.year = format!("{}/{}", plain(year), issued.parts.len());
+            }
         }
         let sorts = !self.style.citation.sort.is_empty() && pieces.len() > 1;
         if !author.is_empty() && sorts {
@@ -341,7 +364,7 @@ impl<'a> Processor<'a> {
             let name = Piece {
                 node: names,
                 item: pieces[0].item,
-                group: pieces[0].group.clone(),
+                groups: pieces[0].groups.clone(),
                 year: String::new(),
                 number: None,
                 unprinted: false,
@@ -374,7 +397,7 @@ impl<'a> Processor<'a> {
                 .push(format!("Citation with no printed form: {}", ids.join(",")));
         }
         for chunk in &mut chunks {
-            chunk.retain(|piece| !piece.is_blank() || (self.link_citations && !piece.unprinted));
+            chunk.retain(|piece| self.is_shown(piece));
         }
         chunks.retain(|chunk| !chunk.is_empty());
         let mut body = Vec::new();
@@ -497,7 +520,7 @@ impl<'a> Processor<'a> {
                 let mut position = 0;
                 group.retain(|piece| {
                     position += 1;
-                    position == 1 || !piece.is_blank()
+                    position == 1 || self.is_shown(piece)
                 });
             }
             let runs = self.suffix_runs(&group);
@@ -581,8 +604,10 @@ impl<'a> Processor<'a> {
             let end = if end > index { end } else { index };
             let piece = &mut group[end];
             piece.node.take_all_names();
-            piece.node.take(Tag::Year);
-            if !piece.is_blank() {
+            if !piece.year.is_empty() {
+                piece.node.take(Tag::Year);
+            }
+            if self.is_shown(piece) {
                 append(output, output::style_text(delimiter));
                 append(output, self.finished(piece));
             }
@@ -590,8 +615,12 @@ impl<'a> Processor<'a> {
         }
     }
 
+    /// A citation whose names are left out still links to its reference.
+    fn is_shown(&self, piece: &Piece<'_>) -> bool {
+        !piece.is_blank() || (self.link_citations && !piece.unprinted)
+    }
+
     fn linked(&self, piece: &Piece<'_>, inlines: Vec<Inline>) -> Vec<Inline> {
-        // A citation whose names are left out still links to its reference.
         if self.link_citations && !piece.unprinted {
             vec![link(&format!("#ref-{}", piece.item.id), inlines)]
         } else {
@@ -797,11 +826,11 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
     for piece in pieces {
-        let Some(key) = piece.group.clone() else {
-            groups.push(vec![piece]);
-            continue;
-        };
-        let group = *known.entry(key).or_insert(groups.len());
+        let found = piece.groups.iter().find_map(|key| known.get(key).copied());
+        let group = found.unwrap_or(groups.len());
+        for key in &piece.groups {
+            known.entry(key.clone()).or_insert(group);
+        }
         match groups.get_mut(group) {
             Some(group) => group.push(piece),
             None => groups.push(vec![piece]),
