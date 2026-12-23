@@ -36,5 +36,95 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-github-reader-probe-containers",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-containers.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown_github.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-github-reader",
+        "containers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-github-reader-probe-tables",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_github.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-github-reader",
+        "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-github-reader-probe-inlines",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown_github.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-github-reader",
+        "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-github-reader-probe-headings-html-links",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown_github.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-github-reader",
+        "headings-html-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-github-reader-probe-references-and-notes",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown_github.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-github-reader",
+        "references-and-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-github-reader-probe-alerts",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-markdown_github.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-github-reader",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

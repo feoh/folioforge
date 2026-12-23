@@ -27,3 +27,12 @@ All five rows are full JSON-tree comparisons in `markdown_profiles.rs` and throu
 ## Known reference limitations
 
 The enabled defaults below are present in Pandoc 3.14's signed inventory but are not yet implemented by this reader: `markdown`: `implicit_header_references`, `latex_macros`, `raw_attribute`; `markdown_github`: `alerts`, `autolink_bare_uris`, `emoji`, `gfm_auto_identifiers`; `markdown_mmd`: `implicit_header_references`, `markdown_attribute`, `mmd_header_identifiers`, `mmd_link_attributes`, `mmd_title_block`, `raw_attribute`, `short_subsuperscripts`, `spaced_reference_links`; `markdown_phpextra`: `abbreviations`, `markdown_attribute`, `spaced_reference_links`; `markdown_strict`: `spaced_reference_links`. Extension overrides for unimplemented features are rejected rather than silently accepted. The default profile still mirrors the inventory, so these syntax differences remain known non-parity limitations and should get focused reference cases before claiming compatibility. In particular, deprecated `markdown_github` is its own profile and is not an alias for `gfm`.
+
+## Probe documents
+
+`probe-*.md` are original Folioforge documents that combine nesting, alignment,
+spans, escapes, empty constructs and unclosed delimiters. The matching
+`probe-*-FORMAT.json` trees were generated with the pinned Pandoc 3.14
+executable (`pandoc -f FORMAT -t json`). The `markdown` trees are also the
+inputs of the `*-writer-probe-*` cases, whose expected text is produced by the
+pinned executable when the cases run.

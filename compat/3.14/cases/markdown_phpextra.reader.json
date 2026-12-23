@@ -60,5 +60,95 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-probe-containers",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-containers.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown_phpextra.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-phpextra-reader",
+        "containers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-probe-tables",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_phpextra.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-phpextra-reader",
+        "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-probe-inlines",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown_phpextra.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-phpextra-reader",
+        "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-probe-headings-html-links",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown_phpextra.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-phpextra-reader",
+        "headings-html-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-probe-references-and-notes",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown_phpextra.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-phpextra-reader",
+        "references-and-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-probe-alerts",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-markdown_phpextra.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-phpextra-reader",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

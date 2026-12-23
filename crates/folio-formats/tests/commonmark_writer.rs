@@ -77,7 +77,17 @@ fn commonmark_family_task_lists_can_be_enabled_with_an_extension_override() {
             ..Default::default()
         },
     );
-    assert!(enabled_task.contains("- [x] Ship"), "{enabled_task}");
+    // Only a ballot box is a task; literal brackets stay escaped text.
+    assert!(enabled_task.contains(r"- \[x\] Ship"), "{enabled_task}");
+    let boxes = folio_formats::json::decode(
+        r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"☒"},{"t":"Space"},{"t":"Str","c":"Ship"}]}]]}]}"#
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(
+        render("commonmark_x", &boxes, FormatOptions::default()),
+        "- [x] Ship\n"
+    );
 }
 
 #[test]

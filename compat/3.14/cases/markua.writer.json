@@ -109,5 +109,65 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-probe-containers",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "markua-writer",
+        "containers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-probe-tables",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "markua-writer",
+        "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-probe-inlines",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "markua-writer",
+        "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-probe-alerts",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "markua-writer",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

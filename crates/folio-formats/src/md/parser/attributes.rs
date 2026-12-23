@@ -1,0 +1,160 @@
+//! Attribute syntax: `{#id .class key=value}`, `{=format}` and bare
+//! MultiMarkdown `key=value` pairs.
+use super::scan::character_reference;
+use folio_core::model::Attr;
+
+enum Item {
+    Identifier(String),
+    Class(String),
+    KeyValue(String, String),
+}
+
+fn skip_blank(text: &str, mut at: usize) -> usize {
+    let bytes = text.as_bytes();
+    let mut newlines = 0;
+    while let Some(byte) = bytes.get(at) {
+        match byte {
+            b' ' | b'\t' => {}
+            b'\n' if newlines == 0 => newlines += 1,
+            _ => break,
+        }
+        at += 1;
+    }
+    at
+}
+
+fn name_length(text: &str) -> usize {
+    text.char_indices()
+        .find(|(index, ch)| {
+            if *index == 0 {
+                !(ch.is_alphanumeric() || *ch == '_')
+            } else {
+                !(ch.is_alphanumeric() || matches!(ch, '-' | '_' | ':' | '.'))
+            }
+        })
+        .map_or(text.len(), |(index, _)| index)
+}
+
+/// A `key=value` pair; returns the bytes consumed.
+pub(super) fn key_value(text: &str) -> Option<(String, String, usize)> {
+    let key = name_length(text);
+    if key == 0 || !text[key..].starts_with('=') {
+        return None;
+    }
+    let mut at = key + 1;
+    let mut value = String::new();
+    let quote = text[at..]
+        .chars()
+        .next()
+        .filter(|ch| matches!(ch, '"' | '\''));
+    if quote.is_some() {
+        at += 1;
+    }
+    loop {
+        let Some(ch) = text[at..].chars().next() else {
+            if quote.is_some() {
+                return None;
+            }
+            break;
+        };
+        match quote {
+            Some(quote) if ch == quote => {
+                at += 1;
+                break;
+            }
+            None if matches!(ch, ' ' | '\t' | '\n' | '\r' | '}') => break,
+            _ => {}
+        }
+        if ch == '\\'
+            && let Some(next) = text[at + 1..].chars().next()
+            && !next.is_alphanumeric()
+            && next != '\n'
+        {
+            value.push(next);
+            at += 1 + next.len_utf8();
+        } else if ch == '&'
+            && let Some((decoded, length)) = character_reference(&text[at..])
+        {
+            value.push_str(&decoded);
+            at += length;
+        } else if ch == '\n' {
+            value.push(' ');
+            at += 1;
+        } else {
+            value.push(ch);
+            at += ch.len_utf8();
+        }
+    }
+    Some((text[..key].to_owned(), value, at))
+}
+
+fn item(text: &str) -> Option<(Item, usize)> {
+    match text.chars().next()? {
+        '#' => {
+            let length = text[1..]
+                .char_indices()
+                .find(|(_, ch)| {
+                    ch.is_whitespace() || matches!(ch, '}' | '{' | '"' | '\'' | '#' | '=')
+                })
+                .map_or(text.len() - 1, |(index, _)| index);
+            (length > 0).then(|| (Item::Identifier(text[1..=length].to_owned()), 1 + length))
+        }
+        '.' => {
+            let length = name_length(&text[1..]);
+            (length > 0).then(|| (Item::Class(text[1..=length].to_owned()), 1 + length))
+        }
+        '-' => Some((Item::Class("unnumbered".to_owned()), 1)),
+        _ => {
+            let (key, value, length) = key_value(text)?;
+            Some((Item::KeyValue(key, value), length))
+        }
+    }
+}
+
+/// Fold one `key=value` pair into attributes; `id` and `class` are special.
+pub(super) fn add_key_value(attr: &mut Attr, key: String, value: String) {
+    match key.as_str() {
+        "id" => attr.identifier = value,
+        "class" => attr
+            .classes
+            .extend(value.split_whitespace().map(str::to_owned)),
+        _ => attr.key_values.push((key, value)),
+    }
+}
+
+/// Parse a brace-delimited attribute group; returns the bytes consumed.
+pub(super) fn attributes(text: &str) -> Option<(Attr, usize)> {
+    if !text.starts_with('{') {
+        return None;
+    }
+    let mut at = skip_blank(text, 1);
+    let mut attr = Attr::empty();
+    while !text[at..].starts_with('}') {
+        let (item, length) = item(&text[at..])?;
+        match item {
+            Item::Identifier(identifier) => attr.identifier = identifier,
+            Item::Class(class) => attr.classes.push(class),
+            Item::KeyValue(key, value) => add_key_value(&mut attr, key, value),
+        }
+        at = skip_blank(text, at + length);
+    }
+    Some((attr, at + 1))
+}
+
+/// Parse `{=format}`; returns the bytes consumed.
+pub(super) fn raw_attribute(text: &str) -> Option<(String, usize)> {
+    let mut at = skip_blank(text, usize::from(text.starts_with('{')));
+    if !text.starts_with('{') || !text[at..].starts_with('=') {
+        return None;
+    }
+    at += 1;
+    let length = text[at..]
+        .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_')))
+        .unwrap_or(text.len() - at);
+    if length == 0 {
+        return None;
+    }
+    let format = text[at..at + length].to_owned();
+    at = skip_blank(text, at + length);
+    text[at..].starts_with('}').then_some((format, at + 1))
+}

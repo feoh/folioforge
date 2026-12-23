@@ -37,7 +37,7 @@ pub(super) fn is_unicode_whitespace(ch: char) -> bool {
 }
 
 /// Decode one entity or numeric character reference starting at `&`.
-pub(super) fn decode_entity(text: &str) -> Option<(String, usize)> {
+pub(crate) fn decode_entity(text: &str) -> Option<(String, usize)> {
     let body = text.strip_prefix('&')?;
     if let Some(numeric) = body.strip_prefix('#') {
         let (digits, radix, prefix) = match numeric.strip_prefix(['x', 'X']) {
@@ -254,7 +254,21 @@ pub(super) fn parse_link_title(text: &str) -> Option<(String, usize)> {
         match bytes[index] {
             b'\\' if index + 1 < bytes.len() => index += 2,
             b'(' if close == b')' => return None,
-            byte if byte == close => return Some((unescape(&text[1..index]), index + 1)),
+            byte if byte == close => {
+                let title = text[1..index]
+                    .split('\n')
+                    .enumerate()
+                    .map(|(line, part)| {
+                        if line > 0 {
+                            part.trim_start_matches(' ')
+                        } else {
+                            part
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                return Some((unescape(&title), index + 1));
+            }
             b'\n'
                 if text[index + 1..]
                     .split('\n')
@@ -300,7 +314,12 @@ fn at_line_end(text: &str) -> Option<usize> {
 
 /// Parse one link reference definition at the start of paragraph text.
 pub(super) fn parse_link_reference_definition(text: &str) -> Option<(LinkRefDefinition, usize)> {
-    let (label, mut index) = parse_link_label(text)?;
+    let indent = text.bytes().take_while(|byte| *byte == b' ').count();
+    if indent > 3 {
+        return None;
+    }
+    let (label, length) = parse_link_label(&text[indent..])?;
+    let mut index = indent + length;
     if text.as_bytes().get(index) != Some(&b':') {
         return None;
     }

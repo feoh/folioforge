@@ -1,0 +1,232 @@
+//! Escaping rules and attribute syntax shared by the block and inline code.
+use super::{Renderer, Variant};
+use crate::layout::blocks::begins_with_ordered_marker;
+use crate::layout::{Doc, Node, space};
+use folio_core::model::Attr;
+
+/// Length of an ordered-list marker that starts the text.
+pub(super) fn ordered_marker_length(source: &str) -> Option<usize> {
+    let marker = source.split(' ').next()?;
+    let label = marker
+        .strip_prefix("(@")
+        .or_else(|| marker.strip_prefix("(\\@"));
+    if label.is_some_and(|label| {
+        label.ends_with(')')
+            && label[..label.len() - 1]
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'))
+    }) {
+        return Some(marker.len());
+    }
+    // A marker counts even when nothing follows it.
+    let complete;
+    let source = if marker.len() == source.len() {
+        complete = format!("{source} ");
+        &complete
+    } else {
+        source
+    };
+    begins_with_ordered_marker(source).then_some(marker.len())
+}
+
+pub(super) fn escape_marker(marker: &str) -> String {
+    let mut out = String::new();
+    for ch in marker.chars().filter(|ch| *ch != '\\') {
+        if matches!(ch, '(' | ')' | '.') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// `{#id .class key="value"}`.
+pub(super) fn attributes(attr: &Attr) -> String {
+    let mut parts = Vec::new();
+    if !attr.identifier.is_empty() {
+        parts.push(format!("#{}", attr.identifier));
+    }
+    for class in &attr.classes {
+        parts.push(format!(".{class}"));
+    }
+    for (key, value) in &attr.key_values {
+        let value = value.replace('\\', "\\\\").replace('"', "\\\"");
+        parts.push(format!("{key}=\"{value}\""));
+    }
+    format!("{{{}}}", parts.join(" "))
+}
+
+/// Attributes that may be broken over lines between their parts.
+pub(super) fn breakable_attributes(attr: &Attr) -> Doc {
+    let mut out = Doc::default();
+    let mut quoted = false;
+    let mut word = String::new();
+    let mut escaped = false;
+    for ch in attributes(attr).chars() {
+        quoted ^= ch == '"' && !escaped;
+        escaped = ch == '\\' && !escaped;
+        if ch == ' ' && !quoted {
+            out.push(std::mem::take(&mut word));
+            out.push(space());
+        } else {
+            word.push(ch);
+        }
+    }
+    out.push(word);
+    out
+}
+
+/// `{id: x, class: y, key: value}`.
+pub(super) fn markua_attributes(attr: &Attr) -> String {
+    let mut parts = Vec::new();
+    if !attr.identifier.is_empty() {
+        parts.push(format!("id: {}", attr.identifier));
+    }
+    for class in &attr.classes {
+        parts.push(format!("class: {class}"));
+    }
+    for (key, value) in &attr.key_values {
+        parts.push(if key == "alt" && !value.starts_with('"') {
+            format!("{key}: \"{value}\"")
+        } else {
+            format!("{key}: {value}")
+        });
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("{{{}}}", parts.join(", "))
+    }
+}
+
+/// Undo typographic characters that the `smart` extension restores.
+pub(super) fn unsmart(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\u{2018}' | '\u{2019}' => out.push('\''),
+            '\u{201c}' | '\u{201d}' => out.push('"'),
+            '\u{2013}' => out.push_str("--"),
+            '\u{2014}' => out.push_str("---"),
+            '\u{2026}' => out.push_str("..."),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Remove `length` bytes from the start of the document's text.
+pub(super) fn drop_text(contents: &mut Doc, mut length: usize) {
+    for node in contents.nodes_mut() {
+        let Node::Text(text) = node else {
+            break;
+        };
+        let taken = length.min(text.len());
+        text.drain(..taken);
+        length -= taken;
+        if length == 0 {
+            break;
+        }
+    }
+    contents
+        .nodes_mut()
+        .retain(|node| !matches!(node, Node::Text(text) if text.is_empty()));
+}
+
+impl Renderer<'_> {
+    pub(super) fn escape(&self, source: &str) -> String {
+        if self.variant == Variant::Markua {
+            return escape_markua(source);
+        }
+        let mut out = String::with_capacity(source.len());
+        let mut previous = None;
+        let mut rest = source;
+        while let Some(ch) = rest.chars().next() {
+            let after = &rest[ch.len_utf8()..];
+            let next = after.chars().next();
+            if ch == '!' && next == Some('[') {
+                out.push_str("\\![");
+                previous = next;
+                rest = &after[1..];
+                continue;
+            }
+            // Pandoc repeats up to two colons that follow an escaped `:::`.
+            if ch == ':' && self.on("fenced_divs") && after.starts_with("::") {
+                let tail = &after[2..];
+                let run = tail.len() - tail.trim_start_matches(':').len();
+                out.push_str("\\:::");
+                out.push_str(&tail[..run]);
+                previous = Some(':');
+                rest = tail;
+                continue;
+            }
+            if self.is_special(ch, previous, next, after) {
+                match ch {
+                    '<' | '>' if !self.angle_brackets => {
+                        out.push_str(if ch == '<' { "&lt;" } else { "&gt;" });
+                    }
+                    _ => {
+                        out.push('\\');
+                        out.push(ch);
+                    }
+                }
+            } else {
+                out.push(ch);
+            }
+            previous = Some(ch);
+            rest = after;
+        }
+        out
+    }
+
+    fn is_special(
+        &self,
+        ch: char,
+        previous: Option<char>,
+        next: Option<char>,
+        after: &str,
+    ) -> bool {
+        let word = |ch: Option<char>| ch.is_some_and(char::is_alphanumeric);
+        match ch {
+            '<' | '>' | '*' | '`' | '[' | ']' => true,
+            '\\' => self.on("raw_tex") || !word(next),
+            '#' => {
+                previous.is_none()
+                    && (next.is_none_or(|ch| ch == '#') || !self.on("space_in_atx_header"))
+            }
+            '_' => {
+                !(word(previous) && word(next))
+                    || !(self.on("intraword_underscores") || self.variant == Variant::CommonMark)
+            }
+            '|' => self.on("pipe_tables"),
+            '^' => self.on("superscript") || self.on("inline_notes"),
+            '~' => self.on("subscript") || (self.on("strikeout") && next == Some('~')),
+            '$' => self.on("tex_math_dollars"),
+            '\'' | '"' => self.on("smart"),
+            '-' => self.on("smart") && next == Some('-'),
+            '.' => self.on("smart") && after.starts_with(".."),
+            '=' => self.on("mark") && next == Some('='),
+            '@' => {
+                self.on("citations")
+                    && !word(previous)
+                    && next.is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '{'))
+            }
+            '&' => crate::common::decode_entity(&format!("&{after}")).is_some(),
+            _ => false,
+        }
+    }
+}
+
+/// Markua breaks up doubled marks with a tilde and escapes nothing else.
+fn escape_markua(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut chars = source.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if matches!(ch, '*' | '-' | '/' | ',' | '^') && chars.next_if_eq(&ch).is_some() {
+            out.extend(['~', ch, '~', ch]);
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}

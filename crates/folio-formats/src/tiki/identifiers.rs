@@ -19,6 +19,11 @@ pub(crate) struct IdentifierRegistry {
 }
 
 impl IdentifierRegistry {
+    /// Marks an explicit identifier as used.
+    pub(crate) fn reserve(&mut self, identifier: &str) {
+        self.used.insert(identifier.to_owned());
+    }
+
     /// Returns the identifier for a heading without an explicit one, or an
     /// empty string when automatic identifiers are disabled.
     pub(crate) fn register(&mut self, options: IdentifierOptions, inlines: &[Inline]) -> String {
@@ -139,6 +144,16 @@ fn stringify(inlines: &[Inline], out: &mut String) {
         match inline {
             Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => out.push_str(text),
             Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
+            // An emoji is spelled by its alias.
+            Inline::Span(attr, _) if attr.classes == ["emoji"] => {
+                for (_, alias) in attr
+                    .key_values
+                    .iter()
+                    .filter(|(key, _)| key == "data-emoji")
+                {
+                    out.push_str(alias);
+                }
+            }
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)

@@ -280,17 +280,17 @@ const SCHEMES: &[&str] = &[
 ];
 
 /// A bare URI found in the source.
-pub(super) struct BareUri {
+pub(crate) struct BareUri {
     /// Source spelling, used as the visible label or escaped literal text.
-    pub(super) original: String,
+    pub(crate) original: String,
     /// Link target with spaces and `<>|"{}[]^`` ` percent-escaped.
-    pub(super) target: String,
+    pub(crate) target: String,
     /// Position just after the URI.
-    pub(super) end: usize,
+    pub(crate) end: usize,
 }
 
 /// Parse a bare URI starting exactly at `start`.
-pub(super) fn parse(text: &[char], start: usize) -> Option<BareUri> {
+pub(crate) fn parse(text: &[char], start: usize) -> Option<BareUri> {
     let scheme_end = scheme_end(text, start)?;
     let mut at = scheme_end + 1;
     if matches!(text.get(at), Some('*' | '_' | ']')) {

@@ -356,6 +356,7 @@ dependencies = [
  "latex2mathml",
  "quick-xml 0.41.0",
  "serde_json",
+ "serde_yaml",
  "sha1",
  "sha2",
  "two-face",

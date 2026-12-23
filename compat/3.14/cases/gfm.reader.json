@@ -96,5 +96,95 @@
     "expected_exit": 64,
     "expected_errors": ["unterminated flow sequence"],
     "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-probe-containers",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-containers.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-gfm.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "gfm-reader",
+        "containers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-probe-tables",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-gfm.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "gfm-reader",
+        "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-probe-inlines",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-gfm.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "gfm-reader",
+        "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-probe-headings-html-links",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-gfm.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "gfm-reader",
+        "headings-html-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-probe-references-and-notes",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-gfm.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "gfm-reader",
+        "references-and-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-probe-alerts",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "gfm-reader",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

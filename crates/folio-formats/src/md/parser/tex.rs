@@ -1,0 +1,580 @@
+//! Raw TeX recognition and expansion of macros defined in the document.
+use std::collections::HashMap;
+
+/// Total macro replacements allowed for one expansion.
+const MAX_REPLACEMENTS: usize = 2000;
+const MAX_EXPANDED_BYTES: usize = 1024 * 1024;
+
+/// Commands that end a paragraph wherever they appear.
+const BLOCK_COMMANDS: &[&str] = &[
+    "addcontentsline",
+    "author",
+    "bibliography",
+    "bibliographystyle",
+    "caption",
+    "chapter",
+    "date",
+    "documentclass",
+    "hrule",
+    "include",
+    "item",
+    "listoffigures",
+    "listoftables",
+    "maketitle",
+    "markboth",
+    "markright",
+    "newcommand",
+    "newenvironment",
+    "newtheorem",
+    "par",
+    "paragraph",
+    "part",
+    "providecommand",
+    "raggedright",
+    "renewcommand",
+    "renewenvironment",
+    "section",
+    "strut",
+    "subparagraph",
+    "subsection",
+    "subsubsection",
+    "subtitle",
+    "title",
+    "usepackage",
+];
+
+/// Commands that form a block even when text follows on the same line.
+const LEADING_COMMANDS: &[&str] = &[
+    "address",
+    "clearpage",
+    "closing",
+    "hspace",
+    "input",
+    "newpage",
+    "opening",
+    "pagebreak",
+    "signature",
+    "subfile",
+    "vspace",
+];
+
+/// Commands that never form a block on their own.
+const INLINE_COMMANDS: &[&str] = &[
+    "Cref",
+    "LaTeX",
+    "P",
+    "S",
+    "TeX",
+    "aa",
+    "ae",
+    "autoref",
+    "bf",
+    "bfseries",
+    "copyright",
+    "cref",
+    "dots",
+    "em",
+    "eqref",
+    "euro",
+    "footnotemark",
+    "hbox",
+    "i",
+    "it",
+    "itshape",
+    "j",
+    "l",
+    "ldots",
+    "mbox",
+    "newline",
+    "noindent",
+    "o",
+    "oe",
+    "pounds",
+    "ref",
+    "rm",
+    "scshape",
+    "sl",
+    "slash",
+    "ss",
+    "textasciitilde",
+    "textbackslash",
+    "textregistered",
+    "today",
+    "tt",
+    "ttfamily",
+    "vbox",
+    "vref",
+];
+
+/// Commands that need this many arguments; they are inline unless listed above.
+const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
+    ("ac", 1),
+    ("acs", 1),
+    ("addtocounter", 2),
+    ("author", 1),
+    ("autocite", 1),
+    ("bibliography", 1),
+    ("caption", 1),
+    ("chapter", 1),
+    ("cite", 1),
+    ("citep", 1),
+    ("citet", 1),
+    ("colorbox", 2),
+    ("date", 1),
+    ("documentclass", 1),
+    ("emph", 1),
+    ("enquote", 1),
+    ("ensuremath", 1),
+    ("footnote", 1),
+    ("footnotetext", 1),
+    ("gls", 1),
+    ("hl", 1),
+    ("href", 2),
+    ("hyperlink", 2),
+    ("hyperref", 2),
+    ("hypertarget", 2),
+    ("includegraphics", 1),
+    ("label", 1),
+    ("lstinline", 1),
+    ("newtheorem", 1),
+    ("nocite", 1),
+    ("num", 1),
+    ("paragraph", 1),
+    ("parbox", 2),
+    ("parencite", 1),
+    ("part", 1),
+    ("section", 1),
+    ("si", 1),
+    ("SI", 2),
+    ("sout", 1),
+    ("st", 1),
+    ("subparagraph", 1),
+    ("subsection", 1),
+    ("subsubsection", 1),
+    ("subtitle", 1),
+    ("textbf", 1),
+    ("textcite", 1),
+    ("textcolor", 2),
+    ("textit", 1),
+    ("textrm", 1),
+    ("textsc", 1),
+    ("textsf", 1),
+    ("textsubscript", 1),
+    ("textsuperscript", 1),
+    ("texttt", 1),
+    ("thanks", 1),
+    ("title", 1),
+    ("underline", 1),
+    ("url", 1),
+];
+
+/// Font-size and fill switches take no argument, so a group after one is text.
+const SWITCHES: &[&str] = &[
+    "Huge",
+    "LARGE",
+    "Large",
+    "footnotesize",
+    "hfill",
+    "huge",
+    "large",
+    "normalsize",
+    "scriptsize",
+    "small",
+    "tiny",
+    "vfill",
+];
+
+fn required_arguments(name: &str) -> usize {
+    REQUIRED_ARGUMENTS
+        .iter()
+        .find(|(command, _)| *command == name)
+        .map_or(0, |(_, count)| *count)
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Macro {
+    arguments: usize,
+    default: Option<String>,
+    body: String,
+}
+
+pub(super) type Macros = HashMap<String, Macro>;
+
+fn skip_spaces(text: &str, at: usize) -> usize {
+    at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t']).len())
+}
+
+/// Length of a balanced `open`...`close` group at the start of `text`.
+fn group(text: &str, open: char, close: char) -> Option<usize> {
+    if !text.starts_with(open) {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut chars = text.char_indices();
+    let mut blank = false;
+    while let Some((index, ch)) = chars.next() {
+        match ch {
+            '\\' => {
+                chars.next();
+            }
+            '\n' if blank => return None,
+            '\n' => blank = true,
+            _ if ch == open => depth += 1,
+            _ if ch == close => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index + ch.len_utf8());
+                }
+            }
+            _ => {}
+        }
+        if !ch.is_whitespace() {
+            blank = false;
+        }
+    }
+    None
+}
+
+/// Name of the control sequence at the start of `text`, and its length.
+fn command(text: &str) -> Option<(&str, usize)> {
+    let rest = text.strip_prefix('\\')?;
+    let length = rest
+        .find(|ch: char| !ch.is_ascii_alphabetic())
+        .unwrap_or(rest.len());
+    (length > 0).then(|| (&rest[..length], 1 + length))
+}
+
+fn arguments(text: &str, mut at: usize) -> usize {
+    loop {
+        let next = skip_spaces(text, at);
+        let Some(length) =
+            group(&text[next..], '{', '}').or_else(|| group(&text[next..], '[', ']'))
+        else {
+            return at;
+        };
+        at = next + length;
+    }
+}
+
+/// `\begin{name}...\end{name}` with nested environments of the same name.
+pub(super) fn environment(text: &str) -> Option<usize> {
+    let name_length = group(text.strip_prefix("\\begin")?, '{', '}')?;
+    let name = &text["\\begin".len()..][..name_length];
+    let (open, close) = (format!("\\begin{name}"), format!("\\end{name}"));
+    let mut depth = 1usize;
+    let mut at = open.len();
+    loop {
+        at += text[at..].find('\\')?;
+        if text[at..].starts_with(&close) {
+            at += close.len();
+            depth -= 1;
+            if depth == 0 {
+                return Some(at);
+            }
+        } else if text[at..].starts_with(&open) {
+            at += open.len();
+            depth += 1;
+        } else {
+            at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
+        }
+    }
+}
+
+/// Display-math environments are part of the paragraph around them.
+fn is_math_environment(text: &str) -> bool {
+    text.strip_prefix("\\begin{")
+        .and_then(|rest| rest.split_once('}'))
+        .is_some_and(|(name, _)| {
+            matches!(
+                name.trim_end_matches('*'),
+                "align"
+                    | "alignat"
+                    | "displaymath"
+                    | "eqnarray"
+                    | "equation"
+                    | "flalign"
+                    | "gather"
+                    | "math"
+                    | "multline"
+            )
+        })
+}
+
+/// Length of the control sequence with its arguments, when complete.
+fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
+    let starred = length + usize::from(text[length..].starts_with('*'));
+    if SWITCHES.contains(&name) {
+        return Some(starred);
+    }
+    let end = arguments(text, starred);
+    let groups = {
+        let mut at = starred;
+        let mut groups = 0;
+        while at < end {
+            let next = skip_spaces(text, at);
+            if let Some(length) = group(&text[next..], '{', '}') {
+                groups += 1;
+                at = next + length;
+            } else {
+                at = next + group(&text[next..], '[', ']').unwrap_or(1);
+            }
+        }
+        groups
+    };
+    let unclosed = text[skip_spaces(text, end)..].starts_with('{');
+    (groups >= required_arguments(name) && !unclosed).then_some(end)
+}
+
+/// A command usable inside a paragraph, with its arguments.
+pub(super) fn inline_command(text: &str) -> Option<usize> {
+    if is_math_environment(text) {
+        return environment(text);
+    }
+    let (name, length) = command(text)?;
+    if matches!(name, "begin" | "end" | "def" | "let") || BLOCK_COMMANDS.contains(&name) {
+        return None;
+    }
+    let end = invocation(text, name, length)?;
+    let digits = text[end..].bytes().take_while(u8::is_ascii_digit).count();
+    if digits > 0 && end == length {
+        return Some(
+            end + if text[end..].starts_with('0') {
+                1
+            } else {
+                digits
+            },
+        );
+    }
+    // Without arguments, the blanks after a control word belong to it.
+    Some(
+        if end == length + usize::from(text[length..].starts_with('*')) {
+            skip_spaces(text, end)
+        } else {
+            end
+        },
+    )
+}
+
+/// One environment or stand-alone command.
+fn block(text: &str) -> Option<usize> {
+    if is_math_environment(text) {
+        return None;
+    }
+    if let Some(length) = environment(text) {
+        return Some(length);
+    }
+    let (name, length) = command(text)?;
+    if matches!(name, "begin" | "end" | "let") || INLINE_COMMANDS.contains(&name) {
+        return None;
+    }
+    if name == "def" {
+        let open = length + text[length..].find(['{', '\n'])?;
+        return Some(open + group(&text[open..], '{', '}')?);
+    }
+    if matches!(name, "newcommand" | "renewcommand" | "providecommand") {
+        return new_command(&text[length..]).map(|(_, _, end)| length + end);
+    }
+    if !BLOCK_COMMANDS.contains(&name) && required_arguments(name) > 0 {
+        return None;
+    }
+    let mut at = length;
+    if matches!(name, "setlength" | "addtolength")
+        && let Some((_, target)) = command(&text[at..])
+    {
+        at += target;
+    }
+    let end = invocation(text, name, at)?;
+    // A label belongs to the heading or caption it follows.
+    let tail = skip_spaces(text, end);
+    let end = match command(&text[tail..]) {
+        Some(("label", length)) if BLOCK_COMMANDS.contains(&name) => {
+            tail + invocation(&text[tail..], "label", length)?
+        }
+        _ => end,
+    };
+    let rest = &text[skip_spaces(text, end)..];
+    let alone = rest.is_empty() || rest.starts_with('\n') || command(rest).is_some();
+    (alone || BLOCK_COMMANDS.contains(&name) || LEADING_COMMANDS.contains(&name)).then_some(end)
+}
+
+/// Consecutive raw TeX blocks at the start of `text`.
+pub(super) fn blocks(text: &str) -> Option<usize> {
+    let mut end = block(text)?;
+    loop {
+        let mut next = skip_spaces(text, end);
+        if text[next..].starts_with('\n') {
+            next = skip_spaces(text, next + 1);
+        }
+        match block(&text[next..]) {
+            Some(length) => end = next + length,
+            None => return Some(end),
+        }
+    }
+}
+
+/// Record the macros defined by raw TeX source.
+pub(super) fn collect_macros(text: &str, macros: &mut Macros) {
+    let mut at = 0;
+    while let Some(offset) = text[at..].find('\\') {
+        at += offset;
+        let Some((name, length)) = command(&text[at..]) else {
+            at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
+            continue;
+        };
+        at += length;
+        if matches!(name, "newcommand" | "renewcommand" | "providecommand")
+            && let Some((target, definition, end)) = new_command(&text[at..])
+        {
+            if name != "providecommand" || !macros.contains_key(&target) {
+                macros.insert(target, definition);
+            }
+            at += end;
+        } else if name == "def"
+            && let Some((target, length)) = command(&text[at..])
+            && let Some(open) = text[at + length..].find('{')
+            && let Some(body) = group(&text[at + length + open..], '{', '}')
+        {
+            let start = at + length + open;
+            macros.insert(
+                target.to_owned(),
+                Macro {
+                    arguments: text[at + length..start].matches('#').count(),
+                    default: None,
+                    body: text[start + 1..start + body - 1].to_owned(),
+                },
+            );
+            at = start + body;
+        }
+    }
+}
+
+fn new_command(text: &str) -> Option<(String, Macro, usize)> {
+    let mut at = usize::from(text.starts_with('*'));
+    let target = if text[at..].starts_with('{') {
+        let length = group(&text[at..], '{', '}')?;
+        let name = text[at + 1..at + length - 1].trim().strip_prefix('\\')?;
+        at += length;
+        name
+    } else {
+        let (name, length) = command(&text[at..])?;
+        at += length;
+        name
+    };
+    let mut arguments = 0;
+    let mut default = None;
+    if let Some(length) = group(&text[at..], '[', ']') {
+        arguments = text[at + 1..at + length - 1].trim().parse().ok()?;
+        at += length;
+        if let Some(length) = group(&text[at..], '[', ']') {
+            default = Some(text[at + 1..at + length - 1].to_owned());
+            at += length;
+        }
+    }
+    let length = group(&text[at..], '{', '}')?;
+    let definition = Macro {
+        arguments: arguments.min(9),
+        default,
+        body: text[at + 1..at + length - 1].to_owned(),
+    };
+    Some((target.to_owned(), definition, at + length))
+}
+
+/// Expand document-defined macros in TeX source.
+pub(super) fn expand(text: &str, macros: &Macros) -> String {
+    if macros.is_empty() || !text.contains('\\') {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut pending = text.to_owned();
+    let mut at = 0;
+    let mut replacements = 0;
+    while let Some(offset) = pending[at..].find('\\') {
+        out.push_str(&pending[at..at + offset]);
+        at += offset;
+        let rest = &pending[at..];
+        let (name, length) = command(rest).unwrap_or_else(|| {
+            let escaped = rest[1..].chars().next().map_or(0, char::len_utf8);
+            ("", 1 + escaped)
+        });
+        let Some(definition) = macros
+            .get(name)
+            .filter(|_| replacements < MAX_REPLACEMENTS && out.len() < MAX_EXPANDED_BYTES)
+        else {
+            out.push_str(&rest[..length]);
+            at += length;
+            continue;
+        };
+        replacements += 1;
+        let (mut next, consumed) = substitute(definition, &rest[length..]);
+        let tail = &rest[length + consumed..];
+        // Keep a following letter from joining a control word in the body.
+        if next.starts_with('\\')
+            && next[1..].bytes().all(|byte| byte.is_ascii_alphabetic())
+            && tail.starts_with(|ch: char| ch.is_ascii_alphabetic())
+        {
+            next.push(' ');
+        }
+        if next.len() + tail.len() > MAX_EXPANDED_BYTES {
+            out.push_str(rest);
+            return out;
+        }
+        next.push_str(tail);
+        pending = next;
+        at = 0;
+    }
+    out.push_str(&pending[at..]);
+    out
+}
+
+/// Expand macros in a raw block, leaving definitions themselves as written.
+pub(super) fn expand_uses(text: &str, macros: &Macros) -> String {
+    let defines = ["newcommand", "renewcommand", "providecommand", "def"];
+    if command(text).is_some_and(|(name, _)| defines.contains(&name)) {
+        return text.to_owned();
+    }
+    expand(text, macros)
+}
+
+fn substitute(definition: &Macro, text: &str) -> (String, usize) {
+    let mut values = Vec::new();
+    let mut at = 0;
+    if let Some(default) = &definition.default {
+        match group(text, '[', ']') {
+            Some(length) => {
+                values.push(text[1..length - 1].to_owned());
+                at = length;
+            }
+            None => values.push(default.clone()),
+        }
+    }
+    while values.len() < definition.arguments {
+        let next = skip_spaces(text, at);
+        if let Some(length) = group(&text[next..], '{', '}') {
+            values.push(text[next + 1..next + length - 1].to_owned());
+            at = next + length;
+        } else if let Some((_, length)) = command(&text[next..]) {
+            values.push(text[next..next + length].to_owned());
+            at = next + length;
+        } else if let Some(ch) = text[next..].chars().next() {
+            values.push(ch.to_string());
+            at = next + ch.len_utf8();
+        } else {
+            values.push(String::new());
+        }
+    }
+    let mut out = String::new();
+    let mut chars = definition.body.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '#'
+            && let Some(index) = chars.peek().and_then(|ch| ch.to_digit(10))
+        {
+            chars.next();
+            if let Some(value) = values.get((index as usize).wrapping_sub(1)) {
+                out.push_str(value);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    (out, at)
+}

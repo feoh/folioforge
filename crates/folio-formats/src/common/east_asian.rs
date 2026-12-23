@@ -2,7 +2,7 @@
 use folio_core::model::{Block, Document, Inline, MetaValue};
 use unicode_width::UnicodeWidthChar;
 
-pub(super) fn remove_soft_breaks(document: &mut Document) {
+pub(crate) fn remove_soft_breaks(document: &mut Document) {
     document.metadata.values_mut().for_each(filter_meta);
     filter_blocks(&mut document.blocks);
 }

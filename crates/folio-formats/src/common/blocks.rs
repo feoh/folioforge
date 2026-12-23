@@ -813,7 +813,7 @@ impl Parser<'_> {
     fn resolve_reference_definitions(&mut self, paragraph: usize) -> bool {
         let content = std::mem::take(&mut self.nodes[paragraph].content);
         let mut rest = content.as_str();
-        while rest.starts_with('[') {
+        while rest.trim_start_matches(' ').starts_with('[') {
             let Some((definition, consumed)) = parse_link_reference_definition(rest) else {
                 break;
             };
@@ -1297,7 +1297,7 @@ fn footnote_definition_start(rest: &[u8]) -> Option<(String, usize)> {
     let body = text.strip_prefix("[^")?;
     let close = body.find(']')?;
     let label = &body[..close];
-    if label.is_empty() || label.contains(|ch: char| ch.is_whitespace() || ch == '[') {
+    if label.trim().is_empty() || label.contains('[') {
         return None;
     }
     let after = body[close + 1..].strip_prefix(':')?;
@@ -1450,8 +1450,11 @@ fn contains_unescaped_pipe(text: &[u8]) -> bool {
 
 /// Split a GFM table row into trimmed cells. `\|` becomes a literal pipe (even in code
 /// spans); other escapes stay for the inline parser.
+/// Blanks around a cell; other Unicode spaces are content.
+const CELL_BLANK: [char; 2] = [' ', '\t'];
+
 pub(super) fn split_table_row(line: &str) -> Vec<String> {
-    let trimmed = line.trim();
+    let trimmed = line.trim_matches(CELL_BLANK);
     let trimmed = trimmed.strip_prefix('|').unwrap_or(trimmed);
     let mut cells = vec![String::new()];
     let mut chars = trimmed.chars().peekable();
@@ -1459,25 +1462,27 @@ pub(super) fn split_table_row(line: &str) -> Vec<String> {
         match ch {
             '\\' => {
                 let cell = cells.last_mut().expect("at least one cell");
-                match chars.next() {
-                    Some('|') => cell.push('|'),
-                    Some(next) => {
-                        cell.push('\\');
-                        cell.push(next);
-                    }
-                    None => cell.push('\\'),
+                // A bar right after any backslash is text.
+                if chars.next_if_eq(&'|').is_some() {
+                    cell.push('|');
+                } else {
+                    cell.push('\\');
                 }
             }
             '|' => cells.push(String::new()),
             _ => cells.last_mut().expect("at least one cell").push(ch),
         }
     }
-    if cells.len() > 1 && cells.last().is_some_and(|cell| cell.trim().is_empty()) {
+    if cells.len() > 1
+        && cells
+            .last()
+            .is_some_and(|cell| cell.trim_matches(CELL_BLANK).is_empty())
+    {
         cells.pop();
     }
     cells
         .into_iter()
-        .map(|cell| cell.trim().to_owned())
+        .map(|cell| cell.trim_matches(CELL_BLANK).to_owned())
         .collect()
 }
 

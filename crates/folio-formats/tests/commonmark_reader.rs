@@ -444,10 +444,7 @@ fn malformed_front_matter_is_text_for_commonmark_and_an_error_elsewhere() {
     );
     for name in ["commonmark_x", "gfm"] {
         let error = read(name, source).unwrap_err();
-        assert!(
-            error.contains("unterminated flow sequence"),
-            "{name}: {error}"
-        );
+        assert!(error.contains("parsing YAML metadata"), "{name}: {error}");
     }
 }
 

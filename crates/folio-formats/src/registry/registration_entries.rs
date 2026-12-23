@@ -467,7 +467,10 @@ mod markua {
                 &[],
                 &[],
                 None,
-                Some(Box::new(crate::markua::MarkuaWriter)),
+                Some(Box::new(
+                    crate::md::writer::MarkdownWriter::new("markua")
+                        .expect("built-in Markua writer profile exists"),
+                )),
             )
             .expect("built-in format names are unique");
     }
@@ -935,7 +938,10 @@ mod commonmark_profiles {
                     &[],
                     extensions,
                     Some(Box::new(crate::common::CommonMarkReader(profile))),
-                    Some(Box::new(crate::common::CommonMarkWriter(profile))),
+                    Some(Box::new(
+                        crate::md::writer::MarkdownWriter::new(name)
+                            .expect("built-in CommonMark writer profile exists"),
+                    )),
                 )
                 .expect("built-in CommonMark writer names are unique");
         }
