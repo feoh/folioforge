@@ -291,7 +291,7 @@ fn extension(media_type: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{Extracted, relative_path};
-    use std::fs::{self, OpenOptions};
+    use std::fs;
     use std::path::PathBuf;
 
     fn directory(label: &str) -> PathBuf {
@@ -321,7 +321,7 @@ mod tests {
         let mut extracted = Extracted::default();
         extracted.create_directory(&target).unwrap();
         extracted.write(&target, "a.png", b"a").unwrap();
-        extracted.keep();
+        extracted.keep().unwrap();
         assert!(target.join("a.png").exists());
         fs::remove_dir_all(root).unwrap();
     }

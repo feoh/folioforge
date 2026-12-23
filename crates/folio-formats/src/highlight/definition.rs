@@ -700,6 +700,8 @@ pub fn tokenize_custom_definitions(
     .map(Some)
 }
 
+type DynamicRegexes = HashMap<(bool, bool, String), Option<Arc<Regex>>>;
+
 /// What a context was entered with: the groups of the matched pattern.
 type Captures = Vec<String>;
 
@@ -709,7 +711,7 @@ struct Tokenizer<'a> {
     tokens: Vec<Token>,
     steps: Cell<usize>,
     /// Patterns made from captured text, by their flags and what they say.
-    regexes: RefCell<HashMap<(bool, bool, String), Option<Arc<Regex>>>>,
+    regexes: RefCell<DynamicRegexes>,
 }
 
 struct Match {

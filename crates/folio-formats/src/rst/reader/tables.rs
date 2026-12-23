@@ -4,8 +4,6 @@ use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Row, Table, TableBody, TableFoot, TableHead,
 };
 
-/// Pandoc's default `--columns`, used for grid-table column widths.
-
 struct GridCell {
     top: usize,
     left: usize,

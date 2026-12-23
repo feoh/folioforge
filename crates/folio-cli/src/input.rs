@@ -362,7 +362,6 @@ fn scoped(scope: &str, identifier: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{normalize_tabbed_input, percent_decode, scoped};
-    use std::path::Path;
 
     #[test]
     fn scoped_identifiers_follow_the_name_of_the_file() {
