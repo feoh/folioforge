@@ -32,7 +32,7 @@ impl Wrapper {
         }
     }
 
-    fn unwrap(inline: Inline) -> Result<(Self, Vec<Inline>), Inline> {
+    fn unwrap(inline: Inline) -> Result<(Self, Vec<Inline>), Box<Inline>> {
         Ok(match inline {
             Inline::Emph(content) => (Self::Emph, content),
             Inline::Strong(content) => (Self::Strong, content),
@@ -43,7 +43,7 @@ impl Wrapper {
             Inline::Underline(content) => (Self::Underline, content),
             Inline::Span(attr, content) => (Self::Span(attr), content),
             Inline::Link(attr, content, target) => (Self::Link(attr, target), content),
-            other => return Err(other),
+            other => return Err(Box::new(other)),
         })
     }
 }
@@ -77,7 +77,7 @@ fn unstack(mut content: Vec<Inline>) -> (Vec<Wrapper>, Vec<Inline>) {
                 content = inner;
             }
             Err(inline) => {
-                content.push(inline);
+                content.push(*inline);
                 break;
             }
         }

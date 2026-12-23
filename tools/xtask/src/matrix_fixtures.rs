@@ -346,9 +346,9 @@ fn run_pair(
         args.push(format!("--reference-doc={}", path.display()));
         row["reference_doc"] = json!(reference_doc);
     }
-    let exceptions = setup
+    let exceptions: Vec<String> = setup
         .map(|(_, exceptions)| exceptions.iter().map(|name| (*name).to_owned()).collect())
-        .unwrap_or_else(Vec::new);
+        .unwrap_or_default();
     let extra_paths = config.execution_paths();
     let reference = run_reference(
         &config.pandoc,
