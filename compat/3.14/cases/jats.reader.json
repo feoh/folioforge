@@ -98,5 +98,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "jats-reader-front-matter", "reader": "jats", "writer": "json", "input": "tests/compat/jats/reader/front-matter.xml", "json_document": "tests/compat/jats/reader/front-matter.expected.json", "compare_as": "json", "feature_ids": ["jats-reader", "front-matter", "author-notes", "license", "csl-references"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "jats-reader-body-blocks", "reader": "jats", "writer": "json", "input": "tests/compat/jats/reader/body-blocks.xml", "json_document": "tests/compat/jats/reader/body-blocks.expected.json", "compare_as": "json", "feature_ids": ["jats-reader", "tables", "figures", "math", "lists", "quotations", "code"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

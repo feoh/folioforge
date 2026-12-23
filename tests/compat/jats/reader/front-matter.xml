@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <front>
+    <journal-meta><journal-title-group><journal-title>Harbour Letters</journal-title></journal-title-group></journal-meta>
+    <article-meta>
+      <title-group><article-title>Rope wear at <italic>three</italic> quays</article-title><subtitle>A winter count</subtitle></title-group>
+      <contrib-group>
+        <contrib contrib-type="author"><name><surname>Voss</surname><given-names>Lena</given-names></name></contrib>
+        <contrib contrib-type="editor"><name><surname>Marsh</surname><given-names>Tom</given-names></name></contrib>
+        <contrib contrib-type="author"><name><surname>Odell</surname><given-names>Pia R.</given-names></name></contrib>
+      </contrib-group>
+      <aff>Quay Office, <country>Norway</country></aff>
+      <author-notes><fn><p>Both authors tied knots.</p></fn></author-notes>
+      <pub-date><day>3</day><month>9</month><year>2021</year></pub-date>
+      <permissions>
+        <copyright-statement>© Voss and Odell</copyright-statement><copyright-year>2021</copyright-year><copyright-holder>The authors</copyright-holder>
+        <license license-type="open-access"><license-p>Copy freely.</license-p></license>
+      </permissions>
+      <abstract><p>Ropes fray.</p><sec><title>Method</title><p>We pulled.</p></sec></abstract>
+    </article-meta>
+  </front>
+  <body><sec id="one"><title>One</title><p>See <xref ref-type="bibr" rid="v1 v2">1, 2</xref>.</p><sec><title>Two</title><sec><title>Three</title><p>Deep.</p></sec></sec></sec></body>
+  <back>
+    <ack><title>Thanks</title><p>To the crew.</p></ack>
+    <ref-list>
+      <title>Sources</title>
+      <ref id="v1"><element-citation publication-type="journal"><person-group person-group-type="author"><name><surname>Voss</surname><given-names>L.</given-names></name></person-group><article-title>Knots</article-title><source>Harbour Letters</source><year>2019</year><month>4</month><volume>7</volume><issue>2</issue><fpage>30</fpage><lpage>38</lpage><pub-id pub-id-type="doi">10.5555/knots</pub-id></element-citation></ref>
+      <ref id="v2"><element-citation publication-type="book"><person-group person-group-type="editor"><name><surname>Odell</surname></name></person-group><source>Splicing by hand</source><edition>2</edition><publisher-name>Quay Press</publisher-name><publisher-loc>Bergen</publisher-loc><year>2004</year><fpage>5</fpage><uri>https://example.org/splicing</uri></element-citation></ref>
+      <ref id="v3"><mixed-citation>Unparsed <italic>source</italic>.</mixed-citation></ref>
+    </ref-list>
+  </back>
+</article>

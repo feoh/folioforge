@@ -1,0 +1,407 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "flags": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaBool",
+     "c": true
+    },
+    {
+     "t": "MetaString",
+     "c": " two  words "
+    }
+   ]
+  },
+  "nested": {
+   "t": "MetaMap",
+   "c": {
+    "who": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Lena"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Emph",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Voss"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "a"
+    },
+    {
+     "t": "Str",
+     "c": "b c"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "d"
+    },
+    {
+     "t": "SoftBreak"
+    },
+    {
+     "t": "Strong",
+     "c": [
+      {
+       "t": "Str",
+       "c": "e"
+      }
+     ]
+    },
+    {
+     "t": "Strong",
+     "c": [
+      {
+       "t": "Str",
+       "c": "f"
+      }
+     ]
+    },
+    {
+     "t": "Span",
+     "c": [
+      [
+       "s",
+       [],
+       [
+        [
+         "a b",
+         "1"
+        ]
+       ]
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "g"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Cite",
+     "c": [
+      [
+       {
+        "citationId": "v1",
+        "citationPrefix": [
+         {
+          "t": "Str",
+          "c": "see"
+         }
+        ],
+        "citationSuffix": [
+         {
+          "t": "Space"
+         },
+         {
+          "t": "Str",
+          "c": "p."
+         },
+         {
+          "t": "Space"
+         },
+         {
+          "t": "Str",
+          "c": "4"
+         }
+        ],
+        "citationMode": {
+         "t": "AuthorInText"
+        },
+        "citationNoteNum": 2,
+        "citationHash": 0
+       },
+       {
+        "citationId": "v2",
+        "citationPrefix": [],
+        "citationSuffix": [],
+        "citationMode": {
+         "t": "SuppressAuthor"
+        },
+        "citationNoteNum": 0,
+        "citationHash": 0
+       }
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "text"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Table",
+   "c": [
+    [
+     "t",
+     [
+      "wide"
+     ],
+     []
+    ],
+    [
+     [
+      {
+       "t": "Str",
+       "c": "brief"
+      }
+     ],
+     [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Long"
+        }
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      {
+       "t": "AlignLeft"
+      },
+      {
+       "t": "ColWidth",
+       "c": 0.25
+      }
+     ],
+     [
+      {
+       "t": "AlignDefault"
+      },
+      {
+       "t": "ColWidthDefault"
+      }
+     ]
+    ],
+    [
+     [
+      "",
+      [],
+      []
+     ],
+     [
+      [
+       [
+        "",
+        [],
+        []
+       ],
+       [
+        [
+         [
+          "",
+          [],
+          []
+         ],
+         {
+          "t": "AlignCenter"
+         },
+         1,
+         2,
+         [
+          {
+           "t": "Plain",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Head"
+            }
+           ]
+          }
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       "",
+       [],
+       []
+      ],
+      1,
+      [
+       [
+        [
+         "",
+         [],
+         []
+        ],
+        [
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          []
+         ],
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          []
+         ]
+        ]
+       ]
+      ],
+      [
+       [
+        [
+         "",
+         [
+          "r"
+         ],
+         []
+        ],
+        [
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          2,
+          1,
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Str",
+              "c": "x"
+             }
+            ]
+           }
+          ]
+         ],
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          [
+           {
+            "t": "HorizontalRule"
+           }
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     [
+      "",
+      [],
+      []
+     ],
+     []
+    ]
+   ]
+  },
+  {
+   "t": "OrderedList",
+   "c": [
+    [
+     4,
+     {
+      "t": "UpperRoman"
+     },
+     {
+      "t": "TwoParens"
+     }
+    ],
+    [
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "iv"
+        }
+       ]
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "html",
+    "<hr />\n"
+   ]
+  }
+ ]
+}

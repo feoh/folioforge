@@ -25,3 +25,5 @@ is retained as a reference fixture and is not claimed as supported behavior.
 and `unended-elements` are original Folioforge-authored pages that cover the
 reader's element rules, including missing and misplaced end tags. Their expected
 JSON was generated with pinned Pandoc 3.14.
+
+`smart-text.html` was written for Folioforge; nothing in it comes from Pandoc's tests or another project. The expected JSON was produced by the checksum-pinned Pandoc 3.14 with `-f html+smart+tex_math_dollars+raw_html -t json`.

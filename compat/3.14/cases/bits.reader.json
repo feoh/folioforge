@@ -48,5 +48,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "bits-reader-bits-parts", "reader": "bits", "writer": "json", "input": "tests/compat/jats/reader/bits-parts.xml", "json_document": "tests/compat/jats/reader/bits-parts.expected.json", "compare_as": "json", "feature_ids": ["bits-reader", "book-parts", "front-matter", "levels"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

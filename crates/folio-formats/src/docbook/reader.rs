@@ -372,30 +372,29 @@ impl DocBook<'_> {
             Content::Element(element) => element,
         };
         let mut blocks = self.element_blocks(element);
+        if let Some(role) = element.attribute("role") {
+            let shown = if is_section(&element.name) {
+                1
+            } else {
+                blocks.len()
+            };
+            for block in blocks.iter_mut().take(shown) {
+                match block {
+                    Block::Div(attr, _) | Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
+                        add_role(attr, role);
+                    }
+                    Block::Table(table) => add_role(&mut table.attr, role),
+                    other => {
+                        let inner = std::mem::replace(other, Block::HorizontalRule);
+                        *other = Block::Div(wrapper(role), vec![inner]);
+                    }
+                }
+            }
+        }
         if let Some(Block::Header(_, attr, _)) = blocks.first_mut()
             && let Some(short) = element.child("titleabbrev")
         {
             attr.key_values.push(("titleabbrev".into(), short.text()));
-        }
-        let Some(role) = element.attribute("role") else {
-            return blocks;
-        };
-        let shown = if is_section(&element.name) {
-            1
-        } else {
-            blocks.len()
-        };
-        for block in blocks.iter_mut().take(shown) {
-            match block {
-                Block::Div(attr, _) | Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
-                    add_role(attr, role);
-                }
-                Block::Table(table) => add_role(&mut table.attr, role),
-                other => {
-                    let inner = std::mem::replace(other, Block::HorizontalRule);
-                    *other = Block::Div(wrapper(role), vec![inner]);
-                }
-            }
         }
         blocks
     }
