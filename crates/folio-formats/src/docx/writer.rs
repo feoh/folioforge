@@ -132,6 +132,7 @@ struct BlockFormat {
     right_to_left: Option<bool>,
     list: Option<ListPlace>,
     in_table: bool,
+    hanging: bool,
 }
 
 struct DocumentWriter<'a> {
@@ -236,6 +237,9 @@ impl DocumentWriter<'_> {
             Some(true) => xml.push_str("<w:bidi />"),
             Some(false) => xml.push_str("<w:bidi w:val=\"0\" />"),
             None => {}
+        }
+        if format.hanging {
+            xml.push_str("<w:ind w:left=\"720\" w:hanging=\"720\" />");
         }
         if let Some(left) = indentation {
             xml.push_str(&format!("<w:ind w:left=\"{left}\" w:firstLine=\"0\" />"));
@@ -612,6 +616,7 @@ impl DocumentWriter<'_> {
         }
         if attr.identifier == "refs" {
             inner.style = Some("Bibliography".to_owned());
+            inner.hanging = attr.classes.iter().any(|class| class == "hanging-indent");
         }
         // The name of a Div that is one section belongs on its heading.
         let named_heading = match children.first() {

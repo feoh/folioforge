@@ -5,14 +5,31 @@
 //! does not render citations or inspect the document body. The reader lives in
 //! [`reader`].
 
+mod abbreviations;
 pub mod citeproc;
+mod collation;
 pub(crate) mod date;
+mod disambiguate;
+mod evaluate;
 pub(crate) mod item;
 mod json;
+mod label;
+mod locale;
+mod locator;
 mod markup;
+mod number;
+mod output;
+mod processor;
 mod reader;
+mod render_date;
+mod render_names;
 mod rich_text;
+mod sort;
+mod style;
+mod text_case;
 
+pub use abbreviations::Abbreviations;
+pub(crate) use locator::{has_locator, page_locator};
 pub(crate) use markup::{push_inline, text_inlines};
 pub use reader::{CslJsonReader, read};
 

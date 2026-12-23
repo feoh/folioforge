@@ -1,4 +1,5 @@
 mod book;
+mod citations;
 mod defaults;
 mod failure;
 mod formats;
@@ -9,12 +10,12 @@ mod options;
 use failure::Failure;
 use folio_core::resource::ResourceQuotas;
 use folio_formats::registry::{
-    ArtifactSink, BufferedOutput, Direction, FormatOptions, FormatRegistry, MarkupOptions,
-    OutputKind, ReadingOptions,
+    ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatOptions, FormatRegistry,
+    MarkupOptions, OutputKind, ReadingOptions,
 };
 use folio_formats::template::{TemplateContext, TemplateValue};
 use folio_formats::{ConversionContext, ResourceOptions};
-use options::{CiteMethod, Cli, LineEnding, Verbosity};
+use options::{LineEnding, Verbosity};
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
@@ -95,73 +96,6 @@ fn validate_stdout_kind(kind: OutputKind, is_terminal: bool) -> Result<(), Strin
     } else {
         Ok(())
     }
-}
-
-fn bibliography_format(path: &Path) -> Result<&'static str, String> {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("bib" | "bibtex") => Ok("bibtex"),
-        Some("biblatex") => Ok("biblatex"),
-        Some("json" | "yaml" | "yml") => Ok("csljson"),
-        Some("ris") => Ok("ris"),
-        _ => Err(format!(
-            "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
-            path.display()
-        )),
-    }
-}
-
-fn load_bibliographies(
-    paths: &[PathBuf],
-    registry: &FormatRegistry,
-    document: &mut folio_core::model::Document,
-    context: &mut ConversionContext,
-) -> Result<(), String> {
-    use folio_formats::MetaValue;
-
-    let base = context.input_base().to_path_buf();
-    let mut external_references = Vec::new();
-    // Pandoc gives a duplicate key from a later bibliography file precedence.
-    // citeproc retains the first item for each id, so visit files in reverse.
-    for path in paths.iter().rev() {
-        let format = bibliography_format(path)?;
-        let (resolved, bytes) = context
-            .read_source_file(&base, path)
-            .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
-        let normalized_bytes = if matches!(
-            path.extension().and_then(|extension| extension.to_str()),
-            Some("yaml" | "yml")
-        ) {
-            let value: serde_json::Value = serde_yaml::from_slice(&bytes).map_err(|error| {
-                format!("bibliography {}: invalid YAML: {error}", resolved.display())
-            })?;
-            serde_json::to_vec(&value).map_err(|error| {
-                format!(
-                    "bibliography {}: invalid CSL YAML: {error}",
-                    resolved.display()
-                )
-            })?
-        } else {
-            bytes
-        };
-        let reader = registry.reader(format).map_err(|error| error.to_string())?;
-        let parsed = reader
-            .read(&normalized_bytes, &FormatOptions::default(), context)
-            .map_err(|error| format!("bibliography {}: {error}", resolved.display()))?;
-        if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
-            external_references.extend(references.iter().cloned());
-        }
-    }
-    if !external_references.is_empty() {
-        let mut references = match document.metadata.get("references") {
-            Some(MetaValue::List(references)) => references.clone(),
-            _ => Vec::new(),
-        };
-        references.extend(external_references);
-        document
-            .metadata
-            .insert("references".into(), MetaValue::List(references));
-    }
-    Ok(())
 }
 
 struct StagedOutputSink {
@@ -513,12 +447,6 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         fail_if_warnings: cli.fail_if_warnings,
         log: cli.log.take(),
     };
-    if let Some(option) = unimplemented_option(&cli, &to.0) {
-        return Err(format!("{option} is not implemented for {} output yet", to.0).into());
-    }
-    if cli.citeproc && cli.csl.is_none() {
-        return Err("--citeproc requires --csl FILE".to_owned().into());
-    }
     let mut metadata = BTreeMap::new();
     for path in &cli.metadata_files {
         metadata.extend(defaults::load_metadata_file(&cli, path)?);
@@ -554,6 +482,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         variables.define("title-prefix", prefix);
     }
     to.1.template.template = cli.template;
+    let template_data_dir = cli.data_dir.clone();
     to.1.template.data_dir = cli.data_dir;
     to.1.template.metadata = cli
         .metadata
@@ -613,6 +542,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     writer_adapter_options.number_sections = cli.number_sections;
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
     writer_adapter_options.section_divs = cli.section_divs;
+    writer_adapter_options.cite_method = cli.citations.method;
+    if cli.citations.citeproc
+        && registry
+            .writer(&to.0)
+            .map_err(|error| error.to_string())?
+            .supports_extension("citations")
+    {
+        // The citations are text by now, not markup for the target to process.
+        writer_adapter_options.extensions.push(ExtensionOverride {
+            name: "citations".into(),
+            enabled: false,
+        });
+    }
     writer_adapter_options.top_level_division = cli.top_level_division;
     writer_adapter_options.incremental = cli.incremental.then_some(true);
     writer_adapter_options.list_of_figures = cli.list_of_figures;
@@ -677,18 +619,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     for (key, value) in metadata {
         document.metadata.entry(key).or_insert(value);
     }
+    let user_metadata = cli.metadata.keys().cloned().collect::<Vec<_>>();
     document.metadata.extend(cli.metadata);
-    if let Some(style_path) = cli.csl.as_deref().filter(|_| cli.citeproc) {
-        load_bibliographies(&cli.bibliographies, &registry, &mut document, &mut context)?;
-        let style = fs::read_to_string(style_path).map_err(|error| {
-            format!("failed reading CSL style {}: {error}", style_path.display())
-        })?;
-        let report = folio_formats::csl::citeproc::process(&mut document, &style)
-            .map_err(|error| format!("citeproc: {error}"))?;
-        warnings.extend(report.warnings.iter().map(ToString::to_string));
-        for warning in report.warnings {
-            eprintln!("folioforge: warning: {warning}");
-        }
+    for warning in cli.citations.apply(
+        &mut document,
+        &user_metadata,
+        &registry,
+        template_data_dir.as_deref(),
+        &mut context,
+    )? {
+        report(messages.verbosity, &warning);
+        warnings.push(warning);
     }
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
@@ -792,13 +733,6 @@ fn html_page(writer: &str) -> bool {
         writer,
         "html" | "html4" | "html5" | "dzslides" | "revealjs" | "s5" | "slideous" | "slidy"
     )
-}
-
-/// The first option given that Pandoc honors for this writer and Folioforge
-/// does not yet.
-fn unimplemented_option(cli: &Cli, writer: &str) -> Option<&'static str> {
-    let latex = matches!(writer, "latex" | "beamer" | "pdf");
-    (latex && cli.cite_method != CiteMethod::Citeproc).then_some("--natbib/--biblatex")
 }
 
 /// Send what `write` produces to a file that appears when it is complete, or

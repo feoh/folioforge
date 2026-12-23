@@ -23,6 +23,9 @@ impl Writer for BeamerWriter {
         let options = &crate::latex::variables::effective_options(document, options);
         let decomposed = options.markup.ascii.then(|| decompose_text(document));
         let document = decomposed.as_ref().unwrap_or(document);
+        let (document, bibliography_title) =
+            crate::latex::citations::without_references(document, options.cite_method);
+        let document = document.as_ref();
         let level = i64::from(effective_slide_level(document, options.slide_level));
         let mut engine = Engine::new(
             options,
@@ -36,6 +39,10 @@ impl Writer for BeamerWriter {
             .slide_show(&document.blocks)
             .render(wrap_columns(options));
         if let Some(variables) = &mut variables {
+            if let Some(title) = &bibliography_title {
+                let title = template::FragmentWriter::inlines(&mut engine, title)?;
+                variables.define("biblio-title", title);
+            }
             crate::latex::variables::define(variables, document, options, &engine);
         }
         engine.finish()?;

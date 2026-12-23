@@ -4,16 +4,20 @@ Known differences in the `ipynb`, `bibtex`, `biblatex`, `csljson`, `ris`, `endno
 
 ## Citation processing
 
-`--citeproc` uses the hayagriva engine, not Pandoc's citeproc. Classification: engine difference. All commands below use `REFS`, a Markdown document with two entries `a` and `b` under `references`, followed by the text shown.
+`--citeproc` uses Folioforge's own CSL 1.0.2 processor in `crates/folio-formats/src/csl`. Each command starts with `printf`, whose output goes to `P` or `F` with `-f markdown -t plain -C`. `HEAD` stands for `---\nreferences: [{id: a, title: A},{id: b, title: B}]\n---\n`.
 
-| Text | Command | Pandoc | Folioforge |
+| Input and options | Pandoc | Folioforge | Classification |
 | --- | --- | --- | --- |
-| `[@b, p. 3; see @a]` | `F -f markdown -t native --citeproc --csl crates/folio-formats/tests/fixtures/citeproc-author-date.csl` | formatted group | error: prefixes on multi-item groups are unsupported |
-| `[@b, chap. 2 and passim]` | same | formatted locator | error: only page locators `p. N` |
-| `N^[See @a.]` | same | formatted note | error: citations inside inline notes |
-| `[-@a]` | same with `citeproc-numeric.csl` | formatted | error: needs an author-date style |
-| `[@a]` | same | `Cite` around the formatted text | formatted text without the `Cite` |
-| any | `F --citeproc` without `--csl` | Chicago author-date style | error: `--csl` is required (the default style has a separate license) |
+| `---\nlang: de\nreferences: [{id: a, type: report, title: T, genre: G, number: 4, issued: 2001}]\n---\n[@a]` | `G Nr. 4.` | `G No. 4.` | data: the `hayagriva` 0.9.0 archive has older locale files than Pandoc for languages other than English, and gaps are filled from English. 0.10.1 needs `icu_collator`, which was not available offline |
+| `HEAD[@a, *see [@b]*]` | `(B, n.d.)` and an entry for B | `(A, n.d., see [@b])` | citation inside markup inside the affix of another |
+| `HEADx [@a, @b]` with a `class="note"` style and `-t native` | the inner `Cite` in the suffix holds the note of the outer one | the inner `Cite` holds its text without a note | order of nested citations; only the document tree shows it |
+| `[@k]` with `--bibliography y.bib` and `@book{k, title={T}, year={1999/2000}}` | `T 1999/2000` | `T 1999–2000` | a year that is not a number is read as a date range |
+| `---\nreferences: [{id: a, title: A, issued: 0999}]\n---\n[@a]` | `(A, n.d.)` | `(A 999 AD)` | the YAML reader keeps leading zeros of numbers |
+| `x [a]{.csl-block} b` | a line break before `a` | none | `display="block"` in the Markdown and plain writers |
+| `---\nreferences: [{id: r32, author: [{family: Lee, given: A. X.}, {family: Ab, given: B. Y.}, {family: Ab, given: A. Y.}, {family: Kim, given: A. Y.}], issued: 2000}, {id: r35, author: [{family: Lee, given: B. Y.}, {family: Ab, given: A. Y.}, {family: Kim, given: A. Y.}], issued: 2000}, {id: r39, author: [{family: Lee, given: B. Y.}, {family: Lee, given: B. Y.}, {family: Smith, given: B. X.}], issued: 2000}]\n---\n[@r39] [@r32] [@r35]` | `B. Y. Lee, B. Y. Lee, et al.` | `B. Y. Lee, Lee, et al.` | one reference names a person twice; Pandoc then gives the second mention its initials too |
+| a dependent style, whose `independent-parent` is not the default style | fetches the parent | error that names the parent | no network access |
+
+In a sample of 2,000 generated references and 4,000 citations, the default style, Harvard, Elsevier Harvard, Springer Basic, Copernicus, APSA, GB/T 7714 author-date and the full, shortened and Turabian note styles gave the same citations and entries as Pandoc; APA differed in 7 citations and MLA in 9.
 
 ## LaTeX in BibTeX fields
 

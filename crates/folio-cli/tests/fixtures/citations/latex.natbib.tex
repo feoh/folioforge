@@ -1,0 +1,53 @@
+\citep{a} and \citet{a}. \citet[p.~3]{a} \citeyearpar{a}
+\citeyearpar[p.~3]{a} \citep[see][p.~3]{a} \citep[see][]{a}
+\citetext{\citealp[p.~3]{a}; \citealp{b}}
+\citetext{\citealp[see][]{a}; \citealp[also][chap.~2]{b}}
+\citep{a, b, c}
+
+\citet[and more]{a} \citeauthor{a}
+\citetext{\citeyear[p.~3]{a}; \citealp{b}} \citep[ and more]{a}
+\citep[\emph{emph} 50\%]{a} \citep[see \emph{em}][]{a_b}
+\citetext{\citeyear{a}; \citealp{b}}
+\citetext{\citealp{a}; \citeyear{b}} \citeauthor{a}
+\citetext{\citeyear[see]{a}; \citealp{b}} \citep{a:b/c}
+\citet[p.~2]{x_y}
+
+\emph{\citep{a}} x\footnote{\citet{a} and \citep[p.~1]{b}} \# y
+\citep[p.~3, foo bar]{a} \citep[33-34]{a} \citep[ pp.~33--34, 35 and
+\emph{so} on]{a} \citep[see (][]{a} \citep[ {[}x{]}]{a}
+\citep[p.~3]{a}foo \citep[chap.~3]{a} \citep[§ 3]{a}
+
+\section{\texorpdfstring{Head \citep{a}}{Head {[}@a{]}}}\label{head-a}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+x \citep{a} & b \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\citet{b} & \citeyearpar{b} \\
+\end{longtable}
+}
+
+``q \citep{a}'' \citep[\textbf{bold}][x\textsubscript{1}]{a}
+\citep[p.~\(x\)]{a} \citetext{\citealp{a}; \citealp[see][]{b}}
+\citep[see][p.~4]{a, b}
+
+\citep[p.~iv]{a} \citep[p.3]{a} \citep[page 3]{a} \citep[pp.~3a, 4 x]{a}
+\citep[ p.~3]{a} \citetext{\citealp{a}; \citeyear{b}; \citealp[p.~3]{c}}
+\citetext{\citeyear{a}; \citeyear{b}}
+\citetext{\citeyear[p.~3]{a}; \citealp{b}} \citeauthor{a}
+\citetext{\citeyear{a}; \citealp{b}} \citet[see p.~3]{a} \citeauthor{a}
+\citetext{\citeyear[p.~3]{a}; \citealp[see][]{b}; \citeyear{c}}
+\citetext{\citealp[see][p.~1]{a}; \citealp{b}; \citealp[also][and]{c}}
+\citep[p.~3, \emph{x}]{a} \citep[foo]{a} \citep[Foo]{a} \citep[x]{a}
+{[}\citet{a}; see{]} \citep[iv]{a} \citep[iv]{a} \citep{a}
+\citetext{\citealp[p.~3--4]{a}; \citealp[ 5]{b}}
+\citetext{\citealp[see][]{a}; \citealp[and][]{b}} \citep[p.~3]{a, b}
+\citep[`x' \st{s} {]} y]{a} \citep[ (x)]{a}
+\citetext{\citealp{a}; \citealp{b}; \citealp[see][]{c}}
+
+X \citet{a}'s and \citet{a}. \emph{Y \citet{a}}
+\citep[see\footnote{foo}][]{a}

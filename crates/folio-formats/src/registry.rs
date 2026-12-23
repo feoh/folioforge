@@ -227,6 +227,9 @@ pub struct FormatOptions {
     pub reference_doc: Option<Vec<u8>>,
     /// Revision policy for supported Office readers.
     pub track_changes: Option<TrackChanges>,
+    /// The LaTeX package whose commands stand for citations. Without one they
+    /// are written as their text.
+    pub cite_method: Option<CiteMethod>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
     /// Settings of the formats that divide a document into several pages.
@@ -317,6 +320,23 @@ impl Default for MarkupOptions {
             list_tables: false,
             dpi: 96,
             link_images: false,
+        }
+    }
+}
+
+/// LaTeX packages that format citations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CiteMethod {
+    Natbib,
+    Biblatex,
+}
+
+impl CiteMethod {
+    /// The package name, which is also its variable in templates.
+    pub fn package(self) -> &'static str {
+        match self {
+            Self::Natbib => "natbib",
+            Self::Biblatex => "biblatex",
         }
     }
 }
@@ -528,6 +548,7 @@ impl Default for FormatOptions {
             table_of_contents: false,
             toc_depth: 3,
             slide_level: None,
+            cite_method: None,
             template: crate::template::TemplateOptions::default(),
             book: BookOptions::default(),
             identifier_prefix: String::new(),

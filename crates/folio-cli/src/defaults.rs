@@ -1,10 +1,11 @@
 //! Defaults files and metadata files.
 
 use crate::failure::{self, Failure};
-use crate::options::{CiteMethod, Cli, Verbosity};
+use crate::options::{Cli, Verbosity};
 use crate::read_local_file;
 use folio_core::model::{Block, Inline};
 use folio_formats::MetaValue;
+use folio_formats::registry::CiteMethod;
 use folio_formats::registry::MathMethod;
 use serde_yaml::Value;
 use std::collections::BTreeMap;
@@ -390,19 +391,19 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
                 if name != "citeproc" {
                     return Err(failure::filter(name));
                 }
-                cli.citeproc = true;
+                cli.citations.citeproc = true;
             }
         }
         "citeproc" => {
-            cli.citeproc |= value
+            cli.citations.citeproc |= value
                 .as_bool()
                 .ok_or_else(|| mismatch(given, "true or false"))?;
         }
         "cite-method" => {
-            cli.cite_method = match text()? {
-                "citeproc" => CiteMethod::Citeproc,
-                "natbib" => CiteMethod::Natbib,
-                "biblatex" => CiteMethod::Biblatex,
+            cli.citations.method = match text()? {
+                "citeproc" => None,
+                "natbib" => Some(CiteMethod::Natbib),
+                "biblatex" => Some(CiteMethod::Biblatex),
                 other => {
                     return Err(failure::option(format!(
                         "{given}: Unknown citation method: {other}"
@@ -451,8 +452,8 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
 fn clear(cli: &mut Cli, key: &str) {
     match key {
         "abbreviations" => cli.abbreviations = None,
-        "citation-abbreviations" => cli.citation_abbreviations = None,
-        "csl" => cli.csl = None,
+        "citation-abbreviations" => cli.citations.abbreviations = None,
+        "csl" => cli.citations.csl = None,
         "epub-cover-image" => cli.book.cover_image = None,
         "epub-metadata" => cli.book.metadata = None,
         "extract-media" => cli.extract_media = None,

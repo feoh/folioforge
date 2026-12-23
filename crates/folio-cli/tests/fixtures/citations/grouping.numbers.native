@@ -1,0 +1,631 @@
+[ Para
+    [ Cite
+        [ Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 1
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k2"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 1
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k3"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 1
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1\8211\&3" ] ]
+    , Str "."
+    , Cite
+        [ Citation
+            { citationId = "k4"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 2
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k5"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 2
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k6"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 2
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "4\8211\&6" ] ]
+    , Str "."
+    ]
+, Para
+    [ Cite
+        [ Citation
+            { citationId = "m1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 3
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m2"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 3
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m3"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 3
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m4"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 3
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "7\8211\&10" ] ]
+    , Str ";"
+    , Cite
+        [ Citation
+            { citationId = "m2"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 4
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 4
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 4
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m3"
+            , citationPrefix = []
+            , citationSuffix = [ Str "," , Space , Str "p.\160\&3" ]
+            , citationMode = NormalCitation
+            , citationNoteNum = 4
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m4"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 4
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1,7\8211\&10" ] ]
+    , Str ";"
+    , Cite
+        [ Citation
+            { citationId = "m1"
+            , citationPrefix = [ Str "see" ]
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 5
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m2"
+            , citationPrefix = [ Str "and" ]
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 5
+            , citationHash = 0
+            }
+        ]
+        [ Superscript
+            [ Str "see" , Space , Str "7,and" , Space , Str "8" ]
+        ]
+    , Str "."
+    , Cite
+        [ Citation
+            { citationId = "m1"
+            , citationPrefix = []
+            , citationSuffix = [ Str "p.\160\&3" ]
+            , citationMode = AuthorInText
+            , citationNoteNum = 6
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 6
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "m2"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 6
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1,7,8" ] ]
+    , Str "."
+    ]
+, Para
+    [ Cite
+        [ Citation
+            { citationId = "x1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 7
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "x2"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 7
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "11,12" ] ]
+    , Str "."
+    , Cite
+        [ Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = [ Str "," , Space , Str "p.\160\&3" ]
+            , citationMode = NormalCitation
+            , citationNoteNum = 8
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1" ] ]
+    , Space
+    , Cite
+        [ Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = [ Str "," , Space , Str "p.\160\&3" ]
+            , citationMode = NormalCitation
+            , citationNoteNum = 9
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1" ] ]
+    , Cite
+        [ Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = [ Str "," , Space , Str "p.\160\&4" ]
+            , citationMode = NormalCitation
+            , citationNoteNum = 10
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1" ] ]
+    , Space
+    , Cite
+        [ Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 11
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1" ] ]
+    , Cite
+        [ Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 12
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1" ] ]
+    , Str "."
+    , Cite
+        [ Citation
+            { citationId = "m1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 13
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k1"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 13
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k2"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 13
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k3"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 13
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k4"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 13
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "1\8211\&4,7" ] ]
+    , Str "."
+    , Cite
+        [ Citation
+            { citationId = "k4"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = AuthorInText
+            , citationNoteNum = 14
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "4" ] ]
+    , Str "."
+    , Cite
+        [ Citation
+            { citationId = "k5"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = SuppressAuthor
+            , citationNoteNum = 15
+            , citationHash = 0
+            }
+        , Citation
+            { citationId = "k6"
+            , citationPrefix = []
+            , citationSuffix = []
+            , citationMode = SuppressAuthor
+            , citationNoteNum = 15
+            , citationHash = 0
+            }
+        ]
+        [ Superscript [ Str "5,6" ] ]
+    , Str "."
+    ]
+, Div
+    ( "refs" , [ "references" , "csl-bib-body" ] , [] )
+    [ Div
+        ( "ref-k1" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "1." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Kim"
+                , Space
+                , Str "A."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "First"
+                    , Space
+                    , Str "book"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-k2" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "2." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Kim"
+                , Space
+                , Str "B."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "Second"
+                    , Space
+                    , Str "book"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-k3" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "3." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Kim"
+                , Space
+                , Str "A."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "Third"
+                    , Space
+                    , Str "book"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-k4" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "4." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Kim"
+                , Space
+                , Str "A,"
+                , Space
+                , Str "Lee"
+                , Space
+                , Str "C,"
+                , Space
+                , Str "Park"
+                , Space
+                , Str "D,"
+                , Space
+                , Str "et"
+                , Space
+                , Str "al."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "Fourth"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-k5" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "5." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Kim"
+                , Space
+                , Str "A,"
+                , Space
+                , Str "Lee"
+                , Space
+                , Str "C,"
+                , Space
+                , Str "Ross"
+                , Space
+                , Str "D,"
+                , Space
+                , Str "et"
+                , Space
+                , Str "al."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "Fifth"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-k6" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "6." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Kim"
+                , Space
+                , Str "A,"
+                , Space
+                , Str "Lee"
+                , Space
+                , Str "C,"
+                , Space
+                , Str "Park"
+                , Space
+                , Str "D,"
+                , Space
+                , Str "et"
+                , Space
+                , Str "al."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "Sixth"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-m1" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "7." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Mo"
+                , Space
+                , Str "A."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220" , Str "One" , Str "." , Str "\8221" ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-m2" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "8." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Mo"
+                , Space
+                , Str "A."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220" , Str "Two" , Str "." , Str "\8221" ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-m3" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] ) [ Str "9." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Mo"
+                , Space
+                , Str "A."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "Three"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-m4" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] )
+                [ Str "10." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Str "Mo"
+                , Space
+                , Str "A."
+                , Space
+                , Span
+                    ( "" , [] , [] )
+                    [ Str "\8220" , Str "Four" , Str "." , Str "\8221" ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-x1" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] )
+                [ Str "11." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "No"
+                    , Space
+                    , Str "author"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    , Div
+        ( "ref-x2" , [ "csl-entry" ] , [] )
+        [ Para
+            [ Span
+                ( "" , [ "csl-left-margin" ] , [] )
+                [ Str "12." , Space ]
+            , Span
+                ( "" , [ "csl-right-inline" ] , [] )
+                [ Span
+                    ( "" , [] , [] )
+                    [ Str "\8220"
+                    , Str "No"
+                    , Space
+                    , Str "author"
+                    , Str "."
+                    , Str "\8221"
+                    ]
+                ]
+            ]
+        ]
+    ]
+]

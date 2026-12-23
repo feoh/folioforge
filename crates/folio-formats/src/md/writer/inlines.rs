@@ -259,10 +259,8 @@ impl Renderer<'_> {
         }
         let native = self.variant == Variant::Markua || self.on(extension);
         // These marks may not enclose an unescaped space.
-        if native || self.variant == Variant::Markdown {
-            contents = contents.nowrap();
-        }
         if self.variant == Variant::Markdown {
+            contents = contents.nowrap();
             contents.replace_in_text(" ", "\\ ");
         }
         Ok(if native {

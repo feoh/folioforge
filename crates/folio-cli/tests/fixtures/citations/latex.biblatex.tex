@@ -1,0 +1,46 @@
+\autocite{a} and \textcite{a}. \textcite[3]{a} \autocite*{a}
+\autocite*[3]{a} \autocite[see][3]{a} \autocite[see][]{a}
+\autocites[3]{a}{b} \autocites[see][]{a}[also][chap.~2]{b}
+\autocite{a,b,c}
+
+\textcite[and more]{a} \textcites[3]{a}{b} \autocite[ and more]{a}
+\autocite[\emph{emph} 50\%]{a} \autocite[see \emph{em}][]{a_b}
+\autocite*{a,b} \autocite{a,b} \textcites[see]{a}{b} \autocite{a:b/c}
+\textcite[2]{x_y}
+
+\emph{\autocite{a}} x\footnote{\textcite{a} and \autocite[1]{b}} \# y
+\autocite[3, foo bar]{a} \autocite[33-34]{a} \autocite[33--34, 35 and
+\emph{so} on]{a} \autocite[see (][]{a} \autocite[ {[}x{]}]{a}
+\autocite[3]{a}foo \autocite[chap.~3]{a} \autocite[§ 3]{a}
+
+\section{\texorpdfstring{Head
+\autocite{a}}{Head {[}@a{]}}}\label{head-a}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+x \autocite{a} & b \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textcite{b} & \autocite*{b} \\
+\end{longtable}
+}
+
+``q \autocite{a}'' \autocite[\textbf{bold}][x1]{a}
+\autocite[p.~\(x\)]{a} \autocites{a}[see][]{b}
+\autocites[see][]{a}[4]{b}
+
+\autocite[iv]{a} \autocite[3]{a} \autocite[3]{a} \autocite[3a, 4 x]{a}
+\autocite[3]{a} \autocites{a,b}[3]{c} \autocite*{a,b}
+\autocites*[3]{a}{b} \textcite{a,b} \textcite[see p.~3]{a}
+\textcites[3]{a}[see][]{b,c} \autocites[see][1]{a}{b}[also][and]{c}
+\autocite[3, \emph{x}]{a} \autocite[foo]{a} \autocite[Foo]{a}
+\autocite[x]{a} {[}\textcite{a}; see{]} \autocite[iv]{a}
+\autocite[iv]{a} \autocite{a} \autocites[3--4]{a}[5]{b}
+\autocites[see][]{a}[and][]{b} \autocites{a}[3]{b} \autocite[`x' \st{s}
+{]} y]{a} \autocite[ (x)]{a} \autocites{a,b}[see][]{c}
+
+X \textcite{a}'s and \textcite{a}. \emph{Y \textcite{a}}
+\autocite[see\footnote{foo}][]{a}

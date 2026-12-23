@@ -278,7 +278,7 @@ fn cli_wrap_and_columns_change_text_output() {
 }
 
 #[test]
-fn citeproc_is_opt_in_and_requires_a_local_style() {
+fn citeproc_is_opt_in() {
     let home = temp_path("citeproc-home");
     fs::create_dir_all(&home).unwrap();
     let plain = run_with_stdin(&["-f", "json", "-t", "plain"], CITEPROC_INPUT, &home);
@@ -301,23 +301,10 @@ fn citeproc_is_opt_in_and_requires_a_local_style() {
         String::from_utf8_lossy(&rendered.stderr)
     );
     assert_eq!(rendered.stdout, CITEPROC_AUTHOR_DATE_OUTPUT);
-    assert!(String::from_utf8_lossy(&rendered.stderr).contains(r#"citation key "missing""#));
-
-    let missing_style = run_with_stdin(
-        &["-f", "json", "-t", "plain", "--citeproc"],
-        CITEPROC_INPUT,
-        &home,
-    );
-    assert!(!missing_style.status.success());
     assert!(
-        String::from_utf8_lossy(&missing_style.stderr).contains("--citeproc requires --csl FILE")
+        String::from_utf8_lossy(&rendered.stderr).contains("Citeproc: citation missing not found")
     );
-    let bibliography_without_citeproc = run_with_stdin(
-        &["-f", "markdown", "-t", "plain", "--bibliography=refs.json"],
-        b"text\n",
-        &home,
-    );
-    assert!(bibliography_without_citeproc.status.success());
+
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -1445,7 +1432,9 @@ fn citeproc_loads_bounded_external_bibliographies_in_pandoc_order() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(output.stdout, CITEPROC_EXTERNAL_OUTPUT);
-    assert!(String::from_utf8_lossy(&output.stderr).contains(r#"citation key "missing""#));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("Citeproc: citation missing not found")
+    );
 
     let style_arg = format!("--csl={CITEPROC_AUTHOR_DATE_STYLE}");
     let metadata_priority = isolated_command(&home)
@@ -2620,16 +2609,6 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
-    for option in ["--natbib", "--biblatex"] {
-        let output = run_with_stdin(&["-f", "markdown", "-t", "latex", option], b"text\n", &home);
-        assert!(!output.status.success(), "{option} unexpectedly succeeded");
-        assert!(
-            String::from_utf8_lossy(&output.stderr).contains("not implemented"),
-            "{option} did not fail explicitly: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(output.stdout.is_empty(), "{option} wrote partial output");
-    }
     let unsafe_engine_option = run_with_stdin(
         &[
             "-f",

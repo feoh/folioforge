@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" default-locale="en-US">
+  <info>
+    <title>Folioforge test style with numbers</title>
+    <id>folioforge-numbers</id>
+    <updated>2026-12-23T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="citation-number">
+    <sort><key variable="citation-number"/></sort>
+    <layout vertical-align="sup" delimiter=","><text variable="citation-number"/></layout>
+  </citation>
+  <bibliography second-field-align="flush" et-al-min="4" et-al-use-first="3">
+    <layout suffix=".">
+      <text variable="citation-number" suffix="."/>
+      <names variable="author" suffix=". "><name initialize-with="" name-as-sort-order="all" sort-separator=" "/><substitute><names variable="editor"/></substitute></names>
+      <text variable="title" quotes="true" text-case="sentence"/>
+      <group prefix=" "><number variable="edition" form="ordinal"/><text variable="page" prefix=" "/></group>
+      <text variable="DOI" prefix=" doi:"/>
+    </layout>
+  </bibliography>
+</style>

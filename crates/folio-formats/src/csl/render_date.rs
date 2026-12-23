@@ -1,0 +1,302 @@
+//! The `cs:date` element.
+
+use super::evaluate::{Evaluator, Mode};
+use super::item::Date;
+use super::output::{Node, Tag};
+use super::style::{DateElement, DatePart, DatePartName, Format, ShownParts, TermForm};
+
+impl Evaluator<'_> {
+    pub(super) fn date(&mut self, element: &DateElement, format: &Format) -> Node {
+        if self.substituted.contains(&element.variable) {
+            return Node::Empty;
+        }
+        let Some(date) = self.entry.item.date(&element.variable) else {
+            return Node::Empty;
+        };
+        let (localized, parts) = self.date_parts(element);
+        if self.mode == Mode::Sort {
+            let has = |name: DatePartName| parts.iter().any(|part| part.name == name);
+            let precision = if has(DatePartName::Day) {
+                3
+            } else if has(DatePartName::Month) {
+                2
+            } else {
+                1
+            };
+            return Node::text(&super::sort::sortable_date(date, precision));
+        }
+        if self.substituting {
+            self.substituted.push(element.variable.clone());
+        }
+        let year = parts
+            .iter()
+            .position(|part| part.name == DatePartName::Year);
+        let node = match (date.parts.as_slice(), &date.literal) {
+            (_, Some(literal)) if !literal.is_empty() => Node::text(literal),
+            ([], _) => return Node::Empty,
+            ([only], _) => {
+                let node = self.single(only, date, &parts, &localized.delimiter);
+                self.with_year_suffix(node, &element.variable, year)
+            }
+            ([start, end, ..], _) => {
+                let node = self.range(start, end, date, &parts, &localized.delimiter);
+                self.with_year_suffix(node, &element.variable, None)
+            }
+        };
+        let mut outer = format.clone();
+        if element.localized.is_some() {
+            outer.prefix = format!("{}{}", outer.prefix, localized.prefix);
+            outer.suffix = format!("{}{}", localized.suffix, outer.suffix);
+        }
+        self.styled(node, &outer)
+    }
+
+    /// The parts to show and the formatting of the localized date.
+    fn date_parts(&self, element: &DateElement) -> (Format, Vec<DatePart>) {
+        let Some(form) = element.localized else {
+            let format = Format {
+                delimiter: element.delimiter.clone(),
+                ..Format::default()
+            };
+            return (format, element.parts.clone());
+        };
+        let Some(localized) = self.locales.date(form) else {
+            return (Format::default(), Vec::new());
+        };
+        let parts = localized
+            .parts
+            .iter()
+            .filter(|part| match element.shown {
+                ShownParts::YearMonthDay => true,
+                ShownParts::YearMonth => part.name != DatePartName::Day,
+                ShownParts::Year => part.name == DatePartName::Year,
+            })
+            .map(|part| {
+                let Some(own) = element.parts.iter().find(|own| own.name == part.name) else {
+                    return part.clone();
+                };
+                let mut part = part.clone();
+                if !own.form.is_empty() {
+                    part.form.clone_from(&own.form);
+                }
+                let format = &mut part.format;
+                format.italic = own.format.italic.or(format.italic);
+                format.bold = own.format.bold.or(format.bold);
+                format.small_caps = own.format.small_caps.or(format.small_caps);
+                format.underline = own.format.underline.or(format.underline);
+                format.vertical = own.format.vertical.or(format.vertical);
+                format.text_case = own.format.text_case.or(format.text_case);
+                format.strip_periods |= own.format.strip_periods;
+                part
+            })
+            .collect();
+        (localized.format.clone(), parts)
+    }
+
+    fn single(&self, value: &[i64], date: &Date, parts: &[DatePart], delimiter: &str) -> Node {
+        let nodes = parts
+            .iter()
+            .map(|part| self.date_part(value, date, part, true, true))
+            .collect();
+        Node::Join(delimiter.to_owned(), nodes)
+    }
+
+    fn with_year_suffix(&mut self, node: Node, variable: &str, at: Option<usize>) -> Node {
+        if self.explicit_year_suffix && variable == "issued" {
+            return node.tagged(Tag::Year);
+        }
+        if self.year_suffix_done || self.mode == Mode::Sort || variable != "issued" {
+            return node;
+        }
+        let suffix = self.year_suffix();
+        if suffix.is_empty() {
+            return node.tagged(Tag::Year);
+        }
+        self.year_suffix_done = true;
+        match node {
+            Node::Join(delimiter, mut nodes) => {
+                match at.and_then(|at| nodes.get_mut(at)) {
+                    Some(year) => insert_after_text(year, suffix),
+                    None => {
+                        return Node::Join(
+                            String::new(),
+                            vec![Node::Join(delimiter, nodes).tagged(Tag::Year), suffix],
+                        );
+                    }
+                }
+                Node::Join(delimiter, nodes)
+            }
+            node => node,
+        }
+    }
+
+    fn range(
+        &self,
+        start: &[i64],
+        end: &[i64],
+        date: &Date,
+        parts: &[DatePart],
+        delimiter: &str,
+    ) -> Node {
+        let value = |date: &[i64], name: DatePartName| {
+            let index = match name {
+                DatePartName::Year => 0,
+                DatePartName::Month => 1,
+                DatePartName::Day => 2,
+            };
+            date.get(index).copied().filter(|value| *value != 0)
+        };
+        if end.is_empty() || end.iter().all(|part| *part == 0) {
+            // An open range.
+            let start = self.single(start, date, parts, delimiter);
+            return Node::Join(String::new(), vec![start, Node::text("–")]);
+        }
+        // The largest part that differs decides what is repeated.
+        let differing = [DatePartName::Year, DatePartName::Month, DatePartName::Day]
+            .into_iter()
+            .find(|name| value(start, *name) != value(end, *name));
+        let Some(differing) = differing else {
+            return self.single(start, date, parts, delimiter);
+        };
+        let repeated = |part: &DatePart| match differing {
+            DatePartName::Year => true,
+            DatePartName::Month => part.name != DatePartName::Year,
+            DatePartName::Day => part.name == DatePartName::Day,
+        };
+        let Some(first) = parts.iter().position(repeated) else {
+            return self.single(start, date, parts, delimiter);
+        };
+        let last = parts.iter().rposition(repeated).unwrap_or(first);
+        let dash = parts
+            .iter()
+            .find(|part| part.name == differing)
+            .and_then(|part| part.range_delimiter.clone())
+            .unwrap_or_else(|| "–".to_owned());
+        let nodes = |value: &[i64], range: std::ops::RangeInclusive<usize>, trim: bool| {
+            let shown = |part: &DatePart| !self.date_part(value, date, part, true, true).is_empty();
+            let last = parts[range.clone()].iter().rposition(shown);
+            parts[range]
+                .iter()
+                .enumerate()
+                .map(|(index, part)| {
+                    self.date_part(
+                        value,
+                        date,
+                        part,
+                        trim || index > 0,
+                        !trim || last.is_none_or(|last| index < last),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let from = Node::Join(delimiter.to_owned(), nodes(start, first..=last, true));
+        let to = Node::Join(delimiter.to_owned(), nodes(end, first..=last, false));
+        let middle = Node::Join(dash, vec![from, to]);
+        let mut all = parts[..first]
+            .iter()
+            .map(|part| self.date_part(start, date, part, true, true))
+            .collect::<Vec<_>>();
+        all.push(middle);
+        all.extend(
+            parts[last + 1..]
+                .iter()
+                .map(|part| self.date_part(end, date, part, true, true)),
+        );
+        Node::Join(delimiter.to_owned(), all)
+    }
+
+    fn date_part(
+        &self,
+        value: &[i64],
+        date: &Date,
+        part: &DatePart,
+        prefix: bool,
+        suffix: bool,
+    ) -> Node {
+        let mut format = part.format.clone();
+        if !prefix {
+            format.prefix.clear();
+        }
+        if !suffix {
+            format.suffix.clear();
+        }
+        let get = |index: usize| value.get(index).copied().filter(|value| *value != 0);
+        let text = match part.name {
+            DatePartName::Year => {
+                let Some(year) = get(0) else {
+                    return Node::Empty;
+                };
+                self.year(year)
+            }
+            DatePartName::Month => {
+                let season = date.season.filter(|_| value.len() < 2);
+                match (get(1), season) {
+                    (Some(month), _) => self.month(month, &part.form),
+                    (None, Some(season)) => self.month(season + 12, &part.form),
+                    (None, None) => return Node::Empty,
+                }
+            }
+            DatePartName::Day => {
+                let Some(day) = get(2) else {
+                    return Node::Empty;
+                };
+                self.day(day, get(1), &part.form)
+            }
+        };
+        self.styled(Node::text(&text), &format)
+    }
+
+    fn year(&self, year: i64) -> String {
+        if year < 0 {
+            format!("{}{}", year.unsigned_abs(), self.term("bc", TermForm::Long))
+        } else if year < 1000 {
+            format!("{year}{}", self.term("ad", TermForm::Long))
+        } else {
+            year.to_string()
+        }
+    }
+
+    fn month(&self, month: i64, form: &str) -> String {
+        match form {
+            "numeric" => month.to_string(),
+            "numeric-leading-zeros" => format!("{month:02}"),
+            _ => {
+                let name = match month {
+                    1..=12 => format!("month-{month:02}"),
+                    13..=16 => format!("season-{:02}", month - 12),
+                    21..=24 => format!("season-{:02}", month - 20),
+                    _ => return month.to_string(),
+                };
+                let form = if form == "short" {
+                    TermForm::Short
+                } else {
+                    TermForm::Long
+                };
+                self.term(&name, form).to_owned()
+            }
+        }
+    }
+
+    fn day(&self, day: i64, month: Option<i64>, form: &str) -> String {
+        match form {
+            "numeric-leading-zeros" => format!("{day:02}"),
+            "ordinal" if day == 1 || !self.locales.limit_ordinals_to_day_one() => {
+                let gender =
+                    month.and_then(|month| self.locales.gender(&format!("month-{month:02}")));
+                format!("{day}{}", self.locales.ordinal_suffix(day, gender))
+            }
+            _ => day.to_string(),
+        }
+    }
+}
+
+/// Put a year suffix behind the year itself, before the affixes around it.
+fn insert_after_text(node: &mut Node, suffix: Node) {
+    match node {
+        Node::Format(_, child) => insert_after_text(child, suffix),
+        node => {
+            let year = std::mem::take(node).tagged(Tag::Year);
+            *node = Node::Join(String::new(), vec![year, suffix]);
+        }
+    }
+}

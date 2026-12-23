@@ -21,6 +21,10 @@ use std::cell::RefCell;
 pub struct TypstWriter;
 
 impl Writer for TypstWriter {
+    fn supports_extension(&self, name: &str) -> bool {
+        name == "citations"
+    }
+
     fn write(
         &self,
         document: &Document,
@@ -30,6 +34,7 @@ impl Writer for TypstWriter {
     ) -> Result<(), FormatError> {
         let mut writer = Renderer {
             wrap: options.wrap,
+            citations: extension(options, "citations", true),
             highlighting: options.syntax_highlighting.clone(),
             syntax_definition: options.syntax_definition.clone(),
             error: RefCell::new(None),
@@ -153,6 +158,8 @@ impl template::FragmentWriter for Renderer {
 
 struct Renderer {
     wrap: WrapMode,
+    /// Write citations as Typst markup instead of their text.
+    citations: bool,
     highlighting: SyntaxHighlighting,
     syntax_definition: Vec<CustomSyntaxDefinition>,
     error: RefCell<Option<String>>,
@@ -604,6 +611,9 @@ impl Renderer {
                 };
                 self.inlines(children, Position::Inside).inside(mark, mark)
             }
+            Inline::Cite(_, children) if !self.citations => {
+                self.inlines(children, Position::Inside)
+            }
             Inline::Cite(citations, _) => {
                 concat(citations.iter().map(|citation| self.citation(citation)))
             }
@@ -739,9 +749,9 @@ fn trim_leading_comma(suffix: &[Inline]) -> Vec<Inline> {
         if text.is_empty() {
             suffix.remove(0);
         }
-    }
-    while matches!(suffix.first(), Some(Inline::Space)) {
-        suffix.remove(0);
+        while matches!(suffix.first(), Some(Inline::Space)) {
+            suffix.remove(0);
+        }
     }
     suffix
 }

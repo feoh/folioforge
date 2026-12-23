@@ -2,12 +2,13 @@
 //! order given. Keys of defaults files go through the same settings.
 
 use crate::book::BookArguments;
+use crate::citations::CitationOptions;
 use crate::defaults;
 use crate::failure::{self, Failure};
 use folio_formats::MetaValue;
 use folio_formats::registry::{
-    BlockPosition, CaptionPosition, Direction, EmailObfuscation, IpynbOutput, MathMethod,
-    PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
+    BlockPosition, CaptionPosition, CiteMethod, Direction, EmailObfuscation, IpynbOutput,
+    MathMethod, PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
 };
 use folio_formats::writer::WrapMode;
 use std::collections::BTreeMap;
@@ -25,11 +26,7 @@ pub(crate) struct Cli {
     pub table_of_contents: bool,
     pub toc_depth: Option<usize>,
     pub slide_level: Option<u8>,
-    pub citeproc: bool,
-    pub csl: Option<PathBuf>,
-    pub citation_abbreviations: Option<PathBuf>,
-    pub bibliographies: Vec<PathBuf>,
-    pub cite_method: CiteMethod,
+    pub citations: CitationOptions,
     pub wrap: Option<WrapMode>,
     pub columns: Option<usize>,
     pub tab_stop: Option<usize>,
@@ -92,14 +89,6 @@ pub(crate) struct Cli {
     pub ignore_args: bool,
     /// Warnings about the options themselves.
     pub warnings: Vec<String>,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum CiteMethod {
-    #[default]
-    Citeproc,
-    Natbib,
-    Biblatex,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -630,7 +619,7 @@ const OPTIONS: &[OptionSpec] = &[
         "C",
         &["citeproc"],
         Flag,
-        "Resolve citations using a CSL style",
+        "Format citations and add a bibliography",
     ),
     option(
         "",
@@ -638,7 +627,12 @@ const OPTIONS: &[OptionSpec] = &[
         Required("FILE"),
         "Load a local bibliography (repeatable)",
     ),
-    option("", &["csl"], Required("FILE"), "Local CSL style"),
+    option(
+        "",
+        &["csl"],
+        Required("FILE"),
+        "Local CSL style (default: Chicago author-date)",
+    ),
     option(
         "",
         &["citation-abbreviations"],
@@ -961,9 +955,9 @@ impl Cli {
                 self.deprecated(name, "--syntax-highlighting=none");
                 self.syntax_highlighting = Some(SyntaxHighlighting::None);
             }
-            "citeproc" => self.citeproc = true,
-            "natbib" => self.cite_method = CiteMethod::Natbib,
-            "biblatex" => self.cite_method = CiteMethod::Biblatex,
+            "citeproc" => self.citations.citeproc = true,
+            "natbib" => self.citations.method = Some(CiteMethod::Natbib),
+            "biblatex" => self.citations.method = Some(CiteMethod::Biblatex),
             "mathml" | "gladtex" => {
                 self.deprecated(name, &format!("--math-method={name}"));
                 self.math_method = Some(parse_math_method(name)?);
@@ -1200,9 +1194,9 @@ impl Cli {
                     ],
                 )?)
             }
-            "bibliography" => self.bibliographies.push(path()),
-            "csl" => self.csl = Some(path()),
-            "citation-abbreviations" => self.citation_abbreviations = Some(path()),
+            "bibliography" => self.citations.bibliographies.push(path()),
+            "csl" => self.citations.csl = Some(path()),
+            "citation-abbreviations" => self.citations.abbreviations = Some(path()),
             "math-method" => self.math_method = Some(parse_math_method(value)?),
             "webtex" | "mathjax" | "katex" => {
                 self.deprecated(name, &format!("--math-method={name}[:URL]"));

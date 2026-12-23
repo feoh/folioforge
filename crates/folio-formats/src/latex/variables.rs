@@ -124,6 +124,9 @@ pub(crate) fn define(
     variables.define("lof", options.list_of_figures);
     variables.define("lot", options.list_of_tables);
     variables.define("beamer", is_beamer);
+    if let Some(method) = options.cite_method {
+        variables.define(method.package(), true);
+    }
     variables.define("section-titles", true);
 
     let title = template::line_field(document, "title");

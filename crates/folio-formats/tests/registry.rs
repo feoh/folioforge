@@ -287,6 +287,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
             name: "smart".into(),
             enabled: false,
         }],
+        cite_method: None,
         standalone: true,
         preserve_tabs: true,
         tab_stop: Some(8),

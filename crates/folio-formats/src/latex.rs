@@ -1,4 +1,5 @@
 //! Native LaTeX adapters for the modeled document tree.
+pub(crate) mod citations;
 pub(crate) mod engine;
 pub(crate) mod escape;
 pub mod reader;
@@ -31,12 +32,19 @@ impl Writer for LatexWriter {
         let options = &variables::effective_options(document, options);
         let decomposed = options.markup.ascii.then(|| decompose_text(document));
         let document = decomposed.as_ref().unwrap_or(document);
+        let (document, bibliography_title) =
+            citations::without_references(document, options.cite_method);
+        let document = document.as_ref();
         let mut engine = Engine::new(options, None);
         let mut variables = template::begin(document, options, &mut engine)?;
         let body = engine
             .sections(&document.blocks)
             .render(wrap_columns(options));
         if let Some(variables) = &mut variables {
+            if let Some(title) = &bibliography_title {
+                let title = template::FragmentWriter::inlines(&mut engine, title)?;
+                variables.define("biblio-title", title);
+            }
             variables::define(variables, document, options, &engine);
         }
         engine.finish()?;

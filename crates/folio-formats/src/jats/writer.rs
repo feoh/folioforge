@@ -830,6 +830,9 @@ impl Jats<'_> {
                 "rid",
                 format!("{}{}", self.identifier_prefix, nc_name(fragment)),
             ));
+            if fragment.starts_with("ref-") {
+                attributes.push(attribute("ref-type", "bibr".to_owned()));
+            }
             attributes.extend(known_attributes(attr, &["ref-type", "specific-use"]));
             if label.is_empty() {
                 self.doc.empty("xref", &attributes);

@@ -197,6 +197,12 @@ impl<'a> Roff<'a> {
                 };
                 Doc::from(open).above(content).above(close)
             }
+            Block::Div(attr, children) if !self.is_man() && has_class(attr, "csl-bib-body") => {
+                self.references(attr, children)
+            }
+            Block::Div(attr, children) if !self.is_man() && has_class(attr, "csl-entry") => {
+                self.reference_entry(children)
+            }
             Block::Div(attr, children) => {
                 self.first_paragraph = true;
                 let anchor = self.anchor(&attr.identifier);
@@ -229,6 +235,56 @@ impl<'a> Roff<'a> {
             Block::Figure(_, caption, content) => self.figure(caption, content),
             Block::Table(table) => self.table(table),
         }
+    }
+
+    /// A bibliography, with the macros that set its spacing and indentation.
+    fn references(&mut self, attr: &Attr, children: &[Block]) -> Doc {
+        let spaced = attr
+            .key_values
+            .iter()
+            .find(|(name, _)| name == "entry-spacing")
+            .and_then(|(_, value)| value.trim().parse::<i64>().ok())
+            .is_some_and(|spacing| spacing > 0);
+        let request = if has_class(attr, "hanging-indent") {
+            ".XP"
+        } else {
+            ".LP"
+        };
+        let mut macros = Doc::from(".nr PI 3n").above(".de CSLENTRY");
+        if spaced {
+            macros = macros.above(".sp");
+        }
+        for line in ["..", ".de CSLP", request, ".."] {
+            macros = macros.above(line);
+        }
+        self.first_paragraph = true;
+        let anchor = self.anchor(&attr.identifier);
+        let content = self.blocks(children);
+        self.first_paragraph = true;
+        anchor.above(macros).above(content)
+    }
+
+    fn reference_entry(&mut self, children: &[Block]) -> Doc {
+        let mut entry = Doc::from(".CSLENTRY");
+        for block in children {
+            let part = match block {
+                Block::Para(inlines) | Block::Plain(inlines) => match inlines.as_slice() {
+                    [Inline::Span(attr, label), rest @ ..]
+                        if has_class(attr, "csl-left-margin") =>
+                    {
+                        Doc::from(".IP \"")
+                            .then(self.inlines(label))
+                            .then("\" 5")
+                            .above(self.inlines(rest))
+                    }
+                    _ => Doc::from(".CSLP").above(self.inlines(inlines)),
+                },
+                block => self.block(block),
+            };
+            entry = entry.above(part);
+        }
+        self.first_paragraph = true;
+        entry
     }
 
     fn paragraph(&mut self, inlines: &[Inline]) -> Doc {

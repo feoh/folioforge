@@ -47,6 +47,7 @@ pub(crate) struct Renderer<'a> {
     /// follow the heading.
     heading_identifier: Option<String>,
     pub(super) in_link: bool,
+    in_citation: bool,
     /// Paragraphs of a bibliography entry are not marked up as such.
     in_bibliography_entry: bool,
 }
@@ -89,6 +90,7 @@ impl<'a> Renderer<'a> {
             open_level: None,
             heading_identifier: None,
             in_link: false,
+            in_citation: false,
             in_bibliography_entry: false,
         }
     }
@@ -862,7 +864,9 @@ impl<'a> Renderer<'a> {
                     attributes.push(("data-cites".into(), ids));
                 }
                 out.open("span", &attributes);
+                let outer = std::mem::replace(&mut self.in_citation, true);
                 self.inlines(children, out);
+                self.in_citation = outer;
                 out.close("span");
             }
             Inline::Note(blocks) => self.note(blocks, out),
@@ -886,6 +890,10 @@ impl<'a> Renderer<'a> {
         }
         let mut link = vec![("href".into(), self.url(&url))];
         link.extend(attributes(attr, self.naming()));
+        if self.html5 && self.in_citation && self.book.is_none() && target.url.starts_with("#ref-")
+        {
+            link.push(("role".into(), "doc-biblioref".into()));
+        }
         if !target.title.is_empty() && !target.url.starts_with("mailto:") {
             link.push(("title".into(), target.title.clone()));
         }

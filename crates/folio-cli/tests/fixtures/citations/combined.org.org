@@ -1,0 +1,21 @@
+* Start
+:PROPERTIES:
+:CUSTOM_ID: start
+:END:
+See (Doe 2001, 3; Roe 2003) and Doe (2001).[fn:1]
+
+* Works /cited/
+:PROPERTIES:
+:CUSTOM_ID: works-cited
+:CLASS: unnumbered
+:END:
+
+<<refs>>
+
+<<ref-k>>
+Doe, Jane. 2001. /Pier Book/.
+
+<<ref-m>>
+Roe, Ann. 2003. “Second Tide.” /Journal of Tides/.
+
+[fn:1] Note (2003).

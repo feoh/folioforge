@@ -15,3 +15,17 @@ From the repository root:
 ```sh
 printf '[@alpha; @beta; @alpha]\n\n[@missing]\n' | /tmp/pandoc-3.14/bin/pandoc -f markdown -t plain --citeproc --csl=crates/folio-cli/tests/fixtures/citeproc-external.csl --bibliography=crates/folio-cli/tests/fixtures/citeproc-external-first.json --bibliography=crates/folio-cli/tests/fixtures/citeproc-external-last.yaml
 ```
+
+## `citations/`
+
+Written by Folioforge contributors for `tests/citations.rs`: documents with their own references, and the CSL styles `notes.csl` and `numbers.csl`. The expected files are the output of the pinned Pandoc 3.14 binary, run in that directory:
+
+- `X.chicago.html`: `pandoc -f markdown -t html --wrap=none -C X.md`
+- `X.notes.html`: the same with `--csl=notes.csl`
+- `X.numbers.html`: the same with `--csl=numbers -M link-citations -M 'reference-section-title=Works cited'`
+- `grouping.numbers.native`: `pandoc -f markdown -t native -C --csl=numbers.csl grouping.md`
+- `latex.natbib.tex` and `latex.biblatex.tex`: `pandoc -f markdown -t latex --natbib latex.md` and the same with `--biblatex`
+
+`citations/combined.md` was written for Folioforge. The other `citations/combined.*`
+files are what Pandoc 3.14 writes for it with the options listed in
+`citations_work_with_the_options_of_the_output` in `citations.rs`.
