@@ -52,6 +52,25 @@ pub(crate) fn grid_table(
     options: &GridOptions,
     render: &mut impl FnMut(&[Block]) -> Doc,
 ) -> Doc {
+    ruled_table(table, options, false, render)
+}
+
+/// A grid table for dialects without header rules: the rule above the table
+/// carries the alignment and the head is set off like any other row.
+pub(crate) fn grid_table_ruled_above(
+    table: &Table,
+    options: &GridOptions,
+    render: &mut impl FnMut(&[Block]) -> Doc,
+) -> Doc {
+    ruled_table(table, options, true, render)
+}
+
+fn ruled_table(
+    table: &Table,
+    options: &GridOptions,
+    ruled_above: bool,
+    render: &mut impl FnMut(&[Block]) -> Doc,
+) -> Doc {
     let count = table.columns.len();
     if count == 0 {
         return Doc::default();
@@ -76,16 +95,17 @@ pub(crate) fn grid_table(
     }
 
     let widths = lattice.widths(table, options);
-    let marks = rule_marks(head.len(), body, foot.len());
-    let marked_rule = if options.alignment_marks {
-        Some(if head.is_empty() { 0 } else { head.len() })
+    let (head, body) = if ruled_above {
+        (0, head.len() + body)
     } else {
-        None
+        (head.len(), body)
     };
+    let marks = rule_marks(head, body, foot.len());
     let mut whole = Doc::default();
     for row in 0..=lattice.rows.len() {
-        let aligned = (marked_rule == Some(row)).then_some(table);
-        whole.push(lattice.rule(row, marks[row], &widths, aligned));
+        let column_rule = row == head;
+        let aligned = (column_rule && options.alignment_marks).then_some(table);
+        whole.push(lattice.rule(row, marks[row], &widths, column_rule, aligned));
         whole.push(cr());
         if row < lattice.rows.len() {
             whole.push(lattice.contents(row, &widths));
@@ -243,8 +263,16 @@ impl Lattice {
         line
     }
 
-    /// The rule above `row`, or below the last one.
-    fn rule(&self, row: usize, mark: char, widths: &[usize], aligned: Option<&Table>) -> Doc {
+    /// The rule above `row`, or below the last one. A `column_rule` shows
+    /// every column, even where a cell spans several.
+    fn rule(
+        &self,
+        row: usize,
+        mark: char,
+        widths: &[usize],
+        column_rule: bool,
+        aligned: Option<&Table>,
+    ) -> Doc {
         let mut line = String::new();
         let open = |column: usize| {
             row > 0 && row < self.rows.len() && self.cell_at(row - 1, column) == self.cell_at(row, column)
@@ -255,7 +283,8 @@ impl Lattice {
                 && self.cell_at(row, column - 1) == self.cell_at(row, column)
         };
         for (column, size) in widths.iter().enumerate() {
-            let inside = (row == 0 || joined(row - 1, column))
+            let inside = !column_rule
+                && (row == 0 || joined(row - 1, column))
                 && (row == self.rows.len() || joined(row, column));
             let closed_left = column > 0 && !open(column - 1);
             line.push(if inside && column > 0 {

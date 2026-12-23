@@ -81,6 +81,51 @@ pub(crate) fn children(inline: &Inline) -> Option<&Vec<Inline>> {
     }
 }
 
+/// Visit every list of inlines in the blocks, at any depth.
+pub(crate) fn visit_inlines(blocks: &[Block], visit: &mut impl FnMut(&[Inline])) {
+    fn descend(inlines: &[Inline], visit: &mut impl FnMut(&[Inline])) {
+        visit(inlines);
+        for inline in inlines {
+            if let Inline::Note(blocks) = inline {
+                visit_inlines(blocks, visit);
+            } else if let Some(inner) = children(inline) {
+                descend(inner, visit);
+            }
+        }
+    }
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                descend(inlines, visit);
+            }
+            Block::LineBlock(lines) => lines.iter().for_each(|line| descend(line, visit)),
+            Block::BlockQuote(inner) | Block::Div(_, inner) => visit_inlines(inner, visit),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                items.iter().for_each(|item| visit_inlines(item, visit));
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    descend(term, visit);
+                    definitions
+                        .iter()
+                        .for_each(|definition| visit_inlines(definition, visit));
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                visit_inlines(&caption.long, visit);
+                visit_inlines(content, visit);
+            }
+            Block::Table(table) => {
+                visit_inlines(&table.caption.long, visit);
+                for cell in all_rows(table).flat_map(|row| &row.cells) {
+                    visit_inlines(&cell.blocks, visit);
+                }
+            }
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+        }
+    }
+}
+
 pub(crate) fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     match inline {
         Inline::Emph(inner)
