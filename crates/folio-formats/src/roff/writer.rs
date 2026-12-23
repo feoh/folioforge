@@ -994,7 +994,7 @@ fn small_caps(escaped: &str) -> String {
 }
 
 /// Rows with an entry for every column; covered positions are empty.
-fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
+pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
     let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
     let mut result = Vec::new();
     for row in rows {
