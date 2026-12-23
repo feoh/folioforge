@@ -6,7 +6,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "minimal-paragraph"],
+    "feature_ids": [
+      "html-writer",
+      "minimal-paragraph"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +21,10 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "empty-document"],
+    "feature_ids": [
+      "html-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +36,11 @@
     "input": "crates/folio-formats/tests/compat/html/writer/inline.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/inline.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "emphasis", "titled-link"],
+    "feature_ids": [
+      "html-writer",
+      "emphasis",
+      "titled-link"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +52,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/nested-inline.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/nested-inline.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "nested-inline-tags"],
+    "feature_ids": [
+      "html-writer",
+      "nested-inline-tags"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +67,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/code-block.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/code-block.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "pre-code-whitespace"],
+    "feature_ids": [
+      "html-writer",
+      "pre-code-whitespace"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -66,7 +82,11 @@
     "input": "crates/folio-formats/tests/compat/html/writer/line-break.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/line-break.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "hard-line-break", "html-void-element"],
+    "feature_ids": [
+      "html-writer",
+      "hard-line-break",
+      "html-void-element"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -78,7 +98,13 @@
     "input": "crates/folio-formats/tests/compat/html/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/field-notes.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "real-world-structure", "notes", "tables", "footnote-backlinks"],
+    "feature_ids": [
+      "html-writer",
+      "real-world-structure",
+      "notes",
+      "tables",
+      "footnote-backlinks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -90,7 +116,11 @@
     "input": "crates/folio-formats/tests/compat/bbcode/writer/figure.json",
     "json_document": "crates/folio-formats/tests/compat/bbcode/writer/figure.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "figure", "caption"],
+    "feature_ids": [
+      "html-writer",
+      "figure",
+      "caption"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -102,7 +132,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/rowspan.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/rowspan.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "table-rowspan"],
+    "feature_ids": [
+      "html-writer",
+      "table-rowspan"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -114,10 +147,120 @@
     "input": "crates/folio-formats/tests/compat/html/writer/raw-tex.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/raw-tex.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "unsupported-raw-tex", "lossy-construct"],
+    "feature_ids": [
+      "html-writer",
+      "unsupported-raw-tex",
+      "lossy-construct"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "reference_loss_text": ["unsupported"]
+    "reference_loss_text": [
+      "unsupported"
+    ]
+  },
+  {
+    "id": "html4-writer-elements",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "wrapping",
+      "attributes",
+      "media",
+      "task-lists",
+      "notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html4-writer-elements-unwrapped",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "writer_options": [
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "wrap-none"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html4-writer-table-grid",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/table-grid.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/table-grid.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "tables",
+      "table-spans",
+      "empty-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html4-writer-nested-sections",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "merged-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html4-writer-nested-sections-section-divs-numbered",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "writer_options": [
+      "--section-divs",
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "section-divs",
+      "number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html4-writer-math",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/math.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/math.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "mathml"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

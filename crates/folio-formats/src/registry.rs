@@ -248,10 +248,11 @@ impl FormatOptions {
             return Err("section and list-of-figures/tables options");
         }
         if self.number_sections {
-            if docx || slides || (standalone && matches!(writer, "beamer" | "context" | "typst")) {
+            if docx || (standalone && matches!(writer, "beamer" | "context" | "typst")) {
                 return Err("--number-sections/--number-offset");
             }
             self.number_sections = html
+                || slides
                 || epub
                 || jats
                 || matches!(writer, "ansi" | "ms")
@@ -261,10 +262,10 @@ impl FormatOptions {
             self.number_offset.clear();
         }
         if self.section_divs {
-            if epub || slides {
+            if epub {
                 return Err("--section-divs");
             }
-            self.section_divs = html;
+            self.section_divs = html || slides;
         }
         if self.top_level_division.is_some() {
             if docx || epub {
@@ -274,13 +275,8 @@ impl FormatOptions {
                 self.top_level_division = None;
             }
         }
-        if self.incremental.is_some() {
-            if slides {
-                return Err("--incremental");
-            }
-            if !(html || epub || beamer) {
-                self.incremental = None;
-            }
+        if !(html || epub || beamer || slides) {
+            self.incremental = None;
         }
         if self.list_of_figures || self.list_of_tables {
             if docx || epub || (standalone && writer == "context") {

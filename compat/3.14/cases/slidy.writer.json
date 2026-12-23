@@ -1,0 +1,110 @@
+[
+  {
+    "id": "slidy-writer-sections",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "slide-breaks",
+      "pauses",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-sections-level-2-numbered",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "writer_options": [
+      "--slide-level=2",
+      "--number-sections",
+      "--incremental"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "title-slides",
+      "number-sections",
+      "incremental"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-sections-section-divs",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "writer_options": [
+      "--slide-level=1",
+      "--section-divs"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "section-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-mixed",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/mixed.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/mixed.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "columns",
+      "speaker-notes",
+      "footnotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-incremental",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/incremental.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/incremental.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "incremental-lists",
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-attributes",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "slide-attributes",
+      "media",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

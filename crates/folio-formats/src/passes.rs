@@ -54,27 +54,32 @@ pub struct Slide {
 }
 
 /// Determine Pandoc's implicit slide level: the shallowest header level that
-/// is followed by a non-header content block. Defaults to level 1 if no such
+/// is followed by a non-header content block, also inside Divs. Defaults to level 6 if no such
 /// header exists. An explicit level, including zero, takes precedence.
 pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
-    explicit.unwrap_or_else(|| {
-        let mut level = None;
-        for (index, block) in document.blocks.iter().enumerate() {
-            let Block::Header(candidate, _, _) = block else {
-                continue;
-            };
-            if !(1..=6).contains(candidate) {
-                continue;
-            }
-            let followed_by_content = document.blocks.get(index + 1).is_some_and(|next| {
-                !matches!(next, Block::Header(_, _, _) | Block::HorizontalRule)
-            });
-            if followed_by_content {
-                level = Some(level.map_or(*candidate, |current: i64| current.min(*candidate)));
-            }
-        }
-        level.unwrap_or(1) as u8
-    })
+    fn shallowest_with_content(blocks: &[Block]) -> i64 {
+        blocks
+            .iter()
+            .enumerate()
+            .map(|(index, block)| match block {
+                Block::Header(level, _, _) => {
+                    let followed_by_content = blocks.get(index + 1).is_some_and(|next| {
+                        !matches!(next, Block::Header(_, _, _) | Block::HorizontalRule)
+                    });
+                    if followed_by_content && *level >= 1 {
+                        *level
+                    } else {
+                        6
+                    }
+                }
+                Block::Div(_, children) => shallowest_with_content(children),
+                _ => 6,
+            })
+            .min()
+            .unwrap_or(6)
+            .min(6)
+    }
+    explicit.unwrap_or_else(|| shallowest_with_content(&document.blocks) as u8)
 }
 
 /// Split top-level AST blocks into writer-facing slides without mutating the
@@ -179,8 +184,8 @@ fn flush_slide(current: &mut Option<Slide>, slides: &mut Vec<Slide>) {
 ///
 /// Only headings that open document sections take part: those at the top level
 /// or inside a `Div`. Each heading level has its own counter, so a skipped
-/// level contributes a zero component (`1.0.1`, or `0.1` for a document that
-/// starts at level 2). Unnumbered headings leave the counters alone. To bound
+/// level contributes a zero component (`1.0.1`). Without number offsets the
+/// shallowest heading is numbered as level 1. Unnumbered headings leave the counters alone. To bound
 /// untrusted levels, headings deeper than 1024 levels are unnumbered.
 pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<SectionEntry> {
     build_section_outline_with_offset(document, numbered, &[])
@@ -195,9 +200,7 @@ pub fn build_section_outline_with_offset(
     let mut entries = Vec::new();
     collect_outline(&document.blocks, &mut entries);
     if numbered {
-        // Levels below 1 shift every heading so that the shallowest is level 1.
-        let shallowest = entries.iter().map(|entry| entry.level).min().unwrap_or(1);
-        let shift = 1_i64.saturating_sub(shallowest).max(0);
+        let shift = section_level_shift(shallowest_heading(&document.blocks), number_offset);
         let mut counters = number_offset.to_vec();
         for entry in &mut entries {
             if !entry.unnumbered {
@@ -207,6 +210,41 @@ pub fn build_section_outline_with_offset(
         }
     }
     entries
+}
+
+/// What to add to heading levels before numbering them. Numbers start at the
+/// shallowest heading unless explicit offsets fix the levels.
+pub(crate) fn section_level_shift(shallowest: Option<i64>, number_offset: &[i64]) -> i64 {
+    let shift = 1_i64.saturating_sub(shallowest.unwrap_or(1));
+    if number_offset.iter().any(|offset| *offset != 0) {
+        shift.max(0)
+    } else {
+        shift
+    }
+}
+
+/// The shallowest heading level anywhere in the blocks.
+pub(crate) fn shallowest_heading(blocks: &[Block]) -> Option<i64> {
+    let nested = |blocks: &[Vec<Block>]| {
+        blocks
+            .iter()
+            .filter_map(|blocks| shallowest_heading(blocks))
+            .min()
+    };
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Header(level, _, _) => Some(*level),
+            Block::Div(_, children) | Block::BlockQuote(children) => shallowest_heading(children),
+            Block::Figure(_, _, children) => shallowest_heading(children),
+            Block::BulletList(items) | Block::OrderedList(_, items) => nested(items),
+            Block::DefinitionList(items) => items
+                .iter()
+                .filter_map(|(_, definitions)| nested(definitions))
+                .min(),
+            _ => None,
+        })
+        .min()
 }
 
 /// Attribute that carries a heading's section number to a writer.
@@ -542,7 +580,7 @@ fn collect_outline(blocks: &[Block], entries: &mut Vec<SectionEntry>) {
 
 const MAX_SECTION_NUMBER_DEPTH: usize = 1024;
 
-fn advance_section_number(level: i64, counters: &mut Vec<i64>) -> Option<Vec<i64>> {
+pub(crate) fn advance_section_number(level: i64, counters: &mut Vec<i64>) -> Option<Vec<i64>> {
     let depth = usize::try_from(level)
         .ok()
         .filter(|depth| (1..=MAX_SECTION_NUMBER_DEPTH).contains(depth))?;
@@ -1027,7 +1065,7 @@ mod tests {
         };
         assert_eq!(effective_slide_level(&document, None), 2);
         assert_eq!(effective_slide_level(&document, Some(0)), 0);
-        assert_eq!(effective_slide_level(&Document::empty(), None), 1);
+        assert_eq!(effective_slide_level(&Document::empty(), None), 6);
     }
 
     #[test]
@@ -1375,11 +1413,11 @@ mod tests {
 
         let outline = build_section_outline(&document, true);
         assert_eq!(outline.len(), 4);
-        assert_eq!(outline[0].number, Some(vec![0, 1]));
-        assert_eq!(outline[1].number, Some(vec![0, 1, 0, 1]));
+        assert_eq!(outline[0].number, Some(vec![1]));
+        assert_eq!(outline[1].number, Some(vec![1, 0, 1]));
         assert_eq!(outline[1].identifier, "deep");
-        assert_eq!(outline[2].number, Some(vec![0, 2]));
-        assert_eq!(outline[3].number, Some(vec![0, 2, 1]));
+        assert_eq!(outline[2].number, Some(vec![2]));
+        assert_eq!(outline[3].number, Some(vec![2, 1]));
         assert_eq!(build_section_outline(&document, false)[0].number, None);
         assert!(
             matches!(&document.blocks[1], Block::Div(_, children) if matches!(&children[0], Block::Header(4, _, _)))
@@ -1392,11 +1430,11 @@ mod tests {
                 if roots.len() == 2
                     && matches!(&roots[0][1], Block::BulletList(children) if children.len() == 1)
                     && matches!(&roots[0][0], Block::Plain(inlines)
-                        if matches!(&inlines[0], Inline::Str(number) if number == "0.1")
+                        if matches!(&inlines[0], Inline::Str(number) if number == "1")
                             && matches!(&inlines[2], Inline::Str(title) if title == "Start"))
                     && matches!(&roots[0][1], Block::BulletList(children)
                         if matches!(&children[0][0], Block::Plain(inlines)
-                            if matches!(&inlines[0], Inline::Str(number) if number == "0.1.0.1")
+                            if matches!(&inlines[0], Inline::Str(number) if number == "1.0.1")
                                 && matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#deep")))
         ));
         assert!(outline_to_toc(&[]).is_none());

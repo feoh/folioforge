@@ -1,0 +1,110 @@
+[
+  {
+    "id": "revealjs-writer-sections",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "slide-breaks",
+      "pauses",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-sections-level-2-numbered",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "writer_options": [
+      "--slide-level=2",
+      "--number-sections",
+      "--incremental"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "title-slides",
+      "number-sections",
+      "incremental"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-sections-section-divs",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "writer_options": [
+      "--slide-level=1",
+      "--section-divs"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "section-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-mixed",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/slides/mixed.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/mixed.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "columns",
+      "speaker-notes",
+      "footnotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-incremental",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/slides/incremental.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/incremental.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "incremental-lists",
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-attributes",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/slides/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "slide-attributes",
+      "media",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

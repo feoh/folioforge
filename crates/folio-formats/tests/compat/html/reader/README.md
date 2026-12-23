@@ -20,3 +20,8 @@ That probe records Pandoc's behavior for misnested inline tags, where Pandoc
 splits one paragraph into separate `Plain` blocks; Folioforge currently follows
 the HTML5 tree and preserves a single paragraph instead. This known divergence
 is retained as a reference fixture and is not claimed as supported behavior.
+
+`text-elements`, `lists-code-figures-notes`, `table-structure`, `head-and-base`
+and `unended-elements` are original Folioforge-authored pages that cover the
+reader's element rules, including missing and misplaced end tags. Their expected
+JSON was generated with pinned Pandoc 3.14.

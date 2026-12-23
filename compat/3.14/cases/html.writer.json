@@ -6,7 +6,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "minimal-paragraph"],
+    "feature_ids": [
+      "html-writer",
+      "minimal-paragraph"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -17,9 +20,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/minimal.json",
-    "writer_options": ["--slide-level=2"],
+    "writer_options": [
+      "--slide-level=2"
+    ],
     "compare_as": "text",
-    "feature_ids": ["html-writer", "slide-level", "non-slide-writer-noop"],
+    "feature_ids": [
+      "html-writer",
+      "slide-level",
+      "non-slide-writer-noop"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -31,7 +40,10 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "empty-document"],
+    "feature_ids": [
+      "html-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -43,7 +55,11 @@
     "input": "crates/folio-formats/tests/compat/html/writer/inline.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/inline.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "emphasis", "titled-link"],
+    "feature_ids": [
+      "html-writer",
+      "emphasis",
+      "titled-link"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -55,7 +71,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/nested-inline.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/nested-inline.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "nested-inline-tags"],
+    "feature_ids": [
+      "html-writer",
+      "nested-inline-tags"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -67,7 +86,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/code-block.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/code-block.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "pre-code-whitespace"],
+    "feature_ids": [
+      "html-writer",
+      "pre-code-whitespace"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -79,7 +101,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "section-numbering-default"],
+    "feature_ids": [
+      "html-writer",
+      "section-numbering-default"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -90,9 +115,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--number-sections"],
+    "writer_options": [
+      "--number-sections"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "number-sections", "nested-section-levels"],
+    "feature_ids": [
+      "html-writer",
+      "number-sections",
+      "nested-section-levels"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -103,9 +134,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
-    "writer_options": ["--number-sections"],
+    "writer_options": [
+      "--number-sections"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "number-sections", "unnumbered-heading"],
+    "feature_ids": [
+      "html-writer",
+      "number-sections",
+      "unnumbered-heading"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -116,9 +153,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
-    "writer_options": ["--number-offset=-2"],
+    "writer_options": [
+      "--number-offset=-2"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "number-offset", "unnumbered-heading", "signed-offset"],
+    "feature_ids": [
+      "html-writer",
+      "number-offset",
+      "unnumbered-heading",
+      "signed-offset"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -129,9 +173,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--top-level-division=section"],
+    "writer_options": [
+      "--top-level-division=section"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "top-level-division", "section"],
+    "feature_ids": [
+      "html-writer",
+      "top-level-division",
+      "section"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -142,9 +192,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--top-level-division=default"],
+    "writer_options": [
+      "--top-level-division=default"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "top-level-division", "default"],
+    "feature_ids": [
+      "html-writer",
+      "top-level-division",
+      "default"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -155,9 +211,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--top-level-division=part"],
+    "writer_options": [
+      "--top-level-division=part"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "top-level-division", "part"],
+    "feature_ids": [
+      "html-writer",
+      "top-level-division",
+      "part"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -168,9 +230,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--top-level-division=chapter"],
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "top-level-division", "chapter"],
+    "feature_ids": [
+      "html-writer",
+      "top-level-division",
+      "chapter"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -181,9 +249,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--section-divs"],
+    "writer_options": [
+      "--section-divs"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "section-divs", "nested-sections"],
+    "feature_ids": [
+      "html-writer",
+      "section-divs",
+      "nested-sections"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -194,9 +268,17 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
-    "writer_options": ["--section-divs", "--number-sections"],
+    "writer_options": [
+      "--section-divs",
+      "--number-sections"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "section-divs", "number-sections", "unnumbered-heading"],
+    "feature_ids": [
+      "html-writer",
+      "section-divs",
+      "number-sections",
+      "unnumbered-heading"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -207,12 +289,20 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--base-header-level=2"],
+    "writer_options": [
+      "--base-header-level=2"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "base-header-level", "deprecated-option-warning"],
+    "feature_ids": [
+      "html-writer",
+      "base-header-level",
+      "deprecated-option-warning"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Deprecated: --base-header-level"]
+    "expected_warnings": [
+      "Deprecated: --base-header-level"
+    ]
   },
   {
     "id": "html-writer-base-header-level-modern-precedence",
@@ -220,12 +310,21 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--base-header-level=2", "--shift-heading-level-by=1"],
+    "writer_options": [
+      "--base-header-level=2",
+      "--shift-heading-level-by=1"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "base-header-level", "shift-heading-level-by-precedence"],
+    "feature_ids": [
+      "html-writer",
+      "base-header-level",
+      "shift-heading-level-by-precedence"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Deprecated: --base-header-level"]
+    "expected_warnings": [
+      "Deprecated: --base-header-level"
+    ]
   },
   {
     "id": "html-writer-number-offset-positive",
@@ -233,9 +332,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--number-offset=1"],
+    "writer_options": [
+      "--number-offset=1"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "number-offset", "positive-offset", "implies-number-sections"],
+    "feature_ids": [
+      "html-writer",
+      "number-offset",
+      "positive-offset",
+      "implies-number-sections"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -246,9 +352,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--number-offset=3,5"],
+    "writer_options": [
+      "--number-offset=3,5"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "number-offset", "trailing-components"],
+    "feature_ids": [
+      "html-writer",
+      "number-offset",
+      "trailing-components"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -259,9 +371,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
-    "writer_options": ["--number-offset=-2"],
+    "writer_options": [
+      "--number-offset=-2"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "number-offset", "signed-offset", "implies-number-sections"],
+    "feature_ids": [
+      "html-writer",
+      "number-offset",
+      "signed-offset",
+      "implies-number-sections"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -272,9 +391,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--math-method=plain"],
+    "writer_options": [
+      "--math-method=plain"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "plain", "semantic-superscript"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "plain",
+      "semantic-superscript"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -285,9 +411,17 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method-subscript.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method-subscript.json",
-    "writer_options": ["--math-method=plain"],
+    "writer_options": [
+      "--math-method=plain"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "plain", "semantic-subscript", "operators"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "plain",
+      "semantic-subscript",
+      "operators"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -298,9 +432,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method-greek.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method-greek.json",
-    "writer_options": ["--math-method=plain"],
+    "writer_options": [
+      "--math-method=plain"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "plain", "greek-letters"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "plain",
+      "greek-letters"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -311,12 +452,22 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method-unsupported.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method-unsupported.json",
-    "writer_options": ["--math-method=plain"],
+    "writer_options": [
+      "--math-method=plain"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "plain", "unsupported-tex", "fallback-warning"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "plain",
+      "unsupported-tex",
+      "fallback-warning"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Could not convert TeX math \\unknowncommand{x}, rendering as TeX"]
+    "expected_warnings": [
+      "Could not convert TeX math \\unknowncommand{x}, rendering as TeX"
+    ]
   },
   {
     "id": "html-writer-math-method-mathml",
@@ -324,9 +475,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--math-method=mathml"],
+    "writer_options": [
+      "--math-method=mathml"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "mathml"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "mathml"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -337,12 +494,20 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--mathml"],
+    "writer_options": [
+      "--mathml"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "mathml", "deprecated-option-warning"],
+    "feature_ids": [
+      "html-writer",
+      "mathml",
+      "deprecated-option-warning"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Deprecated: --mathml"]
+    "expected_warnings": [
+      "Deprecated: --mathml"
+    ]
   },
   {
     "id": "html-writer-math-method-webtex",
@@ -350,9 +515,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--math-method=webtex"],
+    "writer_options": [
+      "--math-method=webtex"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "webtex"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "webtex"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -363,9 +534,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method-unsupported.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method-unsupported.json",
-    "writer_options": ["--math-method=webtex"],
+    "writer_options": [
+      "--math-method=webtex"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "webtex", "unsupported-tex", "no-mathml-fallback-warning"],
+    "feature_ids": [
+      "html-writer",
+      "webtex",
+      "unsupported-tex",
+      "no-mathml-fallback-warning"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -376,9 +554,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--math-method=webtex:https://example.test/math?"],
+    "writer_options": [
+      "--math-method=webtex:https://example.test/math?"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "webtex-url", "no-network-fetch"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "webtex-url",
+      "no-network-fetch"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -389,12 +574,20 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--webtex"],
+    "writer_options": [
+      "--webtex"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "webtex", "deprecated-option-warning"],
+    "feature_ids": [
+      "html-writer",
+      "webtex",
+      "deprecated-option-warning"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Deprecated: --webtex"]
+    "expected_warnings": [
+      "Deprecated: --webtex"
+    ]
   },
   {
     "id": "html-writer-math-method-katex",
@@ -402,9 +595,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--math-method=katex"],
+    "writer_options": [
+      "--math-method=katex"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "katex"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "katex"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -415,9 +614,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--math-method=mathjax"],
+    "writer_options": [
+      "--math-method=mathjax"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "mathjax"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "mathjax"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -428,9 +633,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--math-method=gladtex"],
+    "writer_options": [
+      "--math-method=gladtex"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-writer", "math-method", "gladtex"],
+    "feature_ids": [
+      "html-writer",
+      "math-method",
+      "gladtex"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -442,7 +653,10 @@
     "input": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
     "compare_as": "html",
-    "feature_ids": ["syntax-highlighting", "html-code-line-numbers"],
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-code-line-numbers"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -453,9 +667,14 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
-    "writer_options": ["--no-highlight"],
+    "writer_options": [
+      "--no-highlight"
+    ],
     "compare_as": "html",
-    "feature_ids": ["syntax-highlighting", "html-no-highlight"],
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-no-highlight"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -466,12 +685,21 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/short-rust.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/short-rust.json",
-    "writer_options": ["--highlight-style=zenburn"],
+    "writer_options": [
+      "--highlight-style=zenburn"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "highlight-style-alias", "deprecated-option-warning", "zenburn-style"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "highlight-style-alias",
+      "deprecated-option-warning",
+      "zenburn-style"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Deprecated: --highlight-style"]
+    "expected_warnings": [
+      "Deprecated: --highlight-style"
+    ]
   },
   {
     "id": "html-writer-highlight-style-alias-none",
@@ -479,12 +707,20 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/short-rust.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/short-rust.json",
-    "writer_options": ["--highlight-style=none"],
+    "writer_options": [
+      "--highlight-style=none"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "highlight-style-alias", "no-highlight"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "highlight-style-alias",
+      "no-highlight"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Deprecated: --highlight-style"]
+    "expected_warnings": [
+      "Deprecated: --highlight-style"
+    ]
   },
   {
     "id": "html-writer-synthetic-skylighting-definition-mini",
@@ -492,9 +728,15 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
-    "writer_options": ["--syntax-definition=mini.syntax"],
+    "writer_options": [
+      "--syntax-definition=mini.syntax"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "local-skylighting-xml-subset", "custom-token-patterns"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "local-skylighting-xml-subset",
+      "custom-token-patterns"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -505,9 +747,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
-    "writer_options": ["--syntax-definition=mini.syntax", "--syntax-definition=mini.syntax"],
+    "writer_options": [
+      "--syntax-definition=mini.syntax",
+      "--syntax-definition=mini.syntax"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "local-skylighting-xml-subset", "repeated-definition-cardinality"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "local-skylighting-xml-subset",
+      "repeated-definition-cardinality"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -518,9 +767,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
-    "writer_options": ["--syntax-definition=mini.syntax", "--syntax-definition=mini-other.syntax"],
+    "writer_options": [
+      "--syntax-definition=mini.syntax",
+      "--syntax-definition=mini-other.syntax"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "local-skylighting-xml-subset", "definition-order-precedence"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "local-skylighting-xml-subset",
+      "definition-order-precedence"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -531,9 +787,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/synthetic-multiple.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-multiple.json",
-    "writer_options": ["--syntax-definition=mini.syntax", "--syntax-definition=other.syntax"],
+    "writer_options": [
+      "--syntax-definition=mini.syntax",
+      "--syntax-definition=other.syntax"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "local-skylighting-xml-subset", "multiple-definition-languages"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "local-skylighting-xml-subset",
+      "multiple-definition-languages"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -544,9 +807,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/synthetic-word-detect.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-word-detect.json",
-    "writer_options": ["--syntax-definition=wordprobe.syntax"],
+    "writer_options": [
+      "--syntax-definition=wordprobe.syntax"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "local-skylighting-xml-subset", "word-detect", "unicode-word-boundaries"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "local-skylighting-xml-subset",
+      "word-detect",
+      "unicode-word-boundaries"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -557,9 +827,16 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/highlighting/synthetic-patterns.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-patterns.json",
-    "writer_options": ["--syntax-definition=patterns.syntax"],
+    "writer_options": [
+      "--syntax-definition=patterns.syntax"
+    ],
     "compare_as": "html",
-    "feature_ids": ["html-code-highlighting", "local-skylighting-xml-subset", "any-char", "detect-two-chars"],
+    "feature_ids": [
+      "html-code-highlighting",
+      "local-skylighting-xml-subset",
+      "any-char",
+      "detect-two-chars"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -571,7 +848,10 @@
     "input": "crates/folio-formats/tests/compat/highlighting/unknown-language.json",
     "json_document": "crates/folio-formats/tests/compat/highlighting/unknown-language.json",
     "compare_as": "html",
-    "feature_ids": ["syntax-highlighting", "unknown-language-fallback"],
+    "feature_ids": [
+      "syntax-highlighting",
+      "unknown-language-fallback"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -583,7 +863,11 @@
     "input": "crates/folio-formats/tests/compat/html/writer/line-break.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/line-break.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "hard-line-break", "html-void-element"],
+    "feature_ids": [
+      "html-writer",
+      "hard-line-break",
+      "html-void-element"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -595,7 +879,13 @@
     "input": "crates/folio-formats/tests/compat/html/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/field-notes.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "real-world-structure", "notes", "tables", "footnote-backlinks"],
+    "feature_ids": [
+      "html-writer",
+      "real-world-structure",
+      "notes",
+      "tables",
+      "footnote-backlinks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -607,7 +897,11 @@
     "input": "crates/folio-formats/tests/compat/bbcode/writer/figure.json",
     "json_document": "crates/folio-formats/tests/compat/bbcode/writer/figure.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "figure", "caption"],
+    "feature_ids": [
+      "html-writer",
+      "figure",
+      "caption"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -619,7 +913,10 @@
     "input": "crates/folio-formats/tests/compat/html/writer/rowspan.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/rowspan.json",
     "compare_as": "html",
-    "feature_ids": ["html-writer", "table-rowspan"],
+    "feature_ids": [
+      "html-writer",
+      "table-rowspan"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -631,10 +928,120 @@
     "input": "crates/folio-formats/tests/compat/html/writer/raw-tex.json",
     "json_document": "crates/folio-formats/tests/compat/html/writer/raw-tex.json",
     "compare_as": "text",
-    "feature_ids": ["html-writer", "unsupported-raw-tex", "lossy-construct"],
+    "feature_ids": [
+      "html-writer",
+      "unsupported-raw-tex",
+      "lossy-construct"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "reference_loss_text": ["unsupported"]
+    "reference_loss_text": [
+      "unsupported"
+    ]
+  },
+  {
+    "id": "html-writer-elements",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "wrapping",
+      "attributes",
+      "media",
+      "task-lists",
+      "notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-elements-unwrapped",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/elements.json",
+    "writer_options": [
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "wrap-none"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-table-grid",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/table-grid.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/table-grid.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "tables",
+      "table-spans",
+      "empty-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-nested-sections",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "merged-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-nested-sections-section-divs-numbered",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/nested-sections.json",
+    "writer_options": [
+      "--section-divs",
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "section-divs",
+      "number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-math",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/math.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/math.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "mathml"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

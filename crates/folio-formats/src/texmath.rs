@@ -152,6 +152,16 @@ pub fn tex_to_mathml(source: &str, kind: MathType) -> Result<String, String> {
     Ok(mathml::document(&tex::parse(source)?, kind, None))
 }
 
+/// Render TeX as a MathML `math` element that carries its source as an
+/// annotation, the form HTML output uses.
+pub fn tex_to_annotated_mathml(source: &str, kind: MathType) -> Result<String, String> {
+    Ok(mathml::document(
+        &tex::parse(source)?,
+        kind,
+        Some(("application/x-tex", source)),
+    ))
+}
+
 /// Render TeX as the MathML formula object OpenDocument packages embed, whose
 /// annotation carries StarMath followed by the TeX source in a comment.
 pub fn tex_to_formula_object(source: &str, kind: MathType) -> Result<String, String> {

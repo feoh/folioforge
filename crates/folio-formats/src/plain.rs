@@ -15,10 +15,21 @@ const RESET: &str = "\x1b[0m";
 
 fn ansi_token_style(kind: TokenKind) -> &'static str {
     match kind {
-        TokenKind::Keyword | TokenKind::ControlFlow => "\x1b[32;1;23;24m",
-        TokenKind::Number => "\x1b[36;22;23;24m",
-        TokenKind::Operator => "\x1b[90;22;23;24m",
+        TokenKind::Keyword | TokenKind::ControlFlow | TokenKind::Import => "\x1b[32;1;23;24m",
+        TokenKind::BuiltIn | TokenKind::Other => "\x1b[32;22;23;24m",
+        TokenKind::Number
+        | TokenKind::BaseN
+        | TokenKind::Float
+        | TokenKind::Character
+        | TokenKind::SpecialChar
+        | TokenKind::String
+        | TokenKind::VerbatimString => "\x1b[36;22;23;24m",
+        TokenKind::Operator | TokenKind::SpecialString => "\x1b[90;22;23;24m",
         TokenKind::Comment => "\x1b[90;22;3;24m",
+        TokenKind::Function | TokenKind::Variable => "\x1b[34;22;23;24m",
+        TokenKind::Attribute | TokenKind::Preprocessor => "\x1b[33;22;23;24m",
+        TokenKind::Type => "\x1b[31;22;23;24m",
+        TokenKind::Alert | TokenKind::Error => "\x1b[91;1;23;24m",
         _ => "\x1b[0m\x1b[22;23;24m",
     }
 }

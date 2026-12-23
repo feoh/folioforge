@@ -1,0 +1,238 @@
+//! Markup under construction, and its layout into lines.
+
+use crate::writer::WrapMode;
+use unicode_width::UnicodeWidthStr;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Piece {
+    /// Characters that stay on one line.
+    Text(String),
+    /// A space that may become a line break.
+    Space,
+    /// A space that `--wrap=preserve` keeps as a line break.
+    SoftBreak,
+    Newline,
+}
+
+/// Serialized HTML that still knows where its lines may break.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Markup {
+    pieces: Vec<Piece>,
+    /// Attributes still to be added to the first element.
+    first_element: Attributes,
+}
+
+pub(crate) type Attributes = Vec<(String, String)>;
+
+impl Markup {
+    /// Start markup whose first element gets additional attributes.
+    pub fn with_first_element(attributes: Attributes) -> Self {
+        Self {
+            pieces: Vec::new(),
+            first_element: attributes,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pieces.is_empty()
+    }
+
+    pub fn space(&mut self) {
+        self.pieces.push(Piece::Space);
+    }
+
+    pub fn soft_break(&mut self) {
+        self.pieces.push(Piece::SoftBreak);
+    }
+
+    pub fn newline(&mut self) {
+        self.pieces.push(Piece::Newline);
+    }
+
+    pub fn append(&mut self, other: Markup) {
+        let mut pieces = other.pieces.into_iter();
+        if let Some(first) = pieces.next() {
+            // Adjacent text must stay one piece: a piece is what fits a line.
+            match first {
+                Piece::Text(text) => self.raw(&text),
+                other => self.pieces.push(other),
+            }
+        }
+        self.pieces.extend(pieces);
+    }
+
+    /// Append markup whose spaces must not break.
+    pub fn raw(&mut self, source: &str) {
+        for (index, line) in source.split('\n').enumerate() {
+            if index > 0 {
+                self.newline();
+            }
+            if line.is_empty() {
+                continue;
+            }
+            if let Some(Piece::Text(text)) = self.pieces.last_mut() {
+                text.push_str(line);
+            } else {
+                self.pieces.push(Piece::Text(line.to_owned()));
+            }
+        }
+    }
+
+    /// Append preformatted markup, whose width does not decide whether the
+    /// line before it breaks.
+    pub fn verbatim(&mut self, source: &str) {
+        self.pieces.push(Piece::Text(String::new()));
+        self.raw(source);
+    }
+
+    /// Append escaped text. Single spaces may break; longer runs may not.
+    pub fn text(&mut self, source: &str) {
+        let mut rest = source;
+        while !rest.is_empty() {
+            let word = rest.find(' ').unwrap_or(rest.len());
+            if word > 0 {
+                self.raw(&escape_text(&rest[..word]));
+                rest = &rest[word..];
+                continue;
+            }
+            let run = rest.len() - rest.trim_start_matches(' ').len();
+            if run == 1 {
+                self.space();
+            } else {
+                self.raw(&rest[..run]);
+            }
+            rest = &rest[run..];
+        }
+    }
+
+    pub fn open(&mut self, name: &str, attributes: &[(String, String)]) {
+        self.tag(name, attributes, ">");
+    }
+
+    pub fn void(&mut self, name: &str, attributes: &[(String, String)]) {
+        self.tag(name, attributes, " />");
+    }
+
+    pub fn close(&mut self, name: &str) {
+        self.raw("</");
+        self.raw(name);
+        self.raw(">");
+    }
+
+    fn tag(&mut self, name: &str, attributes: &[(String, String)], end: &str) {
+        self.raw("<");
+        self.raw(name);
+        let additional = std::mem::take(&mut self.first_element);
+        for (key, value) in attributes.iter().chain(&additional) {
+            self.space();
+            self.raw(&format!("{key}=\"{}\"", escape_attribute(value)));
+        }
+        self.raw(end);
+    }
+
+    /// Lay the markup out in lines of at most `columns` cells where possible.
+    /// The result has no trailing newline.
+    pub fn render(&self, wrap: WrapMode, columns: usize) -> String {
+        let mut output = String::new();
+        let mut column = 0;
+        let mut pieces = self.pieces.iter().peekable();
+        while let Some(piece) = pieces.next() {
+            match piece {
+                Piece::Text(text) => {
+                    output.push_str(text);
+                    column += UnicodeWidthStr::width(text.as_str());
+                }
+                Piece::SoftBreak if wrap == WrapMode::Preserve => {
+                    output.push('\n');
+                    column = 0;
+                }
+                Piece::Space | Piece::SoftBreak => {
+                    if wrap != WrapMode::Auto {
+                        output.push(' ');
+                        column += 1;
+                        continue;
+                    }
+                    let Some(Piece::Text(next)) = pieces.peek() else {
+                        continue;
+                    };
+                    if column == 0 {
+                        continue;
+                    }
+                    if column + 1 + UnicodeWidthStr::width(next.as_str()) > columns {
+                        output.push('\n');
+                        column = 0;
+                    } else {
+                        output.push(' ');
+                        column += 1;
+                    }
+                }
+                Piece::Newline => {
+                    output.push('\n');
+                    column = 0;
+                }
+            }
+        }
+        output.truncate(output.trim_end_matches('\n').len());
+        output
+    }
+}
+
+pub(crate) fn escape_text(source: &str) -> String {
+    let mut escaped = String::with_capacity(source.len());
+    for character in source.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+pub(crate) fn escape_attribute(source: &str) -> String {
+    let mut escaped = String::with_capacity(source.len());
+    for character in source.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Markup;
+    use crate::writer::WrapMode;
+
+    #[test]
+    fn single_spaces_break_and_longer_runs_do_not() {
+        let mut markup = Markup::default();
+        markup.open("p", &[]);
+        markup.text("aaaa bbbb  cccc");
+        markup.space();
+        markup.space();
+        markup.text("dd");
+        markup.close("p");
+        assert_eq!(
+            markup.render(WrapMode::Auto, 9),
+            "<p>aaaa\nbbbb  cccc\ndd</p>"
+        );
+        assert_eq!(
+            markup.render(WrapMode::None, 9),
+            "<p>aaaa bbbb  cccc  dd</p>"
+        );
+    }
+
+    #[test]
+    fn attributes_break_between_but_not_inside() {
+        let mut markup = Markup::default();
+        markup.open("a", &[("title".into(), "x y z".into())]);
+        assert_eq!(markup.render(WrapMode::Auto, 5), "<a\ntitle=\"x y z\">");
+    }
+}

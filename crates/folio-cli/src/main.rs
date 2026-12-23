@@ -1063,6 +1063,21 @@ fn push_syntax_definition(paths: &mut Vec<PathBuf>, path: PathBuf) -> Result<(),
     Ok(())
 }
 
+fn supports_highlighting_options(writer: &str) -> bool {
+    matches!(
+        writer,
+        "html"
+            | "html4"
+            | "html5"
+            | "latex"
+            | "dzslides"
+            | "revealjs"
+            | "s5"
+            | "slideous"
+            | "slidy"
+    )
+}
+
 fn load_syntax_definition(
     path: &Path,
 ) -> Result<folio_formats::highlight::CustomSyntaxDefinition, String> {
@@ -1793,9 +1808,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
     to.1.slide_level = cli.slide_level;
-    if !cli.syntax_definition.is_empty()
-        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
-    {
+    if !cli.syntax_definition.is_empty() && !supports_highlighting_options(&to.0) {
         return Err(format!(
             "--syntax-definition is supported only for HTML and LaTeX writers, not {}",
             to.0
@@ -1808,9 +1821,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
             "--syntax-definition cannot be combined with --listings/idiomatic highlighting".into(),
         );
     }
-    if cli.syntax_highlighting.is_some()
-        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
-    {
+    if cli.syntax_highlighting.is_some() && !supports_highlighting_options(&to.0) {
         return Err(format!(
             "syntax-highlighting options are currently supported only for HTML and LaTeX writers, not {}",
             to.0
