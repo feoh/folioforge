@@ -63,7 +63,7 @@ fn djot_reader_rejects_invalid_utf8_and_unimplemented_extensions() {
     assert!(
         read(b"text\n", options)
             .unwrap_err()
-            .contains("unknown extension")
+            .contains("not implemented")
     );
 }
 

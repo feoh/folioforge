@@ -102,7 +102,14 @@ pub struct CommonMarkReader(pub Profile);
 
 impl CommonMarkReader {
     fn extensions(&self, options: &FormatOptions) -> Result<Extensions, FormatError> {
-        let known = crate::extensions::Extensions::of_reader(profile_name(self.0), options)?;
+        let name = profile_name(self.0);
+        let known = crate::extensions::Extensions::of_reader(name, options)?;
+        if known.has("sourcepos") {
+            return Err(FormatError::new(
+                name,
+                "extension \"sourcepos\" is not implemented by the CommonMark reader",
+            ));
+        }
         Ok(Extensions::new(&known, options))
     }
 }

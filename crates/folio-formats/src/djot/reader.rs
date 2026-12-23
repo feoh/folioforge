@@ -31,8 +31,14 @@ impl Reader for DjotReader {
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let east_asian_line_breaks =
-            Extensions::of_reader("djot", options)?.has("east_asian_line_breaks");
+        let extensions = Extensions::of_reader("djot", options)?;
+        if extensions.has("sourcepos") {
+            return Err(FormatError::new(
+                "djot",
+                "extension \"sourcepos\" is not implemented by the djot reader",
+            ));
+        }
+        let east_asian_line_breaks = extensions.has("east_asian_line_breaks");
         if source.len() > MAX_SOURCE_BYTES {
             return Err(FormatError::new("djot", "input exceeds the 32 MiB limit"));
         }

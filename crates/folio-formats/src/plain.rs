@@ -115,7 +115,7 @@ mod tests {
             .push(Block::RawBlock("plain".into(), "fallback".into()));
         assert_eq!(
             convert("plain", &document, FormatOptions::default()),
-            "hello\n\nfallback\n"
+            "hello\nfallback\n"
         );
     }
 

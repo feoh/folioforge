@@ -188,9 +188,15 @@ fn extension_on_off_cases_match_pandoc_3_14() {
 }
 
 #[test]
-fn raw_tex_is_rejected_rather_than_silently_ignored() {
-    let error = read(b"\\emph{x}\n", &options(&[("raw_tex", true)])).unwrap_err();
-    assert!(error.contains("raw_tex"), "{error}");
+fn raw_tex_keeps_commands_and_unknown_extensions_are_rejected() {
+    let document = read(b"a \\emph{x}\n", &options(&[("raw_tex", true)])).unwrap();
+    let [Block::Para(inlines)] = document.blocks.as_slice() else {
+        panic!("{:?}", document.blocks);
+    };
+    assert_eq!(
+        inlines.last(),
+        Some(&Inline::RawInline("latex".into(), "\\emph{x}".into()))
+    );
     let error = read(b"x\n", &options(&[("bogus", true)])).unwrap_err();
     assert!(error.contains("bogus"), "{error}");
 }
