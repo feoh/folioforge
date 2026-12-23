@@ -569,7 +569,7 @@ impl OrderedListCounter {
     }
 }
 
-fn roman(mut value: i64) -> String {
+pub(crate) fn roman(mut value: i64) -> String {
     if value <= 0 || value > 3999 {
         return value.to_string();
     }

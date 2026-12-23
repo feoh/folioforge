@@ -143,7 +143,7 @@ pub(in crate::rst) fn link(label: Vec<Inline>, url: String) -> Inline {
 }
 
 /// Pandoc's `escapeURI`.
-pub(in crate::rst) fn escape_uri(text: &str) -> String {
+pub(crate) fn escape_uri(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         if is_space(ch) || "<>|\"{}[]^`".contains(ch) {
@@ -385,7 +385,7 @@ fn known_scheme(scheme: &str) -> bool {
 }
 
 /// Pandoc's `isURI`: an absolute URI with a known scheme.
-pub(in crate::rst) fn is_uri(text: &str) -> bool {
+pub(crate) fn is_uri(text: &str) -> bool {
     let escaped = escape_uri(text);
     let Some((scheme, rest)) = escaped.split_once(':') else {
         return false;
