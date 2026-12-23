@@ -68,7 +68,7 @@ pub(crate) fn unformatted_label(inlines: &[Inline]) -> Option<String> {
     for inline in inlines {
         match inline {
             Inline::Str(text) => label.push_str(text),
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak => label.push(' '),
+            Inline::Space | Inline::SoftBreak => label.push(' '),
             _ => return None,
         }
     }

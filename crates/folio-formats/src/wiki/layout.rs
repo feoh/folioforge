@@ -13,6 +13,13 @@ enum Gap {
     Blank,
 }
 
+/// A place in the output; see [`Layout::chomp`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Mark {
+    length: usize,
+    gap: Gap,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Layout {
     output: String,
@@ -50,22 +57,33 @@ impl Layout {
         self.gap = Gap::Blank;
     }
 
-    /// Current end of the output, for a later [`Self::chomp`].
-    pub(crate) fn position(&self) -> usize {
-        self.output.len()
+    /// The current place, for a later [`Self::chomp`].
+    pub(crate) fn mark(&self) -> Mark {
+        Mark {
+            length: self.output.len(),
+            gap: self.gap,
+        }
     }
 
-    /// Drop pending breaks and any line ends written since `start`.
-    pub(crate) fn chomp(&mut self, start: usize) {
+    pub(crate) fn has_text_since(&self, mark: Mark) -> bool {
+        self.output.len() > mark.length
+    }
+
+    /// Drop the breaks requested and the line ends written after the last text
+    /// since `mark`.
+    pub(crate) fn chomp(&mut self, mark: Mark) {
+        if !self.has_text_since(mark) {
+            self.gap = mark.gap;
+            return;
+        }
         self.gap = Gap::None;
-        while self.output.len() > start && self.output.ends_with('\n') {
+        while self.has_text_since(mark) && self.output.ends_with('\n') {
             self.output.pop();
         }
     }
 
     pub(crate) fn finish(mut self) -> String {
-        self.gap = Gap::None;
-        self.chomp(0);
+        self.chomp(Mark::default());
         self.output
     }
 
@@ -113,11 +131,16 @@ mod tests {
     fn chomp_keeps_text_before_its_start() {
         let mut layout = Layout::default();
         layout.text("x\n");
-        let start = layout.position();
+        let start = layout.mark();
         layout.text("y\n\n");
         layout.blank();
         layout.chomp(start);
         layout.text("z");
-        assert_eq!(layout.finish(), "x\nyz");
+        layout.space();
+        let empty = layout.mark();
+        layout.blank();
+        layout.chomp(empty);
+        layout.text("w");
+        assert_eq!(layout.finish(), "x\nyz w");
     }
 }

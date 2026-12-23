@@ -7,7 +7,7 @@
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::wiki::grid::{SectionGrid, column_alignment};
 use crate::wiki::html::{add_style, attributes, escape};
-use crate::wiki::languages::is_highlighted;
+use crate::wiki::languages::highlighted_language;
 use crate::wiki::layout::Layout;
 use crate::wiki::{
     curly_quotes, is_autolink, is_uri, page_target, pixels, stringify, unformatted_label,
@@ -79,9 +79,9 @@ const LINE_START_MARKUP: [char; 4] = ['*', '#', ':', ';'];
 
 impl Renderer {
     fn blocks(&mut self, blocks: &[Block]) {
-        let start = self.out.position();
+        let start = self.out.mark();
         for block in blocks {
-            if self.out.position() > start {
+            if self.out.has_text_since(start) {
                 self.out.line();
             }
             self.block(block);
@@ -91,7 +91,7 @@ impl Renderer {
     /// Blocks that sit directly between two pieces of markup.
     fn enclosed(&mut self, open: &str, blocks: &[Block], close: &str) {
         self.out.text(open);
-        let start = self.out.position();
+        let start = self.out.mark();
         self.blocks(blocks);
         self.out.chomp(start);
         self.out.text(close);
@@ -140,7 +140,7 @@ impl Renderer {
             }
             Block::BlockQuote(children) => {
                 self.out.text("<blockquote>");
-                let start = self.out.position();
+                let start = self.out.mark();
                 self.blocks(children);
                 self.out.chomp(start);
                 self.out.line();
@@ -190,7 +190,7 @@ impl Renderer {
     }
 
     fn code_block(&mut self, attr: &Attr, code: &str) {
-        let Some(language) = attr.classes.iter().find(|class| is_highlighted(class)) else {
+        let Some(language) = highlighted_language(attr) else {
             let class = if attr.classes.is_empty() {
                 String::new()
             } else {
@@ -360,7 +360,7 @@ impl Renderer {
                 }
                 self.out.space();
                 if let Some(cell) = placed.cell {
-                    let start = self.out.position();
+                    let start = self.out.mark();
                     self.blocks(&cell.blocks);
                     self.out.chomp(start);
                 }

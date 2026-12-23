@@ -1,5 +1,7 @@
 //! Languages the reference passes on to MediaWiki and XWiki code markup.
 
+use folio_core::model::Attr;
+
 /// Class names, sorted for binary search. Recovered by giving the pinned
 /// executable one code block per candidate name; the match is case-sensitive.
 #[rustfmt::skip]
@@ -79,8 +81,14 @@ const LANGUAGES: &[&str] = &[
     "yaml", "yaml+jinja", "zephir",
 ];
 
-pub(crate) fn is_highlighted(class: &str) -> bool {
-    LANGUAGES.binary_search(&class).is_ok()
+/// The language of a code element; the alphabetically first when several
+/// classes name one.
+pub(crate) fn highlighted_language(attr: &Attr) -> Option<&str> {
+    attr.classes
+        .iter()
+        .map(String::as_str)
+        .filter(|class| LANGUAGES.binary_search(class).is_ok())
+        .min()
 }
 
 #[cfg(test)]
@@ -88,7 +96,14 @@ mod tests {
     #[test]
     fn languages_are_sorted() {
         assert!(super::LANGUAGES.is_sorted());
-        assert!(super::is_highlighted("c++"));
-        assert!(!super::is_highlighted("Python"));
+        let language = |classes: &[&str]| {
+            let attr = folio_core::model::Attr {
+                classes: classes.iter().map(|class| (*class).to_owned()).collect(),
+                ..folio_core::model::Attr::empty()
+            };
+            super::highlighted_language(&attr).map(str::to_owned)
+        };
+        assert_eq!(language(&["ruby", "foo", "c++"]).as_deref(), Some("c++"));
+        assert_eq!(language(&["Python"]), None);
     }
 }

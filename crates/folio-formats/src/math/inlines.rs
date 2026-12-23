@@ -74,7 +74,6 @@ pub(crate) fn tex_to_inlines(source: &str) -> Option<Vec<Inline>> {
 enum End<'a> {
     Input,
     Brace,
-    Right,
     Environment(&'a str),
 }
 
@@ -149,7 +148,6 @@ impl Parser {
             let finished = match end {
                 End::Input => self.peek().is_none(),
                 End::Brace => self.take('}'),
-                End::Right => self.at_command("right"),
                 End::Environment(name) => {
                     self.at_command("end") && {
                         if self.braced_source()? != name {
