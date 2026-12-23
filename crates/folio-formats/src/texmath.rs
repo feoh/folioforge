@@ -14,9 +14,11 @@ mod tex;
 mod tex_writer;
 pub(crate) mod typst;
 mod typst_names;
+mod typst_reader;
 
 pub(crate) use eqn::tex_to_eqn;
 pub use mathml_reader::{MathmlNode, mathml_to_tex};
+pub(crate) use typst_reader::content_to_tex;
 
 use folio_core::model::{Inline, MathType};
 
