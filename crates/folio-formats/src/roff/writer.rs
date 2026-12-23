@@ -425,7 +425,9 @@ impl<'a> Roff<'a> {
                 .above(first)
                 .above(rest);
         }
-        let content = self.blocks(item);
+        let (first, rest) = item.split_at(item.len().min(1));
+        let first = self.blocks(first);
+        let content = first.above(self.blocks(rest));
         Doc::from(format!("\\(bu .RS {columns}"))
             .above(content)
             .above(".RE")
@@ -492,7 +494,7 @@ impl<'a> Roff<'a> {
         if self.is_man() {
             let term = self.line(term);
             let blocks: Vec<Block> = definitions.iter().flatten().cloned().collect();
-            let mut result = Doc::from(".TP").above(term);
+            let mut result = Doc::from(".TP").above(term.nowrap());
             if let Some((first, rest)) = blocks.split_first() {
                 let first = match first {
                     Block::Plain(inlines) | Block::Para(inlines) => self.sentences(inlines),
@@ -708,6 +710,7 @@ impl<'a> Roff<'a> {
         let is_invisible = |inline: &Inline| match inline {
             Inline::Span(_, children) => children.is_empty(),
             Inline::Str(text) => text.is_empty(),
+            Inline::RawInline(format, _) => format != "man",
             _ => false,
         };
         let lead = inlines
@@ -915,7 +918,7 @@ impl<'a> Roff<'a> {
         let fallback =
             |mark: &str| Doc::text(&self.escape(&format!("{mark}{}{mark}", source.trim())));
         if !self.is_man() {
-            return match crate::texmath::tex_to_eqn(source) {
+            return match crate::texmath::tex_to_eqn(source, is_display) {
                 Ok(formula) if is_display => Doc::cr()
                     .then(".EQ")
                     .above(Doc::text(&formula))

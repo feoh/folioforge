@@ -767,7 +767,9 @@ fn escape(source: &str, around: Surroundings, spell: bool) -> String {
                 None => !around.before_space,
             },
             ':' => {
-                (index == 0 && around.colon_opens) || next.is_some_and(|next| !next.is_whitespace())
+                (index == 0 && around.colon_opens)
+                    || index > 0 && chars[index - 1] == ']'
+                    || next.is_some_and(|next| !next.is_whitespace())
             }
             '-' => next == Some('-'),
             '.' => next == Some('.') && chars.get(index + 2) == Some(&'.'),

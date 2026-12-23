@@ -546,9 +546,7 @@ impl State<'_> {
                 '\u{2014}' if self.special_strings || self.smart => out.push_str("---"),
                 '\u{2013}' if self.special_strings || self.smart => out.push_str("--"),
                 '\u{ad}' if self.special_strings => out.push_str("\\-"),
-                '\u{2019}' if self.special_strings || self.smart || self.smart_quotes => {
-                    out.push('\'');
-                }
+                '\u{2019}' if self.special_strings || self.smart => out.push('\''),
                 _ => out.push(ch),
             }
         }
@@ -591,44 +589,37 @@ impl State<'_> {
                 whole.push(space());
             }
             whole.push(format!("@{}", citation.id));
-            let mut suffix = citation.suffix.clone();
-            if crate::csl::has_locator(&suffix) {
-                // Org needs neither the comma nor the braces of a locator.
-                for mark in [',', '{', '}'] {
-                    remove_mark(&mut suffix, mark);
+            let suffix = match crate::csl::org_locator(&citation.suffix) {
+                Some((locator, rest)) => {
+                    if !locator.is_empty() {
+                        whole.push(space());
+                        whole.push(locator);
+                    }
+                    rest
                 }
-            }
+                None => {
+                    let mut suffix = citation.suffix.clone();
+                    let is_joined = match suffix.first() {
+                        Some(Inline::Space | Inline::SoftBreak) | None => true,
+                        Some(Inline::Str(text)) => {
+                            text.starts_with(|ch: char| ch.is_ascii_punctuation() || !ch.is_ascii())
+                        }
+                        Some(_) => false,
+                    };
+                    if !is_joined {
+                        suffix.splice(..0, [Inline::Str(",".into()), Inline::Space]);
+                    }
+                    suffix
+                }
+            };
             let suffix = trim_empty(&suffix);
             if !suffix.is_empty() {
                 whole.push(space());
-                let mut suffix = self.inlines(suffix);
-                suffix.replace_in_text("\u{a0}", " ");
-                whole.push(suffix);
+                whole.push(self.inlines(suffix));
             }
         }
         whole.push("]");
         whole
-    }
-}
-
-/// Remove a mark once. A comma or opening brace has to start the suffix.
-fn remove_mark(suffix: &mut [Inline], mark: char) {
-    for inline in suffix {
-        match inline {
-            Inline::Str(text) => {
-                if mark == '}' || text.starts_with(mark) {
-                    if let Some(at) = text.find(mark) {
-                        text.remove(at);
-                        return;
-                    }
-                } else if !text.is_empty() {
-                    return;
-                }
-            }
-            Inline::Space | Inline::SoftBreak => {}
-            _ if mark != '}' => return,
-            _ => {}
-        }
     }
 }
 
