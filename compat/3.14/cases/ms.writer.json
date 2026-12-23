@@ -500,5 +500,6 @@
       "ms-writer",
       "aligned-spans"
     ]
-  }
+  },
+  {"id": "ms-writer-embedded-requests-fragment", "reader": "json", "writer": "ms", "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "compare_as": "text", "feature_ids": ["ms-writer", "request-escaping"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

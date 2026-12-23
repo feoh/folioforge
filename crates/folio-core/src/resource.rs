@@ -468,6 +468,11 @@ impl ConversionContext {
                 denied = true;
                 continue;
             }
+            // Opening a named pipe would wait for a writer.
+            if !canonical.is_file() {
+                last_error = Some("resource is not a regular file".to_owned());
+                continue;
+            }
             if let Some(asset) = self.cache.get(&canonical) {
                 return Ok(ResolvedResource::Embedded {
                     asset: asset.clone(),

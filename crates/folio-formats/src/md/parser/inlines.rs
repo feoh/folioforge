@@ -224,7 +224,7 @@ impl Parser<'_> {
         }
         if self.quote == QuoteContext::Double
             || self.source.last_word == self.source.pos - 1
-            || self.peek().is_none_or(char::is_whitespace)
+            || self.peek().is_none_or(scan::is_space)
         {
             return false;
         }
@@ -258,7 +258,7 @@ impl Parser<'_> {
         let next = self.peek();
         if self.quote == QuoteContext::Single
             || self.source.last_word == start - 1
-            || next.is_none_or(|ch| ch.is_whitespace() || ch == '\'')
+            || next.is_none_or(|ch| scan::is_space(ch) || ch == '\'')
             || self
                 .source
                 .failed
@@ -425,7 +425,7 @@ impl Parser<'_> {
         let result = self.deeper(|parser| {
             let mut inlines = Vec::new();
             loop {
-                let blank = parser.peek().is_none_or(char::is_whitespace);
+                let blank = parser.peek().is_none_or(scan::is_space);
                 if parser.rest().starts_with(close) && (allow_empty || !inlines.is_empty()) {
                     let raw = &parser.source.text[start..parser.source.pos];
                     if !spaces && has_blank(raw) {
@@ -454,7 +454,7 @@ impl Parser<'_> {
         let rest = self.rest();
         if self.ext.strikeout
             && let Some(after) = rest.strip_prefix("~~")
-            && after.starts_with(|ch: char| !ch.is_whitespace() && ch != '~')
+            && after.starts_with(|ch: char| !scan::is_space(ch) && ch != '~')
         {
             self.source.pos += 2;
             if let Some(inlines) = self.delimited(Construct::Strikeout, "~~", true, false) {
@@ -514,7 +514,7 @@ impl Parser<'_> {
     fn mark(&mut self, out: &mut Vec<Inline>) -> bool {
         let start = self.source.pos;
         if !self.rest().starts_with("==")
-            || self.rest()[2..].starts_with(|ch: char| ch.is_whitespace() || ch == '=')
+            || self.rest()[2..].starts_with(|ch: char| scan::is_space(ch) || ch == '=')
         {
             return false;
         }
@@ -642,7 +642,7 @@ impl Parser<'_> {
             return None;
         }
         let start = at + 1;
-        if text[start..].starts_with(|ch: char| ch.is_whitespace() || ch == '$') {
+        if text[start..].starts_with(|ch: char| scan::is_space(ch) || ch == '$') {
             return None;
         }
         let mut pos = start;
@@ -668,7 +668,7 @@ impl Parser<'_> {
                 }
                 '$' if text_group.is_none() => {
                     let before = text[..pos].chars().next_back();
-                    if before.is_some_and(char::is_whitespace)
+                    if before.is_some_and(scan::is_space)
                         || text[pos + 1..].starts_with(|ch: char| ch.is_ascii_digit())
                     {
                         return None;
@@ -1144,7 +1144,7 @@ impl Parser<'_> {
                                 .then(|| (body[..index].to_owned(), at + 1 + index + 1));
                         }
                     }
-                    ch if ch.is_whitespace() => return None,
+                    ch if scan::is_space(ch) => return None,
                     _ => {}
                 }
             }
@@ -1304,7 +1304,7 @@ impl Parser<'_> {
             let prefix = part[..at - usize::from(suppressed)].to_owned();
             let (id, end) = self.nested(part.to_owned(), |parser| parser.citation_key(at + 1))?;
             let suffix = part[end..].to_owned();
-            let spaced = suffix.starts_with(char::is_whitespace);
+            let spaced = suffix.starts_with(scan::is_space);
             let mut suffix_inlines = self.nested_inlines(suffix);
             suffix_inlines = sequence::trim(suffix_inlines);
             if spaced && !suffix_inlines.is_empty() {
@@ -1403,7 +1403,7 @@ impl Parser<'_> {
             return false;
         }
         let rest = self.rest();
-        let line = &rest[..rest.find(char::is_whitespace).unwrap_or(rest.len())];
+        let line = &rest[..rest.find(scan::is_space).unwrap_or(rest.len())];
         if line.contains('@')
             && let Some(length) = email_length(line)
         {
@@ -1536,7 +1536,7 @@ impl Parser<'_> {
 fn has_blank(text: &str) -> bool {
     let mut escaped = false;
     text.chars().any(|ch| {
-        let blank = ch.is_whitespace() && !escaped;
+        let blank = scan::is_space(ch) && !escaped;
         escaped = ch == '\\' && !escaped;
         blank
     })
@@ -1572,9 +1572,7 @@ fn text_inlines(text: &str) -> Vec<Inline> {
             at += blank;
             continue;
         }
-        let length = text[at..]
-            .find(char::is_whitespace)
-            .unwrap_or(text.len() - at);
+        let length = text[at..].find(scan::BLANK).unwrap_or(text.len() - at);
         sequence::text(&mut out, &text[at..at + length]);
         at += length;
     }
@@ -1613,7 +1611,7 @@ fn split_first_citation(body: &str) -> (&str, Option<&str>) {
 
 /// `<uri>` or `<address@host>`: the link and the source length.
 fn autolink(text: &str) -> Option<(Inline, usize)> {
-    let end = text.find(|ch: char| ch == '>' || ch.is_whitespace())?;
+    let end = text.find(|ch: char| ch == '>' || scan::is_space(ch))?;
     let body = &text[1..end];
     let length = end + 1;
     if !text[end..].starts_with('>') || body.is_empty() {

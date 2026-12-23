@@ -1,0 +1,206 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Pier\n.so title.txt"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "log-book"
+      }
+     ]
+    }
+   ]
+  },
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Ada\n.so author.txt"
+      }
+     ]
+    }
+   ]
+  },
+  "header": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "H-1"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Head\n.so head.txt"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "tide\n.so para.txt"
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "tide\n'so quote.txt"
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "tide\r\n.so crlf.txt"
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Code",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      "code\n.so code.txt"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "\n.so emph.txt"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "w"
+    },
+    {
+     "t": "Note",
+     "c": [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "n\n.so note.txt"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "t": "DefinitionList",
+   "c": [
+    [
+     [
+      {
+       "t": "Str",
+       "c": "term\n.so term.txt"
+      }
+     ],
+     [
+      [
+       {
+        "t": "Plain",
+        "c": [
+         {
+          "t": "Str",
+          "c": "d\n.so def.txt"
+         }
+        ]
+       }
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "t": "LineBlock",
+   "c": [
+    [
+     {
+      "t": "Str",
+      "c": "l\n.so line.txt"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "BulletList",
+   "c": [
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Str",
+        "c": "i\n.so item.txt"
+       }
+      ]
+     }
+    ]
+   ]
+  }
+ ]
+}
