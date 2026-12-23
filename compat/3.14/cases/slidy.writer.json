@@ -138,5 +138,83 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-empty-document",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/common/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/common/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "empty-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-survey-default-level",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/survey.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/survey.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "slide-level",
+      "horizontal-rule",
+      "nested-headings",
+      "speaker-notes",
+      "cross-slide-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-survey-level-3",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/survey.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/survey.json",
+    "writer_options": [
+      "--slide-level=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "slide-level",
+      "horizontal-rule",
+      "nested-headings",
+      "speaker-notes",
+      "cross-slide-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "slidy-writer-survey-level-1",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/slides/survey.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/survey.json",
+    "writer_options": [
+      "--slide-level=1"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "slidy-writer",
+      "slide-level",
+      "horizontal-rule",
+      "nested-headings",
+      "speaker-notes",
+      "cross-slide-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

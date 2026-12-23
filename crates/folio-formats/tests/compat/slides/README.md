@@ -8,3 +8,5 @@ compares output byte for byte with pinned Pandoc 3.14.
 - `mixed.json`: columns, a rule slide, notes and code in one deck.
 - `incremental.json`: lists revealed item by item, and what switches that.
 - `attributes.json`: slide, fragment, image and link attributes.
+- `survey.json`: nested headings, a rule, notes and links between slides, for
+  the default and explicit slide levels. PPTX and Beamer cases use it too.

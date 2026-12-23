@@ -141,5 +141,103 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-empty-document",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/common/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/common/writer/empty.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer",
+      "empty-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-survey-default-level",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/slides/survey.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/survey.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer",
+      "slide-level",
+      "horizontal-rule",
+      "nested-headings",
+      "speaker-notes",
+      "cross-slide-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-survey-level-3",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/slides/survey.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/survey.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx",
+      "--slide-level=3"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer",
+      "slide-level",
+      "horizontal-rule",
+      "nested-headings",
+      "speaker-notes",
+      "cross-slide-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-survey-level-1",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/slides/survey.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/survey.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx",
+      "--slide-level=1"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer",
+      "slide-level",
+      "horizontal-rule",
+      "nested-headings",
+      "speaker-notes",
+      "cross-slide-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

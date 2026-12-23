@@ -39,7 +39,6 @@ Observed with pinned Pandoc 3.14.
   document; Pandoc's stays random.
 - **`abstract-title`** follows the document's language from Folioforge's own list
   of translations, which can differ from Pandoc's in some languages.
-- **Custom templates.** `--template` is rejected for the EPUB formats.
 - **Remote media** are never fetched. As in Pandoc without a network, a missing
   file keeps its address with `../` in front.
 - **Headings with a `role`** become section elements in Pandoc's HTML even without
@@ -53,3 +52,5 @@ Observed with pinned Pandoc 3.14.
 - A table that is itself marked as a footnote loses its content; Pandoc keeps part
   of it.
 - Pandoc warns about references to missing notes; Folioforge does not.
+- A cut-off archive is refused with the same exit status but other words: Pandoc
+  says `not enough bytes`, Folioforge that the end of the directory is missing.

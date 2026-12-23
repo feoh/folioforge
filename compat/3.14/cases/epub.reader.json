@@ -634,5 +634,38 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-ordinary-handbook",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/handbook.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/handbook.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "cover-image",
+      "cross-chapter-links",
+      "media",
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-cut-off-archive-error",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/cut-off.epub",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "epub-truncated-input-error"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
