@@ -349,7 +349,7 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
             ));
         }
     }
-    patterns.sort_by(|a, b| b.text.len().cmp(&a.text.len()));
+    patterns.sort_by_key(|pattern| std::cmp::Reverse(pattern.text.len()));
     Ok(CustomSyntaxDefinition {
         name,
         extensions,

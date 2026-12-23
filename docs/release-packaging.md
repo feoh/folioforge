@@ -10,7 +10,7 @@ The package smoke workflow stages three native targets:
 | `folioforge-macos-arm64` | macOS 15, `aarch64-apple-darwin` | `.tar.gz` |
 | `folioforge-windows-x64` | `x86_64-pc-windows-msvc` | `.zip` |
 
-Each archive contains the `folioforge` executable, this README, the MIT and Apache-2.0 license texts, `LICENSES.md`, the operating documentation, and a target-filtered CycloneDX 1.6 SBOM. The workflow publishes SHA-256 files for both the archive and the standalone SBOM. It builds with Rust 1.92.0, `Cargo.lock` and `--locked`; tar packages have sorted paths, fixed timestamps/ownership and deterministic gzip headers, while ZIP packages use sorted paths, fixed timestamps and stored entries. Pandoc and Haskell are not bundled and are not runtime dependencies.
+Each archive contains the `folioforge` executable, this README, the MIT and Apache-2.0 license texts, `LICENSES.md`, the operating documentation, and a target-filtered CycloneDX 1.6 SBOM. The workflow publishes SHA-256 files for both the archive and the standalone SBOM. It builds with the exact Rust version in `rust-toolchain.toml`, `Cargo.lock` and `--locked`; tar packages have sorted paths, fixed timestamps/ownership and deterministic gzip headers, while ZIP packages use sorted paths, fixed timestamps and stored entries. Pandoc and Haskell are not bundled and are not runtime dependencies.
 
 These are staged CI artifacts, not signed or published releases. From the workflow run's **Artifacts** section, download the artifact for your OS and architecture. On Linux, verify and extract with:
 

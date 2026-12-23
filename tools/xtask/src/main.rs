@@ -161,6 +161,8 @@ struct Case {
     writer_options: Vec<String>,
     normalization_exceptions: Vec<String>,
     pandoc_data_dirs: Vec<PathBuf>,
+    /// PDF engines this case applies to; empty means every engine.
+    pdf_engines: Vec<String>,
     expected_exit: i32,
     candidate_exit: Option<i32>,
     expected_errors: Vec<String>,
@@ -504,6 +506,10 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 writer_options,
                 normalization_exceptions,
                 pandoc_data_dirs,
+                pdf_engines: match row.get("pdf_engines") {
+                    None => Vec::new(),
+                    Some(_) => strings("pdf_engines")?,
+                },
                 expected_exit: row
                     .get("expected_exit")
                     .and_then(Value::as_i64)
@@ -1135,6 +1141,20 @@ fn pdf_engine_ready(config: &Config) -> bool {
         })
 }
 
+/// Whether a case applies to the selected PDF engine. Cases for options that
+/// only some engines accept name those engines.
+fn case_supports_engine(engines: &[String], selected: Option<&Path>) -> bool {
+    engines.is_empty()
+        || selected
+            .and_then(Path::file_stem)
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|stem| {
+                engines
+                    .iter()
+                    .any(|engine| engine.eq_ignore_ascii_case(stem))
+            })
+}
+
 fn ensure_matrix_gate(failed: usize) -> Result<(), String> {
     if failed == 0 {
         Ok(())
@@ -1665,6 +1685,14 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             ));
         }
         for case in selected {
+            if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
+                println!(
+                    "SKIP {}: applies only to {}",
+                    case.id,
+                    case.pdf_engines.join(", ")
+                );
+                continue;
+            }
             run_case(&config, &home, &scratch, case, command)?;
         }
         return Ok(());
@@ -1724,6 +1752,15 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 (
                     "conditional_unavailable",
                     Some("PDF engine and inspection tools must be selected".to_owned()),
+                    None,
+                )
+            } else if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
+                (
+                    "conditional_unavailable",
+                    Some(format!(
+                        "case applies only to {}",
+                        case.pdf_engines.join(", ")
+                    )),
                     None,
                 )
             } else {
@@ -2050,11 +2087,14 @@ fn main() {
 mod tests {
     use super::{
         Config, Scratch, Shard, Strict, Value, apply_normalization_exceptions, base_format,
-        compare, compare_json, compare_text, ensure_matrix_gate, json_difference, matrix_report,
-        pdf_engine_ready, reference_pairs, shard_for, spec_matches,
+        case_supports_engine, compare, compare_json, compare_text, ensure_matrix_gate,
+        json_difference, matrix_report, pdf_engine_ready, reference_pairs, shard_for, spec_matches,
     };
     use std::process::Command;
-    use std::{ffi::OsString, path::PathBuf};
+    use std::{
+        ffi::OsString,
+        path::{Path, PathBuf},
+    };
 
     #[test]
     fn docx_timestamp_exception_changes_only_created_and_modified_text() {
@@ -2091,6 +2131,24 @@ mod tests {
         std::fs::write(tools.join("pdftotext"), b"tool").unwrap();
         std::fs::write(tools.join("pdfinfo"), b"tool").unwrap();
         assert!(pdf_engine_ready(&config));
+    }
+
+    #[test]
+    fn engine_specific_cases_run_only_on_named_engines() {
+        let engines = ["pdflatex".to_owned(), "xelatex".to_owned()];
+        assert!(case_supports_engine(
+            &engines,
+            Some(Path::new("/usr/bin/pdflatex"))
+        ));
+        assert!(!case_supports_engine(
+            &engines,
+            Some(Path::new("/usr/bin/context"))
+        ));
+        assert!(!case_supports_engine(&engines, None));
+        assert!(case_supports_engine(
+            &[],
+            Some(Path::new("/usr/bin/context"))
+        ));
     }
 
     #[test]

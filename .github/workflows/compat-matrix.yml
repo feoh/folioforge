@@ -19,8 +19,8 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
       - name: Fetch locked dependencies
         run: cargo fetch --locked
       - name: Build Folioforge and compatibility runner
@@ -65,8 +65,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
       - name: Fetch locked dependencies
         run: cargo fetch --locked
       - name: Build report aggregator

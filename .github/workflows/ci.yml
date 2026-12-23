@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+# Let a started run finish, but keep only the newest waiting one, so a burst of
+# pushes does not queue more hosted macOS jobs than GitHub can assign.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   pdf-engine-validation:
     name: PDF engine routes
@@ -38,8 +44,8 @@ jobs:
           tar -xJf "$archive" --strip-components=1 -C "$RUNNER_TEMP/typst"
           echo "$RUNNER_TEMP/typst" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/typst/typst" --version
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
       - name: Fetch Rust dependencies
         run: cargo fetch --locked
       - name: Build Folioforge and the compatibility runner
@@ -130,8 +136,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
       - name: Fetch dependencies
         run: cargo fetch --locked
       - name: Build adapter safety harness
@@ -184,10 +190,8 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
       - name: Fetch dependencies and verify lockfile
         run: cargo fetch --locked
       - name: Check formatting
