@@ -10,6 +10,12 @@
 /// so hostile documents cannot exhaust the stack.
 pub(super) const MAX_NESTING: usize = 256;
 
+/// Rule attempts allowed before reading stops with an error. Unclosed blocks
+/// make the reference grammar exponential; it does not finish on such input.
+fn step_budget(length: usize) -> u64 {
+    2_000_000 + 1_000 * length as u64
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum JiraBlock {
     Para(Vec<JiraInline>),
@@ -153,6 +159,7 @@ pub(super) struct Parser {
     pub(super) flags: Flags,
     pub(super) preserve_tabs: bool,
     pub(super) depth: usize,
+    steps_left: u64,
     /// Memoized inline construct attempts keyed by position, construct and flags.
     pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, Flags, JiraInline)>>,
     /// Positions of possible closing delimiters, built on first use per
@@ -165,13 +172,14 @@ pub(super) struct Parser {
 
 /// Parse a Jira document. Unparsable trailing content is dropped, as in the
 /// reference reader.
-pub(super) fn parse_document(source: &str, preserve_tabs: bool) -> Vec<JiraBlock> {
+pub(super) fn parse_document(source: &str, preserve_tabs: bool) -> Result<Vec<JiraBlock>, String> {
     let mut parser = Parser {
         chars: source.replace("\r\n", "\n").chars().collect(),
         pos: 0,
         flags: Flags::default(),
         preserve_tabs,
         depth: 0,
+        steps_left: step_budget(source.len()),
         memo: std::collections::HashMap::new(),
         non_str_end: None,
         closers: std::collections::HashMap::new(),
@@ -187,7 +195,10 @@ pub(super) fn parse_document(source: &str, preserve_tabs: bool) -> Vec<JiraBlock
             None => break,
         }
     }
-    blocks
+    if parser.steps_left == 0 {
+        return Err("the source needs too much backtracking".into());
+    }
+    Ok(blocks)
 }
 
 const BLOCK_NAMES: [&str; 5] = ["code", "color", "noformat", "panel", "quote"];
@@ -296,6 +307,10 @@ impl Parser {
 
     /// Run `parse`, restoring the position when it fails.
     pub(super) fn attempt<T>(&mut self, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
+        self.steps_left = self.steps_left.saturating_sub(1);
+        if self.steps_left == 0 {
+            return None;
+        }
         let start = self.pos;
         let non_str_end = self.non_str_end;
         let result = parse(self);
