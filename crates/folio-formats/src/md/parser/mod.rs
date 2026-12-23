@@ -198,6 +198,8 @@ struct Parser<'o> {
     nested: usize,
     in_list_item: bool,
     in_note: bool,
+    /// Treat every reference as undefined, as automatic identifiers do.
+    unresolved: bool,
     /// Citations here belong to the enclosing inline note.
     in_inline_note: bool,
     links_allowed: bool,
@@ -278,6 +280,7 @@ impl<'o> Parser<'o> {
             nested: 0,
             in_list_item: false,
             in_note: false,
+            unresolved: false,
             in_inline_note: false,
             links_allowed: true,
             quote: QuoteContext::None,
@@ -322,7 +325,9 @@ impl<'o> Parser<'o> {
 
     /// Whether only blanks separate `at` from the end of its line.
     fn blank_at(&self, at: usize) -> bool {
-        at < self.source.text.len() && self.source.text[at..self.line_end(at)].trim().is_empty()
+        at < self.source.text.len() && self.source.text[at..self.line_end(at)]
+                .trim_matches(scan::BLANK)
+                .is_empty()
     }
 
     /// First position after any blank lines starting at `at`.
@@ -413,6 +418,9 @@ impl<'o> Parser<'o> {
     }
 
     fn find_link(&mut self, label: &str) -> Option<(Attr, Target)> {
+        if self.unresolved {
+            return None;
+        }
         let key = scan::normalize_label(label);
         if let Some(link) = self.definitions().links.get(&key) {
             return Some((link.attr.clone(), link.target.clone()));
@@ -440,6 +448,15 @@ impl<'o> Parser<'o> {
 
     fn register_heading(&mut self, attr: &mut Attr, inlines: &[Inline], raw: &str) {
         if attr.identifier.is_empty() {
+            let without_references = raw.contains(['[', '@']).then(|| {
+                let number = self.note_number;
+                self.unresolved = true;
+                let inlines = self.nested_inlines(raw.to_owned());
+                self.unresolved = false;
+                self.note_number = number;
+                inlines
+            });
+            let inlines = without_references.as_deref().unwrap_or(inlines);
             attr.identifier = self.identifiers.register(
                 IdentifierOptions {
                     auto: self.ext.auto_identifiers || self.ext.gfm_auto_identifiers,

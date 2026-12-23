@@ -326,6 +326,10 @@ pub(super) fn inline_command(text: &str) -> Option<usize> {
         return None;
     }
     let end = invocation(text, name, length)?;
+    let digits = text[end..].bytes().take_while(u8::is_ascii_digit).count();
+    if digits > 0 && end == length {
+        return Some(end + if text[end..].starts_with('0') { 1 } else { digits });
+    }
     // Without arguments, the blanks after a control word belong to it.
     Some(if end == length + usize::from(text[length..].starts_with('*')) {
         skip_spaces(text, end)

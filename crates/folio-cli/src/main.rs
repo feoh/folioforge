@@ -2224,12 +2224,6 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
             eprintln!("folioforge: warning: {warning}");
         }
     }
-    // The RST reader resolves implicit section targets itself. Its generated
-    // section target can intentionally differ from an explicit Header ID, so
-    // the generic alias pass must not rewrite those links to the explicit ID.
-    if from.0 != "rst" {
-        document = folio_formats::passes::resolve_internal_links(&document);
-    }
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
             &document,

@@ -7,11 +7,9 @@ use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, Row, Table, TableBody, TableFoot,
     TableHead,
 };
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 const MAX_COLUMNS: usize = 4096;
-/// Rows whose text is longer than this get relative column widths.
-const PIPE_ROW_WIDTH: usize = 72;
 
 /// Dashes of one column: start offset, dash count and distance to the next.
 struct Dashes {
@@ -74,7 +72,7 @@ fn table(columns: Vec<ColumnSpec>, head: Vec<Row>, body: Vec<Row>, foot: Vec<Row
 fn heading_alignment(lines: &[String], length: usize) -> Alignment {
     let Some(shortest) = lines
         .iter()
-        .map(|line| line.trim_end())
+        .map(|line| line.trim_end_matches(scan::BLANK))
         .filter(|line| !line.is_empty())
         .min_by_key(|line| line.chars().count())
     else {
@@ -176,10 +174,10 @@ impl Parser<'_> {
         let next = self.next_line(at);
         let following = &self.source.text[next..self.line_end(next)];
         (self.ext.pipe_tables && pipe_break(following).is_some())
-            || (self.ext.grid_tables && is_grid_border(line.trim()))
+            || (self.ext.grid_tables && is_grid_border(line.trim_matches(scan::BLANK)))
             || ((self.ext.simple_tables || self.ext.multiline_tables)
-                && (dashed_line(line.trim_end(), self.options.tab_stop).is_some()
-                    || dashed_line(following.trim_end(), self.options.tab_stop).is_some()))
+                && (dashed_line(line.trim_end_matches(scan::BLANK), self.options.tab_stop).is_some()
+                    || dashed_line(following.trim_end_matches(scan::BLANK), self.options.tab_stop).is_some()))
     }
 
     pub(super) fn table(&mut self, out: &mut Vec<Block>) -> bool {
@@ -287,10 +285,10 @@ impl Parser<'_> {
     }
 
     fn plain_blocks(&mut self, text: &str) -> Vec<Block> {
-        if text.trim().is_empty() {
+        if text.trim_matches(scan::BLANK).is_empty() {
             return Vec::new();
         }
-        self.nested(text.trim().to_owned(), |parser| {
+        self.nested(text.trim_matches(scan::BLANK).to_owned(), |parser| {
             let mut blocks = Vec::new();
             loop {
                 let mut inlines = Vec::new();
@@ -313,33 +311,31 @@ impl Parser<'_> {
         }
         let separator = self.next_line(start);
         let columns = pipe_break(&text[separator..self.line_end(separator)])?;
-        let head = self.pipe_cells(start)?;
+        let (head, _) = self.pipe_cells(start)?;
         let count = columns.len();
         let mut at = self.next_line(separator);
         let mut rows = Vec::new();
         while at < text.len()
             && !self.blank_at(at)
-            && let Some(cells) = self.pipe_cells(at)
+            && let Some((cells, end)) = self.pipe_cells(at)
         {
             rows.push(cells);
-            at = self.next_line(at);
+            at = end;
         }
         self.source.pos = at;
-        let mut longest = 0;
-        let mut convert = |parser: &mut Self, cells: Vec<String>| {
-            let mut length = 0;
+        let longest = text[start..at]
+            .lines()
+            .enumerate()
+            .filter(|(index, _)| *index != 1)
+            .map(|(_, line)| line.trim_end_matches(scan::BLANK).width())
+            .max()
+            .unwrap_or(0);
+        let convert = |parser: &mut Self, cells: Vec<String>| {
             let cells = cells
                 .into_iter()
                 .take(count)
-                .map(|text| {
-                    let blocks = parser.pipe_cell(text);
-                    if let [Block::Plain(inlines)] = blocks.as_slice() {
-                        length += crate::passes::plain_text(inlines).chars().count();
-                    }
-                    blocks
-                })
+                .map(|text| parser.pipe_cell(text))
                 .collect();
-            longest = longest.max(length);
             simple_row(count, cells)
         };
         let head = convert(self, head);
@@ -352,7 +348,7 @@ impl Parser<'_> {
             .into_iter()
             .map(|(alignment, length)| ColumnSpec {
                 alignment,
-                width: (longest > PIPE_ROW_WIDTH).then(|| length as f64 / total as f64),
+                width: (longest > self.options.columns).then(|| length as f64 / total as f64),
             })
             .collect();
         let head = if head.cells.iter().all(|cell| cell.blocks.is_empty()) {
@@ -364,8 +360,15 @@ impl Parser<'_> {
     }
 
     fn pipe_cell(&mut self, text: String) -> Vec<Block> {
-        let inlines = self.nested_inlines(text);
-        let inlines = sequence::trim(inlines);
+        let (inlines, complete) = self.nested(text, |parser| {
+            let inlines = parser.all_inlines();
+            (inlines, parser.at_end())
+        });
+        let inlines = if complete {
+            sequence::trim(inlines)
+        } else {
+            inlines
+        };
         if inlines.is_empty() {
             Vec::new()
         } else {
@@ -373,10 +376,11 @@ impl Parser<'_> {
         }
     }
 
-    /// Split a row at the bars that no inline construct protects.
-    fn pipe_cells(&mut self, start: usize) -> Option<Vec<String>> {
+    /// Split a row at the bars that no inline construct protects; code or math
+    /// may carry a row over a line end. Returns the start of the next line.
+    fn pipe_cells(&mut self, start: usize) -> Option<(Vec<String>, usize)> {
         let text = self.text();
-        let end = self.line_end(start);
+        let mut end = self.line_end(start);
         if !text[start..end].contains('|') {
             return None;
         }
@@ -387,27 +391,29 @@ impl Parser<'_> {
         let mut cell = at;
         while at < end {
             if text[at..].starts_with('|') {
-                cells.push(text[cell..at].trim().to_owned());
+                cells.push(text[cell..at].trim_matches(scan::BLANK).to_owned());
                 at += 1;
                 cell = at;
             } else {
                 at += self
                     .opaque_length(at)
-                    .filter(|length| at + length <= end)
                     .unwrap_or_else(|| text[at..].chars().next().map_or(1, char::len_utf8));
+                if at > end {
+                    end = self.line_end(at);
+                }
             }
         }
-        if !text[cell..end].trim().is_empty() {
-            cells.push(text[cell..end].trim().to_owned());
+        if !text[cell..end].trim_matches(scan::BLANK).is_empty() {
+            cells.push(text[cell..end].trim_matches(scan::BLANK).to_owned());
         }
-        (open || cells.len() > 1).then_some(cells)
+        (open || cells.len() > 1).then(|| (cells, (end + 1).min(text.len())))
     }
 
     // Simple and multiline tables
 
     fn dashes_at(&self, at: usize) -> Option<Vec<Dashes>> {
         dashed_line(
-            self.source.text[at..self.line_end(at)].trim_end(),
+            self.source.text[at..self.line_end(at)].trim_end_matches(scan::BLANK),
             self.options.tab_stop,
         )
     }
@@ -472,7 +478,7 @@ impl Parser<'_> {
     }
 
     fn is_full_rule(&self, at: usize) -> bool {
-        let line = self.source.text[at..self.line_end(at)].trim_end();
+        let line = self.source.text[at..self.line_end(at)].trim_end_matches(scan::BLANK);
         let indent = scan::spaces(line);
         indent < self.options.tab_stop
             && line.len() > indent
@@ -556,7 +562,7 @@ impl Parser<'_> {
             let cells = cells
                 .into_iter()
                 .map(|lines| {
-                    let lines: Vec<&str> = lines.iter().map(|line| line.trim()).collect();
+                    let lines: Vec<&str> = lines.iter().map(|line| line.trim_matches(scan::BLANK)).collect();
                     self.plain_blocks(&lines.join("\n"))
                 })
                 .collect();
@@ -578,14 +584,14 @@ impl Parser<'_> {
         let text = self.text();
         let indent = scan::spaces(&text[start..]);
         if indent >= self.options.tab_stop
-            || !is_grid_border(text[start + indent..self.line_end(start)].trim_end())
+            || !is_grid_border(text[start + indent..self.line_end(start)].trim_end_matches(scan::BLANK))
         {
             return None;
         }
         let mut lines = Vec::new();
         let mut at = start;
         while at < text.len() {
-            let line = text[at..self.line_end(at)].trim();
+            let line = text[at..self.line_end(at)].trim_matches(scan::BLANK);
             if !line.starts_with(['+', '|']) || !line.ends_with(['+', '|']) {
                 break;
             }
@@ -627,13 +633,13 @@ impl Parser<'_> {
 
 /// Alignments and dash counts of a pipe table's separator line.
 fn pipe_break(line: &str) -> Option<Vec<(Alignment, usize)>> {
-    let line = line.trim();
+    let line = line.trim_matches(scan::BLANK);
     let open = line.starts_with('|');
     let body = line.strip_prefix('|').unwrap_or(line);
     let body = body.strip_suffix('|').unwrap_or(body);
     let mut columns = Vec::new();
     for part in body.split(['|', '+']) {
-        let part = part.trim();
+        let part = part.trim_matches(scan::BLANK);
         let left = part.starts_with(':');
         let right = part.len() > 1 && part.ends_with(':');
         let dashes = part.trim_start_matches(':').trim_end_matches(':');
@@ -828,7 +834,7 @@ fn cell_text(raster: &[Vec<char>], top: usize, left: usize, bottom: usize, right
                 .iter()
                 .filter(|ch| **ch != WIDE_TAIL)
                 .collect();
-            text.trim_end().to_owned()
+            text.trim_end_matches(scan::BLANK).to_owned()
         })
         .collect();
     let indented = lines

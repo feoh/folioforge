@@ -236,7 +236,7 @@ impl Parser<'_> {
         }
         pos += size;
         let line_end = self.line_end(pos);
-        let info = self.fence_info(text[pos..line_end].trim())?;
+        let info = self.fence_info(text[pos..line_end].trim_matches(scan::BLANK))?;
         let content = (line_end + 1).min(text.len());
         if self
             .source
@@ -253,7 +253,7 @@ impl Parser<'_> {
             let run = line.chars().take_while(|ch| *ch == fence).count();
             if end - close - line.len() < self.options.tab_stop
                 && run >= size
-                && line[run..].trim().is_empty()
+                && line[run..].trim_matches(scan::BLANK).is_empty()
             {
                 return Some(CodeFence {
                     content,
@@ -278,7 +278,7 @@ impl Parser<'_> {
         let word = info
             .find(|ch: char| ch.is_whitespace() || matches!(ch, '`' | '{' | '}'))
             .unwrap_or(info.len());
-        let rest = info[word..].trim_start();
+        let rest = info[word..].trim_start_matches(scan::BLANK);
         let mut attr = Attr::empty();
         if self.ext.fenced_code_attributes
             && let Some((parsed, length)) = attributes(rest)
@@ -303,7 +303,7 @@ impl Parser<'_> {
             if let Some(ch) = marker.chars().next() {
                 let size = marker.chars().take_while(|next| *next == ch).count();
                 let info = &marker[size..marker.find('\n').unwrap_or(marker.len())];
-                if size >= 3 && self.fence_info(info.trim()).is_some() {
+                if size >= 3 && self.fence_info(info.trim_matches(scan::BLANK)).is_some() {
                     let end = self.source.text.len();
                     self.source.unclosed_code.insert((ch, size), end);
                 }
@@ -450,7 +450,7 @@ impl Parser<'_> {
 
     fn alert(&mut self, out: &mut Vec<Block>) -> bool {
         let line = &self.source.text[self.source.pos..self.line_end(self.source.pos)];
-        let mark = line.trim_start().trim_start_matches('>').trim();
+        let mark = line.trim_start_matches(scan::BLANK).trim_start_matches('>').trim_matches(scan::BLANK);
         let (class, title) = match mark.to_ascii_uppercase().as_str() {
             "[!NOTE]" => ("note", "Note"),
             "[!TIP]" => ("tip", "Tip"),
@@ -491,15 +491,15 @@ impl Parser<'_> {
             }
             let body = body.strip_prefix(' ').unwrap_or(body);
             let indent = scan::spaces(body);
-            let mut line = if body.trim().is_empty() {
+            let mut line = if body.trim_matches(scan::BLANK).is_empty() {
                 String::new()
             } else {
-                "\u{a0}".repeat(indent) + body[indent..].trim_end()
+                "\u{a0}".repeat(indent) + body[indent..].trim_end_matches(scan::BLANK)
             };
             at = (end + 1).min(text.len());
             while text[at..].starts_with(' ') && !self.blank_at(at) {
                 line.push(' ');
-                line.push_str(text[at..self.line_end(at)].trim());
+                line.push_str(text[at..self.line_end(at)].trim_matches(scan::BLANK));
                 at = self.next_line(at);
             }
             lines.push(line);
@@ -581,7 +581,7 @@ impl Parser<'_> {
             && let Some(length) = text[at..line_end].find(']')
         {
             let after = &text[at + length + 1..line_end];
-            if after.trim_matches(' ').trim_matches('#').trim().is_empty() {
+            if after.trim_matches(' ').trim_matches('#').trim_matches(scan::BLANK).is_empty() {
                 attr.identifier = text[at + 1..at + length]
                     .split_whitespace()
                     .collect::<String>()
@@ -602,7 +602,7 @@ impl Parser<'_> {
             at += length;
         }
         text[at..line_end]
-            .trim()
+            .trim_matches(scan::BLANK)
             .is_empty()
             .then(|| (attr, self.skip_blank_lines((line_end + 1).min(text.len()))))
     }
@@ -618,7 +618,7 @@ impl Parser<'_> {
             Some('-') => 2,
             _ => return false,
         };
-        let line = text[underline..self.line_end(underline)].trim_end();
+        let line = text[underline..self.line_end(underline)].trim_end_matches(scan::BLANK);
         if !line.chars().all(|ch| Some(ch) == mark) {
             return false;
         }
@@ -656,7 +656,7 @@ impl Parser<'_> {
     /// End of a closing `:::` fence line at `at`.
     pub(super) fn div_fence_end(&self, at: usize) -> Option<usize> {
         let line = &self.source.text[at..self.line_end(at)];
-        (line.starts_with(":::") && line.trim_start_matches(':').trim().is_empty())
+        (line.starts_with(":::") && line.trim_start_matches(':').trim_matches(scan::BLANK).is_empty())
             .then(|| self.next_line(at))
     }
 
@@ -668,7 +668,7 @@ impl Parser<'_> {
         if line.len() - body.len() < 3 {
             return false;
         }
-        let body = body.trim();
+        let body = body.trim_matches(scan::BLANK);
         let (attr, rest) = if let Some((attr, length)) = attributes(body) {
             (attr, &body[length..])
         } else {
@@ -681,7 +681,7 @@ impl Parser<'_> {
             }
             (attr, &body[word..])
         };
-        if !rest.trim().trim_matches(':').is_empty() {
+        if !rest.trim_matches(scan::BLANK).trim_matches(':').is_empty() {
             return false;
         }
         self.source.pos = (line_end + 1).min(self.source.text.len());
@@ -792,7 +792,8 @@ impl Parser<'_> {
     /// An element whose content is Markdown: raw tags around parsed blocks.
     fn html_container(&mut self, tag: Tag, out: &mut Vec<Block>) {
         let start = self.source.pos;
-        let raw = without_markdown_attribute(&self.source.text[start..start + tag.length]);
+        let opening = out.len();
+        let raw = self.source.text[start..start + tag.length].to_owned();
         out.push(Block::RawBlock("html".into(), raw));
         self.source.pos += tag.length;
         self.source.pos += scan::spaces(self.rest());
@@ -834,6 +835,7 @@ impl Parser<'_> {
         if self.closes_html_block(self.source.pos)
             && let Some(close) = scan::html_tag(self.rest())
         {
+            out[opening] = Block::RawBlock("html".into(), tag.render_without("markdown"));
             self.raw_html_block(self.source.pos + close.length, out);
         }
         self.html_block = outer;
@@ -844,7 +846,7 @@ impl Parser<'_> {
         let Some(length) = tex::blocks(&self.source.text[start..]) else {
             return false;
         };
-        let raw = self.source.text[start..start + length].trim().to_owned();
+        let raw = self.source.text[start..start + length].trim_matches(scan::BLANK).to_owned();
         self.source.pos = start + length + scan::spaces(&self.source.text[start + length..]);
         let raw = if self.ext.latex_macros {
             tex::collect_macros(&raw, &mut self.macros);
@@ -1003,7 +1005,7 @@ impl Parser<'_> {
         let link = LinkTarget {
             attr,
             target: Target {
-                url: scan::escape_uri(url.trim()),
+                url: scan::escape_uri(url.trim_matches(scan::BLANK)),
                 title,
             },
             label: label.clone(),
@@ -1127,20 +1129,4 @@ pub(super) fn html_attr(tag: Tag) -> Attr {
         add_key_value(&mut attr, key, value);
     }
     attr
-}
-
-fn without_markdown_attribute(raw: &str) -> String {
-    let Some(start) = raw.find(" markdown=") else {
-        return raw.to_owned();
-    };
-    let value = start + " markdown=".len();
-    let end = match raw[value..].chars().next() {
-        Some(quote @ ('"' | '\'')) => raw[value + 1..]
-            .find(quote)
-            .map_or(raw.len(), |length| value + length + 2),
-        _ => raw[value..]
-            .find(|ch: char| ch.is_whitespace() || ch == '>')
-            .map_or(raw.len(), |length| value + length),
-    };
-    format!("{}{}", &raw[..start], &raw[end..])
 }

@@ -1,6 +1,6 @@
 //! YAML metadata blocks and the Pandoc and MultiMarkdown title blocks.
 use super::super::yaml;
-use super::{Parser, sequence};
+use super::{Parser, scan, sequence};
 use folio_core::model::{Block, Inline, MetaValue};
 use std::collections::BTreeMap;
 
@@ -20,11 +20,11 @@ impl Parser<'_> {
         }
         let text = self.text();
         let mut end = self.next_line(self.source.pos);
-        let mut field = text[self.source.pos + 1..end].trim().to_owned();
+        let mut field = text[self.source.pos + 1..end].trim_matches(scan::BLANK).to_owned();
         while text[end..].starts_with([' ', '\t']) && !self.blank_at(end) {
             let next = self.next_line(end);
             field.push('\n');
-            field.push_str(text[end..next].trim());
+            field.push_str(text[end..next].trim_matches(scan::BLANK));
             end = next;
         }
         self.source.pos = end;
@@ -39,9 +39,9 @@ impl Parser<'_> {
         let title = self.nested_inlines(title);
         let mut names = Vec::new();
         for name in authors.split([';', '\n']) {
-            if !name.trim().is_empty() {
+            if !name.trim_matches(scan::BLANK).is_empty() {
                 names.push(MetaValue::Inlines(
-                    self.nested_inlines(name.trim().to_owned()),
+                    self.nested_inlines(name.trim_matches(scan::BLANK).to_owned()),
                 ));
             }
         }
@@ -75,15 +75,15 @@ impl Parser<'_> {
                 || !key
                     .chars()
                     .all(|ch| ch.is_alphanumeric() || matches!(ch, ' ' | '_' | '-'))
-                || (fields.is_empty() && value.trim().is_empty())
+                || (fields.is_empty() && value.trim_matches(scan::BLANK).is_empty())
             {
                 break;
             }
-            let mut value = value.trim().to_owned();
+            let mut value = value.trim_matches(scan::BLANK).to_owned();
             at = self.next_line(at);
             while text[at..].starts_with([' ', '\t']) && !self.blank_at(at) {
                 value.push('\n');
-                value.push_str(text[at..self.line_end(at)].trim());
+                value.push_str(text[at..self.line_end(at)].trim_matches(scan::BLANK));
                 at = self.next_line(at);
             }
             let key: String = key

@@ -125,7 +125,6 @@ impl Parser<'_> {
         self.source.pos += length;
         if length > 1
             && self.rest().starts_with('\n')
-            && self.source.pos + 1 < self.source.text.len()
             && self.line_continues(self.source.pos)
         {
             self.source.pos += 1;
@@ -259,16 +258,10 @@ impl Parser<'_> {
     /// Continue after an opening `'`.
     fn single_quoted(&mut self, out: &mut Vec<Inline>) -> bool {
         let start = self.source.pos;
-        let rest = self.rest();
-        let next = rest.chars().next();
-        let contraction = ["s", "t", "m", "ve", "ll", "re"].iter().any(|suffix| {
-            rest.strip_prefix(suffix)
-                .is_some_and(|rest| !rest.starts_with(is_word))
-        });
+        let next = self.peek();
         if self.quote == QuoteContext::Single
             || self.source.last_word == start - 1
-            || next.is_none_or(|ch| ch.is_whitespace() || ")!],.;:-?'".contains(ch))
-            || contraction
+            || next.is_none_or(|ch| ch.is_whitespace() || ch == '\'')
             || self
                 .source
                 .failed
@@ -607,7 +600,7 @@ impl Parser<'_> {
             return false;
         };
         let code = self.source.text[start..close].replace('\n', " ");
-        let code = code.trim().to_owned();
+        let code = code.trim_matches(scan::BLANK).to_owned();
         self.source.pos = end;
         if self.ext.raw_attribute
             && let Some((format, length)) = raw_attribute(self.rest())
@@ -807,7 +800,7 @@ impl Parser<'_> {
         {
             let label = label.to_owned();
             self.note_number += i64::from(!self.in_note);
-            if !self.in_note && self.has_footnote(&label) {
+            if !self.in_note && !self.unresolved && self.has_footnote(&label) {
                 self.source.pos += length;
                 sequence::push(out, self.note_reference(&label));
             } else {
@@ -883,7 +876,7 @@ impl Parser<'_> {
                 && let Some(reference_close) = self.matching_bracket(next)
             {
                 let reference = &text[next + 1..reference_close];
-                if !reference.trim().is_empty() {
+                if !reference.trim_matches(scan::BLANK).is_empty() {
                     key = reference;
                 }
                 end = reference_close + 1;
@@ -1016,7 +1009,7 @@ impl Parser<'_> {
             pos += scan::spaces(&text[pos..]);
             text[pos..].starts_with(')').then(|| {
                 let target = Target {
-                    url: scan::escape_uri(url.trim_end()),
+                    url: scan::escape_uri(url.trim_end_matches(scan::BLANK)),
                     title,
                 };
                 (target, pos + 1)
@@ -1190,7 +1183,7 @@ impl Parser<'_> {
             let length = rest
                 .find(|ch: char| !(is_word(ch) || matches!(ch, '-' | '_')))
                 .unwrap_or(rest.len());
-            if length > 0 {
+            if length > 0 && !self.unresolved {
                 let label = rest[..length].to_owned();
                 if let Some(number) = self.definitions().examples.get(&label).copied() {
                     self.source.pos += 1 + length;
@@ -1237,7 +1230,7 @@ impl Parser<'_> {
             && !self.is_link_tail(close + 1)
         {
             let body = &text[open + 1..close];
-            let bare = body.trim_start();
+            let bare = body.trim_start_matches(scan::BLANK);
             let (suffix, rest) = split_first_citation(body);
             let has_link = self.find_known_link(body);
             if !has_link && !bare.is_empty() {
@@ -1540,8 +1533,8 @@ fn has_blank(text: &str) -> bool {
 }
 
 fn trim_math(source: &str) -> String {
-    let trimmed = source.trim_start();
-    let end = trimmed.trim_end();
+    let trimmed = source.trim_start_matches(scan::BLANK);
+    let end = trimmed.trim_end_matches(scan::BLANK);
     // An escaped trailing space is part of the formula.
     if end.ends_with('\\') && !end.ends_with("\\\\") && end.len() < trimmed.len() {
         trimmed[..=end.len()].to_owned()
@@ -1555,7 +1548,7 @@ fn text_inlines(text: &str) -> Vec<Inline> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < text.len() {
-        let blank = text[at..].len() - text[at..].trim_start().len();
+        let blank = text[at..].len() - text[at..].trim_start_matches(scan::BLANK).len();
         if blank > 0 {
             let newline = text[at..at + blank].contains('\n');
             sequence::push(

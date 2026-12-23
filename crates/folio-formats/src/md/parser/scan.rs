@@ -2,72 +2,19 @@
 //! returns byte lengths, so callers decide whether to advance.
 use crate::common::decode_entity;
 
-/// Block-level HTML element names.
+/// Elements that only occur at block level.
 const BLOCK_TAGS: &[&str] = &[
-    "?xml",
-    "address",
-    "article",
-    "aside",
-    "blockquote",
-    "body",
-    "canvas",
-    "caption",
-    "center",
-    "col",
-    "colgroup",
-    "dd",
-    "details",
-    "dir",
-    "div",
-    "dl",
-    "dt",
-    "fieldset",
-    "figcaption",
-    "figure",
-    "footer",
-    "form",
-    "frameset",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "head",
-    "header",
-    "hgroup",
-    "hr",
-    "html",
-    "isindex",
-    "li",
-    "main",
-    "menu",
-    "meta",
-    "nav",
-    "noframes",
-    "ol",
-    "output",
-    "p",
-    "pre",
-    "script",
-    "section",
-    "style",
-    "summary",
-    "table",
-    "tbody",
-    "td",
-    "textarea",
-    "tfoot",
-    "th",
-    "thead",
-    "tr",
-    "ul",
-    "video",
+    "?xml", "address", "article", "aside", "blockquote", "body", "canvas", "caption", "case",
+    "center", "col", "colgroup", "dd", "default", "details", "dir", "div", "dl", "dt", "epigraph",
+    "fieldset", "figcaption", "figure", "footer", "form", "frameset", "h1", "h2", "h3", "h4", "h5",
+    "h6", "head", "header", "hgroup", "hr", "html", "isindex", "li", "main", "menu", "meta", "nav",
+    "noframes", "ol", "output", "p", "pre", "script", "section", "summary", "switch", "table",
+    "tbody", "td", "textarea", "tfoot", "th", "thead", "title", "tr", "ul",
 ];
-/// Elements that Pandoc accepts at either level.
+/// Elements accepted at either level.
 const EITHER_TAGS: &[&str] = &[
-    "applet", "audio", "button", "del", "embed", "iframe", "ins", "map", "noscript", "object",
-    "param", "progress", "script", "source", "style", "svg", "textarea", "video",
+    "applet", "area", "audio", "button", "del", "embed", "iframe", "ins", "map", "noscript",
+    "object", "progress", "source", "style", "svg", "track", "video",
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -83,6 +30,8 @@ pub(super) enum TagKind {
 pub(super) struct Tag {
     pub kind: TagKind,
     pub name: String,
+    /// The name as written.
+    pub source_name: String,
     pub attributes: Vec<(String, String)>,
     pub self_closing: bool,
     pub length: usize,
@@ -100,8 +49,7 @@ impl Tag {
     pub fn is_block(&self) -> bool {
         match self.kind {
             TagKind::Open | TagKind::Close => {
-                BLOCK_TAGS.contains(&self.name.as_str())
-                    || EITHER_TAGS.contains(&self.name.as_str())
+                !self.is_inline() || EITHER_TAGS.contains(&self.name.as_str())
             }
             TagKind::Comment | TagKind::Declaration => true,
         }
@@ -109,13 +57,35 @@ impl Tag {
 
     pub fn is_inline(&self) -> bool {
         match self.kind {
-            TagKind::Open | TagKind::Close => {
-                !BLOCK_TAGS.contains(&self.name.as_str())
-                    || EITHER_TAGS.contains(&self.name.as_str())
-            }
+            TagKind::Open | TagKind::Close => !BLOCK_TAGS.contains(&self.name.as_str()),
             TagKind::Comment => true,
             TagKind::Declaration => self.name != "?xml",
         }
+    }
+
+    /// Write an opening tag with normalized quoting, dropping one attribute.
+    pub fn render_without(&self, dropped: &str) -> String {
+        let mut out = format!("<{}", self.source_name);
+        for (key, value) in self.attributes.iter().filter(|(key, _)| key != dropped) {
+            out.push(' ');
+            out.push_str(key);
+            if value.is_empty() {
+                continue;
+            }
+            out.push_str("=\"");
+            for ch in value.chars() {
+                match ch {
+                    '&' => out.push_str("&amp;"),
+                    '<' => out.push_str("&lt;"),
+                    '>' => out.push_str("&gt;"),
+                    '"' => out.push_str("&quot;"),
+                    _ => out.push(ch),
+                }
+            }
+            out.push('"');
+        }
+        out.push('>');
+        out
     }
 
     pub fn attribute(&self, name: &str) -> Option<&str> {
@@ -126,8 +96,14 @@ impl Tag {
     }
 }
 
-fn is_name_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || matches!(ch, '-' | ':' | '_' | '.')
+/// Length of a tag name; a colon must be followed by more of the name.
+fn tag_name_length(text: &str) -> usize {
+    let is_name = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_');
+    text.char_indices()
+        .find(|(index, ch)| {
+            !(is_name(*ch) || (*ch == ':' && text[index + 1..].starts_with(is_name)))
+        })
+        .map_or(text.len(), |(index, _)| index)
 }
 
 fn skip_space(text: &str, at: usize) -> usize {
@@ -141,6 +117,7 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
         Some(Tag {
             kind,
             name: name.to_owned(),
+            source_name: name.to_owned(),
             attributes: Vec::new(),
             self_closing: false,
             length,
@@ -170,11 +147,9 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
     if !text[start..].starts_with(|ch: char| ch.is_ascii_alphabetic()) {
         return None;
     }
-    let mut at = start
-        + text[start..]
-            .find(|ch| !is_name_char(ch))
-            .unwrap_or(text.len() - start);
-    let name = text[start..at].to_ascii_lowercase();
+    let mut at = start + tag_name_length(&text[start..]);
+    let source_name = text[start..at].to_owned();
+    let name = source_name.to_ascii_lowercase();
     let mut attributes = Vec::new();
     let mut self_closing = false;
     loop {
@@ -234,6 +209,7 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
     Some(Tag {
         kind,
         name,
+        source_name,
         attributes,
         self_closing,
         length: at,
@@ -345,3 +321,6 @@ pub(super) fn spaces(text: &str) -> usize {
 pub(super) fn run(text: &str, ch: char) -> usize {
     text.chars().take_while(|next| *next == ch).count()
 }
+
+/// Blanks and line ends, but no other Unicode spaces.
+pub(super) const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
