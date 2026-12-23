@@ -1,0 +1,671 @@
+//! Parser state, token access and the pieces every construct is built from.
+use super::builder::Inlines;
+use super::input::Input;
+use super::macros::{Environment, Macro};
+use super::tokens::{Kind, Token, lex};
+use super::{Extensions, MAX_NESTING, error};
+use crate::registry::FormatError;
+use folio_core::model::{Block, Inline, MetaValue};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+
+/// Why a construct did not parse.
+#[derive(Debug)]
+pub(super) enum Miss {
+    /// The construct is absent or malformed here; another reading may apply.
+    Here { at: usize, expected: String },
+    /// A quota was exhausted.
+    Fatal(FormatError),
+}
+
+pub(super) type Parsed<T> = Result<T, Miss>;
+
+/// Reads the text of an included file; the flag asks for a warning when it
+/// cannot be read.
+pub(super) type Include<'a> = dyn FnMut(&str, bool) -> Option<String> + 'a;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Quote {
+    Single,
+    Double,
+}
+
+/// What ends inline text here besides the end of the group.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct Scope {
+    pub(super) quote: Option<Quote>,
+    /// Inside `\item`s, where the next `\item` ends the text.
+    pub(super) list: bool,
+    /// Inside a table cell, where `\\\\` does not break a line.
+    pub(super) cell: bool,
+    /// Typewriter text, which keeps quotes and dashes as written.
+    pub(super) typewriter: bool,
+}
+
+pub(super) struct Position {
+    input: Input,
+    log: usize,
+}
+
+/// A caption waiting for its figure or table.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Float {
+    pub(super) caption: Option<(Option<Vec<Inline>>, Vec<Inline>)>,
+    pub(super) label: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TheoremStyle {
+    Plain,
+    Definition,
+    Remark,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Theorem {
+    pub(super) name: Vec<Inline>,
+    pub(super) style: TheoremStyle,
+    pub(super) counter: String,
+}
+
+pub(super) struct Parser<'a> {
+    pub(super) text: String,
+    pub(super) input: Input,
+    /// Tokens consumed while something records its source.
+    log: Vec<Token>,
+    pub(super) recording: usize,
+    pub(super) extensions: Extensions,
+    /// `{` and `}`, for groups that the source does not write.
+    pub(super) braces: [Token; 2],
+    pub(super) scope: Scope,
+    pub(super) macros: HashMap<String, Rc<Macro>>,
+    pub(super) environments: HashMap<String, Rc<Environment>>,
+    /// Definitions replaced inside the current groups, to restore at their end.
+    pub(super) shadowed: Vec<(String, Option<Rc<Macro>>)>,
+    pub(super) global_definition: bool,
+    pub(super) switches: HashMap<String, bool>,
+    pub(super) toggles: HashMap<String, bool>,
+    pub(super) open_conditionals: usize,
+    /// Expansions since the last token was consumed.
+    pub(super) expansion_chain: usize,
+    pub(super) expanded_tokens: usize,
+    /// Tokens after `\expandafter` that are not to be expanded.
+    pub(super) frozen: Option<usize>,
+    pub(super) enquote_depth: usize,
+    depth: usize,
+    steps: usize,
+    failure: Option<(usize, String)>,
+    pub(super) hopeless_quotes: HashSet<usize>,
+    pub(super) metadata: BTreeMap<String, MetaValue>,
+    pub(super) labels: HashMap<String, String>,
+    pub(super) float: Float,
+    pub(super) section_numbers: [usize; 7],
+    pub(super) has_chapters: bool,
+    pub(super) figures: usize,
+    pub(super) tables: usize,
+    pub(super) theorems: HashMap<String, Theorem>,
+    pub(super) theorem_style: TheoremStyle,
+    pub(super) theorem_counts: HashMap<String, usize>,
+    pub(super) footnote_marks: usize,
+    pub(super) footnote_texts: HashMap<String, Vec<Block>>,
+    pub(super) include: Box<Include<'a>>,
+    pub(super) include_depth: usize,
+}
+
+impl<'a> Parser<'a> {
+    pub(super) fn new(mut text: String, extensions: Extensions, include: Box<Include<'a>>) -> Self {
+        let tokens = lex(&text, 0, text.len());
+        let steps = text.len().saturating_mul(64).saturating_add(20_000_000);
+        let end = text.len();
+        text.push_str("{}");
+        let braces = [end, end + 1].map(|start| lex(&text, start, start + 1)[0]);
+        Self {
+            text,
+            input: Input::new(tokens),
+            log: Vec::new(),
+            recording: 0,
+            extensions,
+            braces,
+            scope: Scope::default(),
+            macros: HashMap::new(),
+            environments: HashMap::new(),
+            shadowed: Vec::new(),
+            global_definition: false,
+            switches: HashMap::new(),
+            toggles: HashMap::new(),
+            open_conditionals: 0,
+            expansion_chain: 0,
+            expanded_tokens: 0,
+            frozen: None,
+            enquote_depth: 0,
+            depth: 0,
+            steps,
+            failure: None,
+            hopeless_quotes: HashSet::new(),
+            metadata: BTreeMap::new(),
+            labels: HashMap::new(),
+            float: Float::default(),
+            section_numbers: [0; 7],
+            has_chapters: false,
+            figures: 0,
+            tables: 0,
+            theorems: HashMap::new(),
+            theorem_style: TheoremStyle::Plain,
+            theorem_counts: HashMap::new(),
+            footnote_marks: 0,
+            footnote_texts: HashMap::new(),
+            include,
+            include_depth: 0,
+        }
+    }
+
+    /// The error for input that could not be read to its end.
+    pub(super) fn failure(&mut self) -> FormatError {
+        let (at, expected) = self.failure.take().unwrap_or_default();
+        let at = at.min(self.text.len());
+        let before = &self.text[..self.text.floor_char_boundary(at)];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+        error(format!("{expected} at line {line} column {column}"))
+    }
+
+    pub(super) fn miss<T>(&mut self, expected: impl Into<String>) -> Parsed<T> {
+        let at = self.input.peek().map(Token::start);
+        let expected = if at.is_none() {
+            "unexpected end of input".to_owned()
+        } else {
+            expected.into()
+        };
+        Err(Miss::Here {
+            at: at.unwrap_or(usize::MAX),
+            expected,
+        })
+    }
+
+    pub(super) fn save(&self) -> Position {
+        Position {
+            input: self.input.clone(),
+            log: self.log.len(),
+        }
+    }
+
+    pub(super) fn restore(&mut self, position: Position) {
+        self.input = position.input;
+        self.log.truncate(position.log);
+    }
+
+    /// Whether only blanks stand between a saved position and this one.
+    pub(super) fn blank_before(&mut self, position: &Position) -> bool {
+        let mut before = position.input.clone();
+        before.peek().map(Token::start) != self.input.peek().map(Token::start)
+    }
+
+    /// Run `parse`; if it does not apply, go back and return `None`.
+    pub(super) fn attempt<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Parsed<T>,
+    ) -> Parsed<Option<T>> {
+        let position = self.save();
+        let (scope, depth, recording) = (self.scope, self.depth, self.recording);
+        match parse(self) {
+            Ok(value) => Ok(Some(value)),
+            Err(Miss::Here { at, expected }) => {
+                self.restore(position);
+                self.scope = scope;
+                self.depth = depth;
+                self.recording = recording;
+                if self.failure.as_ref().is_none_or(|(furthest, _)| at >= *furthest) {
+                    self.failure = Some((at, expected));
+                }
+                Ok(None)
+            }
+            Err(fatal) => Err(fatal),
+        }
+    }
+
+    /// Run `parse` one level deeper, within the nesting quota.
+    pub(super) fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Parsed<T>) -> Parsed<T> {
+        if self.depth >= MAX_NESTING {
+            return Err(Miss::Fatal(error(format!(
+                "document nesting exceeds {MAX_NESTING}"
+            ))));
+        }
+        self.depth += 1;
+        let result = parse(self);
+        self.depth = self.depth.saturating_sub(1);
+        result
+    }
+
+    /// Run `parse` with other stop conditions.
+    pub(super) fn scoped<T>(
+        &mut self,
+        scope: Scope,
+        parse: impl FnOnce(&mut Self) -> Parsed<T>,
+    ) -> Parsed<T> {
+        let outer = std::mem::replace(&mut self.scope, scope);
+        let result = self.nested(parse);
+        self.scope = outer;
+        result
+    }
+
+    /// The scope of text in its own group.
+    pub(super) fn group_scope(&self) -> Scope {
+        Scope {
+            typewriter: self.scope.typewriter,
+            cell: self.scope.cell,
+            ..Scope::default()
+        }
+    }
+
+    /// Run `parse` so that macro definitions in it end with it.
+    pub(super) fn with_local_macros<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Parsed<T>,
+    ) -> Parsed<T> {
+        let mark = self.shadowed.len();
+        let result = parse(self);
+        while self.shadowed.len() > mark {
+            if let Some((name, previous)) = self.shadowed.pop() {
+                match previous {
+                    Some(previous) => self.macros.insert(name, previous),
+                    None => self.macros.remove(&name),
+                };
+            }
+        }
+        result
+    }
+
+    /// The next token as written, without expanding macros.
+    pub(super) fn peek_raw(&mut self) -> Option<Token> {
+        self.input.peek()
+    }
+
+    pub(super) fn next_raw(&mut self) -> Parsed<Option<Token>> {
+        let Some(remaining) = self.steps.checked_sub(1) else {
+            return Err(Miss::Fatal(error("input takes too many steps to read")));
+        };
+        self.steps = remaining;
+        let token = self.input.next();
+        if let Some(token) = token {
+            self.expansion_chain = 0;
+            if self.recording > 0 {
+                self.log.push(token);
+            }
+        }
+        Ok(token)
+    }
+
+    /// The next token after expanding macros and resolving conditionals.
+    pub(super) fn peek(&mut self) -> Parsed<Option<Token>> {
+        loop {
+            let Some(token) = self.input.peek() else {
+                return Ok(None);
+            };
+            if token.kind != Kind::Control || !self.expand(token)? {
+                return Ok(Some(token));
+            }
+        }
+    }
+
+    pub(super) fn next(&mut self) -> Parsed<Option<Token>> {
+        self.peek()?;
+        self.next_raw()
+    }
+
+    pub(super) fn name(&self, token: Token) -> &str {
+        token.name(&self.text)
+    }
+
+    pub(super) fn peek_name(&mut self) -> Parsed<String> {
+        Ok(match self.peek()? {
+            Some(token) => self.name(token).to_owned(),
+            None => String::new(),
+        })
+    }
+
+    pub(super) fn peek_is(&mut self, symbol: char) -> Parsed<bool> {
+        Ok(self
+            .peek()?
+            .is_some_and(|token| token.is(&self.text, symbol)))
+    }
+
+    pub(super) fn accept(&mut self, symbol: char) -> Parsed<bool> {
+        let found = self.peek_is(symbol)?;
+        if found {
+            self.next_raw()?;
+        }
+        Ok(found)
+    }
+
+    pub(super) fn accept_name(&mut self, name: &str) -> Parsed<bool> {
+        let found = self
+            .peek()?
+            .is_some_and(|token| token.name(&self.text) == name);
+        if found {
+            self.next_raw()?;
+        }
+        Ok(found)
+    }
+
+    pub(super) fn expect(&mut self, symbol: char) -> Parsed<()> {
+        if self.accept(symbol)? {
+            Ok(())
+        } else {
+            self.unexpected()
+        }
+    }
+
+    pub(super) fn unexpected<T>(&mut self) -> Parsed<T> {
+        let text = self
+            .input
+            .peek()
+            .map_or("", |token| token.text(&self.text))
+            .to_owned();
+        self.miss(format!("unexpected {text:?}"))
+    }
+
+    /// Run `parse` and return the source text it consumed.
+    pub(super) fn recorded<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Parsed<T>,
+    ) -> Parsed<(T, String)> {
+        let (value, tokens) = self.recorded_tokens(parse)?;
+        Ok((value, self.source(&tokens)))
+    }
+
+    pub(super) fn recorded_tokens<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Parsed<T>,
+    ) -> Parsed<(T, Vec<Token>)> {
+        let start = self.log.len();
+        self.recording += 1;
+        let result = parse(self);
+        self.recording = self.recording.saturating_sub(1);
+        let tokens = self.log[start..].to_vec();
+        if self.recording == 0 {
+            self.log.truncate(start);
+        }
+        result.map(|value| (value, tokens))
+    }
+
+    pub(super) fn source(&self, tokens: &[Token]) -> String {
+        tokens
+            .iter()
+            .map(|token| token.text(&self.text))
+            .collect()
+    }
+
+    /// Append text that was not in the source and return its tokens.
+    pub(super) fn synthesize(&mut self, text: &str) -> Vec<Token> {
+        let start = self.text.len();
+        self.text.push_str(text);
+        lex(&self.text, start, self.text.len())
+    }
+
+    /// Consume blanks, comments and line ends, including blank lines.
+    pub(super) fn skip_white(&mut self) -> Parsed<()> {
+        while self.peek()?.is_some_and(|token| {
+            matches!(token.kind, Kind::Space | Kind::Newline | Kind::Comment)
+        }) {
+            self.next_raw()?;
+        }
+        Ok(())
+    }
+
+    /// Consume blanks and comments with at most one line end. A blank line is
+    /// left in place, and the result is false.
+    pub(super) fn skip_spaces(&mut self) -> Parsed<bool> {
+        let position = self.save();
+        let mut lines = 0;
+        loop {
+            let written = self.peek_raw();
+            let Some(token) = self.peek()? else {
+                return Ok(true);
+            };
+            // A line that only held a definition or a switch is not blank.
+            if written != Some(token) {
+                lines = 0;
+            }
+            match token.kind {
+                Kind::Space => {}
+                Kind::Comment => {
+                    self.next_raw()?;
+                    // The line end after a comment on a line of its own is
+                    // part of the comment.
+                    if lines > 0
+                        && self
+                            .peek_raw()
+                            .is_some_and(|token| token.kind == Kind::Newline)
+                    {
+                        self.next_raw()?;
+                    }
+                    continue;
+                }
+                Kind::Newline if lines == 0 => lines += 1,
+                Kind::Newline => {
+                    self.restore(position);
+                    return Ok(false);
+                }
+                _ => return Ok(true),
+            }
+            self.next_raw()?;
+        }
+    }
+
+    /// The tokens of a `{...}` group with macros expanded, without its braces.
+    pub(super) fn group_tokens(&mut self) -> Parsed<Vec<Token>> {
+        self.skip_spaces()?;
+        self.expect('{')?;
+        let mut depth = 0usize;
+        let mut tokens = Vec::new();
+        loop {
+            let Some(token) = self.next()? else {
+                return self.unexpected();
+            };
+            if token.is(&self.text, '{') {
+                depth += 1;
+            } else if token.is(&self.text, '}') {
+                if depth == 0 {
+                    return Ok(tokens);
+                }
+                depth -= 1;
+            }
+            tokens.push(token);
+        }
+    }
+
+    /// The trimmed text of a `{...}` group with macros expanded.
+    pub(super) fn group_text(&mut self) -> Parsed<String> {
+        let tokens = self.group_tokens()?;
+        Ok(self.source(&tokens).trim().to_owned())
+    }
+
+    /// The tokens of a `[...]` option, if there is one.
+    pub(super) fn option_tokens(&mut self) -> Parsed<Option<Vec<Token>>> {
+        self.attempt(|parser| {
+            parser.skip_spaces()?;
+            parser.expect('[')?;
+            let mut depth = 0usize;
+            let mut tokens = Vec::new();
+            loop {
+                let Some(token) = parser.next()? else {
+                    return parser.unexpected();
+                };
+                if token.is(&parser.text, '{') {
+                    depth += 1;
+                } else if token.is(&parser.text, '}') {
+                    if depth == 0 {
+                        return parser.unexpected();
+                    }
+                    depth -= 1;
+                } else if depth == 0 && token.is(&parser.text, ']') {
+                    return Ok(tokens);
+                }
+                tokens.push(token);
+            }
+        })
+    }
+
+    pub(super) fn option_text(&mut self) -> Parsed<Option<String>> {
+        Ok(self
+            .option_tokens()?
+            .map(|tokens| self.source(&tokens).trim().to_owned()))
+    }
+
+    /// `key=value` pairs of an option; a key alone has an empty value.
+    pub(super) fn option_pairs(&mut self) -> Parsed<Vec<(String, String)>> {
+        let Some(tokens) = self.option_tokens()? else {
+            return Ok(Vec::new());
+        };
+        let mut pairs = Vec::new();
+        let (mut key, mut value) = (String::new(), None::<String>);
+        let mut depth = 0usize;
+        let mut finish = |key: &mut String, value: &mut Option<String>| {
+            let name = std::mem::take(key).trim().to_owned();
+            let value = value.take().unwrap_or_default().trim().to_owned();
+            let value = value
+                .strip_prefix('{')
+                .and_then(|inner| inner.strip_suffix('}'))
+                .map_or(value.clone(), str::to_owned);
+            if !name.is_empty() {
+                pairs.push((name, value));
+            }
+        };
+        for token in tokens {
+            if token.kind == Kind::Comment {
+                continue;
+            }
+            let text = token.text(&self.text);
+            match text {
+                "{" => depth += 1,
+                "}" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            if depth == 0 && text == "," {
+                finish(&mut key, &mut value);
+            } else if depth == 0 && text == "=" && value.is_none() {
+                value = Some(String::new());
+            } else {
+                value.as_mut().unwrap_or(&mut key).push_str(text);
+            }
+        }
+        finish(&mut key, &mut value);
+        Ok(pairs)
+    }
+
+    /// Text up to `end` exactly as written, consuming the delimiter. Tokens
+    /// that contain the delimiter are split. With `open`, delimiters nest.
+    pub(super) fn verbatim_until(
+        &mut self,
+        open: Option<char>,
+        end: char,
+        across_lines: bool,
+    ) -> Parsed<String> {
+        let mut out = String::new();
+        let mut depth = 0usize;
+        loop {
+            let Some(token) = self.next_raw()? else {
+                return self.unexpected();
+            };
+            if token.kind == Kind::Newline && !across_lines {
+                return self.miss("unexpected end of line");
+            }
+            let text = token.text(&self.text);
+            let mut escaped = false;
+            let mut found = None;
+            for (index, ch) in text.char_indices() {
+                if open.is_some() && escaped {
+                    escaped = false;
+                } else if open.is_some() && ch == '\\' {
+                    escaped = true;
+                } else if open == Some(ch) {
+                    depth += 1;
+                } else if ch == end {
+                    if depth == 0 {
+                        found = Some(index);
+                        break;
+                    }
+                    depth -= 1;
+                }
+            }
+            let Some(index) = found else {
+                out.push_str(text);
+                continue;
+            };
+            out.push_str(&text[..index]);
+            let rest = token.start() + index + end.len_utf8();
+            let tokens = lex(&self.text, rest, token.end());
+            if self.recording > 0 {
+                self.log.pop();
+                self.log
+                    .extend(lex(&self.text, token.start(), rest));
+            }
+            self.input.push(tokens);
+            return Ok(out);
+        }
+    }
+
+    /// A `{...}` group exactly as written.
+    pub(super) fn verbatim_group(&mut self) -> Parsed<String> {
+        self.skip_spaces()?;
+        self.expect('{')?;
+        self.verbatim_until(Some('{'), '}', true)
+    }
+
+    /// Take one token as a macro-style argument; of a word, its first letter.
+    pub(super) fn single_token(&mut self) -> Parsed<Token> {
+        let Some(token) = self.next_raw()? else {
+            return self.unexpected();
+        };
+        if token.kind != Kind::Word {
+            return Ok(token);
+        }
+        let first = token
+            .text(&self.text)
+            .chars()
+            .next()
+            .map_or(1, char::len_utf8);
+        let split = token.start() + first;
+        let head = lex(&self.text, token.start(), split)[0];
+        let rest = lex(&self.text, split, token.end());
+        self.input.push(rest);
+        if self.recording > 0
+            && let Some(last) = self.log.last_mut()
+        {
+            *last = head;
+        }
+        Ok(head)
+    }
+
+    /// Parse `tokens` on their own with `parse`, which must consume them all.
+    pub(super) fn parse_tokens<T>(
+        &mut self,
+        tokens: Vec<Token>,
+        scope: Scope,
+        parse: impl FnOnce(&mut Self) -> Parsed<T>,
+    ) -> Parsed<T> {
+        let outer = std::mem::replace(&mut self.input, Input::new(tokens));
+        let recording = std::mem::take(&mut self.recording);
+        let result = self.scoped(scope, |parser| {
+            let value = parse(parser)?;
+            match parser.peek()? {
+                Some(_) => parser.unexpected(),
+                None => Ok(value),
+            }
+        });
+        self.recording = recording;
+        self.input = outer;
+        result
+    }
+
+    /// Parse the text of a string as inlines.
+    pub(super) fn inlines_of(&mut self, tokens: Vec<Token>) -> Parsed<Vec<Inline>> {
+        let scope = self.group_scope();
+        self.parse_tokens(tokens, scope, |parser| {
+            let mut out = Inlines::default();
+            parser.inlines(&mut out)?;
+            parser.skip_white()?;
+            Ok(out.trimmed())
+        })
+    }
+}

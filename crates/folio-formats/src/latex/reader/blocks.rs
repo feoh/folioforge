@@ -1,0 +1,1146 @@
+//! Blocks: paragraphs, headings, lists, environments and block commands.
+use super::builder::{Inlines, attributes, class, string, trim, typewriter};
+use super::names;
+use super::parser::{Float, Miss, Parsed, Parser, Scope, Theorem, TheoremStyle};
+use super::tokens::{Kind, lex};
+use folio_core::model::{
+    Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MetaValue,
+};
+
+/// Metadata commands and the fields they set.
+const METADATA: &[&str] = &[
+    "address",
+    "date",
+    "dedication",
+    "extratitle",
+    "frontispiece",
+    "lowertitleback",
+    "publishers",
+    "subject",
+    "subtitle",
+    "title",
+    "titlehead",
+    "uppertitleback",
+];
+
+pub(super) fn typewriter_block(block: Block) -> Block {
+    match block {
+        Block::Plain(inlines) => Block::Plain(typewriter(inlines)),
+        Block::Para(inlines) => Block::Para(typewriter(inlines)),
+        other => other,
+    }
+}
+
+impl Parser<'_> {
+    /// Blocks up to something that ends them, which is not consumed.
+    pub(super) fn blocks(&mut self) -> Parsed<Vec<Block>> {
+        let mut out = Vec::new();
+        loop {
+            self.skip_white()?;
+            if !self
+                .attempt(|parser| parser.block(&mut out))?
+                .unwrap_or_default()
+            {
+                return Ok(out);
+            }
+        }
+    }
+
+    fn block(&mut self, out: &mut Vec<Block>) -> Parsed<bool> {
+        let Some(token) = self.peek()? else {
+            return Ok(false);
+        };
+        if token.is(&self.text, '}') {
+            return Ok(false);
+        }
+        let name = self.name(token).to_owned();
+        match name.as_str() {
+            "end" | "egroup" => return Ok(false),
+            "item" if self.scope.list => return Ok(false),
+            "begin" => {
+                if let Some(blocks) = self.attempt(Self::environment)? {
+                    out.extend(blocks);
+                    return Ok(true);
+                }
+                if let Some(block) = self.attempt(Self::unknown_environment)? {
+                    out.push(block);
+                    return Ok(true);
+                }
+            }
+            _ if super::macros::is_definition(&name) => {
+                let ((), source) = self.recorded(Self::definition)?;
+                if !self.extensions.macros {
+                    out.push(Block::RawBlock("latex".to_owned(), source));
+                }
+                return Ok(true);
+            }
+            _ if names::is_block(&name) => {
+                out.extend(self.block_command(&name)?);
+                return Ok(true);
+            }
+            "" => {}
+            _ if self.extensions.raw_tex => {
+                if let Some(source) = self.attempt(|parser| parser.raw_block(&name))? {
+                    out.push(Block::RawBlock("latex".to_owned(), source));
+                    return Ok(true);
+                }
+            }
+            _ => {}
+        }
+        if let Some(paragraph) = self.attempt(Self::paragraph)? {
+            out.extend(paragraph);
+            return Ok(true);
+        }
+        if !token.is(&self.text, '{') {
+            return self.unexpected();
+        }
+        self.next_raw()?;
+        let scope = Scope {
+            list: false,
+            ..self.group_scope()
+        };
+        let blocks = self.with_local_macros(|parser| parser.scoped(scope, |p| p.blocks()))?;
+        self.expect('}')?;
+        out.extend(blocks);
+        Ok(true)
+    }
+
+    fn paragraph(&mut self) -> Parsed<Option<Block>> {
+        let mut out = Inlines::default();
+        if !self.inlines(&mut out)? {
+            return self.unexpected();
+        }
+        out.0
+            .retain(|inline| !matches!(inline, Inline::Str(text) if text.is_empty()));
+        let inlines = out.trimmed();
+        Ok((!inlines.is_empty()).then_some(Block::Para(inlines)))
+    }
+
+    /// An unknown command that is a paragraph of its own, or that always
+    /// forms a block.
+    fn raw_block(&mut self, name: &str) -> Parsed<String> {
+        if names::is_raw_inline(name) || self.is_known_inline(name) {
+            return self.unexpected();
+        }
+        let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
+        if names::is_leading_raw_block(name) {
+            return Ok(source);
+        }
+        while self
+            .peek_raw()
+            .is_some_and(|token| matches!(token.kind, Kind::Space | Kind::Comment))
+        {
+            self.next_raw()?;
+        }
+        match self.peek_raw() {
+            Some(token) if token.kind != Kind::Newline => self.unexpected(),
+            _ => Ok(source),
+        }
+    }
+
+    /// The content of a `{...}` group as blocks.
+    pub(super) fn block_argument(&mut self) -> Parsed<Vec<Block>> {
+        self.skip_spaces()?;
+        self.expect('{')?;
+        let scope = self.group_scope();
+        let blocks = self.with_local_macros(|parser| parser.scoped(scope, |p| p.blocks()))?;
+        self.expect('}')?;
+        if self.scope.typewriter {
+            return Ok(blocks.into_iter().map(typewriter_block).collect());
+        }
+        Ok(blocks)
+    }
+
+    pub(super) fn add_metadata(&mut self, key: &str, value: Vec<Inline>) {
+        let value = MetaValue::Inlines(value);
+        let merged = match self.metadata.remove(key) {
+            None => value,
+            Some(MetaValue::List(mut values)) => {
+                values.push(value);
+                MetaValue::List(values)
+            }
+            Some(first) => MetaValue::List(vec![first, value]),
+        };
+        self.metadata.insert(key.to_owned(), merged);
+    }
+
+    fn metadata_command(&mut self, name: &str) -> Parsed<()> {
+        self.next_raw()?;
+        match name {
+            "author" | "signature" => {
+                self.option_tokens()?;
+                self.skip_spaces()?;
+                self.expect('{')?;
+                let scope = self.group_scope();
+                let mut authors = Vec::new();
+                loop {
+                    self.skip_white()?;
+                    let mut author = Inlines::default();
+                    self.scoped(scope, |parser| parser.inlines(&mut author))?;
+                    let author = author.trimmed();
+                    if !author.is_empty() {
+                        authors.push(MetaValue::Inlines(author));
+                    }
+                    self.skip_white()?;
+                    if self.accept('}')? {
+                        break;
+                    }
+                    if !self.accept_name("and")? {
+                        return self.unexpected();
+                    }
+                }
+                let mut all = match self.metadata.remove("author") {
+                    Some(MetaValue::List(all)) => all,
+                    _ => Vec::new(),
+                };
+                all.extend(authors);
+                self.metadata
+                    .insert("author".to_owned(), MetaValue::List(all));
+            }
+            "bibliography" | "addbibresource" => {
+                self.option_tokens()?;
+                let files = self.group_text()?;
+                let mut all = match self.metadata.remove("bibliography") {
+                    Some(MetaValue::List(all)) => all,
+                    _ => Vec::new(),
+                };
+                all.extend(files.split(',').map(str::trim).filter(|f| !f.is_empty()).map(
+                    |file| {
+                        let suffix = if name == "bibliography" && !file.ends_with(".bib") {
+                            ".bib"
+                        } else {
+                            ""
+                        };
+                        MetaValue::Inlines(vec![string(format!("{file}{suffix}"))])
+                    },
+                ));
+                self.metadata
+                    .insert("bibliography".to_owned(), MetaValue::List(all));
+            }
+            "setmainlanguage" | "setdefaultlanguage" => {
+                let options = self.option_pairs()?;
+                let language = self.group_text()?;
+                if let Some(tag) = names::polyglossia_language(&language, &options) {
+                    self.metadata
+                        .insert("lang".to_owned(), MetaValue::Inlines(vec![string(tag)]));
+                }
+            }
+            _ => {
+                self.option_tokens()?;
+                let value = self.argument()?;
+                self.add_metadata(name, trim(value));
+            }
+        }
+        Ok(())
+    }
+
+    fn block_command(&mut self, name: &str) -> Parsed<Vec<Block>> {
+        if METADATA.contains(&name)
+            || matches!(
+                name,
+                "author"
+                    | "signature"
+                    | "bibliography"
+                    | "addbibresource"
+                    | "setmainlanguage"
+                    | "setdefaultlanguage"
+            )
+        {
+            self.metadata_command(name)?;
+            return Ok(Vec::new());
+        }
+        if let Some(level) = heading_level(name) {
+            return Ok(vec![self.heading(name, level)?]);
+        }
+        if names::is_raw_block(name) {
+            if !self.extensions.raw_tex
+                && let Some(extension) = match name {
+                    "include" | "subfile" => Some("tex"),
+                    "usepackage" => Some("sty"),
+                    _ => None,
+                }
+            {
+                self.next_raw()?;
+                self.include_file(extension, extension == "tex")?;
+                return Ok(Vec::new());
+            }
+            let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
+            return Ok(if self.extensions.raw_tex {
+                vec![Block::RawBlock("latex".to_owned(), source)]
+            } else {
+                Vec::new()
+            });
+        }
+        self.next_raw()?;
+        Ok(match name {
+            "item" => {
+                self.option_tokens()?;
+                self.skip_overlay()?;
+                Vec::new()
+            }
+            "hrule" | "pfbreak" => vec![Block::HorizontalRule],
+            "fancybreak" | "plainbreak" => {
+                self.accept('*')?;
+                self.group_tokens()?;
+                vec![Block::HorizontalRule]
+            }
+            "rule" => {
+                self.option_tokens()?;
+                self.raw_group_or_token()?;
+                self.raw_group_or_token()?;
+                vec![Block::HorizontalRule]
+            }
+            "caption" => {
+                self.accept('*')?;
+                let short = self.option()?;
+                let caption = self.argument()?;
+                self.float.caption = Some((short, trim(caption)));
+                while self
+                    .attempt(|parser| {
+                        parser.skip_spaces()?;
+                        if !parser.accept_name("label")? {
+                            return parser.unexpected();
+                        }
+                        let label = parser.group_text()?;
+                        parser.float.label = Some(label);
+                        Ok(())
+                    })?
+                    .is_some()
+                {}
+                Vec::new()
+            }
+            "centerline" | "opening" | "closing" => {
+                let inlines = trim(self.argument()?);
+                vec![Block::Para(inlines)]
+            }
+            "epigraph" => {
+                let text = trim(self.argument()?);
+                let source = trim(self.argument()?);
+                vec![Block::Div(
+                    class("epigraph"),
+                    vec![Block::Para(text), Block::Para(source)],
+                )]
+            }
+            "blockquote" | "foreignblockquote" | "hyphenblockquote" => {
+                self.accept('*')?;
+                let language = if name == "blockquote" {
+                    None
+                } else {
+                    let language = self.group_text()?;
+                    names::babel_language(&language)
+                };
+                let source = self.option()?;
+                let mut blocks = self.block_argument()?;
+                if let Some(tag) = language {
+                    blocks = vec![Block::Div(attributes(&[("lang", tag)]), blocks)];
+                }
+                blocks.extend(source.map(Block::Para));
+                vec![Block::BlockQuote(blocks)]
+            }
+            "blockcquote" => {
+                use folio_core::model::CitationMode::NormalCitation;
+                let citations = self.cite_group(NormalCitation)?;
+                let mut blocks = self.block_argument()?;
+                blocks.push(Block::Para(vec![Inline::Cite(citations, Vec::new())]));
+                vec![Block::BlockQuote(blocks)]
+            }
+            "parbox" => {
+                while self.option_tokens()?.is_some() {}
+                self.raw_group_or_token()?;
+                let scope = Scope {
+                    cell: false,
+                    ..self.scope
+                };
+                self.scoped(scope, Self::block_argument)?
+            }
+            "lstinputlisting" => {
+                let options = self.option_pairs()?;
+                let attr = listing_attributes(options, None);
+                vec![Block::CodeBlock(attr, self.included_code()?)]
+            }
+            "inputminted" => {
+                let options = self.option_pairs()?;
+                let language = self.group_text()?;
+                let attr = listing_attributes(options, Some(language));
+                vec![Block::CodeBlock(attr, self.included_code()?)]
+            }
+            "newtheorem" => {
+                self.new_theorem()?;
+                Vec::new()
+            }
+            "theoremstyle" => {
+                self.theorem_style = match self.group_text()?.as_str() {
+                    "definition" => TheoremStyle::Definition,
+                    "remark" => TheoremStyle::Remark,
+                    _ => TheoremStyle::Plain,
+                };
+                Vec::new()
+            }
+            "documentclass" => {
+                self.option_tokens()?;
+                self.group_tokens()?;
+                self.preamble()?;
+                Vec::new()
+            }
+            "endinput" => {
+                self.input = super::input::Input::new(Vec::new());
+                Vec::new()
+            }
+            _ => Vec::new(),
+        })
+    }
+
+    fn raw_group_or_token(&mut self) -> Parsed<()> {
+        self.skip_spaces()?;
+        if self.peek_is('{')? {
+            self.group_tokens()?;
+        } else {
+            self.single_token()?;
+        }
+        Ok(())
+    }
+
+    /// Read definitions and metadata before `\begin{document}`, which stays,
+    /// and skip everything else.
+    fn preamble(&mut self) -> Parsed<()> {
+        loop {
+            self.skip_white()?;
+            let Some(token) = self.peek()? else {
+                return Ok(());
+            };
+            let name = self.name(token).to_owned();
+            if name == "begin" {
+                let position = self.save();
+                self.next_raw()?;
+                let environment = self.attempt(Self::group_text)?;
+                if environment.as_deref() == Some("document") {
+                    self.restore(position);
+                    return Ok(());
+                }
+                continue;
+            }
+            let relevant = METADATA.contains(&name.as_str())
+                || super::macros::is_definition(&name)
+                || matches!(
+                    name.as_str(),
+                    "author"
+                        | "signature"
+                        | "bibliography"
+                        | "addbibresource"
+                        | "setmainlanguage"
+                        | "setdefaultlanguage"
+                        | "newtheorem"
+                        | "theoremstyle"
+                        | "usepackage"
+                        | "endinput"
+                        | "newif"
+                        | "newtoggle"
+                        | "toggletrue"
+                        | "togglefalse"
+                        | "input"
+                        | "include"
+                        | "nocite"
+                );
+            let read = relevant
+                && self
+                    .attempt(|parser| {
+                        if super::macros::is_definition(&name) {
+                            parser.definition()
+                        } else if names::is_block(&name) {
+                            parser.block_command(&name).map(drop)
+                        } else {
+                            parser.command(&name, &mut Inlines::default()).map(drop)
+                        }
+                    })?
+                    .is_some();
+            if !read {
+                self.next_raw()?;
+            }
+        }
+    }
+
+    fn heading(&mut self, name: &str, level: i64) -> Parsed<Block> {
+        self.next_raw()?;
+        let mut attr = Attr::empty();
+        if name == "minisec" {
+            attr.classes = vec!["unnumbered".to_owned(), "unlisted".to_owned()];
+        } else if self.accept('*')? {
+            attr.classes.push("unnumbered".to_owned());
+        }
+        self.skip_overlay()?;
+        self.option_tokens()?;
+        let title = trim(self.argument()?);
+        let label = self.attempt(|parser| {
+            parser.skip_white()?;
+            if parser.accept_name("label")? {
+                parser.group_text()
+            } else {
+                parser.unexpected()
+            }
+        })?;
+        self.has_chapters |= level == 0;
+        if attr.classes.is_empty() {
+            self.number_heading(level, label.as_deref());
+        }
+        if let Some(label) = label {
+            attr.identifier = label;
+        }
+        Ok(Block::Header(level, attr, title))
+    }
+
+    fn number_heading(&mut self, level: i64, label: Option<&str>) {
+        let mut number = String::new();
+        if level >= 0 {
+            let depth = usize::try_from(level).unwrap_or(0).min(6);
+            self.section_numbers[depth] += 1;
+            self.section_numbers[depth + 1..].fill(0);
+            let first = usize::from(!self.has_chapters);
+            number = self.section_numbers[first.min(depth)..=depth]
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(".");
+        }
+        if let Some(label) = label {
+            self.labels.insert(label.to_owned(), number);
+        }
+    }
+
+    fn new_theorem(&mut self) -> Parsed<()> {
+        self.accept('*')?;
+        let environment = self.group_text()?;
+        let shared = self.option_text()?;
+        let name = self.argument()?;
+        self.option_tokens()?;
+        self.theorems.insert(
+            environment.clone(),
+            Theorem {
+                name,
+                style: self.theorem_style,
+                counter: shared.unwrap_or(environment),
+            },
+        );
+        Ok(())
+    }
+
+    /// The name of the environment that begins at the front of the input.
+    pub(super) fn begin(&mut self) -> Parsed<String> {
+        if !self.accept_name("begin")? {
+            return self.unexpected();
+        }
+        self.group_text()
+    }
+
+    pub(super) fn end(&mut self, name: &str) -> Parsed<()> {
+        self.skip_white()?;
+        if self.peek_name()? != "end" {
+            return self.miss(format!("expected \\end{{{name}}}"));
+        }
+        let position = self.save();
+        self.next_raw()?;
+        if self.group_text()? == name {
+            Ok(())
+        } else {
+            self.restore(position);
+            self.miss(format!("expected \\end{{{name}}}"))
+        }
+    }
+
+    /// The blocks of an environment, up to and including its end.
+    pub(super) fn body(&mut self, name: &str, scope: Scope) -> Parsed<Vec<Block>> {
+        let blocks = self.with_local_macros(|parser| parser.scoped(scope, |p| p.blocks()))?;
+        self.end(name)?;
+        Ok(blocks)
+    }
+
+    /// An environment with a meaning of its own.
+    fn environment(&mut self) -> Parsed<Vec<Block>> {
+        let name = self.begin()?;
+        let scope = self.group_scope();
+        Ok(match name.as_str() {
+            "document" => {
+                let blocks = self.scoped(scope, |parser| parser.blocks())?;
+                self.end(&name)?;
+                self.input = super::input::Input::new(Vec::new());
+                blocks
+            }
+            "itemize" => vec![self.bullet_list(&name)?],
+            "enumerate" => vec![self.ordered_list(&name)?],
+            "description" => vec![self.definition_list(&name)?],
+            "quote" | "quotation" | "verse" => {
+                vec![Block::BlockQuote(self.body(&name, scope)?)]
+            }
+            "letter" | "sloppypar" => self.body(&name, scope)?,
+            "center" => vec![Block::Div(class("center"), self.body(&name, scope)?)],
+            "minipage" => {
+                while self.option_tokens()?.is_some() {}
+                self.group_tokens()?;
+                vec![Block::Div(class("minipage"), self.body(&name, scope)?)]
+            }
+            "abstract" => {
+                self.option_tokens()?;
+                let blocks = self.body(&name, scope)?;
+                self.metadata
+                    .insert("abstract".to_owned(), MetaValue::Blocks(blocks));
+                Vec::new()
+            }
+            "comment" => {
+                self.verbatim_body(&name)?;
+                Vec::new()
+            }
+            "verbatim" => {
+                let code = self.verbatim_body(&name)?;
+                vec![Block::CodeBlock(Attr::empty(), code)]
+            }
+            "Verbatim" | "lstlisting" => {
+                let options = self.option_pairs()?;
+                let code = self.verbatim_body(&name)?;
+                vec![Block::CodeBlock(listing_attributes(options, None), code)]
+            }
+            "minted" => {
+                let options = self.option_pairs()?;
+                let language = self.group_text()?;
+                let code = self.verbatim_body(&name)?;
+                vec![Block::CodeBlock(
+                    listing_attributes(options, Some(language)),
+                    code,
+                )]
+            }
+            "alltt" => {
+                let scope = Scope {
+                    typewriter: true,
+                    ..scope
+                };
+                let blocks = self.body(&name, scope)?;
+                blocks.into_iter().map(alltt_block).collect()
+            }
+            "figure" | "figure*" | "subfigure" => vec![self.figure(&name)?],
+            "table" => self.table_float(&name)?,
+            "tabular" | "tabular*" | "tabularx" | "longtable" | "supertabular" => {
+                vec![self.table(&name)?]
+            }
+            "tikzpicture" if !self.extensions.raw_tex => {
+                self.environment_tokens(&name)?;
+                Vec::new()
+            }
+            "proof" => vec![self.proof(&name)?],
+            "otherlanguage" => {
+                self.option_tokens()?;
+                let language = self.group_text()?;
+                let blocks = self.body(&name, scope)?;
+                match names::babel_language(&language) {
+                    Some(tag) => vec![Block::Div(attributes(&[("lang", tag)]), blocks)],
+                    None => blocks,
+                }
+            }
+            _ => {
+                if let Some(theorem) = self.theorems.get(&name).cloned() {
+                    return Ok(vec![self.theorem(&name, &theorem)?]);
+                }
+                let Some(tag) = names::babel_language(&name) else {
+                    return self.unexpected();
+                };
+                let blocks = self.body(&name, scope)?;
+                vec![Block::Div(attributes(&[("lang", tag)]), blocks)]
+            }
+        })
+    }
+
+    /// An environment without a meaning of its own: its source with
+    /// `raw_tex`, else a division.
+    fn unknown_environment(&mut self) -> Parsed<Block> {
+        if self.math_environment()?.is_some() {
+            return self.unexpected();
+        }
+        if self.extensions.raw_tex {
+            let ((), source) = self.recorded(|parser| {
+                let name = parser.begin()?;
+                parser.environment_tokens(&name).map(drop)
+            })?;
+            return Ok(Block::RawBlock("latex".to_owned(), source));
+        }
+        let name = self.begin()?;
+        while self.option_tokens()?.is_some() {}
+        let scope = self.group_scope();
+        let blocks = self.body(&name, scope)?;
+        Ok(Block::Div(class(&name), blocks))
+    }
+
+    /// Text up to `\end{name}` as written.
+    pub(super) fn verbatim_body(&mut self, name: &str) -> Parsed<String> {
+        let mut code = String::new();
+        loop {
+            let Some(token) = self.next_raw()? else {
+                return self.miss("");
+            };
+            if self.name(token) == "end" {
+                let position = self.save();
+                let end = self.attempt(Self::verbatim_group)?;
+                if end.as_deref() == Some(name) {
+                    break;
+                }
+                self.restore(position);
+            } else if token.kind == Kind::Comment {
+                // The end may stand after a percent sign.
+                let text = token.text(&self.text);
+                let end = format!("\\end{{{name}}}");
+                if let Some(at) = text.find(&end) {
+                    code.push_str(&text[..at]);
+                    let rest = lex(&self.text, token.start() + at + end.len(), token.end());
+                    self.input.push(rest);
+                    break;
+                }
+            }
+            code.push_str(token.text(&self.text));
+        }
+        let blank = |ch: char| ch == ' ' || ch == '\t';
+        let code = match code.split_once('\n') {
+            Some((first, rest)) if first.trim_matches(blank).is_empty() => rest,
+            _ => &code,
+        };
+        let code = match code.rsplit_once('\n') {
+            Some((rest, last)) if last.trim_matches(blank).is_empty() => rest,
+            _ => code,
+        };
+        Ok(code.to_owned())
+    }
+
+    /// The items of a list and whether each has a `[label]`.
+    fn items(&mut self, name: &str) -> Parsed<Vec<Item>> {
+        let scope = Scope {
+            list: true,
+            ..self.group_scope()
+        };
+        let items = self.with_local_macros(|parser| {
+            parser.scoped(scope, |parser| {
+                parser.blocks()?;
+                let mut items = Vec::new();
+                while parser.accept_name("item")? {
+                    let label = parser.option()?;
+                    parser.skip_overlay()?;
+                    items.push((label, parser.blocks()?));
+                }
+                Ok(items)
+            })
+        })?;
+        self.end(name)?;
+        Ok(items)
+    }
+
+    fn bullet_list(&mut self, name: &str) -> Parsed<Block> {
+        self.option_tokens()?;
+        let items = self.items(name)?;
+        Ok(Block::BulletList(
+            items.into_iter().map(|(_, blocks)| blocks).collect(),
+        ))
+    }
+
+    fn definition_list(&mut self, name: &str) -> Parsed<Block> {
+        self.option_tokens()?;
+        let items = self.items(name)?;
+        let mut definitions = Vec::new();
+        for (label, blocks) in items {
+            let Some(label) = label else {
+                return self.miss("expected an item label");
+            };
+            definitions.push((label, vec![blocks]));
+        }
+        Ok(Block::DefinitionList(definitions))
+    }
+
+    fn ordered_list(&mut self, name: &str) -> Parsed<Block> {
+        let mut attributes = ListAttributes {
+            start: 1,
+            style: ListNumberStyle::DefaultStyle,
+            delimiter: ListNumberDelimiter::DefaultDelim,
+        };
+        if let Some(option) = self.option_tokens()?.map(|tokens| self.source(&tokens))
+            && let Some((style, delimiter)) = item_label(option.split(',').next().unwrap_or(""))
+        {
+            attributes.style = style;
+            attributes.delimiter = delimiter;
+        }
+        let start = self.attempt(|parser| {
+            parser.skip_white()?;
+            if !parser.accept_name("setcounter")? || !parser.group_text()?.starts_with("enum") {
+                return parser.unexpected();
+            }
+            let value = parser.group_text()?;
+            match value.parse::<i64>().ok().and_then(|n| n.checked_add(1)) {
+                Some(start) => Ok(start),
+                None => parser.miss("expected a number"),
+            }
+        })?;
+        attributes.start = start.unwrap_or(1);
+        let items = self.items(name)?;
+        Ok(Block::OrderedList(
+            attributes,
+            items.into_iter().map(|(_, blocks)| blocks).collect(),
+        ))
+    }
+
+    /// Run `parse` with its own caption and label.
+    fn floating<T>(&mut self, parse: impl FnOnce(&mut Self) -> Parsed<T>) -> Parsed<(T, Float)> {
+        let outer = std::mem::take(&mut self.float);
+        let result = parse(self);
+        let float = std::mem::replace(&mut self.float, outer);
+        result.map(|value| (value, float))
+    }
+
+    fn figure(&mut self, name: &str) -> Parsed<Block> {
+        let placement = self.option_text()?;
+        if name == "subfigure" {
+            self.group_tokens()?;
+        }
+        let scope = self.group_scope();
+        let (blocks, float) = self.floating(|parser| parser.body(name, scope))?;
+        let mut attr = Attr::empty();
+        if let Some(placement) = placement.filter(|_| name != "subfigure") {
+            attr = attributes(&[("latex-placement", &placement)]);
+        }
+        if float.label.is_some() || float.caption.is_some() {
+            self.figures += 1;
+        }
+        if let Some(label) = float.label {
+            self.labels.insert(label.clone(), self.figures.to_string());
+            attr.identifier = label;
+        }
+        let content = blocks.into_iter().filter_map(figure_block).collect();
+        Ok(Block::Figure(attr, caption(float.caption), content))
+    }
+
+    fn table_float(&mut self, name: &str) -> Parsed<Vec<Block>> {
+        self.option_tokens()?;
+        let scope = self.group_scope();
+        let (mut blocks, float) = self.floating(|parser| parser.body(name, scope))?;
+        if self.caption_tables(&mut blocks, &float)
+            && (float.label.is_some() || float.caption.is_some())
+        {
+            self.count_table(&float);
+        }
+        Ok(blocks)
+    }
+
+    fn count_table(&mut self, float: &Float) {
+        self.tables += 1;
+        if let Some(label) = &float.label {
+            self.labels.insert(label.clone(), self.tables.to_string());
+        }
+    }
+
+    /// Give the tables of a float its caption and label. Returns whether
+    /// there are any.
+    fn caption_tables(&mut self, blocks: &mut [Block], float: &Float) -> bool {
+        let mut found = false;
+        for block in blocks {
+            match block {
+                Block::Table(table) => {
+                    found = true;
+                    if table.caption.long.is_empty() && float.caption.is_some() {
+                        table.caption = caption(float.caption.clone());
+                    }
+                    if let Some(label) = &float.label
+                        && table.attr.identifier.is_empty()
+                    {
+                        table.attr.identifier.clone_from(label);
+                    }
+                    super::finish::remove_label_spans(table);
+                }
+                Block::Div(_, blocks) | Block::BlockQuote(blocks) => {
+                    found |= self.caption_tables(blocks, float);
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    fn table(&mut self, name: &str) -> Parsed<Block> {
+        let (table, float) = self.floating(|parser| parser.tabular(name))?;
+        let mut blocks = [Block::Table(Box::new(table))];
+        if name == "longtable" {
+            self.caption_tables(&mut blocks, &float);
+            if float.label.is_some() || float.caption.is_some() {
+                self.count_table(&float);
+            }
+        } else {
+            if float.caption.is_some() {
+                self.float.caption = float.caption;
+            }
+            if float.label.is_some() {
+                self.float.label = float.label;
+            }
+        }
+        let [table] = blocks;
+        Ok(table)
+    }
+
+    fn proof(&mut self, name: &str) -> Parsed<Block> {
+        let title = self.option()?.unwrap_or_else(|| vec![string("Proof")]);
+        let scope = self.group_scope();
+        let mut blocks = self.body(name, scope)?;
+        let mut heading = Inlines(title);
+        heading.0.push(string("."));
+        if let [.., Inline::Str(_), Inline::Str(_)] = heading.0.as_slice() {
+            heading.0.pop();
+            heading.text(".");
+        }
+        let mut lead = vec![Inline::Emph(heading.0)];
+        match blocks.first_mut() {
+            Some(Block::Para(first)) => {
+                lead.push(Inline::Space);
+                lead.append(first);
+                *first = lead;
+            }
+            _ => blocks.insert(0, Block::Para(lead)),
+        }
+        let mark = string("\u{a0}◻");
+        match blocks.last_mut() {
+            Some(Block::Para(last)) => last.push(mark),
+            _ => blocks.push(Block::Para(vec![mark])),
+        }
+        Ok(Block::Div(class("proof"), blocks))
+    }
+
+    fn theorem(&mut self, name: &str, theorem: &Theorem) -> Parsed<Block> {
+        let title = self.option()?;
+        let label = self.attempt(|parser| {
+            parser.skip_white()?;
+            if parser.accept_name("label")? {
+                parser.group_text()
+            } else {
+                parser.unexpected()
+            }
+        })?;
+        let scope = self.group_scope();
+        let mut blocks = self.body(name, scope)?;
+        let count = self
+            .theorem_counts
+            .entry(theorem.counter.clone())
+            .or_default();
+        *count += 1;
+        let number = count.to_string();
+        if theorem.style == TheoremStyle::Plain {
+            for block in &mut blocks {
+                super::finish::emphasize(block);
+            }
+        }
+        let mut heading = theorem.name.clone();
+        heading.push(Inline::Space);
+        heading.push(string(number.clone()));
+        let mut lead = vec![if theorem.style == TheoremStyle::Remark {
+            Inline::Emph(heading)
+        } else {
+            Inline::Strong(heading)
+        }];
+        match title {
+            Some(title) => {
+                lead.push(Inline::Space);
+                let mut shown = Inlines::default();
+                shown.text("(");
+                shown.append(title);
+                shown.text(").");
+                lead.extend(shown.0);
+            }
+            None => lead.push(string(".")),
+        }
+        lead.push(Inline::Space);
+        match blocks.first_mut() {
+            Some(Block::Para(first)) => {
+                lead.push(Inline::Space);
+                lead.append(first);
+                *first = lead;
+            }
+            _ => blocks.insert(0, Block::Para(lead)),
+        }
+        let mut attr = class(name);
+        if let Some(label) = label {
+            self.labels.insert(label.clone(), number);
+            attr.identifier = label;
+        }
+        Ok(Block::Div(attr, blocks))
+    }
+
+    /// Insert the tokens of an included file.
+    pub(super) fn include_file(&mut self, extension: &str, report: bool) -> Parsed<()> {
+        self.option_tokens()?;
+        self.skip_spaces()?;
+        let names = if self.peek_is('{')? {
+            self.group_text()?
+        } else {
+            let mut name = String::new();
+            while let Some(token) = self.peek_raw().filter(|token| {
+                !matches!(token.kind, Kind::Space | Kind::Newline | Kind::Comment)
+                    && token.kind != Kind::Control
+            }) {
+                name.push_str(token.text(&self.text));
+                self.next_raw()?;
+            }
+            name
+        };
+        if self.include_depth >= super::MAX_INCLUDES {
+            return Err(Miss::Fatal(super::error("too many included files")));
+        }
+        for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            let has_extension = name.rsplit('/').next().is_some_and(|n| n.contains('.'));
+            let path = if has_extension && extension != "sty" {
+                name.to_owned()
+            } else {
+                format!("{name}.{extension}")
+            };
+            if let Some(text) = (self.include)(&path, report) {
+                self.include_depth += 1;
+                let tokens = self.synthesize(&text);
+                self.input.push(tokens);
+            }
+        }
+        Ok(())
+    }
+
+    fn included_code(&mut self) -> Parsed<String> {
+        let path = self.group_text()?;
+        let code = (self.include)(&path, true).unwrap_or_default();
+        Ok(code.strip_suffix('\n').unwrap_or(&code).to_owned())
+    }
+}
+
+type Item = (Option<Vec<Inline>>, Vec<Block>);
+
+fn heading_level(name: &str) -> Option<i64> {
+    Some(match name {
+        "part" => -1,
+        "chapter" => 0,
+        "section" => 1,
+        "subsection" => 2,
+        "subsubsection" | "frametitle" => 3,
+        "paragraph" | "framesubtitle" => 4,
+        "subparagraph" => 5,
+        "minisec" => 6,
+        _ => return None,
+    })
+}
+
+/// The style and delimiter an `enumerate` label such as `(a)` asks for.
+fn item_label(label: &str) -> Option<(ListNumberStyle, ListNumberDelimiter)> {
+    let (opened, rest) = match label.strip_prefix('(') {
+        Some(rest) => (true, rest),
+        None => (false, label),
+    };
+    let (number, delimiter) = if let Some(number) = rest.strip_suffix(')') {
+        let delimiter = if opened {
+            ListNumberDelimiter::TwoParens
+        } else {
+            ListNumberDelimiter::OneParen
+        };
+        (number, delimiter)
+    } else {
+        (
+            rest.strip_suffix('.').filter(|_| !opened)?,
+            ListNumberDelimiter::Period,
+        )
+    };
+    let all = |digits: &str| !number.is_empty() && number.chars().all(|ch| digits.contains(ch));
+    let single = number.len() == 1;
+    let style = if all("0123456789") {
+        ListNumberStyle::Decimal
+    } else if number == "i" || !single && all("ivxlcdm") {
+        ListNumberStyle::LowerRoman
+    } else if number == "I" || !single && all("IVXLCDM") {
+        ListNumberStyle::UpperRoman
+    } else if single && number.bytes().all(|byte| byte.is_ascii_lowercase()) {
+        ListNumberStyle::LowerAlpha
+    } else if single && number.bytes().all(|byte| byte.is_ascii_uppercase()) {
+        ListNumberStyle::UpperAlpha
+    } else {
+        return None;
+    };
+    Some((style, delimiter))
+}
+
+/// Attributes of a code block from the options of `listings`, `minted` and
+/// `fancyvrb`.
+fn listing_attributes(options: Vec<(String, String)>, language: Option<String>) -> Attr {
+    let mut attr = Attr::empty();
+    attr.classes.extend(language);
+    for (key, value) in options {
+        match key.as_str() {
+            "numbers" if value == "left" => attr.classes.insert(0, "numberLines".to_owned()),
+            "language" => attr.classes.push(names::listings_class(&value)),
+            "label" => attr.identifier.clone_from(&value),
+            _ => {}
+        }
+        let key = if key == "firstnumber" {
+            "startFrom".to_owned()
+        } else {
+            key
+        };
+        attr.key_values.push((key, value));
+    }
+    attr
+}
+
+fn caption(caption: Option<(Option<Vec<Inline>>, Vec<Inline>)>) -> Caption {
+    match caption {
+        Some((short, long)) => Caption {
+            short,
+            long: vec![Block::Plain(long)],
+        },
+        None => Caption {
+            short: None,
+            long: Vec::new(),
+        },
+    }
+}
+
+/// A paragraph that is only an image without its own description becomes plain
+/// content of the figure; labels beside it name the figure instead.
+fn figure_block(block: Block) -> Option<Block> {
+    match block {
+        Block::Para(mut inlines) => {
+            let mut content = inlines
+                .iter()
+                .filter(|inline| !super::finish::is_label_span(inline));
+            match (content.next(), content.next()) {
+                (None, _) => return None,
+                (Some(Inline::Image(attr, alternative, target)), None)
+                    if matches!(alternative.as_slice(), [Inline::Str(text)] if text == "image") =>
+                {
+                    let image = Inline::Image(attr.clone(), Vec::new(), target.clone());
+                    inlines = vec![image];
+                    return Some(Block::Plain(inlines));
+                }
+                _ => {}
+            }
+            Some(Block::Para(inlines))
+        }
+        Block::Div(attr, blocks) => Some(Block::Div(
+            attr,
+            blocks.into_iter().filter_map(figure_block).collect(),
+        )),
+        other => Some(other),
+    }
+}
+
+/// `alltt` keeps blanks as raw spaces and line ends as breaks.
+fn alltt_block(block: Block) -> Block {
+    match block {
+        Block::Para(inlines) => Block::Para(alltt(inlines)),
+        other => other,
+    }
+}
+
+fn alltt(inlines: Vec<Inline>) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for inline in inlines {
+        match inline {
+            Inline::Space => out.push(Inline::RawInline("latex".to_owned(), "\\ ".to_owned())),
+            Inline::SoftBreak => out.push(Inline::LineBreak),
+            Inline::Str(text) => out.push(Inline::Code(Attr::empty(), text)),
+            Inline::Emph(children) => out.push(Inline::Emph(alltt(children))),
+            Inline::Strong(children) => out.push(Inline::Strong(alltt(children))),
+            Inline::Span(attr, children) => out.push(Inline::Span(attr, alltt(children))),
+            other => out.push(other),
+        }
+    }
+    out
+}
