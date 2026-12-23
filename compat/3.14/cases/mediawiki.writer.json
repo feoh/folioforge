@@ -6,14 +6,7 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": [
-      "mediawiki-writer",
-      "heading",
-      "emphasis",
-      "piped-internal-link",
-      "bullet-list",
-      "verbatim"
-    ],
+    "feature_ids": ["mediawiki-writer", "heading", "emphasis", "piped-internal-link", "bullet-list", "verbatim"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -25,11 +18,7 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/uri-schemes.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/uri-schemes.json",
     "compare_as": "text",
-    "feature_ids": [
-      "mediawiki-writer",
-      "external-uri-schemes",
-      "internal-wiki-namespace"
-    ],
+    "feature_ids": ["mediawiki-writer", "external-uri-schemes", "internal-wiki-namespace"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -41,10 +30,7 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": [
-      "mediawiki-writer",
-      "empty-document"
-    ],
+    "feature_ids": ["mediawiki-writer", "empty-document"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -56,10 +42,7 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": [
-      "mediawiki-writer",
-      "raw-html"
-    ],
+    "feature_ids": ["mediawiki-writer", "raw-html"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -71,11 +54,7 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/code-escaping.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/code-escaping.json",
     "compare_as": "text",
-    "feature_ids": [
-      "mediawiki-writer",
-      "inline-code",
-      "html-escaping"
-    ],
+    "feature_ids": ["mediawiki-writer", "inline-code", "html-escaping"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -87,11 +66,7 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/notes.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/notes.json",
     "compare_as": "text",
-    "feature_ids": [
-      "mediawiki-writer",
-      "footnote-reference",
-      "references-section"
-    ],
+    "feature_ids": ["mediawiki-writer", "footnote-reference", "references-section"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

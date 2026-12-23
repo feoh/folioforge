@@ -5,18 +5,9 @@
     "writer": "xwiki",
     "input": "crates/folio-formats/tests/compat/xwiki/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/xwiki/writer/field-notes.json",
-    "writer_options": [
-      "--standalone"
-    ],
+    "writer_options": ["--standalone"],
     "compare_as": "text",
-    "feature_ids": [
-      "xwiki-writer",
-      "standalone-fragment-equivalence",
-      "heading",
-      "emphasis",
-      "labeled-link",
-      "bullet-list"
-    ],
+    "feature_ids": ["xwiki-writer", "standalone-fragment-equivalence", "heading", "emphasis", "labeled-link", "bullet-list"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -28,10 +19,7 @@
     "input": "crates/folio-formats/tests/compat/xwiki/writer/table-header.json",
     "json_document": "crates/folio-formats/tests/compat/xwiki/writer/table-header.json",
     "compare_as": "text",
-    "feature_ids": [
-      "xwiki-writer",
-      "table-header-cells"
-    ],
+    "feature_ids": ["xwiki-writer", "table-header-cells"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -43,10 +31,7 @@
     "input": "crates/folio-formats/tests/compat/xwiki/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/xwiki/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": [
-      "xwiki-writer",
-      "raw-inline-fallback"
-    ],
+    "feature_ids": ["xwiki-writer", "raw-inline-fallback"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

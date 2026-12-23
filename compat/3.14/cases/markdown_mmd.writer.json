@@ -5,15 +5,9 @@
     "writer": "markdown_mmd",
     "input": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
-    "writer_options": [
-      "--standalone",
-      "--wrap=none"
-    ],
+    "writer_options": ["--standalone", "--wrap=none"],
     "compare_as": "text",
-    "feature_ids": [
-      "markdown-writer",
-      "markdown-mmd-metadata"
-    ],
+    "feature_ids": ["markdown-writer", "markdown-mmd-metadata"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -24,16 +18,9 @@
     "writer": "markdown_mmd",
     "input": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
-    "writer_options": [
-      "--wrap=none"
-    ],
+    "writer_options": ["--wrap=none"],
     "compare_as": "text",
-    "feature_ids": [
-      "markdown-writer",
-      "markdown-mmd-tables",
-      "markdown-mmd-divs",
-      "markdown-mmd-metadata"
-    ],
+    "feature_ids": ["markdown-writer", "markdown-mmd-tables", "markdown-mmd-divs", "markdown-mmd-metadata"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -45,10 +32,7 @@
     "input": "crates/folio-formats/tests/compat/md/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markdown-mmd-writer",
-      "empty-document"
-    ],
+    "feature_ids": ["markdown-mmd-writer", "empty-document"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -60,10 +44,7 @@
     "input": "crates/folio-formats/tests/compat/md/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markdown-mmd-writer",
-      "minimal-document"
-    ],
+    "feature_ids": ["markdown-mmd-writer", "minimal-document"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -74,14 +55,9 @@
     "writer": "markdown_mmd",
     "input": "crates/folio-formats/tests/compat/md/writer/field-guide.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/field-guide.json",
-    "writer_options": [
-      "--wrap=none"
-    ],
+    "writer_options": ["--wrap=none"],
     "compare_as": "text",
-    "feature_ids": [
-      "markdown-writer",
-      "independently-authored-field-guide"
-    ],
+    "feature_ids": ["markdown-writer", "independently-authored-field-guide"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -94,8 +70,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-      "markdown-mmd-writer",
-      "containers"
+        "markdown-mmd-writer",
+        "containers"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -109,8 +85,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-      "markdown-mmd-writer",
-      "references-and-notes"
+        "markdown-mmd-writer",
+        "references-and-notes"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -124,8 +100,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-      "markdown-mmd-writer",
-      "inlines"
+        "markdown-mmd-writer",
+        "inlines"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -139,8 +115,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-      "markdown-mmd-writer",
-      "headings-html-links"
+        "markdown-mmd-writer",
+        "headings-html-links"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -154,30 +130,14 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
     "compare_as": "text",
     "feature_ids": [
-      "markdown-mmd-writer",
-      "alerts"
+        "markdown-mmd-writer",
+        "alerts"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
   },
-  {
-    "id": "markdown-mmd-writer-raw-blocks-and-figures",
-    "reader": "json",
-    "writer": "markdown_mmd",
-    "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "markdown-mmd-writer",
-      "raw-blocks",
-      "figures",
-      "bibliography"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+  {"id": "markdown-mmd-writer-raw-blocks-and-figures", "reader": "json", "writer": "markdown_mmd", "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "compare_as": "text", "feature_ids": ["markdown-mmd-writer", "raw-blocks", "figures", "bibliography"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {
     "id": "markdown-mmd-default-template-rich",
     "reader": "json",

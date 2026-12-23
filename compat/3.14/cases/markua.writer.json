@@ -6,16 +6,7 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/independent-probe.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/independent-probe.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "figure-attribute-loss",
-      "figure-caption",
-      "image-alt",
-      "code-attributes",
-      "nested-list",
-      "literal-markup",
-      "raw-html-loss"
-    ],
+    "feature_ids": ["markua-writer", "figure-attribute-loss", "figure-caption", "image-alt", "code-attributes", "nested-list", "literal-markup", "raw-html-loss"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -27,10 +18,7 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "minimal-document"
-    ],
+    "feature_ids": ["markua-writer", "minimal-document"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,10 +30,7 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "empty-document"
-    ],
+    "feature_ids": ["markua-writer", "empty-document"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -57,11 +42,7 @@
     "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
     "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "table-alignment",
-      "column-layout"
-    ],
+    "feature_ids": ["markua-writer", "table-alignment", "column-layout"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -73,11 +54,7 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "wrap-default",
-      "hard-line-break"
-    ],
+    "feature_ids": ["markua-writer", "wrap-default", "hard-line-break"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -88,16 +65,9 @@
     "writer": "markua",
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
-    "writer_options": [
-      "--wrap=auto",
-      "--columns=36"
-    ],
+    "writer_options": ["--wrap=auto", "--columns=36"],
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "wrap-auto",
-      "columns"
-    ],
+    "feature_ids": ["markua-writer", "wrap-auto", "columns"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -108,16 +78,9 @@
     "writer": "markua",
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
-    "writer_options": [
-      "--wrap=none",
-      "--columns=36"
-    ],
+    "writer_options": ["--wrap=none", "--columns=36"],
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "wrap-none",
-      "hard-line-break"
-    ],
+    "feature_ids": ["markua-writer", "wrap-none", "hard-line-break"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -128,16 +91,9 @@
     "writer": "markua",
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
-    "writer_options": [
-      "--wrap=preserve",
-      "--columns=36"
-    ],
+    "writer_options": ["--wrap=preserve", "--columns=36"],
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "wrap-preserve",
-      "soft-line-break"
-    ],
+    "feature_ids": ["markua-writer", "wrap-preserve", "soft-line-break"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -149,11 +105,7 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/notes.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/notes.json",
     "compare_as": "text",
-    "feature_ids": [
-      "markua-writer",
-      "footnote-reference",
-      "footnote-definition"
-    ],
+    "feature_ids": ["markua-writer", "footnote-reference", "footnote-definition"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -166,8 +118,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-      "markua-writer",
-      "containers"
+        "markua-writer",
+        "containers"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -181,8 +133,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-      "markua-writer",
-      "tables"
+        "markua-writer",
+        "tables"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -196,8 +148,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-      "markua-writer",
-      "inlines"
+        "markua-writer",
+        "inlines"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -211,8 +163,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
     "compare_as": "text",
     "feature_ids": [
-      "markua-writer",
-      "alerts"
+        "markua-writer",
+        "alerts"
     ],
     "expected_exit": 0,
     "expected_errors": [],
