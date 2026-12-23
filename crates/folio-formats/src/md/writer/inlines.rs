@@ -27,9 +27,8 @@ fn code_span(code: &str) -> String {
 fn reads_as_marker(inline: &Inline, markua: bool) -> bool {
     match inline {
         Inline::Str(text) => {
-            matches!(text.as_str(), "-" | "+")
-                || (markua && text.starts_with('>'))
-                || escape::ordered_marker_length(text).is_some()
+            matches!(text.as_str(), "-" | "+" | "1." | "1)")
+                || (markua && (text == "*" || text.starts_with('>')))
         }
         _ => false,
     }
@@ -46,7 +45,7 @@ impl Renderer<'_> {
         let mut out = Doc::default();
         for (index, inline) in inlines.iter().enumerate() {
             let next = inlines.get(index + 1);
-            if matches!(inline, Inline::Space)
+            if matches!(inline, Inline::Space | Inline::SoftBreak)
                 && next.is_some_and(|next| reads_as_marker(next, self.variant == Variant::Markua))
                 && matches!(
                     inlines.get(index + 2),
@@ -475,11 +474,7 @@ impl Renderer<'_> {
             .or_else(|| (!self.on("raw_html")).then(Doc::default))
         else {
             let link = Inline::Link(attr.clone(), label.to_vec(), target.clone());
-            return Ok(html::breakable(&html::inline(
-                &link,
-                self.options,
-                self.context,
-            )?));
+            return Ok(text(&html::inline(&link, self.options, self.context)?));
         };
         let contents = self.inlines(label)?;
         Ok(cat![
@@ -516,11 +511,7 @@ impl Renderer<'_> {
             .or_else(|| (!self.on("raw_html")).then(Doc::default))
         else {
             let image = Inline::Image(attr.clone(), label.to_vec(), target.clone());
-            return Ok(html::breakable(&html::inline(
-                &image,
-                self.options,
-                self.context,
-            )?));
+            return Ok(text(&html::inline(&image, self.options, self.context)?));
         };
         let contents = self.inlines(label)?;
         Ok(cat![

@@ -48,6 +48,134 @@ fn div_count(blocks: &[Block], budget: usize) -> usize {
         .sum()
 }
 
+/// Names the reference highlighter knows beyond `reference_language`; its
+/// fences put a space before a known language only.
+const FURTHER_LANGUAGES: &[&str] = &[
+    "1",
+    "2",
+    "3",
+    "actionscript",
+    "ado",
+    "adoc",
+    "apache",
+    "as",
+    "c#",
+    "c++",
+    "cbl",
+    "cfg",
+    "cjs",
+    "cl",
+    "cljc",
+    "cls",
+    "cmakelists.txt",
+    "cob",
+    "commonlisp",
+    "conf",
+    "cr",
+    "cts",
+    "cu",
+    "debiancontrol",
+    "di",
+    "djangotemplate",
+    "do",
+    "dosbat",
+    "dtx",
+    "ebuild",
+    "elixireex",
+    "elixirheex",
+    "eps",
+    "erb",
+    "f",
+    "f03",
+    "for",
+    "fortranfixed",
+    "fortranfree",
+    "frag",
+    "fsi",
+    "fsx",
+    "gcc",
+    "gd",
+    "gdscript",
+    "gemspec",
+    "gnuassembler",
+    "handlebars",
+    "hbs",
+    "hh",
+    "hx",
+    "hxx",
+    "idr",
+    "inc",
+    "ino",
+    "isocpp",
+    "j2",
+    "javascriptreact",
+    "jinja2",
+    "literatecurry",
+    "literatehaskell",
+    "log",
+    "logfile",
+    "ltx",
+    "mandoc",
+    "metafont",
+    "mips",
+    "mjs",
+    "mod",
+    "modula2",
+    "modula3",
+    "mts",
+    "nasm",
+    "objective-c",
+    "objectivec",
+    "objectivecpp",
+    "ocaml",
+    "ocamllex",
+    "ocamlyacc",
+    "org",
+    "orgmode",
+    "pde",
+    "php",
+    "pm",
+    "povray",
+    "pro",
+    "ps",
+    "purs",
+    "pyi",
+    "pyw",
+    "qmd",
+    "rake",
+    "rdf",
+    "rdoc",
+    "rej",
+    "relaxng",
+    "relaxngcompact",
+    "rest",
+    "rmarkdown",
+    "rmd",
+    "rss",
+    "spdxcomments",
+    "sqlmysql",
+    "sqlpostgresql",
+    "sty",
+    "svh",
+    "tk",
+    "tlaplus",
+    "todo",
+    "vert",
+    "vhd",
+    "xorg",
+    "xsd",
+    "xsl",
+    "y",
+    "yacc",
+    "yy",
+];
+
+fn is_known_language(class: &str) -> bool {
+    let name = class.strip_prefix('.').unwrap_or(class).to_lowercase();
+    crate::highlight::reference_language(&name).is_some()
+        || FURTHER_LANGUAGES.binary_search(&name.as_str()).is_ok()
+}
+
 /// Whether every item starts with plain text, looking into nested lists.
 fn is_tight(items: &[Vec<Block>]) -> bool {
     items.iter().all(|item| match item.first() {
@@ -147,7 +275,9 @@ impl Renderer<'_> {
                     return Ok(cat!["> ", blankline()]);
                 }
                 // The blank line that opens a definition list is kept.
-                let contents = if matches!(inner.first(), Some(Block::DefinitionList(_))) {
+                let contents = if self.on("definition_lists")
+                    && matches!(inner.first(), Some(Block::DefinitionList(_)))
+                {
                     cat![Node::Text(String::new()), contents]
                 } else {
                     contents
@@ -308,7 +438,7 @@ impl Renderer<'_> {
             };
         }
         match attr.classes.first() {
-            Some(class) if crate::highlight::reference_language(class).is_some() => {
+            Some(class) if is_known_language(class) => {
                 format!(" {class}")
             }
             Some(class) => class.clone(),
@@ -509,7 +639,8 @@ impl Renderer<'_> {
             }
         }
         self.in_list = outer;
-        Ok(cat![blankline(), out, blankline()])
+        let before = if native { blankline() } else { Doc::default() };
+        Ok(cat![before, out, blankline()])
     }
 
     // Headings

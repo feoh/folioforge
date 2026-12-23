@@ -83,7 +83,7 @@ impl Renderer<'_> {
             && shape::all_rows(table)
                 .flat_map(|row| &row.cells)
                 .all(|cell| matches!(cell.blocks.as_slice(), [] | [Block::Plain(_)]));
-        if flat && plain(self, "multiline_tables") {
+        if flat && shape::body_rows(table).next().is_some() && plain(self, "multiline_tables") {
             let body = self.dashed_table(table, headed, true)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
         }
@@ -244,7 +244,7 @@ impl Renderer<'_> {
                     .max(3)
             })
             .collect();
-        let total: usize = widths.iter().map(|width| width + 3).sum::<usize>() + 1;
+        let total: usize = widths.iter().sum();
         let aligned = total <= self.options.columns;
         if !aligned {
             widths = table

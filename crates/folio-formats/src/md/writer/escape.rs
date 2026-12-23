@@ -144,7 +144,17 @@ impl Renderer<'_> {
                 rest = &after[1..];
                 continue;
             }
-            if self.is_special(ch, previous, next, after, source) {
+            // Pandoc repeats up to two colons that follow an escaped `:::`.
+            if ch == ':' && self.on("fenced_divs") && after.starts_with("::") {
+                let tail = &after[2..];
+                let run = tail.len() - tail.trim_start_matches(':').len();
+                out.push_str("\\:::");
+                out.push_str(&tail[..run]);
+                previous = Some(':');
+                rest = tail;
+                continue;
+            }
+            if self.is_special(ch, previous, next, after) {
                 match ch {
                     '<' | '>' if !self.angle_brackets => {
                         out.push_str(if ch == '<' { "&lt;" } else { "&gt;" });
@@ -169,7 +179,6 @@ impl Renderer<'_> {
         previous: Option<char>,
         next: Option<char>,
         after: &str,
-        source: &str,
     ) -> bool {
         let word = |ch: Option<char>| ch.is_some_and(char::is_alphanumeric);
         match ch {
@@ -196,7 +205,6 @@ impl Renderer<'_> {
                     && !word(previous)
                     && next.is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '{'))
             }
-            ':' => self.on("fenced_divs") && previous.is_none() && source.starts_with(":::"),
             '&' => crate::common::decode_entity(&format!("&{after}")).is_some(),
             _ => false,
         }

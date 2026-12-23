@@ -36,7 +36,7 @@ pub(super) fn block(
     render(vec![block.clone()], options, options.wrap, context)
 }
 
-/// An inline element on one line.
+/// An inline element, wrapped as if it had lines of its own.
 pub(super) fn inline(
     inline: &Inline,
     options: &FormatOptions,
@@ -45,7 +45,7 @@ pub(super) fn inline(
     render(
         vec![Block::Plain(vec![inline.clone()])],
         options,
-        WrapMode::None,
+        options.wrap,
         context,
     )
 }
@@ -72,7 +72,7 @@ fn is_html_attribute(name: &str) -> bool {
         || matches!(
             name,
             "accesskey"
-                | "align"
+                | "markdown"
                 | "alt"
                 | "autoplay"
                 | "border"
