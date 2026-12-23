@@ -6,7 +6,7 @@
 
 use super::reader::{escape_uri, is_uri};
 use crate::layout::blocks::{
-    Dimension, is_punctuation,    all_rows, children, children_mut, ends_with_plain, extension,
+    Dimension, is_punctuation,    all_rows, children, children_mut, edit_inline_lists, ends_with_plain, extension,
     is_tight_list, list_markers, soft_break, trim_inlines, wrap_columns,
 };
 use crate::layout::grid::{GridOptions, grid_table};
@@ -840,7 +840,7 @@ fn transform(inlines: &[Inline]) -> Vec<Inline> {
         after_display_math = matches!(inline, Inline::Math(MathType::DisplayMath, _));
         let mut inline = inline.clone();
         if let Inline::Note(blocks) = &mut inline {
-            transform_blocks(blocks);
+            edit_inline_lists(blocks, &mut |inlines| *inlines = transform(inlines));
         } else if let Some(inner) = children_mut(&mut inline) {
             *inner = transform(inner);
         }
@@ -850,58 +850,6 @@ fn transform(inlines: &[Inline]) -> Vec<Inline> {
     }
     separate_markup(&mut result);
     result
-}
-
-fn transform_blocks(blocks: &mut [Block]) {
-    for block in blocks {
-        match block {
-            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-                *inlines = transform(inlines);
-            }
-            Block::LineBlock(lines) => {
-                for line in lines {
-                    *line = transform(line);
-                }
-            }
-            Block::BlockQuote(inner) | Block::Div(_, inner) => transform_blocks(inner),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                for item in items {
-                    transform_blocks(item);
-                }
-            }
-            Block::DefinitionList(items) => {
-                for (term, definitions) in items {
-                    *term = transform(term);
-                    for definition in definitions {
-                        transform_blocks(definition);
-                    }
-                }
-            }
-            Block::Figure(_, caption, content) => {
-                transform_blocks(&mut caption.long);
-                transform_blocks(content);
-            }
-            Block::Table(table) => {
-                transform_blocks(&mut table.caption.long);
-                let bodies = table
-                    .bodies
-                    .iter_mut()
-                    .flat_map(|body| body.intermediate_head.iter_mut().chain(&mut body.body_rows));
-                for row in table
-                    .head
-                    .rows
-                    .iter_mut()
-                    .chain(bodies)
-                    .chain(&mut table.foot.rows)
-                {
-                    for cell in &mut row.cells {
-                        transform_blocks(&mut cell.blocks);
-                    }
-                }
-            }
-            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
-        }
-    }
 }
 
 fn is_highlight(attr: &Attr) -> bool {

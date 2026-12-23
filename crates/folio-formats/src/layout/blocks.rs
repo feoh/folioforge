@@ -31,6 +31,16 @@ pub(crate) fn ends_in_line(blocks: &[Block]) -> bool {
     }
 }
 
+/// Whether the blocks after a section's heading hold no other heading that
+/// would end the section.
+pub(crate) fn stays_in_section(level: i64, blocks: &[Block]) -> bool {
+    blocks.iter().all(|block| match block {
+        Block::Header(other, _, _) => *other > level,
+        Block::Div(_, inner) => stays_in_section(level, inner),
+        _ => true,
+    })
+}
+
 pub(crate) fn list_markers(mut attributes: ListAttributes, count: usize) -> Vec<String> {
     if attributes.style == ListNumberStyle::Example {
         attributes.style = ListNumberStyle::Decimal;
@@ -92,6 +102,21 @@ pub(crate) fn children(inline: &Inline) -> Option<&Vec<Inline>> {
     }
 }
 
+/// Whether the inlines or the notes among them hold a line break.
+pub(crate) fn breaks_lines(inlines: &[Inline]) -> bool {
+    inlines.iter().any(|inline| match inline {
+        Inline::LineBreak => true,
+        Inline::Note(blocks) => {
+            let mut found = false;
+            visit_inlines(blocks, &mut |inlines| {
+                found |= inlines.contains(&Inline::LineBreak);
+            });
+            found
+        }
+        other => children(other).is_some_and(|inner| breaks_lines(inner)),
+    })
+}
+
 /// Visit every list of inlines in the blocks, at any depth.
 pub(crate) fn visit_inlines(blocks: &[Block], visit: &mut impl FnMut(&[Inline])) {
     fn descend(inlines: &[Inline], visit: &mut impl FnMut(&[Inline])) {
@@ -130,6 +155,56 @@ pub(crate) fn visit_inlines(blocks: &[Block], visit: &mut impl FnMut(&[Inline]))
                 visit_inlines(&table.caption.long, visit);
                 for cell in all_rows(table).flat_map(|row| &row.cells) {
                     visit_inlines(&cell.blocks, visit);
+                }
+            }
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+        }
+    }
+}
+
+/// Edit the lists of inlines that the blocks hold directly, without going
+/// into the inlines themselves.
+pub(crate) fn edit_inline_lists(blocks: &mut [Block], edit: &mut impl FnMut(&mut Vec<Inline>)) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                edit(inlines);
+            }
+            Block::LineBlock(lines) => lines.iter_mut().for_each(&mut *edit),
+            Block::BlockQuote(inner) | Block::Div(_, inner) => edit_inline_lists(inner, edit),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    edit_inline_lists(item, edit);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    edit(term);
+                    for definition in definitions {
+                        edit_inline_lists(definition, edit);
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                edit_inline_lists(&mut caption.long, edit);
+                edit_inline_lists(content, edit);
+            }
+            Block::Table(table) => {
+                edit_inline_lists(&mut table.caption.long, edit);
+                let bodies = table
+                    .bodies
+                    .iter_mut()
+                    .flat_map(|body| body.intermediate_head.iter_mut().chain(&mut body.body_rows));
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(bodies)
+                    .chain(&mut table.foot.rows)
+                {
+                    for cell in &mut row.cells {
+                        edit_inline_lists(&mut cell.blocks, edit);
+                    }
                 }
             }
             Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}

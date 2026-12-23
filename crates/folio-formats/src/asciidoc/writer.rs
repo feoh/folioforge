@@ -5,7 +5,7 @@
 //! mathematics differently.
 
 use crate::layout::blocks::{
-    all_rows, begins_with_ordered_marker, escape_uri, extension, is_punctuation, is_uri, soft_break, stem, stringify, task_item, trim_inlines, wrap_columns,
+    all_rows, begins_with_ordered_marker, escape_uri, extension, is_punctuation, is_uri, soft_break, stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -752,16 +752,6 @@ fn list_attributes(attributes: &ListAttributes) -> Doc {
     } else {
         cat![format!("[{}]", parts.join(", ")), cr()]
     }
-}
-
-/// Whether the blocks after a section's heading hold no other heading that
-/// would end the section.
-fn stays_in_section(level: i64, blocks: &[Block]) -> bool {
-    blocks.iter().all(|block| match block {
-        Block::Header(other, _, _) => *other > level,
-        Block::Div(_, inner) => stays_in_section(level, inner),
-        _ => true,
-    })
 }
 
 fn alignment_mark(alignment: Alignment) -> &'static str {

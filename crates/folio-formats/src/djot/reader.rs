@@ -10,6 +10,7 @@
 mod ast;
 mod attr;
 mod blocks;
+pub(super) use blocks::identifier;
 mod convert;
 mod inlines;
 

@@ -1,7 +1,7 @@
 //! Native Muse writer for the Text::Amuse and Emacs Muse dialects.
 
 use crate::layout::blocks::{
-    Dimension, all_rows, children, escape_uri, extension, list_markers, soft_break,
+    Dimension, all_rows, breaks_lines, escape_uri, extension, list_markers, soft_break,
     trim_inlines, wrap_columns,
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
@@ -274,9 +274,7 @@ impl State<'_> {
                 .flat_map(|row| &row.cells)
                 .all(|cell| match cell.blocks.as_slice() {
                     [] => true,
-                    [Block::Plain(inlines) | Block::Para(inlines)] => {
-                        !breaks_lines(inlines)
-                    }
+                    [Block::Plain(inlines) | Block::Para(inlines)] => !breaks_lines(inlines),
                     _ => false,
                 });
         let caption = if simple {
@@ -598,21 +596,6 @@ fn would_merge(previous: &Block, block: &Block) -> bool {
         }
         _ => false,
     }
-}
-
-/// Whether the inlines or the notes among them hold a line break.
-fn breaks_lines(inlines: &[Inline]) -> bool {
-    inlines.iter().any(|inline| match inline {
-        Inline::LineBreak => true,
-        Inline::Note(blocks) => {
-            let mut found = false;
-            crate::layout::blocks::visit_inlines(blocks, &mut |inlines| {
-                found |= inlines.contains(&Inline::LineBreak);
-            });
-            found
-        }
-        other => children(other).is_some_and(|inner| breaks_lines(inner)),
-    })
 }
 
 fn is_image_name(target: &str) -> bool {

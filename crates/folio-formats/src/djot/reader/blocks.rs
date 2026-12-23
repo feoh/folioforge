@@ -1175,7 +1175,7 @@ impl BlockParser {
 
 /// The reference's heading identifier: symbols become spaces, then the words
 /// are joined with `-` (`sec` when nothing remains).
-fn identifier(text: &str) -> String {
+pub(in crate::djot) fn identifier(text: &str) -> String {
     let replaced: String = text
         .chars()
         .map(|ch| {
