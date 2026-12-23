@@ -27,6 +27,13 @@ const TITLE_EXTENSIONS: [&str; 7] = [
     "native_spans",
 ];
 
+/// Words in notes that a non-breaking space follows: fewer than in Markdown.
+const NOTE_ABBREVIATIONS: [&str; 28] = [
+    "Capt.", "Dr.", "Gen.", "Gov.", "Hon.", "M.A.", "M.D.", "Mr.", "Mrs.", "Ms.", "Ph.D.", "Pres.",
+    "Prof.", "Rep.", "Rev.", "Sen.", "Sgt.", "St.", "cf.", "ch.", "cp.", "e.g.", "i.e.", "p.",
+    "pp.", "sec.", "vol.", "vs.",
+];
+
 pub struct OpmlReader;
 
 impl Reader for OpmlReader {
@@ -52,6 +59,7 @@ impl Reader for OpmlReader {
             .map_err(|e| fail(e.to_string()))?;
         // `--columns` does not reach notes; their tables are measured for 80.
         note_options.columns = 80;
+        note_options.reading.abbreviations = Some(NOTE_ABBREVIATIONS.map(str::to_owned).into());
         if let Some(tab_stop) = options.tab_stop {
             note_options.tab_stop = tab_stop;
         }

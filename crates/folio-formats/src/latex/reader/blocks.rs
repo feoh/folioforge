@@ -486,6 +486,7 @@ impl Parser<'_> {
     /// where they are not applied.
     fn preamble(&mut self) -> Parsed<Vec<Block>> {
         let mut definitions = Vec::new();
+        let mut open_groups = 0usize;
         loop {
             self.skip_white()?;
             let Some(token) = self.peek()? else {
@@ -529,7 +530,7 @@ impl Parser<'_> {
                     .attempt(|parser| {
                         if super::macros::is_definition(&name) {
                             let ((), source) = parser.recorded(Self::definition)?;
-                            if !parser.extensions.macros {
+                            if !parser.extensions.macros && open_groups == 0 {
                                 definitions.push(Block::RawBlock("latex".to_owned(), source));
                             }
                             Ok(())
@@ -540,8 +541,12 @@ impl Parser<'_> {
                         }
                     })?
                     .is_some();
-            if !read {
-                self.next_raw()?;
+            if !read && let Some(token) = self.next_raw()? {
+                match token.text(&self.text) {
+                    "{" => open_groups += 1,
+                    "}" => open_groups = open_groups.saturating_sub(1),
+                    _ => {}
+                }
             }
         }
     }
@@ -891,6 +896,9 @@ impl Parser<'_> {
             return self.unexpected();
         }
         let items = self.items(name)?;
+        if items.is_empty() {
+            return Ok(Block::Div(class(name), Vec::new()));
+        }
         let mut definitions = Vec::new();
         for (label, blocks) in items {
             let Some(label) = label else {

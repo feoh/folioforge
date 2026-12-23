@@ -350,12 +350,17 @@ impl Converter<'_> {
             content.splice(0..0, [Inline::Str(task_box.to_string()), Inline::Space]);
         }
 
-        let block = if style_name.eq_ignore_ascii_case("compact") && !content.is_empty() {
+        let is_compact = style_name.eq_ignore_ascii_case("compact");
+        let block = if is_compact && !is_empty {
             Block::Plain(content)
         } else {
             Block::Para(content)
         };
         let mut blocks = vec![block];
+        if is_compact && is_empty {
+            // Only paragraphs count as empty ones to keep, not plain text.
+            blocks.clear();
+        }
         if ancestry.iter().any(|name| is_named(name, &QUOTE_STYLES)) {
             blocks = vec![Block::BlockQuote(blocks)];
         }
@@ -1211,6 +1216,13 @@ fn without_caption_number<'e>(children: &[&'e Element]) -> Vec<&'e Element> {
 fn push_block(output: &mut Vec<Block>, block: Block) {
     match (output.last_mut(), block) {
         (Some(Block::BlockQuote(left)), Block::BlockQuote(right)) => left.extend(right),
+        (_, block) => push_item_block(output, block),
+    }
+}
+
+/// Append a block of a list item, where only code joins the code before it.
+fn push_item_block(output: &mut Vec<Block>, block: Block) {
+    match (output.last_mut(), block) {
         (Some(Block::CodeBlock(attr, left)), Block::CodeBlock(other, right)) if *attr == other => {
             left.push('\n');
             left.push_str(&right);
@@ -1257,7 +1269,7 @@ fn close_innermost(open: &mut Vec<OpenList>, output: &mut Vec<Block>) {
         return;
     };
     match open.last_mut().and_then(|list| list.items.last_mut()) {
-        Some(parent) => push_block(&mut parent.blocks, block),
+        Some(parent) => push_item_block(&mut parent.blocks, block),
         None => output.push(block),
     }
 }
@@ -1335,7 +1347,7 @@ fn flush_list(run: &mut Vec<Piece>, output: &mut Vec<Block>, keep_empty: bool) {
                 };
                 for block in blocks {
                     if keep_empty || !is_empty_paragraph(&block) {
-                        push_block(target, block);
+                        push_item_block(target, block);
                     }
                 }
             }

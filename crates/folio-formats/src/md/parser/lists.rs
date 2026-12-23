@@ -441,7 +441,8 @@ impl Parser<'_> {
                 let Some(width) = self.definition_marker(start) else {
                     break;
                 };
-                let (raw, end) = self.definition_text(start + width, width);
+                let indent = if self.ext.four_space_rule { 4 } else { width };
+                let (raw, end) = self.definition_text(start + width, indent);
                 raws.push(raw);
                 at = end;
             }
