@@ -14,14 +14,37 @@ pub(super) fn is_label_span(inline: &Inline) -> bool {
     )
 }
 
-/// A label inside a table names the table and leaves no mark in the text.
-pub(super) fn remove_label_spans(table: &mut Table) {
+/// Remove the span of a label that names a whole table or theorem.
+pub(super) fn remove_label(inlines: &mut Vec<Inline>, label: &str) {
+    let mut kept = super::builder::Inlines::default();
+    for mut inline in std::mem::take(inlines) {
+        if is_label_span(&inline)
+            && matches!(&inline, Inline::Span(attr, _) if attr.identifier == label)
+        {
+            continue;
+        }
+        if let Inline::Emph(children)
+        | Inline::Strong(children)
+        | Inline::Underline(children)
+        | Inline::SmallCaps(children)
+        | Inline::Span(_, children) = &mut inline
+        {
+            remove_label(children, label);
+        }
+        if matches!(inline, Inline::Space | Inline::SoftBreak) {
+            kept.push(inline);
+        } else {
+            kept.0.push(inline);
+        }
+    }
+    *inlines = kept.0;
+}
+
+pub(super) fn remove_table_label(table: &mut Table, label: &str) {
     let mut remove = |blocks: &mut [Block]| {
         for block in blocks {
             if let Block::Plain(inlines) | Block::Para(inlines) = block {
-                inlines.retain(|inline| !is_label_span(inline));
-                let trimmed = super::builder::trim(std::mem::take(inlines));
-                *inlines = trimmed;
+                remove_label(inlines, label);
             }
         }
     };
@@ -48,27 +71,23 @@ fn each_cell(table: &mut Table, visit: &mut dyn FnMut(&mut [Block])) {
     }
 }
 
-/// Set the text of a theorem in italics.
-pub(super) fn emphasize(block: &mut Block) {
-    match block {
-        Block::Plain(inlines) | Block::Para(inlines) => {
-            *inlines = vec![Inline::Emph(std::mem::take(inlines))];
-        }
-        Block::BlockQuote(blocks) | Block::Div(_, blocks) => blocks.iter_mut().for_each(emphasize),
-        Block::BulletList(items) | Block::OrderedList(_, items) => {
-            items.iter_mut().flatten().for_each(emphasize);
-        }
-        Block::DefinitionList(items) => items
-            .iter_mut()
-            .flat_map(|(_, definitions)| definitions)
-            .flatten()
-            .for_each(emphasize),
-        _ => {}
-    }
+/// Set the text of a theorem in italics, notes included.
+pub(super) fn emphasize(blocks: &mut [Block]) {
+    walk(
+        blocks,
+        &mut |block| {
+            if let Block::Plain(inlines) | Block::Para(inlines) = block
+                && !matches!(inlines.as_slice(), [Inline::Image(..)])
+            {
+                *inlines = vec![Inline::Emph(std::mem::take(inlines))];
+            }
+        },
+        &mut |_| {},
+    );
 }
 
-/// Apply `on_inline` to every inline, innermost last, and `on_header` to every
-/// heading in document order.
+/// Apply `on_block` and `on_inline` to every block and inline in document
+/// order, containers before their content.
 pub(super) fn walk(
     blocks: &mut [Block],
     on_block: &mut dyn FnMut(&mut Block),
@@ -148,6 +167,15 @@ fn walk_inlines(
             _ => {}
         }
     }
+}
+
+/// Text in a box: its spaces do not break lines.
+pub(super) fn unbreakable(inlines: &mut [Inline]) {
+    walk_inlines(inlines, &mut |_| {}, &mut |inline| match inline {
+        Inline::Space | Inline::SoftBreak => *inline = Inline::Str("\u{a0}".to_owned()),
+        Inline::LineBreak => *inline = Inline::Str(String::new()),
+        _ => {}
+    });
 }
 
 fn walk_metadata(value: &mut MetaValue, on_inline: &mut dyn FnMut(&mut Inline)) {

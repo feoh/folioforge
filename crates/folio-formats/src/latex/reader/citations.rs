@@ -1,7 +1,7 @@
 //! `natbib` and `biblatex` citation commands.
 use super::builder::{Inlines, string};
 use super::parser::{Parsed, Parser};
-use folio_core::model::{Block, Citation, CitationMode, Inline};
+use folio_core::model::{Block, Citation, CitationMode, Inline, MetaValue};
 
 struct Command {
     mode: CitationMode,
@@ -179,10 +179,10 @@ impl Parser<'_> {
         })?;
         self.add_metadata(
             "nocite",
-            vec![Inline::Cite(
+            MetaValue::Inlines(vec![Inline::Cite(
                 citations,
                 vec![Inline::RawInline("latex".to_owned(), source)],
-            )],
+            )]),
         );
         Ok(Some(Inline::Str(String::new())))
     }

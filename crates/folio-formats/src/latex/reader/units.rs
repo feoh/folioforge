@@ -223,26 +223,12 @@ impl Parser<'_> {
                     continue;
                 }
                 match name.as_str() {
-                    "per" if first => {
-                        first = false;
-                        continue;
-                    }
-                    "per" => {
+                    "per" if !first => {
                         inverse = true;
                         continue;
                     }
                     "square" => power = Some("2".to_owned()),
                     "cubic" => power = Some("3".to_owned()),
-                    "raiseto" => {
-                        parser.group_text()?;
-                        first = false;
-                        continue;
-                    }
-                    "of" => {
-                        parser.group_text()?;
-                        first = false;
-                        continue;
-                    }
                     _ => {
                         if let Some(prefix) = prefix(&name) {
                             prefixes.push_str(prefix);
@@ -267,8 +253,15 @@ impl Parser<'_> {
                         } else if matches!(name.as_str(), "%" | "$" | "#" | "&") {
                             out.text(&name);
                         } else {
-                            while parser.peek_is('{')? {
-                                parser.group_tokens()?;
+                            let ((), arguments) = parser.recorded(|parser| {
+                                while parser.peek_is('{')? {
+                                    parser.group_tokens()?;
+                                }
+                                Ok(())
+                            })?;
+                            if parser.extensions.raw_tex {
+                                let source = format!("\\{name}{arguments}");
+                                out.push(Inline::RawInline("latex".to_owned(), source));
                             }
                         }
                         let after = parser.peek_name()?;

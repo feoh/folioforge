@@ -27,11 +27,13 @@ impl Parser<'_> {
         self.table_caption()?;
         self.rules()?;
         let mut head = Vec::new();
+        let mut has_head = false;
         let mut rows = Vec::new();
         while !self.at_end()? {
             rows.push(self.row(&columns)?);
-            if self.rules()? && rows.len() == 1 && head.is_empty() {
+            if self.rules()? && rows.len() == 1 && !has_head {
                 head = std::mem::take(&mut rows);
+                has_head = true;
             }
         }
         self.end(name)?;
@@ -69,15 +71,12 @@ impl Parser<'_> {
         Ok(self.peek_name()? == "end")
     }
 
-    /// `\caption{...}\\` before the first row of a `longtable`.
+    /// A caption and a row end before the first rule or row.
     fn table_caption(&mut self) -> Parsed<()> {
         self.skip_white()?;
-        if self.peek_name()? != "caption" {
-            return Ok(());
+        if self.peek_name()? == "caption" {
+            self.block_command("caption")?;
         }
-        let scope = self.group_scope();
-        let tokens = self.cell_tokens()?;
-        self.parse_tokens(tokens, scope, Self::blocks)?;
         self.row_end()?;
         Ok(())
     }
@@ -456,13 +455,17 @@ fn fit_rows(rows: Vec<Vec<Cell>>, count: usize) -> Vec<Row> {
                 if at >= count {
                     break;
                 }
-                let width = usize::try_from(cell.column_span).unwrap_or(1);
+                let width = usize::try_from(cell.column_span).unwrap_or(1).min(count - at);
                 if covered[at] > 0 {
-                    let end = (at + width).min(count);
-                    at = end;
+                    at += covered[at..]
+                        .iter()
+                        .take(width)
+                        .take_while(|rows| **rows > 0)
+                        .count();
                     continue;
                 }
                 let free = covered[at..].iter().take_while(|rows| **rows == 0).count();
+                let end = at + width;
                 let width = width.min(free);
                 let height = usize::try_from(cell.row_span)
                     .unwrap_or(1)
@@ -471,7 +474,7 @@ fn fit_rows(rows: Vec<Vec<Cell>>, count: usize) -> Vec<Row> {
                 cell.column_span = i64::try_from(width).unwrap_or(1);
                 cell.row_span = i64::try_from(height).unwrap_or(1);
                 cells.push(cell);
-                at += width;
+                at = end;
             }
             while at < count {
                 if covered[at] == 0 {

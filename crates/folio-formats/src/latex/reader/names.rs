@@ -225,6 +225,7 @@ pub(super) fn is_raw_block(name: &str) -> bool {
         name,
         "addcontentsline"
             | "addtocontents"
+            | "addtocounter"
             | "bibliographystyle"
             | "hyperdef"
             | "ignore"
@@ -327,6 +328,7 @@ pub(super) fn babel_language(name: &str) -> Option<&'static str> {
         "newzealand" => "en-NZ",
         "ngerman" => "de-DE",
         "nswissgerman" => "de-CH",
+        "slovene" => "sl",
         "polutonikogreek" => "el-polyton",
         "swissgerman" => "de-CH-1901",
         _ => return language(name),
@@ -441,7 +443,7 @@ fn language(name: &str) -> Option<&'static str> {
         "serbian" => "sr",
         "serbianc" => "sr-Cyrl",
         "slovak" => "sk",
-        "slovene" | "slovenian" => "sl",
+        "slovenian" => "sl",
         "spanish" => "es",
         "swedish" => "sv",
         "syriac" => "syr",

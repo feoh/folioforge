@@ -55,7 +55,15 @@ impl Parser<'_> {
         }
         let name = self.name(token).to_owned();
         match name.as_str() {
-            "end" | "egroup" => return Ok(false),
+            "end" => return Ok(false),
+            "egroup" => {
+                self.next_raw()?;
+                if self.extensions.raw_tex {
+                    let source = token.text(&self.text).to_owned();
+                    out.push(Block::RawBlock("latex".to_owned(), source));
+                }
+                return Ok(true);
+            }
             "item" if self.scope.list => return Ok(false),
             "begin" => {
                 if let Some(blocks) = self.attempt(Self::environment)? {
@@ -110,8 +118,6 @@ impl Parser<'_> {
         if !self.inlines(&mut out)? {
             return self.unexpected();
         }
-        out.0
-            .retain(|inline| !matches!(inline, Inline::Str(text) if text.is_empty()));
         let inlines = out.trimmed();
         Ok((!inlines.is_empty()).then_some(Block::Para(inlines)))
     }
@@ -167,7 +173,8 @@ impl Parser<'_> {
                 };
             }
             if !starts.is_empty()
-                && (heading_level(&name).is_some() || names::is_raw_block(&name))
+                && (heading_level(&name).is_some()
+                    || names::is_raw_block(&name) && name != "bibliographystyle")
             {
                 break true;
             }
@@ -193,17 +200,25 @@ impl Parser<'_> {
     pub(super) fn block_argument(&mut self) -> Parsed<Vec<Block>> {
         self.skip_spaces()?;
         self.expect('{')?;
+        let doubled = self.peek_is('{')?;
         let scope = self.group_scope();
-        let blocks = self.with_local_macros(|parser| parser.scoped(scope, |p| p.blocks()))?;
+        let mut blocks = self.with_local_macros(|parser| parser.scoped(scope, |p| p.blocks()))?;
+        let doubled = doubled && self.after_brace;
         self.expect('}')?;
+        if doubled
+            && let [Block::Para(inlines)] = blocks.as_mut_slice()
+            && let [Inline::Span(attr, children)] = inlines.as_mut_slice()
+            && *attr == Attr::empty()
+        {
+            *inlines = std::mem::take(children);
+        }
         if self.scope.typewriter {
             return Ok(blocks.into_iter().map(typewriter_block).collect());
         }
         Ok(blocks)
     }
 
-    pub(super) fn add_metadata(&mut self, key: &str, value: Vec<Inline>) {
-        let value = MetaValue::Inlines(value);
+    pub(super) fn add_metadata(&mut self, key: &str, value: MetaValue) {
         let merged = match self.metadata.remove(key) {
             None => value,
             Some(MetaValue::List(mut values)) => {
@@ -279,13 +294,13 @@ impl Parser<'_> {
             _ => {
                 self.option_tokens()?;
                 let value = self.argument()?;
-                self.add_metadata(name, trim(value));
+                self.add_metadata(name, MetaValue::Inlines(value));
             }
         }
         Ok(())
     }
 
-    fn block_command(&mut self, name: &str) -> Parsed<Vec<Block>> {
+    pub(super) fn block_command(&mut self, name: &str) -> Parsed<Vec<Block>> {
         if METADATA.contains(&name)
             || matches!(
                 name,
@@ -345,7 +360,7 @@ impl Parser<'_> {
                 self.accept('*')?;
                 let short = self.option()?;
                 let caption = self.argument()?;
-                self.float.caption = Some((short, trim(caption)));
+                self.float.caption = Some((short, caption));
                 while self
                     .attempt(|parser| {
                         parser.skip_spaces()?;
@@ -520,7 +535,7 @@ impl Parser<'_> {
         }
         self.skip_overlay()?;
         self.option_tokens()?;
-        let title = trim(self.argument()?);
+        let title = self.argument()?;
         let label = self.attempt(|parser| {
             parser.skip_white()?;
             if parser.accept_name("label")? {
@@ -631,8 +646,7 @@ impl Parser<'_> {
             "abstract" => {
                 self.option_tokens()?;
                 let blocks = self.body(&name, scope)?;
-                self.metadata
-                    .insert("abstract".to_owned(), MetaValue::Blocks(blocks));
+                self.add_metadata("abstract", MetaValue::Blocks(blocks));
                 Vec::new()
             }
             "comment" => {
@@ -700,9 +714,17 @@ impl Parser<'_> {
     /// An environment without a meaning of its own: its source with
     /// `raw_tex`, else a division.
     fn unknown_environment(&mut self) -> Parsed<Block> {
-        if self.math_environment()?.is_some() {
+        let position = self.save();
+        let name = self.begin()?;
+        if super::math::is_math_environment(&name)
+            || matches!(
+                name.as_str(),
+                "center" | "minipage" | "quotation" | "quote" | "verse"
+            )
+        {
             return self.unexpected();
         }
+        self.restore(position);
         if self.extensions.raw_tex {
             let name = self.begin()?;
             let ((), options) = self.recorded(|parser| {
@@ -850,7 +872,10 @@ impl Parser<'_> {
             self.group_tokens()?;
         }
         let scope = self.group_scope();
-        let (blocks, float) = self.floating(|parser| parser.body(name, scope))?;
+        let outer = std::mem::replace(&mut self.in_figure, true);
+        let parsed = self.floating(|parser| parser.body(name, scope));
+        self.in_figure = outer;
+        let (blocks, float) = parsed?;
         let mut attr = Attr::empty();
         if let Some(placement) = placement.filter(|_| name != "subfigure") {
             attr = attributes(&[("latex-placement", &placement)]);
@@ -896,12 +921,12 @@ impl Parser<'_> {
                     if table.caption.long.is_empty() && float.caption.is_some() {
                         table.caption = caption(float.caption.clone());
                     }
-                    if let Some(label) = &float.label
-                        && table.attr.identifier.is_empty()
-                    {
-                        table.attr.identifier.clone_from(label);
+                    if let Some(label) = &float.label {
+                        if table.attr.identifier.is_empty() {
+                            table.attr.identifier.clone_from(label);
+                        }
+                        super::finish::remove_table_label(table, label);
                     }
-                    super::finish::remove_label_spans(table);
                 }
                 Block::Div(_, blocks) | Block::BlockQuote(blocks) => {
                     found |= self.caption_tables(blocks, float);
@@ -916,6 +941,8 @@ impl Parser<'_> {
         let (table, float) = self.floating(|parser| parser.tabular(name))?;
         let mut blocks = [Block::Table(Box::new(table))];
         if name == "longtable" {
+            // The caption of a surrounding float does not reach this table.
+            self.float = Float::default();
             self.caption_tables(&mut blocks, &float);
             if float.label.is_some() || float.caption.is_some() {
                 self.count_table(&float);
@@ -961,16 +988,26 @@ impl Parser<'_> {
 
     fn theorem(&mut self, name: &str, theorem: &Theorem) -> Parsed<Block> {
         let title = self.option()?;
-        let label = self.attempt(|parser| {
-            parser.skip_white()?;
-            if !parser.extensions.raw_tex && parser.accept_name("label")? {
-                parser.group_text()
-            } else {
-                parser.unexpected()
-            }
-        })?;
         let scope = self.group_scope();
         let mut blocks = self.body(name, scope)?;
+        // The first label of its paragraphs names the theorem.
+        let mut label = None;
+        for block in &mut blocks {
+            let Block::Para(inlines) = block else {
+                continue;
+            };
+            label = inlines.iter().find_map(|inline| match inline {
+                Inline::Span(attr, _) if super::finish::is_label_span(inline) => {
+                    Some(attr.identifier.clone())
+                }
+                _ => None,
+            });
+            if let Some(label) = &label {
+                super::finish::remove_label(inlines, label);
+                *inlines = trim(std::mem::take(inlines));
+                break;
+            }
+        }
         let count = self
             .theorem_counts
             .entry(theorem.counter.clone())
@@ -978,9 +1015,7 @@ impl Parser<'_> {
         *count += 1;
         let number = count.to_string();
         if theorem.style == TheoremStyle::Plain {
-            for block in &mut blocks {
-                super::finish::emphasize(block);
-            }
+            super::finish::emphasize(&mut blocks);
         }
         let mut heading = theorem.name.clone();
         heading.push(Inline::Space);

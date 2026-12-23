@@ -70,13 +70,19 @@ pub(super) struct Theorem {
 
 pub(super) struct Parser<'a> {
     pub(super) text: String,
+    /// Where the document's own source ends in `text`.
+    source_len: usize,
     pub(super) input: Input,
+    /// Whether the token consumed last was a closing brace.
+    pub(super) after_brace: bool,
     /// Tokens consumed while something records its source.
     log: Vec<Token>,
     pub(super) recording: usize,
     pub(super) extensions: Extensions,
-    /// `{` and `}`, for groups that the source does not write.
-    pub(super) braces: [Token; 2],
+    /// `\bgroup` and `\egroup`, which wrap user-defined environments.
+    pub(super) group_marks: [Token; 2],
+    /// Whether a figure surrounds the text.
+    pub(super) in_figure: bool,
     pub(super) scope: Scope,
     pub(super) macros: HashMap<String, Rc<Macro>>,
     pub(super) environments: HashMap<String, Rc<Environment>>,
@@ -89,8 +95,6 @@ pub(super) struct Parser<'a> {
     /// Expansions since the last token was consumed.
     pub(super) expansion_chain: usize,
     pub(super) expanded_tokens: usize,
-    /// Tokens after `\expandafter` that are not to be expanded.
-    pub(super) frozen: Option<usize>,
     pub(super) enquote_depth: usize,
     depth: usize,
     steps: usize,
@@ -119,15 +123,20 @@ impl<'a> Parser<'a> {
         let tokens = lex(&text, 0, text.len());
         let steps = text.len().saturating_mul(64).saturating_add(20_000_000);
         let end = text.len();
-        text.push_str("{}");
-        let braces = [end, end + 1].map(|start| lex(&text, start, start + 1)[0]);
+        let marks = "\\bgroup \\egroup ";
+        text.push_str(marks);
+        let half = marks.len() / 2;
+        let group_marks = [end, end + half].map(|start| lex(&text, start, start + half)[0]);
         Self {
             text,
+            source_len: end,
             input: Input::new(tokens),
+            after_brace: false,
             log: Vec::new(),
             recording: 0,
             extensions,
-            braces,
+            group_marks,
+            in_figure: false,
             scope: Scope::default(),
             macros: HashMap::new(),
             environments: HashMap::new(),
@@ -138,7 +147,6 @@ impl<'a> Parser<'a> {
             open_conditionals: 0,
             expansion_chain: 0,
             expanded_tokens: 0,
-            frozen: None,
             enquote_depth: 0,
             depth: 0,
             steps,
@@ -165,7 +173,7 @@ impl<'a> Parser<'a> {
     /// The error for input that could not be read to its end.
     pub(super) fn failure(&mut self) -> FormatError {
         let (at, expected) = self.failure.take().unwrap_or_default();
-        let at = at.min(self.text.len());
+        let at = at.min(self.source_len);
         let before = &self.text[..self.text.floor_char_boundary(at)];
         let line = before.matches('\n').count() + 1;
         let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
@@ -173,7 +181,14 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn miss<T>(&mut self, expected: impl Into<String>) -> Parsed<T> {
-        let at = self.input.peek().map(Token::start);
+        let mut rest = self.input.clone();
+        while rest
+            .peek()
+            .is_some_and(|token| matches!(token.kind, Kind::Space | Kind::Newline))
+        {
+            rest.next();
+        }
+        let at = rest.peek().and(self.input.peek()).map(Token::start);
         let expected = if at.is_none() {
             "unexpected end of input".to_owned()
         } else {
@@ -285,6 +300,7 @@ impl<'a> Parser<'a> {
         let token = self.input.next();
         if let Some(token) = token {
             self.expansion_chain = 0;
+            self.after_brace = token.is(&self.text, '}');
             if self.recording > 0 {
                 self.log.push(token);
             }
@@ -404,6 +420,16 @@ impl<'a> Parser<'a> {
         while self.peek()?.is_some_and(|token| {
             matches!(token.kind, Kind::Space | Kind::Newline | Kind::Comment)
         }) {
+            self.next_raw()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn skip_blanks(&mut self) -> Parsed<()> {
+        while self
+            .peek_raw()
+            .is_some_and(|token| token.kind == Kind::Space)
+        {
             self.next_raw()?;
         }
         Ok(())
@@ -655,14 +681,14 @@ impl<'a> Parser<'a> {
         result
     }
 
-    /// Parse the text of a string as inlines.
+    /// Parse tokens as inlines, all of them.
     pub(super) fn inlines_of(&mut self, tokens: Vec<Token>) -> Parsed<Vec<Inline>> {
         let scope = self.group_scope();
         self.parse_tokens(tokens, scope, |parser| {
             let mut out = Inlines::default();
             parser.inlines(&mut out)?;
             parser.skip_white()?;
-            Ok(out.trimmed())
+            Ok(out.0)
         })
     }
 }

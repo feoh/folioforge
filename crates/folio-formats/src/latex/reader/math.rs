@@ -28,6 +28,10 @@ fn shape(name: &str) -> Option<Shape> {
     })
 }
 
+pub(super) fn is_math_environment(name: &str) -> bool {
+    shape(name).is_some()
+}
+
 fn formula(display: bool, source: impl Into<String>) -> Inline {
     Inline::Math(
         if display {
@@ -139,10 +143,17 @@ impl Parser<'_> {
         let mut depth = 0usize;
         let mut tokens = Vec::new();
         loop {
+            if self.extensions.macros && super::macros::is_definition(&self.peek_name()?) {
+                let definition = self.attempt(|parser| parser.recorded_tokens(Self::definition))?;
+                if let Some(((), definition)) = definition {
+                    tokens.extend(definition);
+                    continue;
+                }
+            }
             let Some(token) = self.next()? else {
                 return self.unexpected();
             };
-            let command = self.name(token);
+            let command = self.name(token).to_owned();
             if command == "begin" || command == "end" {
                 let begins = command == "begin";
                 let position = self.save();
@@ -157,7 +168,21 @@ impl Parser<'_> {
                 }
                 self.restore(position);
             }
+            let verbatim = match command.as_str() {
+                "url" | "href" | "nolinkurl" => true,
+                "verb" | "lstinline" => !self.text[token.end()..].starts_with('{'),
+                _ => false,
+            };
             tokens.push(token);
+            if verbatim {
+                let code = self.attempt(|parser| {
+                    parser.recorded_tokens(|parser| {
+                        parser.option_tokens()?;
+                        parser.delimited_code()
+                    })
+                })?;
+                tokens.extend(code.into_iter().flat_map(|(_, code)| code));
+            }
         }
     }
 }

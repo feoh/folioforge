@@ -103,7 +103,7 @@ fn next(rest: &str, at_is_letter: bool) -> (Kind, usize, usize) {
     match first {
         '\\' => {
             let name = run(&rest[1..], |ch| {
-                ch.is_ascii_alphabetic() || at_is_letter && ch == '@'
+                ch.is_alphabetic() || at_is_letter && ch == '@'
             });
             if name > 0 {
                 let end = 1 + name;

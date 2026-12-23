@@ -198,7 +198,11 @@ impl Parser<'_> {
         match ch {
             '\'' | '”' | '’' => {
                 let double = ch == '”' || ch == '\'' && self.peek_is('\'')?;
-                let word_follows = self.peek()?.is_some_and(|token| token.kind == Kind::Word);
+                let word_follows = self.peek()?.is_some_and(|token| {
+                    token
+                        .text(&self.text)
+                        .starts_with(|ch: char| ch.is_alphabetic())
+                });
                 let closes = match self.scope.quote {
                     Some(Quote::Double) => double,
                     Some(Quote::Single) => ch != '”' && !word_follows,
@@ -262,12 +266,20 @@ impl Parser<'_> {
     /// The inlines of a `{...}` group.
     pub(super) fn group(&mut self) -> Parsed<Vec<Inline>> {
         self.expect('{')?;
+        let doubled = self.peek_is('{')?;
         let scope = self.group_scope();
         self.with_local_macros(|parser| {
             let mut inner = Inlines::default();
             parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
+            let doubled = doubled && parser.after_brace;
             parser.expect('}')?;
-            Ok(inner.0)
+            // Doubled braces count as one pair.
+            Ok(match inner.0.as_mut_slice() {
+                [Inline::Span(attr, children)] if doubled && *attr == Attr::empty() => {
+                    std::mem::take(children)
+                }
+                _ => inner.0,
+            })
         })
     }
 
@@ -276,7 +288,9 @@ impl Parser<'_> {
         self.skip_spaces()?;
         match self.peek()? {
             None => self.unexpected(),
-            Some(token) if token.is(&self.text, '{') => self.group(),
+            Some(token) if token.is(&self.text, '{') => {
+                self.group()
+            }
             Some(token) if token.kind == Kind::Control => {
                 let mut out = Inlines::default();
                 let name = self.name(token).to_owned();
@@ -380,7 +394,15 @@ impl Parser<'_> {
         if let Some(wrap) = font_command(name) {
             self.next_raw()?;
             let inlines = self.argument()?;
-            out.append(extract_spaces(wrap, inlines));
+            let keeps_spaces = matches!(
+                name,
+                "underline" | "uline" | "ul" | "textnormal" | "NoCaseChange" | "mkbibbold"
+            );
+            if keeps_spaces {
+                out.push(wrap(inlines));
+            } else {
+                out.append(extract_spaces(wrap, inlines));
+            }
             return Ok(true);
         }
         if let Some(wrap) = font_declaration(name) {
@@ -467,7 +489,7 @@ impl Parser<'_> {
             "/" | "@" | "xspace" | "rm" | "BooleanTrue"
             | "BooleanFalse" => {}
             "expandafter" => {
-                self.frozen = self.peek_raw().map(Token::start);
+                self.expand_after()?;
             }
             "\\" => {
                 self.option_tokens()?;
@@ -489,13 +511,8 @@ impl Parser<'_> {
                 out.push(Inline::Space);
             }
             "tt" | "ttfamily" => {
-                let scope = Scope {
-                    typewriter: true,
-                    ..self.scope
-                };
-                let mut inner = Inlines::default();
-                self.scoped(scope, |parser| parser.inlines(&mut inner))?;
-                out.append(typewriter(inner.0));
+                let inner = self.rest_of_group()?;
+                out.append(typewriter(inner));
             }
             "texttt" | "textnhtt" | "nhttfamily" => {
                 let scope = Scope {
@@ -505,7 +522,12 @@ impl Parser<'_> {
                 let inner = self.scoped(scope, Self::argument)?;
                 out.append(typewriter(inner));
             }
-            "mbox" | "hbox" | "vbox" if !self.extensions.raw_tex && self.peek_is('{')? => {
+            "mbox" | "hbox" if !self.extensions.raw_tex && self.peek_is('{')? => {
+                let mut inlines = self.group()?;
+                super::finish::unbreakable(&mut inlines);
+                out.append(inlines);
+            }
+            "vbox" if !self.extensions.raw_tex && self.peek_is('{')? => {
                 let inlines = self.group()?;
                 out.append(inlines);
             }
@@ -584,7 +606,10 @@ impl Parser<'_> {
                 self.option_tokens()?;
                 let initial = self.argument()?;
                 let rest = self.argument()?;
-                out.push(Inline::Span(class("lettrine"), initial));
+                out.append(extract_spaces(
+                    |inlines| Inline::Span(class("lettrine"), inlines),
+                    initial,
+                ));
                 out.push(Inline::SmallCaps(rest));
             }
             "footnote" | "thanks" => {
@@ -684,16 +709,25 @@ impl Parser<'_> {
             }
             "bgroup" => {
                 let scope = self.group_scope();
-                let inlines = self.with_local_macros(|parser| {
-                    let mut inner = Inlines::default();
-                    parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
-                    if parser.accept_name("egroup")? {
-                        Ok(inner.0)
-                    } else {
-                        parser.unexpected()
-                    }
+                let inlines = self.attempt(|parser| {
+                    parser.with_local_macros(|parser| {
+                        let mut inner = Inlines::default();
+                        parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
+                        if parser.accept_name("egroup")? {
+                            Ok(inner.0)
+                        } else {
+                            parser.unexpected()
+                        }
+                    })
                 })?;
-                out.push(Inline::Span(Attr::empty(), inlines));
+                match inlines {
+                    Some(inlines) => out.push(Inline::Span(Attr::empty(), inlines)),
+                    None if self.extensions.raw_tex => {
+                        let source = "\\bgroup ".to_owned();
+                        out.push(Inline::RawInline("latex".to_owned(), source));
+                    }
+                    None => {}
+                }
             }
             _ if value_test(name).is_some() => {
                 let (kind, form) = value_test(name).unwrap_or_default();
@@ -755,20 +789,11 @@ impl Parser<'_> {
 
     fn enquote(&mut self, double: bool, out: &mut Inlines) -> Parsed<()> {
         self.skip_spaces()?;
-        self.expect('{')?;
-        let scope = Scope {
-            quote: None,
-            ..self.group_scope()
-        };
         let depth = self.enquote_depth;
         self.enquote_depth += 1;
-        let double = double && depth % 2 == 0;
-        let mut inner = Inlines::default();
-        let result = self.scoped(scope, |parser| parser.inlines(&mut inner));
+        let inlines = self.group();
         self.enquote_depth = depth;
-        result?;
-        self.expect('}')?;
-        out.push(quoted(double, inner.0));
+        out.push(quoted(double && depth % 2 == 0, inlines?));
         Ok(())
     }
 
@@ -781,7 +806,7 @@ impl Parser<'_> {
     }
 
     /// `{code}` or `|code|` with any delimiter, as written.
-    fn delimited_code(&mut self) -> Parsed<String> {
+    pub(super) fn delimited_code(&mut self) -> Parsed<String> {
         let Some(token) = self.peek_raw() else {
             return self.unexpected();
         };
@@ -856,7 +881,7 @@ impl Parser<'_> {
             ));
             return Ok(true);
         }
-        if name == "label" && self.extensions.raw_tex {
+        if name == "label" && self.extensions.raw_tex && !self.in_figure {
             return Ok(false);
         }
         if !matches!(
@@ -973,15 +998,23 @@ impl Parser<'_> {
             self.skip_length()?;
         }
         if self.accept('*')? {
-            self.skip_spaces()?;
+            // Blanks after the star are not part of the command's source.
+            let recording = std::mem::take(&mut self.recording);
+            self.skip_blanks()?;
+            self.recording = recording;
         }
-        while self.peek_is('[')? && self.option_tokens()?.is_some() {}
+        let mut options = false;
+        while self.peek_is('[')? && self.option_tokens()?.is_some() {
+            options = true;
+        }
         let mut groups = 0usize;
         while self.peek_is('{')? {
             self.group_tokens()?;
             groups += 1;
         }
-        if groups == 0 {
+        if groups == 0 && options {
+            self.skip_blanks()?;
+        } else if groups == 0 {
             self.skip_length()?;
             if matches!(name, "hskip" | "vskip" | "mskip") {
                 for word in ["plus", "minus"] {
@@ -1002,7 +1035,8 @@ impl Parser<'_> {
 
     /// Consume `=`, a number and a unit where TeX would read an assignment.
     fn skip_length(&mut self) -> Parsed<()> {
-        self.attempt(|parser| {
+        let found = self.attempt(|parser| {
+            parser.skip_spaces()?;
             parser.accept('=')?;
             parser.accept('-')?;
             let mut length = String::new();
@@ -1028,6 +1062,9 @@ impl Parser<'_> {
             }
             Ok(())
         })?;
+        while found.is_some() && self.peek_is('{')? {
+            self.group_tokens()?;
+        }
         Ok(())
     }
 }

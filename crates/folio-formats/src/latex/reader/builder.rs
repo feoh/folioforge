@@ -120,23 +120,37 @@ pub(super) fn attributes(key_values: &[(&str, &str)]) -> Attr {
 pub(super) fn typewriter(inlines: Vec<Inline>) -> Vec<Inline> {
     let mut out = Vec::new();
     let mut code = String::new();
-    let flush = |code: &mut String, out: &mut Vec<Inline>| {
-        if !code.is_empty() {
-            out.push(Inline::Code(Attr::empty(), std::mem::take(code)));
-        }
-    };
+    typewriter_run(inlines, &mut code, &mut out);
+    flush_code(&mut code, &mut out);
+    out
+}
+
+fn flush_code(code: &mut String, out: &mut Vec<Inline>) {
+    if !code.is_empty() {
+        out.push(Inline::Code(Attr::empty(), std::mem::take(code)));
+    }
+}
+
+fn typewriter_run(inlines: Vec<Inline>, code: &mut String, out: &mut Vec<Inline>) {
     for inline in inlines {
         match inline {
             Inline::Str(text) => code.push_str(&text),
             Inline::Space | Inline::SoftBreak => code.push(' '),
+            Inline::Quoted(kind, children) => {
+                let (open, close) = match kind {
+                    QuoteType::DoubleQuote => ('“', '”'),
+                    QuoteType::SingleQuote => ('‘', '’'),
+                };
+                code.push(open);
+                code.push_str(&crate::layout::blocks::stringify(&children));
+                code.push(close);
+            }
             other => {
-                flush(&mut code, &mut out);
+                flush_code(code, out);
                 out.push(typewriter_inside(other));
             }
         }
     }
-    flush(&mut code, &mut out);
-    out
 }
 
 fn typewriter_inside(inline: Inline) -> Inline {
@@ -148,9 +162,17 @@ fn typewriter_inside(inline: Inline) -> Inline {
         Inline::Superscript(children) => Inline::Superscript(typewriter(children)),
         Inline::Subscript(children) => Inline::Subscript(typewriter(children)),
         Inline::SmallCaps(children) => Inline::SmallCaps(typewriter(children)),
-        Inline::Quoted(kind, children) => Inline::Quoted(kind, typewriter(children)),
-        Inline::Cite(citations, children) => Inline::Cite(citations, typewriter(children)),
+        Inline::Cite(mut citations, children) => {
+            for citation in &mut citations {
+                citation.prefix = typewriter(std::mem::take(&mut citation.prefix));
+                citation.suffix = typewriter(std::mem::take(&mut citation.suffix));
+            }
+            Inline::Cite(citations, children)
+        }
         Inline::Link(attr, children, target) => Inline::Link(attr, typewriter(children), target),
+        Inline::Image(attr, children, target) => {
+            Inline::Image(attr, typewriter(children), target)
+        }
         Inline::Span(attr, children) => Inline::Span(attr, typewriter(children)),
         Inline::Note(blocks) => Inline::Note(
             blocks

@@ -74,9 +74,6 @@ impl Parser<'_> {
     /// Replace the control sequence at the front of the input if it is a
     /// macro or a conditional. Returns whether the input changed.
     pub(super) fn expand(&mut self, token: Token) -> Parsed<bool> {
-        if self.frozen == Some(token.start()) {
-            return Ok(false);
-        }
         let name = token.name(&self.text);
         let definition = self.macros.get(name).cloned();
         if let Some(definition) = definition {
@@ -123,6 +120,30 @@ impl Parser<'_> {
                 Ok(false)
             }
         }
+    }
+
+    /// `\expandafter`: expand the token after the next one first. As in the
+    /// reference, the next token and the expansion are then read again as one
+    /// piece of text.
+    pub(super) fn expand_after(&mut self) -> Parsed<()> {
+        let Some(first) = self.next_raw()? else {
+            return Ok(());
+        };
+        let Some(second) = self.peek_raw() else {
+            return Ok(());
+        };
+        let definition = self.macros.get(self.name(second)).cloned();
+        let Some(definition) = definition else {
+            self.input.push(vec![first]);
+            return Ok(());
+        };
+        self.input.next();
+        let arguments = self.arguments(&definition.arguments)?;
+        let expansion = substitute(&definition.body, &arguments);
+        let text = first.text(&self.text).trim_end().to_owned() + &self.source(&expansion);
+        self.expanded_tokens += expansion.len();
+        let tokens = self.synthesize(&text);
+        self.insert(tokens)
     }
 
     fn count_expansion(&mut self, name: &str) -> Parsed<()> {
@@ -197,11 +218,11 @@ impl Parser<'_> {
             let recording = std::mem::take(&mut self.recording);
             let arguments = self.arguments(&definition.begin.arguments);
             self.recording = recording;
-            tokens.push(self.braces[0]);
+            tokens.push(self.group_marks[0]);
             tokens.extend(substitute(&definition.begin.body, &arguments?));
         } else {
             tokens.extend(definition.end.iter().map(|token| token.lowered()));
-            tokens.push(self.braces[1]);
+            tokens.push(self.group_marks[1]);
         }
         self.insert(tokens)?;
         Ok(true)
