@@ -905,11 +905,16 @@ impl Renderer<'_> {
             && attr.classes.is_empty()
             && attr.key_values.is_empty()
             && (keeps_attributes || (attr.identifier.is_empty() && is_empty_attr(image)))
-            && let [] | [Block::Plain(_) | Block::Para(_)] = caption.long.as_slice()
         {
-            let label: &[Inline] = match caption.long.first() {
-                Some(Block::Plain(inlines) | Block::Para(inlines)) => inlines,
-                _ => &[],
+            // As in Pandoc, a longer caption is squeezed into one label.
+            let squeezed;
+            let label: &[Inline] = match caption.long.as_slice() {
+                [] => &[],
+                [Block::Plain(inlines) | Block::Para(inlines)] => inlines,
+                blocks => {
+                    squeezed = crate::wiki::blocks_to_inlines(blocks);
+                    &squeezed
+                }
             };
             let mut combined = Attr {
                 identifier: attr.identifier.clone(),

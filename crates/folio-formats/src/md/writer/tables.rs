@@ -90,7 +90,7 @@ impl Renderer<'_> {
             let body = self.dashed_table(table, headed, true)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
         }
-        if plain(self, "grid_tables") && self.options.columns >= 8 * table.columns.len() {
+        if plain(self, "grid_tables") {
             return Ok(cat![self.grid(table)?, caption, blankline()]);
         }
         let spans_expand = markua || !self.on("raw_html");
