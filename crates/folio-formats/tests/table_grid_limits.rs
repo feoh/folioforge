@@ -70,7 +70,7 @@ fn ragged(format: &str, columns: usize, rows: usize) -> String {
             short("b\n")
         ),
         "mediawiki" => format!("{{|\n{}{}|}}", wide("|\n"), short("|-\n|\n")),
-        "tikiwiki" => format!("||{}\n{}||", wide("|"), short("|\n")),
+        "tikiwiki" => format!("||{}a\n{}b|c||\n\n", wide("a|"), short("b|c\n")),
         "muse" => format!("{} a\n{}", wide("a | "), short("a | a\n")),
         "t2t" => format!("{}|\n{}", wide("| a "), short("| a |\n")),
         "markdown" | "gfm" | "commonmark_x" => {
