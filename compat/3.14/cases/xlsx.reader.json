@@ -108,5 +108,65 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-number-and-date-formats",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/number-and-date-formats.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/number-and-date-formats.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "xlsx-reader",
+      "number-and-date-formats"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-fonts-and-merged-ranges",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/fonts-and-merged-ranges.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/fonts-and-merged-ranges.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "xlsx-reader",
+      "fonts-and-merged-ranges"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-strings-and-cell-types",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/strings-and-cell-types.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/strings-and-cell-types.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "xlsx-reader",
+      "strings-and-cell-types"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-sheet-bounds-and-names",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/sheet-bounds-and-names.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/sheet-bounds-and-names.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "xlsx-reader",
+      "sheet-bounds-and-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

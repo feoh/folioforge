@@ -74,7 +74,7 @@ impl DocumentWriter<'_> {
             }
             Inline::LineBreak => output.push_str("<w:r><w:br /></w:r>"),
             Inline::Emph(children) => {
-                let run = with(|format| format.italic = true);
+                let run = with(|format| format.italic = !format.italic);
                 output.push_str(&self.inlines(children, &run));
             }
             Inline::Strong(children) => {
@@ -319,7 +319,7 @@ impl DocumentWriter<'_> {
 }
 
 /// Text without markup, with quotation marks and without notes.
-pub(super) fn stringify(content: &[Inline]) -> String {
+pub(crate) fn stringify(content: &[Inline]) -> String {
     let mut output = String::new();
     for inline in content {
         match inline {

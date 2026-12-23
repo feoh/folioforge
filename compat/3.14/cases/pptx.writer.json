@@ -1,0 +1,69 @@
+[
+  {
+    "id": "pptx-writer-slide-layouts",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "tests/compat/pptx/writer/slide-layouts.json",
+    "json_document": "tests/compat/pptx/writer/slide-layouts.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer",
+      "slide-layouts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-text-lists-and-notes",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "tests/compat/pptx/writer/text-lists-and-notes.json",
+    "json_document": "tests/compat/pptx/writer/text-lists-and-notes.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx",
+      "--slide-level=2"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer",
+      "text-lists-and-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-contents-and-incremental-lists",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "tests/compat/pptx/writer/text-lists-and-notes.json",
+    "json_document": "tests/compat/pptx/writer/text-lists-and-notes.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx",
+      "--slide-level=2",
+      "--toc",
+      "--incremental"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer",
+      "contents-and-incremental-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

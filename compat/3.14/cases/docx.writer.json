@@ -127,5 +127,28 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-task-lists-and-metadata-links",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/task-lists.json",
+    "json_document": "tests/compat/docx/writer/task-lists.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "task-lists",
+      "metadata-links",
+      "code-token-runs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

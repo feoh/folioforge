@@ -47,6 +47,7 @@ pub mod muse;
 pub mod native;
 pub mod odt;
 pub mod office_package;
+mod office_parts;
 pub mod opendocument;
 pub mod opml;
 pub mod org;

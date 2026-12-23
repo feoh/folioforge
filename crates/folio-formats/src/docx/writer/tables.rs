@@ -68,13 +68,16 @@ impl DocumentWriter<'_> {
             )
         });
         let foot = i32::from(!table.foot.rows.is_empty());
-        let layout = if has_widths {
-            format!(
-                "<w:tblW w:type=\"pct\" w:w=\"{}\" /><w:tblLayout w:type=\"fixed\" />",
-                (total * 5000.0).round_ties_even() as i64
+        let (width, layout) = if has_widths {
+            (
+                format!(
+                    "<w:tblW w:type=\"pct\" w:w=\"{}\" />",
+                    (total * 5000.0).round_ties_even() as i64
+                ),
+                "<w:tblLayout w:type=\"fixed\" />",
             )
         } else {
-            "<w:tblW w:type=\"auto\" w:w=\"0\" />".to_owned()
+            ("<w:tblW w:type=\"auto\" w:w=\"0\" />".to_owned(), "")
         };
         let caption = stringify_blocks(&table.caption.long);
         let caption = if caption.is_empty() {
@@ -88,7 +91,7 @@ impl DocumentWriter<'_> {
             .collect::<String>();
         let style = super::attribute(&table.attr, "custom-style").map_or("Table", |style| style);
         let mut xml = format!(
-            "<w:tbl><w:tblPr><w:tblStyle w:val=\"{}\" />{layout}{place}<w:tblLook w:firstRow=\"{head}\" w:lastRow=\"{foot}\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"0\" w:val=\"00{}\" />{caption}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>",
+            "<w:tbl><w:tblPr><w:tblStyle w:val=\"{}\" />{width}{place}{layout}<w:tblLook w:firstRow=\"{head}\" w:lastRow=\"{foot}\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"0\" w:val=\"00{}\" />{caption}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>",
             escape(style),
             if has_head { "20" } else { "00" },
         );
@@ -102,6 +105,7 @@ impl DocumentWriter<'_> {
             in_table: true,
             ..format.clone()
         };
+        self.left_table = false;
         let mut section = |writer: &mut Self, rows: &[Row], is_head: bool| {
             let mut covered = vec![Covered::default(); alignments.len()];
             for row in rows {
@@ -121,6 +125,7 @@ impl DocumentWriter<'_> {
             section(self, &body.body_rows, false);
         }
         section(self, &table.foot.rows, false);
+        self.left_table = true;
         xml.push_str("</w:tbl>");
         output.push(xml);
     }
@@ -218,6 +223,8 @@ impl DocumentWriter<'_> {
             };
             output.push(self.paragraph(image, Some(style), format, run));
         } else {
+            self.item_starts = false;
+            self.left_table = false;
             let cell_format = BlockFormat {
                 in_table: true,
                 alignment: Some("center"),
@@ -239,6 +246,7 @@ impl DocumentWriter<'_> {
                 end_with_paragraph(&mut cell);
                 cells.push_str(&format!("<w:tc><w:tcPr />{}</w:tc>", cell.concat()));
             }
+            self.left_table = true;
             let columns = content
                 .iter()
                 .map(|_| {

@@ -74,3 +74,4 @@ slidy
 chunkedhtml
 epub2
 epub3
+pptx

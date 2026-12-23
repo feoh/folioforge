@@ -3,7 +3,7 @@ mod characters;
 mod from_omml;
 mod to_tex;
 
-pub(super) use from_omml::omml_to_tex;
+pub(crate) use from_omml::omml_to_tex;
 
 /// How the text of a run is styled.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

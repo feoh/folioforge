@@ -48,5 +48,95 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "pptx-reader-runs-and-links",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/runs-and-links.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/runs-and-links.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "pptx-reader",
+      "runs-and-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-reader-lists-and-levels",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/lists-and-levels.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/lists-and-levels.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "pptx-reader",
+      "lists-and-levels"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-reader-inherited-bullets",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/inherited-bullets.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/inherited-bullets.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "pptx-reader",
+      "inherited-bullets"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-reader-merged-table-cells",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/merged-table-cells.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/merged-table-cells.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "pptx-reader",
+      "merged-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-reader-notes-pictures-and-groups",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/notes-pictures-and-groups.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/notes-pictures-and-groups.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "pptx-reader",
+      "notes-pictures-and-groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-reader-charts-and-diagrams",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/charts-and-diagrams.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/charts-and-diagrams.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "pptx-reader",
+      "charts-and-diagrams"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

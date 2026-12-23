@@ -2,13 +2,13 @@
 use super::{DocumentWriter, RunFormat, attribute};
 use crate::docx::xml::escape;
 use folio_core::{
-    model::{Attr, DiagnosticCode, Inline, MediaAsset, Target},
-    resource::ResolvedResource,
+    model::{Attr, DiagnosticCode, Document, Inline, MediaAsset, Target},
+    resource::{ConversionContext, ResolvedResource},
 };
 
 const EMU_PER_POINT: f64 = 12_700.0;
 /// Size assumed for an image whose own size cannot be read.
-const UNKNOWN_SIZE: (f64, f64) = (300.0, 200.0);
+pub(crate) const UNKNOWN_SIZE: (f64, f64) = (300.0, 200.0);
 const SCREEN_DPI: f64 = 96.0;
 const PRINT_DPI: f64 = 72.0;
 
@@ -21,7 +21,7 @@ pub(super) struct Picture {
     pub(super) bytes: std::sync::Arc<[u8]>,
 }
 
-fn media_type(asset: &MediaAsset, source: &str) -> String {
+pub(crate) fn media_type(asset: &MediaAsset, source: &str) -> String {
     let path = source.split(['?', '#']).next().unwrap_or(source);
     let extension = path
         .rsplit_once('.')
@@ -50,7 +50,7 @@ fn media_type(asset: &MediaAsset, source: &str) -> String {
         .unwrap_or_else(|| "application/octet-stream".to_owned())
 }
 
-fn file_extension(media_type: &str) -> &'static str {
+pub(crate) fn file_extension(media_type: &str) -> &'static str {
     match media_type {
         "image/png" => ".png",
         "image/jpeg" => ".jpg",
@@ -276,7 +276,7 @@ fn boxed_size(corners: [f64; 4]) -> Option<(f64, f64)> {
 }
 
 /// Natural size in points.
-fn natural_size(bytes: &[u8]) -> Option<(f64, f64)> {
+pub(crate) fn natural_size(bytes: &[u8]) -> Option<(f64, f64)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         png_size(bytes)
     } else if bytes.starts_with(b"\xff\xd8") {
@@ -317,24 +317,27 @@ fn placed_size(attr: &Attr, natural: (f64, f64), text_width: f64) -> (f64, f64) 
     }
 }
 
-impl DocumentWriter<'_> {
-    /// Media the reader registered under this path, or a local file.
-    fn load_picture(&mut self, source: &str) -> Option<MediaAsset> {
-        let registered = self
-            .document
-            .media_references
-            .iter()
-            .find(|reference| reference.logical_path == source)
-            .and_then(|reference| self.document.media.get(&reference.digest));
-        if let Some(asset) = registered {
-            return Some(asset.clone());
-        }
-        match self.context.resolve(source).ok()? {
-            ResolvedResource::Embedded { asset, .. } => Some(asset),
-            ResolvedResource::Remote(_) => None,
-        }
+/// Media the reader registered under this path, or a local file.
+pub(crate) fn load_picture(
+    document: &Document,
+    context: &mut ConversionContext,
+    source: &str,
+) -> Option<MediaAsset> {
+    let registered = document
+        .media_references
+        .iter()
+        .find(|reference| reference.logical_path == source)
+        .and_then(|reference| document.media.get(&reference.digest));
+    if let Some(asset) = registered {
+        return Some(asset.clone());
     }
+    match context.resolve(source).ok()? {
+        ResolvedResource::Embedded { asset, .. } => Some(asset),
+        ResolvedResource::Remote(_) => None,
+    }
+}
 
+impl DocumentWriter<'_> {
     pub(super) fn picture(&mut self, source: &str) -> Option<usize> {
         if let Some(index) = self
             .pictures
@@ -343,7 +346,7 @@ impl DocumentWriter<'_> {
         {
             return Some(index);
         }
-        let asset = self.load_picture(source)?;
+        let asset = load_picture(self.document, self.context, source)?;
         let id = self.unique_id();
         let media_type = media_type(&asset, source);
         self.pictures.push(Picture {

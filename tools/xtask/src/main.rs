@@ -1042,7 +1042,9 @@ fn apply_normalization_exceptions(
 ) -> Result<Value, String> {
     for exception in exceptions {
         match exception.as_str() {
-            "docx-core-created-modified-timestamps" if kind == "zip" => {
+            "docx-core-created-modified-timestamps" | "pptx-core-created-modified-timestamps"
+                if kind == "zip" =>
+            {
                 let events = normalized
                     .get_mut("docProps/core.xml")
                     .and_then(Value::as_array_mut)

@@ -111,6 +111,11 @@ fn package_setup(writer: &str) -> Option<PackageSetup> {
             path: "tests/compat/docx/writer/reference.docx",
             exceptions: &["docx-core-created-modified-timestamps"],
         },
+        "pptx" => PackageSetup {
+            option: "--reference-doc",
+            path: "tests/compat/pptx/writer/reference.pptx",
+            exceptions: &["pptx-core-created-modified-timestamps"],
+        },
         "epub" | "epub2" | "epub3" => PackageSetup {
             option: "--css",
             path: "crates/folio-formats/reference/epub.css",
