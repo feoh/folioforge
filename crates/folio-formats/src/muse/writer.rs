@@ -1,7 +1,7 @@
 //! Native Muse writer for the Text::Amuse and Emacs Muse dialects.
 
 use crate::layout::blocks::{
-    Dimension, all_rows, breaks_lines, escape_uri, extension, list_markers, soft_break,
+    Dimension, all_rows, breaks_lines, escape_uri, extension, list_markers, one_line, soft_break,
     trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
@@ -287,7 +287,7 @@ impl State<'_> {
     }
 
     fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline]) -> Doc {
-        let contents = self.line(inlines);
+        let contents = self.line(&one_line(inlines));
         let automatic = self.identifiers.register(
             IdentifierOptions {
                 auto: true,

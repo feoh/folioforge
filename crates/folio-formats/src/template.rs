@@ -333,7 +333,8 @@ pub fn finish(
 }
 
 /// Like [`finish`], for a body that is laid out already. In a template it is
-/// followed by `ending`, which can merge with the breaks there.
+/// followed by `ending`, which can merge with the breaks there, as can a line
+/// end at the start of the body.
 pub fn finish_text(
     format: &str,
     options: &FormatOptions,
@@ -342,9 +343,17 @@ pub fn finish_text(
     ending: Doc,
 ) -> Result<String, FormatError> {
     let body = body.trim_end_matches('\n');
+    let (body, after_blank) = match body.strip_prefix('\n') {
+        Some(body) => (body, true),
+        None => (body, false),
+    };
     match variables {
         Some(variables) => {
-            let mut content = crate::layout::text(body);
+            let mut content = Doc::default();
+            if after_blank {
+                content.push(crate::layout::blankline());
+            }
+            content.push(crate::layout::text(body));
             content.push(ending);
             fill(format, options, variables, content)
         }

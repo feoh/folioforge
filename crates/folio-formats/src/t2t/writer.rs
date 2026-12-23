@@ -94,7 +94,10 @@ impl Context {
             Block::HorizontalRule => "\n--------------------\n".into(),
             Block::Header(level, _, inlines) => {
                 let marks = "=".repeat(usize::try_from(*level).unwrap_or(0).min(512));
-                format!("{marks} {} {marks}\n", heading_inlines(inlines))
+                format!(
+                    "{marks} {} {marks}\n",
+                    heading_inlines(inlines, self.preserve_breaks)
+                )
             }
             Block::CodeBlock(_, code) => {
                 let end = if code.ends_with('\n') { "" } else { "\n" };
@@ -374,19 +377,20 @@ fn merge_raw(blocks: &[Block]) -> Vec<Block> {
 }
 
 /// Headings do not take markup.
-fn heading_inlines(inlines: &[Inline]) -> String {
+fn heading_inlines(inlines: &[Inline], preserve_breaks: bool) -> String {
     let mut out = String::new();
     for inline in inlines {
         match inline {
             Inline::Str(source) => out.push_str(&escape(source)),
             Inline::Code(_, source) | Inline::Math(_, source) => out.push_str(source),
+            Inline::SoftBreak if preserve_breaks => out.push('\n'),
             Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
             Inline::Cite(citations, inner) => {
                 for citation in citations {
-                    out.push_str(&heading_inlines(&citation.prefix));
-                    out.push_str(&heading_inlines(&citation.suffix));
+                    out.push_str(&heading_inlines(&citation.prefix, preserve_breaks));
+                    out.push_str(&heading_inlines(&citation.suffix, preserve_breaks));
                 }
-                out.push_str(&heading_inlines(inner));
+                out.push_str(&heading_inlines(inner, preserve_breaks));
             }
             Inline::Quoted(kind, inner) => {
                 let (open, close) = match kind {
@@ -394,12 +398,12 @@ fn heading_inlines(inlines: &[Inline]) -> String {
                     QuoteType::DoubleQuote => ('“', '”'),
                 };
                 out.push(open);
-                out.push_str(&heading_inlines(inner));
+                out.push_str(&heading_inlines(inner, preserve_breaks));
                 out.push(close);
             }
             other => {
                 if let Some(inner) = children(other) {
-                    out.push_str(&heading_inlines(inner));
+                    out.push_str(&heading_inlines(inner, preserve_breaks));
                 }
             }
         }

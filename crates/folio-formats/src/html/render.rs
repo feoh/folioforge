@@ -1168,6 +1168,9 @@ impl<'a> Renderer<'a> {
 
     /// Put the notes left at the end of a page below the text.
     pub fn append_footnotes(&mut self, out: &mut Markup) {
+        if self.note_position == BlockPosition::Section && self.slides.is_some() {
+            return;
+        }
         if self.note_position == BlockPosition::Section && self.open_level.is_none() {
             self.note_position = BlockPosition::Document;
         }

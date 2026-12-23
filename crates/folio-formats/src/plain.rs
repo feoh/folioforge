@@ -77,22 +77,28 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
             variables.define("table-of-contents", contents);
         }
     }
-    let mut body = Doc::default();
-    let blocks = &document.blocks;
-    for range in shared::note_ranges(blocks, options.markup.reference_location) {
-        let part = renderer.blocks(&blocks[range]);
-        body.push(part);
-        body.push(renderer.notes_and_links());
-    }
+    let metadata_has_notes =
+        renderer.written_notes < renderer.notes.len() || !renderer.links.is_empty();
+    let mut body = renderer.blocks_and_notes(&document.blocks);
     if renderer.links_are_last && options.markup.reference_location == BlockPosition::Document {
         body = body.chomp();
     }
-    template::finish("plain", options, variables, body.nestle())
+    // Notes of the metadata before the first heading start a paragraph.
+    let starts_with_notes = options.markup.reference_location == BlockPosition::Section
+        && metadata_has_notes
+        && matches!(document.blocks.first(), Some(Block::Header(..)));
+    if !starts_with_notes || variables.is_none() {
+        body = body.nestle();
+    }
+    template::finish("plain", options, variables, body)
 }
 
-/// Inlines as plain text on one line.
-pub(crate) fn inline_text(inlines: &[Inline]) -> String {
-    let options = FormatOptions::default();
+/// Inlines as plain text, where only line ends of the source may be kept.
+pub(crate) fn inline_text(inlines: &[Inline], wrap: WrapMode) -> String {
+    let options = FormatOptions {
+        wrap,
+        ..FormatOptions::default()
+    };
     let mut renderer = Renderer {
         options: &options,
         in_list: false,
@@ -135,7 +141,12 @@ impl template::FragmentWriter for Renderer<'_> {
         Ok(Renderer::inlines(self, inlines))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        Ok(Renderer::blocks(self, blocks).nestle())
+        let contents = if self.options.markup.reference_location == BlockPosition::Block {
+            self.blocks_and_notes(blocks)
+        } else {
+            Renderer::blocks(self, blocks)
+        };
+        Ok(contents.nestle())
     }
 }
 
@@ -161,6 +172,15 @@ impl Renderer<'_> {
         let links = self.links.definitions(columns, |_| Doc::default());
         self.links_are_last = !links.is_empty();
         cat![notes, links]
+    }
+
+    fn blocks_and_notes(&mut self, blocks: &[Block]) -> Doc {
+        let mut body = Doc::default();
+        for range in shared::note_ranges(blocks, self.options.markup.reference_location) {
+            body.push(self.blocks(&blocks[range]));
+            body.push(self.notes_and_links());
+        }
+        body
     }
 
     /// The notes since the last call.
@@ -241,7 +261,7 @@ impl Renderer<'_> {
                 cat![result, blankline()]
             }
             Block::Header(_, _, title) => {
-                let content = self.inlines(title).nowrap();
+                let content = self.inlines(&shared::one_line(title)).nowrap();
                 if content.is_empty() {
                     return content;
                 }
@@ -260,7 +280,13 @@ impl Renderer<'_> {
             Block::HorizontalRule => {
                 cat![blankline(), "-".repeat(self.options.columns), blankline()]
             }
-            Block::BlockQuote(children) => cat![nest(2, self.blocks(children)), blankline()],
+            Block::BlockQuote(children) => {
+                let content = nest(2, self.blocks(children));
+                if matches!(children.first(), Some(Block::DefinitionList(_))) {
+                    return cat!["  ", blankline(), content, blankline()];
+                }
+                cat![content, blankline()]
+            }
             Block::Div(_, children) => self.blocks(children),
             Block::Figure(attributes, caption, children) => {
                 let [Block::Plain(inlines)] = children.as_slice() else {
@@ -287,6 +313,9 @@ impl Renderer<'_> {
                     }
                 }
                 let content = self.inlines(&description);
+                if let [Inline::Image(image, _, target)] = inlines.as_slice() {
+                    self.list_link(&content, target, image);
+                }
                 self.inlines(&description);
                 cat!["[", content, "]", blankline()]
             }
@@ -308,6 +337,9 @@ impl Renderer<'_> {
         let mut result = Doc::default();
         for (item, marker) in items.iter().zip(markers) {
             let mut content = self.item(item).chomp().nestle();
+            if matches!(item.first(), Some(Block::DefinitionList(_))) {
+                content = cat!["", blankline(), content];
+            }
             // Code keeps its indentation on the line of the marker.
             if matches!(item.first(), Some(Block::CodeBlock(..))) {
                 content = cat!["    ", content];
@@ -319,11 +351,11 @@ impl Renderer<'_> {
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
-        let tight = items
-            .iter()
-            .all(|(_, definitions)| definitions.iter().all(|blocks| is_tight(blocks)));
         let mut result = Doc::default();
         for (term, definitions) in items {
+            // The first definition decides for all of them.
+            let first = definitions.first().and_then(|blocks| blocks.first());
+            let tight = matches!(first, None | Some(Block::Plain(_)));
             let term = self.inlines(term);
             let definitions: Vec<Doc> = definitions
                 .iter()

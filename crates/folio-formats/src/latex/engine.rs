@@ -55,6 +55,9 @@ pub(crate) struct Engine<'a> {
     in_subfigure: bool,
     /// `soul` commands need fragile content boxed.
     in_soul: bool,
+    /// Code in captions is fragile.
+    in_caption: bool,
+    in_heading: bool,
     /// Notes here become numbered marks whose text follows the block.
     defer_notes: bool,
     deferred_notes: Vec<Doc>,
@@ -149,6 +152,8 @@ impl<'a> Engine<'a> {
             in_minipage: false,
             in_subfigure: false,
             in_soul: false,
+            in_caption: false,
+            in_heading: false,
             defer_notes: false,
             deferred_notes: Vec::new(),
             note_marks: 0,
@@ -165,7 +170,11 @@ impl<'a> Engine<'a> {
 
     /// Plain text as it is written in paragraphs.
     pub fn escaped(&self, text: &str) -> String {
-        escape::escape(text, self.text)
+        if self.options.markup.ascii {
+            escape::escape_to_ascii(text, self.text)
+        } else {
+            escape::escape(text, self.text)
+        }
     }
 
     fn format(&self) -> &'static str {
@@ -427,6 +436,13 @@ impl<'a> Engine<'a> {
     }
 
     pub fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
+        let outer = std::mem::replace(&mut self.in_heading, true);
+        let heading = self.heading_line(level, attr, title);
+        self.in_heading = outer;
+        heading
+    }
+
+    fn heading_line(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
         let division = self
             .options
             .top_level_division
@@ -625,17 +641,26 @@ impl<'a> Engine<'a> {
     /// An item label: its notes are held back until after the list.
     fn with_deferred_term(&mut self, term: &[Inline]) -> Doc {
         let outer = std::mem::replace(&mut self.defer_notes, true);
+        let outer_heading = std::mem::replace(&mut self.in_heading, true);
         let rendered = self.inlines(term);
+        self.in_heading = outer_heading;
         self.defer_notes = outer;
         rendered
     }
 
     pub(super) fn caption(&mut self, caption: &Caption) -> (Doc, Doc) {
+        let outer = std::mem::replace(&mut self.in_caption, true);
+        let parts = self.caption_parts(caption);
+        self.in_caption = outer;
+        parts
+    }
+
+    fn caption_parts(&mut self, caption: &Caption) -> (Doc, Doc) {
         let long = caption_inlines(&caption.long);
         let short = match &caption.short {
             Some(short) => self.inlines(short).inside("[", "]"),
             None if contains_note(&long) => {
-                let listed = title_for_contents(&long, false);
+                let listed = without_notes(&long);
                 self.inlines(&listed).inside("[", "]")
             }
             None => Doc::empty(),
@@ -866,6 +891,8 @@ impl<'a> Engine<'a> {
                 let code = self.inline_code(attr, text);
                 if self.in_soul {
                     command("mbox", code)
+                } else if self.in_caption {
+                    Doc::from("\\protect").then(code)
                 } else {
                     code
                 }
@@ -906,7 +933,11 @@ impl<'a> Engine<'a> {
             }
             Inline::Image(attr, alt, target) => {
                 self.features.insert(Feature::Graphics);
-                image(attr, alt, &target.url, self.options.markup.ascii)
+                let alt = match attribute(attr, "alt") {
+                    Some(alt) => breakable(alt, self.options.markup.ascii),
+                    None => self.inlines(&plain_inlines(alt)),
+                };
+                image(attr, alt, &target.url)
             }
             Inline::Note(content) => self.note(content),
             Inline::Span(attr, children) => self.span(attr, children),
@@ -945,6 +976,15 @@ impl<'a> Engine<'a> {
     }
 
     fn inline_code(&mut self, attr: &Attr, text: &str) -> Doc {
+        let plain = || {
+            Doc::text(&format!(
+                "\\texttt{{{}}}",
+                escape::escape(text, Context::Code)
+            ))
+        };
+        if self.in_heading {
+            return plain();
+        }
         if self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic {
             let mut options = String::new();
             if let Some(language) = attr
@@ -969,12 +1009,6 @@ impl<'a> Engine<'a> {
                 "\\passthrough{{\\lstinline{options}{delimiter}{escaped}{delimiter}}}"
             ));
         }
-        let plain = || {
-            Doc::text(&format!(
-                "\\texttt{{{}}}",
-                escape::escape(text, Context::Code)
-            ))
-        };
         if self.options.syntax_highlighting == SyntaxHighlighting::None || text.is_empty() {
             return plain();
         }
@@ -1178,10 +1212,7 @@ fn caption_inlines(blocks: &[Block]) -> Vec<Inline> {
                 inlines.clone()
             }
             Block::LineBlock(lines) => lines.join(&Inline::LineBreak),
-            Block::CodeBlock(attr, text) => vec![
-                Inline::RawInline("latex".into(), "\\protect".into()),
-                Inline::Code(attr.clone(), text.clone()),
-            ],
+            Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
             Block::RawBlock(format, text) => vec![Inline::RawInline(format.clone(), text.clone())],
             Block::BlockQuote(children)
             | Block::Div(_, children)
@@ -1248,6 +1279,48 @@ fn contains(inlines: &[Inline], wanted: &impl Fn(&Inline) -> bool) -> bool {
     inlines.iter().any(|inline| {
         wanted(inline) || children_of(inline).is_some_and(|children| contains(children, wanted))
     })
+}
+
+/// Text without markup, but with its quotation marks.
+fn plain_inlines(inlines: &[Inline]) -> Vec<Inline> {
+    let mut result = Vec::new();
+    for inline in inlines {
+        match inline {
+            Inline::Quoted(kind, children) => {
+                result.push(Inline::Quoted(*kind, plain_inlines(children)));
+            }
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => result.push(Inline::Space),
+            Inline::Image(_, children, _) => result.extend(plain_inlines(children)),
+            other => match children_of(other) {
+                Some(children) => result.extend(plain_inlines(children)),
+                None => {
+                    let text = crate::passes::plain_text(std::slice::from_ref(other));
+                    for (index, word) in text.split(' ').enumerate() {
+                        if index > 0 {
+                            result.push(Inline::Space);
+                        }
+                        result.push(Inline::Str(word.to_owned()));
+                    }
+                }
+            },
+        }
+    }
+    result
+}
+
+fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
+    let mut result = Vec::new();
+    for inline in inlines {
+        if matches!(inline, Inline::Note(_)) {
+            continue;
+        }
+        let mut inline = inline.clone();
+        if let Some(children) = children_of_mut(&mut inline) {
+            *children = without_notes(children);
+        }
+        result.push(inline);
+    }
+    result
 }
 
 /// A title without notes, images and link targets for the table of contents
@@ -1399,7 +1472,7 @@ fn cancels(math: &str) -> bool {
         .any(|command| math.contains(command))
 }
 
-fn image(attr: &Attr, alt: &[Inline], target: &str, ascii: bool) -> Doc {
+fn image(attr: &Attr, alt: Doc, target: &str) -> Doc {
     let width = attribute(attr, "width").and_then(|value| dimension(value, "linewidth"));
     let height = attribute(attr, "height").and_then(|value| dimension(value, "textheight"));
     let bounded = width.is_none() && height.is_none();
@@ -1431,9 +1504,8 @@ fn image(attr: &Attr, alt: &[Inline], target: &str, ascii: bool) -> Doc {
             options.push(format!("{name}={value}").into());
         }
     }
-    let alt = attribute(attr, "alt").map_or_else(|| crate::passes::plain_text(alt), str::to_owned);
     if !alt.is_empty() && !is_svg {
-        options.push(breakable(&alt, ascii).inside("alt={", "}"));
+        options.push(alt.inside("alt={", "}"));
     }
     let name = if is_svg {
         "\\includesvg"

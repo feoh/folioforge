@@ -636,6 +636,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             &document,
             pass_options.shift_heading_level_by,
         );
+        // A heading that became the title replaces one given as an option.
+        for (key, value) in &mut writer_adapter_options.template.metadata {
+            if let Some(current) = document.metadata.get(key) {
+                value.clone_from(current);
+            }
+        }
     }
     if let Some(dpi) = cli.dpi {
         folio_formats::walk::apply_dpi(&mut document, &to.0, dpi);

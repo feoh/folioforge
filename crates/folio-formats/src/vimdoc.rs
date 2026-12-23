@@ -155,7 +155,7 @@ impl Renderer {
                             }
                             title => title,
                         };
-                        label.push_str(&crate::plain::inline_text(title));
+                        label.push_str(&crate::plain::inline_text(title, self.wrap));
                         let tag = match target.trim_start_matches('#') {
                             "" => String::new(),
                             target => format!("|{}{target}|", self.prefix),
@@ -292,7 +292,7 @@ impl Renderer {
                     let rendered = self.blocks(blocks);
                     content = content.above(rendered);
                 }
-                term.above(content.nest(4))
+                term.above(content.chomp().nest(4))
             })
             .collect();
         join(items, &separator).then(Doc::blank())

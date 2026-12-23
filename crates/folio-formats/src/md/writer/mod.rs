@@ -11,7 +11,7 @@ pub(crate) use inlines::reads_as_marker;
 
 use crate::layout::blocks::clear_link_identifiers;
 use crate::layout::references::References;
-use crate::layout::{Doc, blankline, cat, cr, prefixed};
+use crate::layout::{Doc, Node, blankline, cat, cr, prefixed};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, BlockPosition, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
@@ -81,6 +81,7 @@ impl Writer for MarkdownWriter {
             .table_of_contents
             .then(|| renderer.table_of_contents(document))
             .transpose()?;
+        let metadata_has_notes = renderer.has_pending();
         let mut variables = None;
         if template::is_wanted(options) {
             let title_block = if renderer.on("yaml_metadata_block") {
@@ -109,7 +110,14 @@ impl Writer for MarkdownWriter {
             }
             _ => &document.blocks,
         };
-        let body = renderer.body(blocks)?;
+        let mut body = renderer.body(blocks)?;
+        // Notes of the metadata before the first heading start a paragraph.
+        if options.markup.reference_location == BlockPosition::Section
+            && metadata_has_notes
+            && matches!(blocks.first(), Some(Block::Header(..)))
+        {
+            body.insert(0, '\n');
+        }
         let at_end = options.markup.reference_location == BlockPosition::Document;
         let ending = if document.blocks.is_empty() && renderer.notes.is_empty()
             || at_end && renderer.ends_with_links
@@ -164,6 +172,9 @@ impl FragmentWriter for Renderer<'_> {
         Renderer::inlines(self, inlines)
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        if self.options.markup.reference_location == BlockPosition::Block && !blocks.is_empty() {
+            return Ok(cat![self.blocks_and_notes(blocks)?.chomp(), blankline()]);
+        }
         let content = Renderer::blocks(self, blocks)?;
         if content.is_empty() {
             return Ok(content);
@@ -242,25 +253,25 @@ impl<'a> Renderer<'a> {
 
     /// The blocks and the notes they collected.
     fn body(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
+        Ok(self
+            .blocks_and_notes(blocks)?
+            .chomp()
+            .nestle()
+            .render(crate::layout::blocks::wrap_columns(self.options)))
+    }
+
+    fn blocks_and_notes(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let mut body = Doc::default();
         let position = self.options.markup.reference_location;
         for range in crate::layout::blocks::note_ranges(blocks, position) {
             let end = range.end;
-            let part = self.blocks_in(blocks, range)?;
-            let after = self.notes_and_links()?;
-            body.push(if after.is_empty() {
-                part
-            } else {
-                cat![part.chomp(), after]
-            });
-            if end < blocks.len() {
+            body.push(self.blocks_in(blocks, range)?);
+            body.push(self.notes_and_links()?);
+            if end < blocks.len() && !matches!(body.nodes().last(), Some(Node::Blank(_))) {
                 body.push(blankline());
             }
         }
-        Ok(body
-            .chomp()
-            .nestle()
-            .render(crate::layout::blocks::wrap_columns(self.options)))
+        Ok(body)
     }
 
     /// The notes and link targets since the last call.
@@ -269,6 +280,11 @@ impl<'a> Renderer<'a> {
         let links = self.link_definitions();
         self.ends_with_links = !links.is_empty();
         Ok(cat![notes, links])
+    }
+
+    /// Whether notes or link targets wait to be written.
+    fn has_pending(&self) -> bool {
+        self.written_notes < self.notes.len() || !self.references.is_empty()
     }
 
     fn link_definitions(&mut self) -> Doc {
