@@ -2,18 +2,16 @@
 
 use super::item::Item;
 
-pub(super) fn label(item: &Item) -> String {
+/// The label, or nothing when the names it would use have no family name.
+pub(super) fn label(item: &Item) -> Option<String> {
     if let Some(label) = item.variables.get("citation-label") {
-        return match label {
+        return Some(match label {
             super::item::Variable::Text(text) => text.clone(),
             super::item::Variable::Rich(inlines) => crate::layout::blocks::stringify(inlines),
             _ => String::new(),
-        };
+        });
     }
-    let names = item
-        .names("author")
-        .or_else(|| item.names("editor"))
-        .unwrap_or_default();
+    let names = item.all_names().next().unwrap_or_default();
     let family = names
         .iter()
         .map(|name| name.family.as_deref().unwrap_or_default())
@@ -37,5 +35,5 @@ pub(super) fn label(item: &Item) -> String {
     {
         label.push_str(&format!("{:02}", year.unsigned_abs() % 100));
     }
-    label
+    (!label.is_empty()).then_some(label)
 }

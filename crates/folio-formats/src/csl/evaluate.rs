@@ -79,10 +79,13 @@ pub(super) struct Evaluator<'a> {
     pub(super) inherited_names: Option<Rc<Names>>,
     /// Everyone named so far.
     pub(super) people: Vec<Person>,
+    /// Whether any list of names was cut short.
+    pub(super) truncated: bool,
     called: usize,
     filled: usize,
     depth: usize,
     steps: usize,
+    pub(super) warnings: Vec<String>,
     pub(super) error: Option<String>,
 }
 
@@ -143,10 +146,12 @@ impl<'a> Evaluator<'a> {
             substituting: false,
             inherited_names: None,
             people: Vec::new(),
+            truncated: false,
             called: 0,
             filled: 0,
             depth: 0,
             steps: 0,
+            warnings: Vec::new(),
             error: None,
         }
     }
@@ -207,15 +212,31 @@ impl<'a> Evaluator<'a> {
                         .get_or_insert_with(|| format!("the style has no macro {name}"));
                     return Node::Empty;
                 };
-                let outer = (self.called, self.filled);
-                let node = Node::Join(String::new(), self.sequence(children));
-                (self.called, self.filled) = outer;
-                self.count(!node.is_empty());
+                let outer = std::mem::take(&mut self.called);
+                let outer_filled = std::mem::take(&mut self.filled);
+                let mut node = Node::Join(String::new(), self.sequence(children));
+                let called = self.called > 0;
+                if called && self.filled == 0 {
+                    node = Node::Empty;
+                }
+                (self.called, self.filled) = (outer, outer_filled);
+                if called || !node.is_empty() {
+                    self.count(!node.is_empty());
+                }
                 self.styled(node, format)
             }
             Kind::Term { name, form, plural } => {
                 let text = self.locales.text(name, *form, *plural).unwrap_or_default();
-                let node = Node::text(text);
+                let mut node = Node::text(text);
+                if name == "no date"
+                    && self.mode != Mode::Sort
+                    && !self.explicit_year_suffix
+                    && !self.year_suffix_done
+                {
+                    let suffix = self.year_suffix();
+                    self.year_suffix_done = !suffix.is_empty();
+                    node = Node::Join(String::new(), vec![node.tagged(Tag::Year), suffix]);
+                }
                 self.styled(node, format)
             }
             Kind::Value(text) => self.styled(Node::text(text), format),
@@ -248,7 +269,7 @@ impl<'a> Evaluator<'a> {
     fn recase(&self, node: &mut Node, format: &Format) {
         // Text case looks at the whole text, so tags inside it cannot stay.
         let tagged = matches!(node, Node::Tagged(..) | Node::Join(..))
-            && [Tag::Names, Tag::YearSuffix, Tag::CitationNumber]
+            && [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber]
                 .iter()
                 .any(|tag| node.find(*tag).is_some());
         if tagged {
@@ -305,28 +326,32 @@ impl<'a> Evaluator<'a> {
     }
 
     fn choose(&mut self, branches: &[Branch]) -> Vec<Node> {
-        for branch in branches {
-            let met = |condition: &Condition| self.condition(condition);
-            let chosen = match branch.matching {
-                Match::All => branch.conditions.iter().all(met),
-                Match::Any => branch.conditions.is_empty() || branch.conditions.iter().any(met),
-                Match::None => !branch.conditions.iter().any(met),
-            };
-            if chosen {
-                return self.sequence(&branch.children);
-            }
+        match self.branch(branches) {
+            Some(children) => self.sequence(children),
+            None => Vec::new(),
         }
-        Vec::new()
+    }
+
+    /// The content of the branch whose conditions hold.
+    pub(super) fn branch<'b>(&self, branches: &'b [Branch]) -> Option<&'b [Element]> {
+        branches
+            .iter()
+            .find(|branch| {
+                let met = |condition: &Condition| self.condition(condition);
+                match branch.matching {
+                    Match::All => branch.conditions.iter().all(met),
+                    Match::Any => branch.conditions.is_empty() || branch.conditions.iter().any(met),
+                    Match::None => !branch.conditions.iter().any(met),
+                }
+            })
+            .map(|branch| branch.children.as_slice())
     }
 
     fn condition(&self, condition: &Condition) -> bool {
         match condition {
             Condition::Never => false,
             Condition::Disambiguate => self.entry.disambiguation.condition,
-            Condition::Type(kind) => {
-                self.entry.item.kind == *kind
-                    || (self.entry.item.kind.is_empty() && kind == "document")
-            }
+            Condition::Type(kinds) => kinds.contains(&self.entry.item.kind),
             Condition::Variable(name) => match name.as_str() {
                 "locator" => self.cite.locator.is_some(),
                 "citation-number" => true,
@@ -338,10 +363,12 @@ impl<'a> Evaluator<'a> {
             Condition::IsUncertainDate(name) => {
                 self.entry.item.date(name).is_some_and(|date| date.circa)
             }
-            Condition::Locator(label) => self.cite.locator.as_ref().is_some_and(|locator| {
-                let own = locator.label.unwrap_or_default();
-                own == label || (own == "sub-verbo" && label == "sub verbo")
-            }),
+            Condition::Locator(labels) => self
+                .cite
+                .locator
+                .as_ref()
+                .and_then(|locator| locator.label)
+                .is_some_and(|own| labels.iter().any(|label| label == own)),
             Condition::Position(position) => {
                 if self.mode == Mode::Bibliography {
                     return false;
@@ -411,8 +438,15 @@ impl<'a> Evaluator<'a> {
                 Node::text(&self.entry.number.to_string()).tagged(Tag::CitationNumber)
             }
             "citation-label" => {
-                let label = Node::text(&super::label::label(&self.entry.item));
-                let suffix = if self.explicit_year_suffix {
+                let label = super::label::label(&self.entry.item);
+                if label.is_none() {
+                    self.warnings.push(format!(
+                        "citation-label of unknown type for {}",
+                        self.entry.item.id
+                    ));
+                }
+                let label = Node::text(&label.unwrap_or_default());
+                let suffix = if self.explicit_year_suffix || label.is_empty() {
                     Node::Empty
                 } else {
                     self.year_suffix()
@@ -561,6 +595,13 @@ impl<'a> Evaluator<'a> {
                 };
                 (term, number::is_plural_locator(&locator.text))
             }
+            "number-of-volumes" => match self.value("number-of-volumes") {
+                Some(value) if !value.is_empty() => {
+                    let one = value.trim() == "1" || !number::is_numeric(&value);
+                    ("number-of-volumes", !one)
+                }
+                _ => return Node::Empty,
+            },
             variable => match self.value(variable) {
                 Some(value) if !value.is_empty() => (variable, number::is_plural(&value)),
                 _ => return Node::Empty,
@@ -578,11 +619,6 @@ impl<'a> Evaluator<'a> {
         let text = self
             .locales
             .text(term, label.form, plural)
-            .or_else(|| {
-                (term == "sub-verbo")
-                    .then(|| self.locales.text("sub verbo", label.form, plural))
-                    .flatten()
-            })
             .unwrap_or_default();
         self.styled(Node::text(text), &label.format)
     }

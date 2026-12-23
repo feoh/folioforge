@@ -2,7 +2,7 @@
 
 use super::evaluate::{Evaluator, Mode};
 use super::item::Date;
-use super::output::Node;
+use super::output::{Node, Tag};
 use super::style::{DateElement, DatePart, DatePartName, Format, ShownParts, TermForm};
 
 impl Evaluator<'_> {
@@ -106,16 +106,15 @@ impl Evaluator<'_> {
     }
 
     fn with_year_suffix(&mut self, node: Node, variable: &str, at: Option<usize>) -> Node {
-        if self.explicit_year_suffix
-            || self.year_suffix_done
-            || self.mode == Mode::Sort
-            || variable != "issued"
-        {
+        if self.explicit_year_suffix && variable == "issued" {
+            return node.tagged(Tag::Year);
+        }
+        if self.year_suffix_done || self.mode == Mode::Sort || variable != "issued" {
             return node;
         }
         let suffix = self.year_suffix();
         if suffix.is_empty() {
-            return node;
+            return node.tagged(Tag::Year);
         }
         self.year_suffix_done = true;
         match node {
@@ -125,7 +124,7 @@ impl Evaluator<'_> {
                     None => {
                         return Node::Join(
                             String::new(),
-                            vec![Node::Join(delimiter, nodes), suffix],
+                            vec![Node::Join(delimiter, nodes).tagged(Tag::Year), suffix],
                         );
                     }
                 }
@@ -299,7 +298,7 @@ fn insert_after_text(node: &mut Node, suffix: Node) {
     match node {
         Node::Format(_, child) => insert_after_text(child, suffix),
         node => {
-            let year = std::mem::take(node);
+            let year = std::mem::take(node).tagged(Tag::Year);
             *node = Node::Join(String::new(), vec![year, suffix]);
         }
     }

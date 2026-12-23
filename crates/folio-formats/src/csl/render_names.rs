@@ -4,8 +4,8 @@ use super::evaluate::{Evaluator, Mode};
 use super::item::Name;
 use super::output::{Node, Tag};
 use super::style::{
-    And, DemoteParticle, Format, Kind, NameForm, NameOptions, Names, Position, Precedes, SortOrder,
-    TermForm,
+    And, DemoteParticle, Element, Format, Kind, NameForm, NameOptions, Names, Position, Precedes,
+    SortOrder, TermForm,
 };
 use std::rc::Rc;
 
@@ -148,20 +148,31 @@ impl Evaluator<'_> {
     pub(super) fn names(&mut self, names: &Names, format: &Format) -> Node {
         // Names without instructions of their own take those of the element
         // that they substitute.
-        let bare = !names.has_name && names.label.is_none() && names.et_al.is_none();
-        let inherited = self
-            .inherited_names
-            .clone()
-            .filter(|_| bare)
-            .map(|inherited| Names {
+        let inherited = self.inherited_names.clone().map(|inherited| {
+            let (label, label_first) = match &names.label {
+                Some(label) => (Some(label.clone()), names.label_first),
+                None => (inherited.label.clone(), inherited.label_first),
+            };
+            let base = if names.has_name { names } else { &inherited };
+            let mut options = base.options.clone();
+            options
+                .names_delimiter
+                .clone_from(&names.options.names_delimiter);
+            Names {
+                options,
                 variables: names.variables.clone(),
                 substitute: names.substitute.clone(),
-                ..(*inherited).clone()
-            });
+                label,
+                label_first,
+                et_al: names.et_al.clone().or_else(|| inherited.et_al.clone()),
+                ..base.clone()
+            }
+        });
         let names = inherited.as_ref().unwrap_or(names);
         let mut options = self.sort_names.or(&names.options).or(&self.names);
         if self.mode == Mode::Sort {
             options.sort_order = Some(SortOrder::All);
+            options.sort_separator = Some(" ".to_owned());
         }
         let entry = self.entry;
         let mut lists: Vec<(String, &[Name])> = Vec::new();
@@ -195,7 +206,7 @@ impl Evaluator<'_> {
         let mut nodes = Vec::new();
         for (variable, list) in lists {
             let mut parts = vec![self.name_list(names, &options, &name_format, list)];
-            if let Some(label) = &names.label {
+            if let Some(label) = names.label.as_ref().filter(|_| self.mode != Mode::Sort) {
                 let label = self.term_label(label, &variable, list.len() > 1);
                 let at = if names.label_first { 0 } else { 1 };
                 parts.insert(at, label);
@@ -243,28 +254,42 @@ impl Evaluator<'_> {
     }
 
     fn substitute(&mut self, names: &Names, format: &Format) -> Node {
-        for element in &names.substitute {
-            let was = std::mem::replace(&mut self.substituting, true);
-            let outer_names = self.inherited_names.replace(Rc::new(Names {
-                variables: Vec::new(),
-                substitute: Vec::new(),
-                ..names.clone()
-            }));
-            let node = self.element(element);
-            self.inherited_names = outer_names;
-            self.substituting = was;
-            if !node.is_empty() {
-                if let Kind::Macro(name) = &element.kind {
-                    self.substituted_macros.push(name.clone());
-                }
+        let outer_names = self.inherited_names.replace(Rc::new(Names {
+            variables: Vec::new(),
+            substitute: Vec::new(),
+            ..names.clone()
+        }));
+        let was = std::mem::replace(&mut self.substituting, true);
+        let node = self.first_filled(&names.substitute);
+        self.substituting = was;
+        self.inherited_names = outer_names;
+        match node {
+            tagged @ Node::Tagged(Tag::Names, _) => tagged,
+            node => {
                 let outer = Format {
                     delimiter: String::new(),
                     ..format.clone()
                 };
-                return match node {
-                    tagged @ Node::Tagged(Tag::Names, _) => tagged,
-                    node => self.styled(node, &outer).tagged(Tag::Names),
-                };
+                self.styled(node, &outer).tagged(Tag::Names)
+            }
+        }
+    }
+
+    /// The first element with output, looking into choices.
+    fn first_filled(&mut self, elements: &[Element]) -> Node {
+        for element in elements {
+            let node = match &element.kind {
+                Kind::Choose(branches) => match self.branch(branches) {
+                    Some(children) => self.first_filled(children),
+                    None => Node::Empty,
+                },
+                _ => self.element(element),
+            };
+            if !node.is_empty() {
+                if let Kind::Macro(name) = &element.kind {
+                    self.substituted_macros.push(name.clone());
+                }
+                return node;
             }
         }
         Node::Empty
@@ -281,7 +306,8 @@ impl Evaluator<'_> {
         if minimum == 0 || count < minimum {
             return (count, false);
         }
-        let first = first.max(self.entry.disambiguation.shown_names.unwrap_or(0));
+        let added = self.entry.disambiguation.shown_names;
+        let first = first.max(added.unwrap_or(0));
         if first >= count {
             (count, false)
         } else {
@@ -297,6 +323,7 @@ impl Evaluator<'_> {
         list: &[Name],
     ) -> Node {
         let (shown, truncated) = self.visible(list.len(), options);
+        self.truncated |= truncated;
         for name in &list[..shown] {
             let given = name.given.as_deref().unwrap_or_default();
             let hyphen = self.style.initialize_with_hyphen;
@@ -327,6 +354,13 @@ impl Evaluator<'_> {
             .filter(|(name, _)| !name.is_empty())
             .collect::<Vec<_>>();
         let delimiter = options.delimiter.as_deref().unwrap_or(", ");
+        // A longer list sorts after a name with any punctuation of its own.
+        let words = delimiter.contains(char::is_alphanumeric);
+        let delimiter = if self.mode == Mode::Sort && !words {
+            "~ "
+        } else {
+            delimiter
+        };
         let precedes = |rule: Option<Precedes>, contextual: bool, before: usize| match rule {
             Some(Precedes::Always) => true,
             Some(Precedes::Never) => false,
@@ -358,7 +392,11 @@ impl Evaluator<'_> {
             }
             parts.push(name);
         }
-        if truncated {
+        if truncated && self.mode == Mode::Sort {
+            if precedes(options.precedes_et_al, count > 1, shown - 1) {
+                parts.push(Node::text(delimiter));
+            }
+        } else if truncated {
             let before = if precedes(options.precedes_et_al, count > 1, shown - 1) {
                 delimiter
             } else {

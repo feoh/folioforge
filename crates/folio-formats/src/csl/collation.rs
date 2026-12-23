@@ -11,13 +11,14 @@ const IGNORED: &str = "_-‐‑–—―,;:!¡?¿.…·‘‚„\"“”«»()[]
 #[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct CollationKey {
     words: Vec<Word>,
-    ignored: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 struct Word {
     letters: Vec<Letter>,
     marks: Vec<Vec<char>>,
+    /// Places in [`IGNORED`], with the largest number for other characters.
+    ignored: Vec<usize>,
 }
 
 /// Script order comes from the class, then the letter decides.
@@ -81,16 +82,16 @@ pub(super) fn key(text: &str, language: &str) -> CollationKey {
     let mut word = Word::default();
     for character in text.chars() {
         if character.is_whitespace() || matches!(character, '\'' | '’') {
-            if !word.letters.is_empty() {
+            if !word.ignored.is_empty() {
                 result.words.push(std::mem::take(&mut word));
             }
             continue;
         }
         if let Some(position) = IGNORED.chars().position(|ignored| ignored == character) {
-            result.ignored.push(position);
+            word.ignored.push(position);
             continue;
         }
-        result.ignored.push(usize::MAX);
+        word.ignored.push(usize::MAX);
         for letter in character.to_lowercase() {
             if let Some(after) = nordic(language, letter) {
                 word.push(2, 'z', after);
@@ -121,7 +122,7 @@ pub(super) fn key(text: &str, language: &str) -> CollationKey {
             }
         }
     }
-    if !word.letters.is_empty() {
+    if !word.ignored.is_empty() {
         result.words.push(word);
     }
     result
@@ -160,6 +161,14 @@ mod tests {
                 "en"
             ),
             "$x 10 2 Å Æ Af Øa On Oz Z α Я"
+        );
+    }
+
+    #[test]
+    fn punctuation_decides_between_equal_words_before_the_next_word() {
+        assert_eq!(
+            sorted(&["Kim, Aa", "Kim. x", "Kim z", "Kim bb", "Kim"], "en-US"),
+            "Kim Kim bb Kim z Kim, Aa Kim. x"
         );
     }
 

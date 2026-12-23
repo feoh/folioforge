@@ -176,7 +176,16 @@ fn archived(locale: &citationberg::Locale) -> Result<Locale, String> {
     let source = file.to_xml().map_err(|error| error.to_string())?;
     let content = xml_tree::parse(&source, ValidationLimits::default())?;
     let root = super::style::root_element(&content).ok_or("empty locale")?;
-    read(root)
+    let mut locale = read(root)?;
+    // Styles write these names either way.
+    for (hyphenated, spaced) in [("and-others", "and others"), ("sub-verbo", "sub verbo")] {
+        for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
+            if let Some(terms) = locale.terms.get(&(hyphenated.to_owned(), form)).cloned() {
+                locale.terms.insert((spaced.to_owned(), form), terms);
+            }
+        }
+    }
+    Ok(locale)
 }
 
 impl Locales {
@@ -360,7 +369,9 @@ impl Locales {
         let mut words = Vec::new();
         for label in super::locator::LABELS {
             for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
-                if let Some(term) = self.term_after(self.archived, label, form) {
+                if let Some(term) =
+                    Self::find_term(&self.chain[self.archived..self.fallback], label, form)
+                {
                     for word in [&term.single, &term.multiple] {
                         words.push((word.to_lowercase(), *label));
                     }

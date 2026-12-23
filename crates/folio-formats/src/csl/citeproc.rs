@@ -51,10 +51,13 @@ pub fn process(
     let words = locales.locator_words();
     let near = style.citation_options.near_note_distance;
     let groups = positioned(&collected.groups, &by_id, &words, near);
+    // References that only `nocite` names are compared as if cited once.
+    let all = (0..processor.entries.len()).map(|entry| (entry, Position::First));
     let uses = groups
         .iter()
         .flatten()
         .filter_map(|item| Some((item.entry?, item.cite.position)))
+        .chain(all)
         .collect::<Vec<_>>();
     processor.disambiguate(&uses)?;
     let mut rendered = Vec::with_capacity(groups.len());
@@ -521,7 +524,7 @@ impl Visitor for Placer<'_> {
             Place::Text => {
                 let RenderedCitation { author, mut body } = rendered;
                 let mut content = author;
-                if !body.is_empty() {
+                if !body.is_empty() || !content.is_empty() {
                     text_case::capitalize_first(&mut body);
                     content.push(Inline::Note(vec![Block::Para(body)]));
                 }

@@ -111,15 +111,14 @@ impl Item {
         }
     }
 
-    pub(super) fn most_names(&self) -> usize {
+    /// The lists of names, in the order of the names of their variables.
+    pub(super) fn all_names(&self) -> impl Iterator<Item = &[Name]> {
         self.variables
             .values()
-            .map(|variable| match variable {
-                Variable::Names(names) => names.len(),
-                _ => 0,
+            .filter_map(|variable| match variable {
+                Variable::Names(names) if !names.is_empty() => Some(names.as_slice()),
+                _ => None,
             })
-            .max()
-            .unwrap_or(0)
     }
 
     pub(crate) fn date(&self, name: &str) -> Option<&Date> {

@@ -271,9 +271,11 @@ pub(super) enum Condition {
     Disambiguate,
     IsNumeric(String),
     IsUncertainDate(String),
-    Locator(String),
+    /// Any of these labels. An item has only one, so `match="all"` does not
+    /// ask for them all; the same goes for types.
+    Locator(Vec<String>),
     Position(Position),
-    Type(String),
+    Type(Vec<String>),
     Variable(String),
     /// An attribute value that no item can satisfy.
     Never,
@@ -823,7 +825,6 @@ fn conditions(source: &Xml) -> Vec<Condition> {
     each("is-uncertain-date", &|value| {
         Condition::IsUncertainDate(value.to_lowercase())
     });
-    each("locator", &|value| Condition::Locator(value.to_owned()));
     each("position", &|value| match value {
         "first" => Condition::Position(Position::First),
         "subsequent" => Condition::Position(Position::Subsequent),
@@ -832,9 +833,21 @@ fn conditions(source: &Xml) -> Vec<Condition> {
         "near-note" => Condition::Position(Position::NearNote),
         _ => Condition::Never,
     });
-    each("type", &|value| Condition::Type(value.to_owned()));
     each("variable", &|value| {
         Condition::Variable(value.to_lowercase())
     });
+    let words = |name: &str| {
+        source
+            .value(name)
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    if source.attribute("locator").is_some() {
+        conditions.push(Condition::Locator(words("locator")));
+    }
+    if source.attribute("type").is_some() {
+        conditions.push(Condition::Type(words("type")));
+    }
     conditions
 }

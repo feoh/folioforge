@@ -13,6 +13,8 @@ pub(super) enum Tag {
     Names,
     /// One name inside a `cs:names` element.
     Name,
+    /// The year or date that a year suffix belongs to.
+    Year,
     YearSuffix,
     CitationNumber,
     Title,
@@ -147,6 +149,26 @@ impl Node {
             | Self::NoCase(child) => child.find_mut(tag),
             Self::Empty | Self::Text(_) => None,
         }
+    }
+
+    /// The names that the output starts with.
+    pub(super) fn leading_names(&self) -> Option<&Self> {
+        match self {
+            Self::Tagged(Tag::Names, _) => Some(self),
+            Self::Join(_, children) => children
+                .iter()
+                .find(|child| !child.is_empty())?
+                .leading_names(),
+            Self::Format(_, child) | Self::Tagged(_, child) | Self::Link(_, child) => {
+                child.leading_names()
+            }
+            Self::Empty | Self::Text(_) | Self::NoCase(_) => None,
+        }
+    }
+
+    pub(super) fn take_leading_names(&mut self) -> Option<Self> {
+        self.leading_names()?;
+        self.take(Tag::Names)
     }
 
     /// Take the first part with a tag out of the output.

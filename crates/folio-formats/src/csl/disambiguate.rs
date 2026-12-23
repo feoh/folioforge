@@ -111,7 +111,7 @@ impl Processor<'_> {
     fn add_names(&mut self, group: &[Use], renderings: &mut usize) -> Result<(), String> {
         let most = group
             .iter()
-            .map(|(entry, _)| self.entries[*entry].item.most_names())
+            .map(|(entry, _)| self.most_names(*entry))
             .max()
             .unwrap_or(0)
             .min(MAX_ADDED_NAMES);
@@ -143,6 +143,11 @@ impl Processor<'_> {
             classes = self.classes(&remaining, renderings)?.len();
         }
         Ok(())
+    }
+
+    fn most_names(&self, entry: usize) -> usize {
+        let lists = self.entries[entry].item.all_names();
+        lists.map(<[_]>::len).max().unwrap_or(0)
     }
 
     /// Add given names to the names of these uses that other references in
@@ -216,6 +221,12 @@ fn level(person: &Person, others: &[Person], full: bool) -> Option<GivenLevel> {
         .filter(|other| short_key(&other.name) == short && name_key(&other.name) != key)
         .peekable();
     if rivals.peek().is_none() || person.name.given.is_none() {
+        return None;
+    }
+    if rivals
+        .clone()
+        .all(|rival| rival.name.given == person.name.given)
+    {
         return None;
     }
     if person.initials.is_some() && (!full || rivals.all(|rival| rival.initials != person.initials))
