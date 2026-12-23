@@ -5,3 +5,9 @@
 The JSON documents were written for these cases, not taken from Pandoc: `ordinary-subset.json` (paragraphs, headings, simple lists), `internal-link.json` (a heading identifier and a link to it), `structure.json` (metadata, nested and restarted lists, table spans, notes, formulas, revisions, custom styles) and `figures.json` (single and side-by-side images and their sizes). `limpet.png` is the matrix image.
 
 `task-lists.json` is an original document stored as Pandoc JSON; it covers task lists, links in metadata and highlighted code.
+
+`section-divs.json` was written for Folioforge. Its Divs differ in whether they
+hold exactly one section, which decides where their bookmark goes.
+
+`property-values.json` was written for Folioforge. Its metadata mixes strings,
+formatted text, truth values and lists, which reach the properties differently.

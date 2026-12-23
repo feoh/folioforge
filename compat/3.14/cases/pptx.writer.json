@@ -65,5 +65,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "pptx-writer-property-values", "reader": "json", "writer": "pptx", "input": "tests/compat/pptx/writer/property-values.json", "json_document": "tests/compat/pptx/writer/property-values.json", "writer_options": ["--reference-doc=tests/compat/pptx/writer/reference.pptx"], "normalization_exceptions": ["pptx-core-created-modified-timestamps"], "compare_as": "zip", "feature_ids": ["pptx-writer", "document-properties"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

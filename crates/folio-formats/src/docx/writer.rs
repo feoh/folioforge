@@ -191,6 +191,15 @@ fn bookmark_name(identifier: &str) -> String {
     }
 }
 
+/// Whether a heading at `level` or above starts another section in `blocks`.
+fn has_heading_up_to(blocks: &[Block], level: i64) -> bool {
+    blocks.iter().any(|block| match block {
+        Block::Header(other, _, _) => *other <= level,
+        Block::Div(_, children) => has_heading_up_to(children, level),
+        _ => false,
+    })
+}
+
 impl DocumentWriter<'_> {
     fn unique_id(&mut self) -> u64 {
         let id = self.next_id;
@@ -605,10 +614,12 @@ impl DocumentWriter<'_> {
         if attr.identifier == "refs" {
             inner.style = Some("Bibliography".to_owned());
         }
-        // A section's name belongs on its heading.
+        // The name of a Div that is one section belongs on its heading.
         let named_heading = match children.first() {
             Some(Block::Header(level, heading, content))
-                if heading.identifier.is_empty() && !attr.identifier.is_empty() =>
+                if heading.identifier.is_empty()
+                    && !attr.identifier.is_empty()
+                    && !has_heading_up_to(&children[1..], *level) =>
             {
                 Some(Block::Header(
                     *level,
@@ -621,18 +632,18 @@ impl DocumentWriter<'_> {
             }
             _ => None,
         };
+        // Text after the division goes on as if it were not there.
+        let outer_first = self.first_paragraph;
+        self.first_paragraph = true;
         if let Some(heading) = named_heading {
             let mut children = children.to_vec();
             children[0] = heading;
             output.append(&mut self.blocks(&children, &inner, &inner_run));
-            return;
+        } else {
+            self.with_bookmark(&attr.identifier, output, |writer, output| {
+                output.append(&mut writer.blocks(children, &inner, &inner_run));
+            });
         }
-        // Text after the division goes on as if it were not there.
-        let outer_first = self.first_paragraph;
-        self.first_paragraph = true;
-        self.with_bookmark(&attr.identifier, output, |writer, output| {
-            output.append(&mut writer.blocks(children, &inner, &inner_run));
-        });
         self.first_paragraph = outer_first;
     }
 

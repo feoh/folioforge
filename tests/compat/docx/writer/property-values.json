@@ -1,0 +1,106 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Pier log"
+    }
+   ]
+  },
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaBool",
+     "c": true
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Ada"
+      }
+     ]
+    }
+   ]
+  },
+  "keywords": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaString",
+     "c": "tide"
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "pier"
+      }
+     ]
+    },
+    {
+     "t": "MetaBlocks",
+     "c": [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "net"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "subject": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "sea"
+      }
+     ]
+    },
+    {
+     "t": "MetaString",
+     "c": "log"
+    }
+   ]
+  },
+  "category": {
+   "t": "MetaString",
+   "c": "notes"
+  },
+  "description": {
+   "t": "MetaBool",
+   "c": true
+  }
+ },
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Text."
+    }
+   ]
+  }
+ ]
+}

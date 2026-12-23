@@ -15,7 +15,9 @@ use crate::{
     docx::{
         writer::{
             inlines::stringify,
-            package::{keywords, metadata_inlines, metadata_list, metadata_text, utc_timestamp},
+            package::{
+                authors, formatted_text, keywords, metadata_inlines, metadata_text, utc_timestamp,
+            },
             pictures::{file_extension, load_picture, media_type},
         },
         xml::escape,
@@ -570,26 +572,21 @@ impl Output<'_> {
     }
 
     fn core_properties(&self) -> String {
-        let joined = |key: &str, separator: &str| {
-            self.metadata(key)
-                .map(metadata_list)
-                .unwrap_or_default()
-                .into_iter()
-                .map(metadata_text)
-                .collect::<Vec<_>>()
-                .join(separator)
-        };
+        let authors = self.metadata("author").map(authors).unwrap_or_default();
         let mut output = format!(
             "{DECLARATION}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>",
             escape(
                 &self
                     .metadata("title")
-                    .map(metadata_text)
+                    .map(formatted_text)
                     .unwrap_or_default()
             ),
-            escape(&joined("author", "; ")),
+            escape(&authors),
         );
-        let keywords = self.metadata("keywords").map(keywords).unwrap_or_default();
+        let keywords = self
+            .metadata("keywords")
+            .map(|value| keywords(value, formatted_text))
+            .unwrap_or_default();
         output.push_str(&format!("<cp:keywords>{}</cp:keywords>", escape(&keywords)));
         for (key, tag) in [
             ("subject", "dc:subject"),
@@ -599,6 +596,12 @@ impl Output<'_> {
         ] {
             let text = match self.metadata(key) {
                 Some(MetaValue::Blocks(blocks)) if key == "description" => description(blocks),
+                Some(MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_))
+                    if key == "description" =>
+                {
+                    continue;
+                }
+                Some(value) if key != "description" => formatted_text(value),
                 Some(value) => metadata_text(value),
                 None => continue,
             };

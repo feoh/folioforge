@@ -150,5 +150,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "docx-writer-section-divs", "reader": "json", "writer": "docx", "input": "tests/compat/docx/writer/section-divs.json", "json_document": "tests/compat/docx/writer/section-divs.json", "writer_options": ["--reference-doc=tests/compat/docx/writer/reference.docx"], "normalization_exceptions": ["docx-core-created-modified-timestamps"], "compare_as": "zip", "feature_ids": ["docx-writer", "section-bookmarks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "docx-writer-property-values", "reader": "json", "writer": "docx", "input": "tests/compat/docx/writer/property-values.json", "json_document": "tests/compat/docx/writer/property-values.json", "writer_options": ["--reference-doc=tests/compat/docx/writer/reference.docx"], "normalization_exceptions": ["docx-core-created-modified-timestamps"], "compare_as": "zip", "feature_ids": ["docx-writer", "document-properties"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

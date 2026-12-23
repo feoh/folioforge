@@ -375,20 +375,39 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
     }
 }
 
-/// Keywords for the document properties. Like Pandoc, take them only from a
-/// list, and only those that are formatted text.
-pub(crate) fn keywords(value: &MetaValue) -> String {
+/// Metadata as the presentation and OpenDocument properties take it: formatted
+/// text, also from inside lists and maps, but no plain strings or truth values.
+pub(crate) fn formatted_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::List(values) => values.iter().map(formatted_text).collect(),
+        MetaValue::Map(values) => values.values().map(formatted_text).collect(),
+        MetaValue::Inlines(_) | MetaValue::Blocks(_) => metadata_text(value),
+        MetaValue::String(_) | MetaValue::Bool(_) => String::new(),
+    }
+}
+
+/// Keywords for the document properties, which only a list provides.
+pub(crate) fn keywords(value: &MetaValue, text: impl Fn(&MetaValue) -> String) -> String {
     let MetaValue::List(values) = value else {
         return String::new();
     };
+    values.iter().map(text).collect::<Vec<_>>().join(", ")
+}
+
+/// Authors for the document properties. A truth value names nobody, and block
+/// content counts only inside a list.
+pub(crate) fn authors(value: &MetaValue) -> String {
+    let values = match value {
+        MetaValue::List(values) => values.as_slice(),
+        MetaValue::Blocks(_) => &[],
+        other => std::slice::from_ref(other),
+    };
     values
         .iter()
-        .map(|value| match value {
-            MetaValue::Inlines(content) => super::inlines::stringify(content),
-            _ => String::new(),
-        })
+        .filter(|value| !matches!(value, MetaValue::Bool(_)))
+        .map(metadata_text)
         .collect::<Vec<_>>()
-        .join(", ")
+        .join("; ")
 }
 
 pub(crate) fn metadata_list(value: &MetaValue) -> Vec<&MetaValue> {
@@ -739,19 +758,15 @@ impl DocumentWriter<'_> {
 
     fn core_properties(&self) -> String {
         let text = |key: &str| self.metadata(key).map(metadata_text).unwrap_or_default();
-        let joined = |key: &str, separator: &str| {
-            self.metadata(key)
-                .map(metadata_list)
-                .unwrap_or_default()
-                .into_iter()
-                .map(metadata_text)
-                .collect::<Vec<_>>()
-                .join(separator)
+        let without_bool = |key: &str| match self.metadata(key) {
+            Some(MetaValue::Bool(_)) | None => String::new(),
+            Some(value) => metadata_text(value),
         };
+        let authors = self.metadata("author").map(authors).unwrap_or_default();
         let mut output = format!(
             "{DECLARATION}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>",
-            escape(&text("title")),
-            escape(&joined("author", "; ")),
+            escape(&without_bool("title")),
+            escape(&authors),
         );
         for (key, tag) in [
             ("category", "cp:category"),
@@ -760,13 +775,23 @@ impl DocumentWriter<'_> {
             ("subject", "dc:subject"),
         ] {
             if self.metadata(key).is_some() {
-                output.push_str(&format!("<{tag}>{}</{tag}>", escape(&text(key))));
+                let content = if key == "description" {
+                    without_bool(key)
+                } else {
+                    text(key)
+                };
+                output.push_str(&format!("<{tag}>{}</{tag}>", escape(&content)));
             }
         }
         let timestamp = utc_timestamp();
         output.push_str(&format!(
             "<cp:keywords>{}</cp:keywords><dcterms:created xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:created><dcterms:modified xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:modified></cp:coreProperties>",
-            escape(&self.metadata("keywords").map(keywords).unwrap_or_default())
+            escape(
+                &self
+                    .metadata("keywords")
+                    .map(|value| keywords(value, metadata_text))
+                    .unwrap_or_default()
+            )
         ));
         output
     }
