@@ -230,15 +230,8 @@ impl Jats {
                 } else {
                     "preformat"
                 };
-                // Only one of several final line ends is lost.
-                let code = match code.strip_suffix('\n') {
-                    Some(shorter) if shorter.ends_with('\n') => shorter,
-                    _ => code,
-                };
                 self.doc.open(tag, &attributes);
-                self.doc.flush_start();
-                self.doc.text(code);
-                self.doc.flush_end();
+                self.doc.verbatim(&crate::xml_doc::escape(code));
                 self.doc.close(tag);
             }
             Block::RawBlock(format, markup) => {

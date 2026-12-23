@@ -18,20 +18,9 @@ fn unsupported() -> String {
     "expression needs two-dimensional math layout".to_owned()
 }
 
+/// Symbols and spaces stay separate strings, which ICML output shows.
 fn push_text(out: &mut Vec<Inline>, text: &str) {
-    if let Some(Inline::Str(last)) = out.last_mut() {
-        last.push_str(text);
-    } else {
-        out.push(Inline::Str(text.to_owned()));
-    }
-}
-
-fn push(out: &mut Vec<Inline>, inline: Inline) {
-    if let Inline::Str(text) = inline {
-        push_text(out, &text);
-    } else {
-        out.push(inline);
-    }
+    out.push(Inline::Str(text.to_owned()));
 }
 
 /// Text in a math style: alphabets become letters, the rest become markup.
@@ -48,7 +37,7 @@ fn styled(style: Style, text: &str) -> Inline {
 }
 
 fn symbol(text: &str, style: Option<Style>, out: &mut Vec<Inline>) {
-    push(out, styled(style.unwrap_or(Style::Normal), text));
+    out.push(styled(style.unwrap_or(Style::Normal), text));
 }
 
 fn sequence(
@@ -153,7 +142,7 @@ fn single(expression: &Expr, style: Option<Style>, out: &mut Vec<Inline>) -> Res
             _ => return Err(unsupported()),
         },
         Expr::Scaled(_, inner) => single(inner, style, out)?,
-        Expr::Text(text_style, text) => push(out, styled(*text_style, text)),
+        Expr::Text(text_style, text) => out.push(styled(*text_style, text)),
         Expr::Styled(inner, children) => sequence(children, Some(*inner), out)?,
         Expr::Accent { .. }
         | Expr::Stacked { .. }
@@ -168,7 +157,7 @@ fn single(expression: &Expr, style: Option<Style>, out: &mut Vec<Inline>) -> Res
 }
 
 fn out_identifier(text: &str, style: Option<Style>, out: &mut Vec<Inline>) {
-    push(out, styled(style.unwrap_or(Style::Italic), text));
+    out.push(styled(style.unwrap_or(Style::Italic), text));
 }
 
 fn scripts(

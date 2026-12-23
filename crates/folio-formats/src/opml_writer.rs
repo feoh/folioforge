@@ -73,7 +73,10 @@ impl Outlines<'_> {
         let (text, subsections) = content.split_at(end);
         indent(&mut self.output, depth);
         self.output.push_str("<outline text=\"");
-        let title = self.render(&HtmlWriter::new("html5"), vec![Block::Plain(title.to_vec())])?;
+        let title = self.render(
+            &HtmlWriter::new("html5"),
+            vec![Block::Plain(title.to_vec())],
+        )?;
         attribute(&title, &mut self.output);
         if !text.is_empty() {
             self.output.push_str("\" _note=\"");

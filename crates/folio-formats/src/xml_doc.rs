@@ -140,6 +140,11 @@ impl XmlDoc {
         self.fresh_line();
     }
 
+    pub(crate) fn dedent(&mut self) {
+        self.fresh_line();
+        self.tokens.push(Token::Dedent);
+    }
+
     pub(crate) fn close_block(&mut self, tag: &str) {
         self.fresh_line();
         self.tokens.push(Token::Dedent);
@@ -152,6 +157,18 @@ impl XmlDoc {
 
     pub(crate) fn flush_end(&mut self) {
         self.tokens.push(Token::FlushEnd);
+    }
+
+    /// Text whose lines start at the left margin. Of several final line ends
+    /// one is lost, as in Pandoc's output.
+    pub(crate) fn verbatim(&mut self, markup: &str) {
+        let markup = match markup.strip_suffix('\n') {
+            Some(shorter) if shorter.ends_with('\n') => shorter,
+            _ => markup,
+        };
+        self.flush_start();
+        self.raw(markup);
+        self.flush_end();
     }
 
     pub(crate) fn unwrapped_start(&mut self) {
