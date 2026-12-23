@@ -14,8 +14,8 @@ use crate::tiki::identifiers::{
 };
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    MathType, QuoteType, Row, Table, Target,
+    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
+    QuoteType, Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -141,9 +141,7 @@ impl State<'_> {
             Block::LineBlock(lines) => {
                 let lines = lines
                     .iter()
-                    .map(|line| {
-                        cat!["> ", nest(2, self.line(line))]
-                    })
+                    .map(|line| cat!["> ", nest(2, self.line(line))])
                     .collect::<Vec<_>>();
                 cat![vcat(lines), blankline()]
             }
@@ -270,13 +268,13 @@ impl State<'_> {
     fn table(&mut self, table: &Table) -> Doc {
         let simple = table.columns.len() > 1
             && table.columns.iter().all(|column| column.width.is_none())
-            && all_rows(table)
-                .flat_map(|row| &row.cells)
-                .all(|cell| match cell.blocks.as_slice() {
+            && all_rows(table).flat_map(|row| &row.cells).all(|cell| {
+                match cell.blocks.as_slice() {
                     [] => true,
                     [Block::Plain(inlines) | Block::Para(inlines)] => !breaks_lines(inlines),
                     _ => false,
-                });
+                }
+            });
         let caption = if simple {
             self.blocks(&table.caption.long).chomp()
         } else {
@@ -299,17 +297,15 @@ impl State<'_> {
                 unwrapped: self.options.wrap == WrapMode::None,
                 alignment_marks: true,
             };
-            grid_table_ruled_above(table, &options, &mut |blocks| {
-                self.list_blocks(blocks)
-            })
+            grid_table_ruled_above(table, &options, &mut |blocks| self.list_blocks(blocks))
         };
         let caption = if caption.is_empty() {
             caption
         } else {
             {
-            let indent = usize::from(self.outside_lists);
-            cat![cr(), nest(indent, cat!["|+ ", caption, " +|"])]
-        }
+                let indent = usize::from(self.outside_lists);
+                cat![cr(), nest(indent, cat!["|+ ", caption, " +|"])]
+            }
         };
         let end = if simple { blankline() } else { cr() };
         cat![contents, caption, end]
@@ -328,7 +324,12 @@ impl State<'_> {
             .map(|row| self.simple_row(row, table.columns.len()))
             .collect();
         let widths: Vec<usize> = (0..table.columns.len())
-            .map(|column| rows.iter().map(|row| width(&row[column])).max().unwrap_or(0))
+            .map(|column| {
+                rows.iter()
+                    .map(|row| width(&row[column]))
+                    .max()
+                    .unwrap_or(0)
+            })
             .collect();
         let mut lines = Vec::new();
         for (index, row) in rows.iter().enumerate() {
@@ -453,9 +454,7 @@ impl State<'_> {
     /// Emphasis marks work only around words, not inside them.
     fn marked(&mut self, mark: &str, tag: &str, inner: &[Inline]) -> Doc {
         let edge = |inline: Option<&Inline>| {
-            inline.is_none_or(|inline| {
-                matches!(inline, Inline::Space | Inline::SoftBreak)
-            })
+            inline.is_none_or(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
         };
         if self.tags || edge(inner.first()) || edge(inner.last()) {
             self.tagged(&format!("<{tag}>"), inner, &format!("</{tag}>"))
@@ -547,7 +546,11 @@ impl State<'_> {
         {
             return text(&format!("[[{}]]", escape_uri(label)));
         }
-        let prefix = if is_image_name(&target.url) { "URL:" } else { "" };
+        let prefix = if is_image_name(&target.url) {
+            "URL:"
+        } else {
+            ""
+        };
         let outer = std::mem::replace(&mut self.inside_link, true);
         self.tags = false;
         let label = self.nested_inlines(inner);
@@ -688,10 +691,12 @@ fn needs_verbatim(source: &str, inside_link: bool) -> bool {
 fn has_note_mark(source: &str) -> bool {
     source.match_indices(['[', '{']).any(|(start, open)| {
         let close = if open == "[" { ']' } else { '}' };
-        source[start + 1..].split_once(close).is_some_and(|(label, _)| {
-            label.starts_with(|ch: char| ('1'..='9').contains(&ch))
-                && label.chars().all(|ch| ch.is_ascii_digit())
-        })
+        source[start + 1..]
+            .split_once(close)
+            .is_some_and(|(label, _)| {
+                label.starts_with(|ch: char| ('1'..='9').contains(&ch))
+                    && label.chars().all(|ch| ch.is_ascii_digit())
+            })
     })
 }
 

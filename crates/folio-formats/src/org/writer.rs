@@ -1,11 +1,12 @@
 //! Native Org mode writer.
 
 use crate::layout::blocks::{
-    ends_in_line, escape_uri, extension, is_tight_list, list_markers, soft_break, task_item, wrap_columns,
+    ends_in_line, escape_uri, extension, is_tight_list, list_markers, soft_break, task_item,
+    wrap_columns,
 };
 use crate::layout::{
-    Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text, vcat, vsep,
-    width,
+    Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text,
+    vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::tiki::identifiers::haskell_is_space;
@@ -128,8 +129,10 @@ impl State<'_> {
             }
             Block::OrderedList(attributes, items) => {
                 let mut contents = Vec::new();
-                for (index, (item, marker)) in
-                    items.iter().zip(self.markers(*attributes, items.len())).enumerate()
+                for (index, (item, marker)) in items
+                    .iter()
+                    .zip(self.markers(*attributes, items.len()))
+                    .enumerate()
                 {
                     let start = if index == 0 && attributes.start > 1 {
                         format!("[@{}] ", attributes.start)

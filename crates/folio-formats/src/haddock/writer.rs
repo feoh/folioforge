@@ -1,7 +1,8 @@
 //! Native writer for Haddock documentation markup.
 
 use crate::layout::blocks::{
-    ends_in_line, escape_uri, is_uri, is_tight_list, list_markers, soft_break, stringify, wrap_columns,
+    ends_in_line, escape_uri, is_tight_list, is_uri, list_markers, soft_break, stringify,
+    wrap_columns,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep};
@@ -130,11 +131,7 @@ impl State<'_> {
                         "]",
                         cr(),
                         nest(4, definition),
-                        if tight {
-                            cr()
-                        } else {
-                            blankline()
-                        },
+                        if tight { cr() } else { blankline() },
                     ]);
                 }
                 cat![vcat(contents), blankline()]

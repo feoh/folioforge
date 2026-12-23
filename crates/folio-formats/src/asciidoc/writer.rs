@@ -5,11 +5,12 @@
 //! mathematics differently.
 
 use crate::layout::blocks::{
-    all_rows, begins_with_ordered_marker, escape_uri, extension, is_punctuation, is_uri, soft_break, stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
+    all_rows, begins_with_ordered_marker, escape_uri, extension, is_punctuation, is_uri,
+    soft_break, stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::tiki::identifiers::{haskell_is_space, IdentifierOptions, IdentifierRegistry};
+use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
     QuoteType, Row, Table, Target,
@@ -183,13 +184,13 @@ impl State<'_> {
                 );
                 let mut whole = Doc::default();
                 let name = &attr.identifier;
-                if !name.is_empty()
-                    && !(self.automatic_identifiers && *name == automatic)
-                {
+                if !name.is_empty() && !(self.automatic_identifiers && *name == automatic) {
                     whole.push(format!("[[{name}]]"));
                     whole.push(cr());
                 }
-                let depth = usize::try_from(level.saturating_add(1)).unwrap_or(0).min(512);
+                let depth = usize::try_from(level.saturating_add(1))
+                    .unwrap_or(0)
+                    .min(512);
                 cat![whole, "=".repeat(depth), " ", contents, blankline()]
             }
             Block::CodeBlock(attr, code) => {
@@ -201,7 +202,10 @@ impl State<'_> {
             }
             Block::BlockQuote(blocks) => {
                 let mut contents = self.blocks(blocks);
-                if blocks.iter().any(|block| matches!(block, Block::BlockQuote(_))) {
+                if blocks
+                    .iter()
+                    .any(|block| matches!(block, Block::BlockQuote(_)))
+                {
                     contents = cat!["--", cr(), contents, cr(), "--"];
                 }
                 cat!["____", cr(), contents.chomp(), cr(), "____", blankline()]
@@ -402,7 +406,11 @@ impl State<'_> {
     fn table(&mut self, table: &Table) -> Doc {
         let mut whole = Doc::default();
         if !table.caption.long.is_empty() {
-            whole.push(cat![".", self.blocks(&table.caption.long).nowrap().chomp(), cr()]);
+            whole.push(cat![
+                ".",
+                self.blocks(&table.caption.long).nowrap().chomp(),
+                cr()
+            ]);
         }
         self.table_level += 1;
         whole.push(table_attributes(table));
@@ -411,7 +419,11 @@ impl State<'_> {
         let fence = format!("{bar}===");
         whole.push(fence.as_str());
         whole.push(cr());
-        let skipped = if has_head(table) { 0 } else { table.head.rows.len() };
+        let skipped = if has_head(table) {
+            0
+        } else {
+            table.head.rows.len()
+        };
         let feet = if has_contents(&table.foot.rows) {
             table.foot.rows.len()
         } else {

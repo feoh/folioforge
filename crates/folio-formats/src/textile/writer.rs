@@ -185,7 +185,7 @@ impl State {
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> String {
         let label = self.caption(&caption.long);
         let contents = self.blocks(content);
-        let label = if label.is_empty() {
+        let label = if caption.long.is_empty() {
             label
         } else {
             format!("<figcaption>\n\n{label}\n\n</figcaption>\n\n")
@@ -365,16 +365,16 @@ impl State {
 
     fn link(&mut self, attr: &Attr, inner: &[Inline], target: &Target) -> String {
         if let [Inline::Str(label)] = inner
-            && (attr.classes.is_empty() || attr.classes == ["uri"])
             && (*label == target.url || escape_uri(label) == target.url)
         {
-            return format!("\"$\":{}", target.url);
+            let classes = if attr.classes == ["uri"] {
+                String::new()
+            } else {
+                class_mark(attr)
+            };
+            return format!("\"{classes}$\":{}", target.url);
         }
-        let classes = if attr.classes.is_empty() {
-            String::new()
-        } else {
-            format!("({})", attr.classes.join(" "))
-        };
+        let classes = class_mark(attr);
         format!("\"{classes}{}\":{}", self.inlines(inner), target.url)
     }
 
@@ -389,11 +389,7 @@ impl State {
         } else {
             format!("({label})")
         };
-        let classes = if attr.classes.is_empty() {
-            String::new()
-        } else {
-            format!("({})", attr.classes.join(" "))
-        };
+        let classes = class_mark(attr);
         let size = |name: &str| {
             let size = Dimension::parse(value(attr, name)?)?;
             Some(match size.percent() {
@@ -410,6 +406,14 @@ impl State {
             ),
         };
         format!("!{classes}{style}{}{label}!", target.url)
+    }
+}
+
+fn class_mark(attr: &Attr) -> String {
+    if attr.classes.is_empty() {
+        String::new()
+    } else {
+        format!("({})", attr.classes.join(" "))
     }
 }
 
@@ -610,9 +614,6 @@ mod tests {
     #[test]
     fn a_nested_mark_switches_to_a_tag() {
         let inner = [Inline::Emph(vec![Inline::Str("n".into())])];
-        assert_eq!(
-            State::default().styled('_', "em", &inner),
-            "<em>_n_</em>"
-        );
+        assert_eq!(State::default().styled('_', "em", &inner), "<em>_n_</em>");
     }
 }

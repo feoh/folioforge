@@ -120,7 +120,11 @@ impl Context {
                     let contents: Vec<String> = definitions
                         .iter()
                         .map(|definition| {
-                            format!("{}{}", "  ".repeat(self.depth + 1), inner.blocks(definition).trim_end())
+                            format!(
+                                "{}{}",
+                                "  ".repeat(self.depth + 1),
+                                inner.blocks(definition).trim_end()
+                            )
                         })
                         .collect();
                     lines.push(format!(

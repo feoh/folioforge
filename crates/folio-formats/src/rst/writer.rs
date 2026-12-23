@@ -6,12 +6,13 @@
 
 use super::reader::{escape_uri, is_uri};
 use crate::layout::blocks::{
-    Dimension, is_punctuation,    all_rows, children, children_mut, edit_inline_lists, ends_with_plain, extension,
-    is_tight_list, list_markers, soft_break, trim_inlines, wrap_columns,
+    Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, extension,
+    is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines, wrap_columns,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
-    Doc, Justify, blankline, cr, cat, fill, rect, hang, nest, prefixed, space, text, vcat, vsep, width,
+    Doc, Justify, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text, vcat, vsep,
+    width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::tiki::identifiers::{haskell_is_space, inline_list_to_identifier, is_alpha_num};
@@ -171,8 +172,11 @@ impl State<'_> {
         let mut index = 0;
         while index < self.images.len() {
             let image = &self.images[index];
-            let (label, target, link) =
-                (image.label.clone(), image.target.url.clone(), image.link.clone());
+            let (label, target, link) = (
+                image.label.clone(),
+                image.target.url.clone(),
+                image.link.clone(),
+            );
             let attributes = attribute_options(&image.attr, "class");
             index += 1;
             let label = self.written(&label);
@@ -239,7 +243,11 @@ impl State<'_> {
             }
             Block::BulletList(items) => {
                 let items = items.iter().map(|item| self.item("- ", item)).collect();
-                cat![blankline(), items_doc(items, is_tight_list(items_of(block))), blankline()]
+                cat![
+                    blankline(),
+                    items_doc(items, is_tight_list(items_of(block))),
+                    blankline()
+                ]
             }
             Block::OrderedList(attributes, items) => {
                 let markers = if attributes.start == 1
@@ -256,14 +264,19 @@ impl State<'_> {
                     .zip(markers)
                     .map(|(item, marker)| self.item(&format!("{marker:longest$} "), item))
                     .collect();
-                cat![blankline(), items_doc(contents, is_tight_list(items)), blankline()]
+                cat![
+                    blankline(),
+                    items_doc(contents, is_tight_list(items)),
+                    blankline()
+                ]
             }
             Block::DefinitionList(items) => {
                 let mut contents = Vec::new();
                 for (term, definitions) in items {
                     let label = self.inlines(term).nowrap();
                     let mut definition = Vec::new();
-                    if let Some([Block::BlockQuote(_), ..]) = definitions.first().map(Vec::as_slice) {
+                    if let Some([Block::BlockQuote(_), ..]) = definitions.first().map(Vec::as_slice)
+                    {
                         definition.push(cat!["..", blankline()]);
                     }
                     definition.extend(
@@ -440,8 +453,8 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = self.blocks(&table.caption.long, false).chomp();
-        let simple = table.columns.len() > 1
-            && table.columns.iter().all(|column| column.width.is_none());
+        let simple =
+            table.columns.len() > 1 && table.columns.iter().all(|column| column.width.is_none());
         let contents = simple
             .then(|| self.simple_table(table))
             .filter(|contents| contents.offset() <= self.columns)
@@ -456,7 +469,14 @@ impl State<'_> {
         if caption.is_empty() {
             return cat![blankline(), contents, blankline()];
         }
-        cat![blankline(), ".. table:: ", caption, blankline(), nest(3, contents), blankline()]
+        cat![
+            blankline(),
+            ".. table:: ",
+            caption,
+            blankline(),
+            nest(3, contents),
+            blankline()
+        ]
     }
 
     fn simple_table(&mut self, table: &Table) -> Doc {
@@ -490,7 +510,7 @@ impl State<'_> {
             .join(" ");
         let (head, body) = rows.split_at_mut(table.head.rows.len());
         let mut whole = cat![rule.as_str(), cr()];
-        
+
         for section in [&mut *head, &mut *body] {
             // A row that starts with blanks would continue the rule above it.
             if let Some((first, _)) = section.first_mut().and_then(|row| row.first_mut())
@@ -691,9 +711,9 @@ fn simple_rows(rows: &[Vec<(Doc, usize)>], widths: &[usize]) -> Doc {
                 rule.push(' ');
             }
             whole.push(rect(Justify::Left, widths[column], contents));
-            for covered in column + 1..end {
+            for covered in &widths[column + 1..end] {
                 whole.push(fill(" "));
-                whole.push(rect(Justify::Left, widths[covered], &Doc::default()));
+                whole.push(rect(Justify::Left, *covered, &Doc::default()));
             }
             rule.push_str(&"-".repeat(size));
             column = end;
@@ -711,7 +731,10 @@ fn simple_rows(rows: &[Vec<(Doc, usize)>], widths: &[usize]) -> Doc {
 fn attribute_options(attr: &Attr, class_option: &str) -> Doc {
     let mut lines = Vec::new();
     if !attr.classes.is_empty() {
-        lines.push(text(&format!(":{class_option}: {}", attr.classes.join(" "))));
+        lines.push(text(&format!(
+            ":{class_option}: {}",
+            attr.classes.join(" ")
+        )));
     }
     if !attr.identifier.is_empty() {
         lines.push(text(&format!(":name: {}", attr.identifier)));
@@ -877,7 +900,12 @@ fn move_spaces_out(mut inline: Inline) -> Vec<Inline> {
     if let Some(inner) = children_mut(&mut inline) {
         let kept = trim_inlines(inner).to_vec();
         if kept.len() < inner.len() {
-            result.extend(inner.first().filter(|first| **first == Inline::Space).cloned());
+            result.extend(
+                inner
+                    .first()
+                    .filter(|first| **first == Inline::Space)
+                    .cloned(),
+            );
             trailing = inner.last().filter(|last| **last == Inline::Space).cloned();
         }
         *inner = kept;
@@ -894,7 +922,8 @@ fn flatten(outer: Inline) -> Vec<Inline> {
         Some(inner) if !inner.is_empty() => inner.clone(),
         _ => return vec![outer],
     };
-    let plain_span = |inline: &Inline| matches!(inline, Inline::Span(attr, _) if attr.key_values.is_empty());
+    let plain_span =
+        |inline: &Inline| matches!(inline, Inline::Span(attr, _) if attr.key_values.is_empty());
     let with_children = |contents: Vec<Inline>| {
         let mut copy = outer.clone();
         if let Some(slot) = children_mut(&mut copy) {
@@ -942,7 +971,9 @@ fn opens_after(before: Option<char>) -> bool {
 
 /// Whether inline markup may end before `after`.
 fn closes_before(after: Option<char>) -> bool {
-    after.is_none_or(|ch| ch == ' ' || "!\"'),-.:;>?]}".contains(ch) || (!ch.is_ascii() && is_punctuation(ch)))
+    after.is_none_or(|ch| {
+        ch == ' ' || "!\"'),-.:;>?]}".contains(ch) || (!ch.is_ascii() && is_punctuation(ch))
+    })
 }
 
 fn escape(source: &str, smart: bool) -> String {

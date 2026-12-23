@@ -2,6 +2,6 @@
 mod reader;
 mod writer;
 
-pub(crate) use reader::{escape_uri, is_uri};
 pub use reader::{MAX_EXPANDED_BYTES, RstReader};
+pub(crate) use reader::{escape_uri, is_uri};
 pub use writer::RstWriter;

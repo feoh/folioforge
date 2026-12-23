@@ -2,7 +2,8 @@
 
 use super::reader::identifier;
 use crate::layout::blocks::{
-    all_rows, breaks_lines, children_mut, edit_inline_lists, full_rows, is_tight_list, list_markers, stays_in_section, soft_break, stringify, wrap_columns,
+    all_rows, breaks_lines, children_mut, edit_inline_lists, full_rows, is_tight_list,
+    list_markers, soft_break, stays_in_section, stringify, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, hang, prefixed, space, text, vcat, vsep, width};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -396,9 +397,8 @@ impl State<'_> {
             match inline {
                 Inline::Str(source) => {
                     let mut around = Surroundings {
-                        colon_opens: before.is_none_or(|before| {
-                            !matches!(before, Inline::Space | Inline::Str(_))
-                        }),
+                        colon_opens: before
+                            .is_none_or(|before| !matches!(before, Inline::Space | Inline::Str(_))),
                         following: String::new(),
                         before_space: matches!(after, Some(Inline::Space)),
                     };
@@ -479,12 +479,8 @@ impl State<'_> {
             Inline::Code(attr, code) => {
                 cat![verbatim(code), attributes(attr, None)]
             }
-            Inline::Math(MathType::InlineMath, source) => {
-                text(&format!("${}", verbatim(source)))
-            }
-            Inline::Math(MathType::DisplayMath, source) => {
-                text(&format!("$${}", verbatim(source)))
-            }
+            Inline::Math(MathType::InlineMath, source) => text(&format!("${}", verbatim(source))),
+            Inline::Math(MathType::DisplayMath, source) => text(&format!("$${}", verbatim(source))),
             Inline::RawInline(format, source) => {
                 if format == "djot" {
                     text(source)
@@ -497,7 +493,8 @@ impl State<'_> {
                     let address = target.url.strip_prefix("mailto:").unwrap_or(&target.url);
                     if label == address {
                         let mut attr = attr.clone();
-                        attr.classes.retain(|class| class != "uri" && class != "email");
+                        attr.classes
+                            .retain(|class| class != "uri" && class != "email");
                         let title = (!target.title.is_empty()).then_some(target.title.as_str());
                         return cat![format!("<{address}>"), attributes(&attr, title)];
                     }
@@ -547,9 +544,7 @@ fn number_note(notes: &mut BTreeMap<usize, Vec<Block>>, mut blocks: Vec<Block>) 
 fn is_simple_cell(cell: &Cell) -> bool {
     match cell.blocks.as_slice() {
         [] => true,
-        [Block::Plain(inlines) | Block::Para(inlines)] => {
-            !breaks_lines(inlines)
-        }
+        [Block::Plain(inlines) | Block::Para(inlines)] => !breaks_lines(inlines),
         _ => false,
     }
 }
@@ -659,7 +654,7 @@ fn breakable(source: &str) -> Doc {
     while let Some(word) = words.next() {
         whole.push(word);
         match words.peek() {
-            Some(next) if next.is_empty() => whole.push(" "),
+            Some(&"") => whole.push(" "),
             Some(_) => whole.push(space()),
             None => {}
         }
@@ -718,7 +713,10 @@ mod tests {
 
     #[test]
     fn typographic_punctuation_is_spelled_in_ascii() {
-        assert_eq!(escape("it’s — so…", Surroundings::default(), true), "it's --- so...");
+        assert_eq!(
+            escape("it’s — so…", Surroundings::default(), true),
+            "it's --- so..."
+        );
         assert_eq!(escape("--", Surroundings::default(), true), "\\--");
     }
 
