@@ -1,0 +1,180 @@
+*a* _b_ __c__ =d= ==e== *a _b_ c*
+
+* a* *b * a*b*c *x*, (*y*)
+
+---+ H1
+---++ H2 *x*
+---+++ H3
+---++++++ H6
+---+++++++ H7
+---+!! Notoc
+---++noline
+
+---+ a
+---+ a
+---+ A B-c!
+
+   * a
+   * b
+      * c
+      * d
+   * e
+
+   1 a
+   1 b
+      * c
+
+   1. a
+   2. b
+
+   A. a
+   A. b
+
+   a. x
+   i. y
+   I. z
+
+   * a
+     cont
+   * b
+
+   * a
+
+   * b
+
+  * two
+
+text
+   * a
+after
+
+   $ term: def
+   $ t2 *x*: d2
+
+   term: def
+
+| a | b |
+| c | d |
+
+| *a* | *b* |
+| c | *d* |
+
+|  c  |  r|l  |
+|a|b|c|
+
+| a || c |
+| ^ | x | y |
+
+|a|
+text
+
+| [[x][y]] | =|= |
+
+[[Page]] [[Page][label]] [[Page][*x*]] [[http://a.b][x]] [[http://a.b]] http://a.b/c. [[Web.Page]] [[a b]] [[#anch]] [[Page#x][y]]
+
+WikiWord Web.WikiWord !NoLink <nop>NoLink ABC AbC AbcDef FooBAR WikiWord#anch
+
+#MyAnchor text
+
+%TOC% %WEB% a %VAR{x="y"}%
+
+%RED% x %ENDCOLOR%
+
+<verbatim>
+a *b*
+</verbatim>
+
+x <verbatim>y *z*</verbatim> w
+
+<verbatim class="html">x</verbatim>
+
+<pre>
+a *b* &amp;
+</pre>
+
+<literal><b>x</b></literal> <noautolink>
+WikiWord
+</noautolink>
+
+<b>a</b> <i>b</i> <code>c</code> <sup>d</sup> <sub>e</sub> <del>f</del> <u>g</u> <strong>h</strong> <em>i</em> <br> <br /> z
+
+<ul><li>a</li></ul>
+
+<blockquote>q</blockquote>
+
+<a href="x">y</a> <img src="a.png" alt="b" width="3"/> <span class="c">d</span>
+
+<div class="x">
+a
+
+b
+</div>
+
+<!-- c --> x <!-- a
+b --> y
+
+---
+
+a
+---
+b
+
+------
+
+&amp; &lt; &#65; &nbsp; < >
+
+"a" 'b' -- --- ...
+
+a@b.c mailto:a@b.c [[mailto:a@b.c][m]]
+
+a
+b
+
+c
+
+    code indent
+
+%BR% a%BR%b
+
+* not list
+ * one
+
+_a *b* c_ __x_ =a=b= ==x
+
+| *H* |
+| a \
+b |
+
+   * *b* x
+      1 y
+   * z
+
+\ a \\ b
+
+ lead
+
+[[a
+b]] [[x][y
+
+!*a* !_b_
+
+<nop>*a*
+
+---++ a [[b]] =c=
+
+|  *a*  |
+
+"a 'b' c" it's 5'10" '90s "un -- a---b x...y .... ----
+
+"_x_" '*a*' "[[P][l "q" ]]" ("c") " d" 'a' 'a'b 'c d'
+
+---+ É ñ ß x日
+---+ 日本
+---+ é
+---+ e
+---+ a‿b c̈ ٣ 1x
+
+   * "a" -- 'b'
+| "x" | 'y |
+
+&NotLessLess; &Abreve; http://a.b/?x&frac12;=1 gemini://a.b

@@ -559,11 +559,6 @@ mod tests {
     #[test]
     fn schemes_are_sorted_for_binary_search() {
         assert!(URI_SCHEMES.windows(2).all(|pair| pair[0] < pair[1]));
-        assert!(
-            NAMED_CHARACTER_REFERENCES
-                .windows(2)
-                .all(|pair| pair[0].0.as_bytes() < pair[1].0.as_bytes())
-        );
     }
 
     #[test]

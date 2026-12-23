@@ -1,0 +1,138 @@
+<syntaxhighlight lang="python" line start="3">
+def f(): pass
+</syntaxhighlight>
+
+<source lang="c">int x;</source>
+
+<code lang="x">[[a]]</code>
+
+<span id="a" class="b" style="c">x ''y''</span> <span>z</span>
+
+<div class="a">x</div>
+
+<div class="a">
+
+para ''x''
+
+* l
+</div>
+
+<p>para</p><p align="right">two</p>
+
+<ul><li>a</li><li>b<ol start="3"><li>c</li></ol></li></ul>
+
+<ol type="a">
+<li>x</li>
+<li>y</li>
+</ol>
+
+----
+
+-----x
+a
+----
+b
+
+a<ref>note ''x''</ref> b<ref name="n">named</ref> c<ref name="n" /> d<ref name=n/>
+<references />
+
+<!-- comment -->a <!-- x
+y --> b
+
+a
+
+<!-- c -->
+
+b
+
+<math>x^2</math> <math display="block">y</math> <math>
+z
+</math>
+
+{| class="wikitable" style="x"
+|+ cap ''x''
+|-
+! scope="col" | H1
+! H2
+|-
+| style="text-align:right" | a
+| align="center" | b
+|- class="r"
+! row
+| x
+|}
+
+{| border=1
+|-
+| colspan=2 | x
+| y
+|-
+| rowspan="2" | a || b || c
+|-
+| d || e
+|}
+
+{| width="50%"
+! width="30%" | a
+! width=70% | b
+|-
+| 1 || 2
+|}
+
+{|
+| a
+
+{| class="x"
+|b
+|}
+|}
+
+~~~~ -- --- ... "q" 'q' a's
+
+'a' "b" ''''c''''
+
+<unknown>x</unknown> a < b > c <a href="x">y</a> <img src="q"/>
+
+# a
+<!-- c -->
+# b
+
+<font color="red">x</font>
+
+"<nowiki>*</nowiki>" *not list
+
+<syntaxhighlight lang="x">
+a
+
+b</syntaxhighlight>
+
+{|
+|-
+! style="width:3em"|a
+|-
+|b
+|}
+
+"a "b" c" ''"x" y'' "''z''" "un
+
+[[File:a.png|"x" -- y]] [[P|"y"]] <code>"a"</code>
+
+"a
+
+b" ("c") " d"
+
+== É ñ ß x日 ==
+== 日本 ==
+== æ ﬁ ½ Å ==
+== é ==
+== e ==
+== a‿b c̈ ٣ 1x ==
+
+日
+本 a
+日
+
+{| class="w" style=""
+| style="" | a ||-1
+|+1
+|}

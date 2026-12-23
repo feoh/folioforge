@@ -70,5 +70,95 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-wiki-inlines",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer",
+      "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-wiki-blocks",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-wiki-lists",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-wiki-tables",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-wiki-edge-cases",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer",
+      "edge-cases"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-wiki-escapes",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/escapes.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/escapes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer",
+      "escapes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1,0 +1,49 @@
+line one ''x''<br />
+  indented<br />
+<br />
+last
+
+<blockquote>quote ''a''
+
+second para
+</blockquote>
+<blockquote>single
+</blockquote>
+<blockquote><blockquote>nested
+</blockquote>
+* list in quote
+</blockquote>
+<pre>plain code &lt;a&gt; &amp; {b}
+
+second </pre>
+<syntaxhighlight lang="python">def f():
+    return "<x>"</syntaxhighlight>
+<syntaxhighlight lang="haskell" line start="5">main = print 1</syntaxhighlight>
+<syntaxhighlight lang="sh">ls | x</syntaxhighlight>
+<pre class="unknownlang">x</pre>
+<syntaxhighlight lang="text">
+lead blank
+</syntaxhighlight>
+<dl>
+<dt>Term ''1''</dt>
+<dd>def one</dd>
+<dt>Term 2</dt>
+<dd>def a
+second para</dd>
+<dd>def b
+<ul>
+<li>x</li>
+<li>y</li></ul></dd>
+<dt>T3</dt>
+<dd><p>loose</p></dd>
+<dt>T4</dt>
+<dd><pre>  code def</pre></dd></dl>
+
+Text<ref>First para.
+
+Second para.
+
+<pre>code</pre>
+* li</ref> and more<ref>simple [^3]</ref>, again<ref>inl ''x''</ref>.
+
+<references />

@@ -70,24 +70,32 @@ mod tests {
         out
     }
 
+    fn options(auto: bool, gfm: bool) -> IdentifierOptions {
+        IdentifierOptions {
+            auto,
+            gfm,
+            ascii: false,
+        }
+    }
+
     #[test]
     fn identifiers_are_unique_and_fall_back_to_section() {
-        let mut ids = Identifiers::new(IdentifierStyle::Pandoc);
+        let mut ids = Identifiers::new(options(true, false));
         assert_eq!(ids.register(&words("Foo.Bar a--b")), "foo.bar-a--b");
         assert_eq!(ids.register(&words("123")), "section");
         assert_eq!(ids.register(&words("Section")), "section-1");
         assert_eq!(ids.register(&words("-_.x")), "x");
-        let mut gfm = Identifiers::new(IdentifierStyle::Gfm);
+        let mut gfm = Identifiers::new(options(true, true));
         assert_eq!(gfm.register(&words("Foo.Bar -_.x")), "foobar--_x");
         assert_eq!(gfm.register(&words("123")), "123");
-        let mut off = Identifiers::new(IdentifierStyle::Disabled);
+        let mut off = Identifiers::new(options(false, false));
         assert_eq!(off.register(&words("Anything")), "");
         assert_eq!(off.len(), 0);
     }
 
     #[test]
     fn truncation_forgets_rolled_back_identifiers() {
-        let mut ids = Identifiers::new(IdentifierStyle::Pandoc);
+        let mut ids = Identifiers::new(options(true, false));
         ids.register(&words("A"));
         let mark = ids.len();
         assert_eq!(ids.register(&words("B")), "b");

@@ -142,5 +142,50 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-reader-constructs",
+    "reader": "mediawiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki",
+    "json_document": "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "mediawiki-reader",
+      "constructs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-reader-extensions-smart-ascii-identifiers-east-asian-line-breaks",
+    "reader": "mediawiki+smart+ascii_identifiers+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki",
+    "json_document": "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+smart+ascii_identifiers+east_asian_line_breaks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "mediawiki-reader",
+      "reader-extensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-reader-extensions-gfm-auto-identifiers-ascii-identifiers",
+    "reader": "mediawiki+gfm_auto_identifiers+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki",
+    "json_document": "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+gfm_auto_identifiers+ascii_identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "mediawiki-reader",
+      "reader-extensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

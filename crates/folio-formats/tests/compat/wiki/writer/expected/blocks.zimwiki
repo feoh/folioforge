@@ -1,0 +1,65 @@
+line one //x//
+  indented
+
+last
+
+> quote //a//
+> 
+> second para
+
+> single
+
+> > nested
+> 
+> * list in quote
+
+'''
+plain code <a> & {b}
+
+second 
+'''
+
+{{{code: lang="python" linenumbers="True"
+def f():
+    return "<x>"
+}}}
+
+{{{code: lang="haskell" linenumbers="True"
+main = print 1
+}}}
+
+{{{code: lang="sh" linenumbers="True"
+ls | x
+}}}
+
+{{{code: lang="unknownlang" linenumbers="True"
+x
+}}}
+
+{{{code: lang="text" linenumbers="True"
+
+lead blank
+
+}}}
+
+* **Term //1//** def one
+* **Term 2** def a
+second paradef b
+* x
+* y
+
+* **T3** loose
+
+* **T4** '''
+  code def
+'''
+
+Text **{Note:** First para.
+
+Second para.
+
+'''
+code
+'''
+
+* li**}** and more **{Note:** simple [^3]**}**, again **{Note:** inl //x//**}**.

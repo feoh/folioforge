@@ -1,0 +1,70 @@
+line one _x_
+  indented
+
+last
+
+{quote}
+quote _a_
+
+second para
+{quote}
+bq. single
+{quote}
+bq. nested
+* list in quote
+{quote}
+{noformat}
+plain code <a> & {b}
+
+second {noformat}
+{code:python}
+def f():
+    return "<x>"
+{code}
+{anchor:cid}
+
+{code:haskell}
+main = print 1
+{code}
+{code:sh}
+ls | x
+{code}
+{code:unknownlang}
+x
+{code}
+{code:text}
+
+lead blank
+
+{code}
+* *Term _1_*
+def one
+* *Term 2*
+def a
+second para
+def b
+** x
+** y
+* *T3*
+loose
+* *T4*
+{noformat}
+  code def{noformat}
+
+Text[1] and more[2], again[3].
+
+
+\[1] First para.
+
+Second para.
+
+{noformat}
+code{noformat}
+* li
+
+
+\[2] simple \[\^3\]
+
+
+\[3] inl _x_
+

@@ -1,0 +1,93 @@
+<nowiki></nowiki>*a*
+
+-a-
+
+_a_ a_b
+
+a*b*c * **x**
+
+[a] {a} {code}
+
+a!b! !x!
+
+^a^ ~a~ +a+ ??a?? {{a}}
+
+||a|| |
+
+h1. x
+
+bq. x
+
+<nowiki></nowiki># x
+
+- x
+
+a - b
+
+a - b
+
+<nowiki></nowiki>:) :( :-) (y) (!) (x) (*) ;) :D (on)
+
+\\ \ a\b
+
+<nowiki>http://x.y/a_b</nowiki> <nowiki>(http://x.y)</nowiki> mailto:a@b.c www.x.y
+
+&amp;amp; &amp; &lt;b&gt; a&lt;b
+
+''a'' '''b''' '
+
+//a// __b__ %%c%% ((d))
+
+----
+
+---
+
+--
+
+=
+
+==a==
+
+<nowiki></nowiki>;a
+
+<nowiki></nowiki>:a
+
+ lead
+
+a'''*'''b
+
+''_''
+
+@me a@b.c
+
+<nowiki>[http://x.y]</nowiki> <nowiki>[http://x.y</nowiki> z]
+
+~~~~
+
+__TOC__
+
+$x$ `y`
+
+a+b a^b a~b a-b a--b
+
+ x  ’“–—…
+
+(''x'')
+
+''x''y
+
+é''x''é
+
+'''x'''1
+
+a '''x''':
+
+* *a
+* - a
+
+<span id="a b"></span>
+= a=b= *x* =
+
+== '''x'''<ref>n</ref> ==
+
+<references />

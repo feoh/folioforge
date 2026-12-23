@@ -153,11 +153,7 @@ fn auto_identifier_extensions_match_reference_on_and_off() {
 }
 
 #[test]
-fn unimplemented_extensions_are_rejected_not_ignored() {
-    for name in ["smart", "ascii_identifiers"] {
-        let error = read_with(b"text\n", &extensions(&[(name, true)])).unwrap_err();
-        assert!(error.contains("not implemented"), "{name}: {error}");
-    }
+fn unknown_extensions_are_rejected_not_ignored() {
     assert!(
         read_with(b"text\n", &extensions(&[("raw_html", true)]))
             .unwrap_err()

@@ -95,8 +95,8 @@ fn identifier_extensions_match_pinned_on_and_off_snapshots() {
 
 #[test]
 fn unsupported_extensions_are_rejected_rather_than_ignored() {
-    let error = read_with("text", &[("smart", true)]).unwrap_err();
-    assert!(error.contains("smart"), "{error}");
+    let error = read_with("text", &[("raw_html", true)]).unwrap_err();
+    assert!(error.contains("raw_html"), "{error}");
 }
 
 #[test]

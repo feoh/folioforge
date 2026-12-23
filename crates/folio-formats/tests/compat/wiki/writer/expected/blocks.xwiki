@@ -1,0 +1,75 @@
+line one //x//\\  indented\\\\last
+
+>quote //a//
+>
+>second para
+>
+>single
+>
+>>nested
+>>
+>*. list in quote
+>
+
+{{code}}
+plain code <a> & {b}
+
+second 
+{{/code}}
+
+
+{{code language="python"}}
+def f():
+    return "<x>"
+{{/code}}
+
+
+{{code language="haskell"}}
+main = print 1
+{{/code}}
+
+
+{{code language="sh"}}
+ls | x
+{{/code}}
+
+
+{{code}}
+x
+{{/code}}
+
+
+{{code language="text"}}
+
+lead blank
+
+{{/code}}
+
+; Term //1//
+: def one
+; Term 2
+: def a
+second para
+: def b
+;*. x
+;*. y
+; T3
+: loose
+
+; T4
+: 
+{{code}}
+  code def
+{{/code}}
+
+
+Text{{footnote}}First para.
+
+Second para.
+
+
+{{code}}
+code
+{{/code}}
+
+*. li{{/footnote}} and more{{footnote}}simple [^3]{{/footnote}}, again{{footnote}}inl //x//{{/footnote}}.

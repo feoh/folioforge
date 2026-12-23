@@ -1,0 +1,49 @@
+Cap //tion//
+|Left     |  Center   |           Right|Def|
+|:--------|:---------:|---------------:|---|
+|a //b//  |     c     |               d|e  |
+|a\|b     |  ''x|y''  |  [[http://u.v]]|   |
+
+|no|head|
+|--|----|
+|no|head|
+|x |y   |
+
+|H1              |      H2      |
+|----------------|:------------:|
+|p1
+
+p2
+         |   * a
+* b
+   |
+|code
+
+'''
+c
+'''
+|  > q
+
+x\ny
+  |
+
+|spa|   |c|
+|---|---|-|
+|spa|   |c|
+|a  |b  | |
+|x  |y z| |
+
+simple
+|Right|Left |Center |Default|
+|----:|:----|:-----:|-------|
+|   12|12   |  12   |12     |
+|  123|123  |  123  |123    |
+
+|Header longer than sixty to force relative widths                      |b|
+|-----------------------------------------------------------------------|-|
+|long long long long long long long long long long long long long long x|y|
+
+Cap **{Note:** capnote**}**
+|a                     |b        |
+|----------------------|---------|
+|n **{Note:** note**}**|{{x.png}}|

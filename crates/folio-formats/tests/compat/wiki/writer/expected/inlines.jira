@@ -1,0 +1,48 @@
+h1. {anchor:h1}Head _one_ {{c}}
+h2. {anchor:two-n}Two [1]
+h6. {anchor:six}Six
+Text _emph_ *strong* -del- ^sup^ ~sub~ *small* +under+ 'single' "double" {{co<d>e\*}} {{x}} _a_ < {_}b{_}^2^ and 
+_x_ < {_}y{_}
+ end. Soft break here
+hard break. *a _b_ -c-*. _a *b* c_. {anchor:sid}sp _x_ mark
+
+[https://e.org/a_b?x=1&y=2] [lab|https://e.org/a] [_emph_ lab|page/sub.html] [x|/abs/page] [x|#frag] [#frag] [mailto:me@e.org] [mailto:me@e.org] [m|mailto:me@e.org] [page] [Page x|Page%20x] [http://empty.org] [ftp|ftp://a.b/c]
+
+!i.png! !i.png|title=tit, alt=alt t! !i.png|alt=a, width=50%, height=20px! !i.png|alt=a, width=2in! [!i.png|alt=a!|http://l.org] !i.png|alt=b, width=30px! !/x/i.png|alt=b, height=30!
+
+{anchor:fid}!fig.png|title=Ti, alt=Caption x, width=40px!
+
+!only.png!
+
+Special: \*a\* _b_ *c* \{x\} \[y\] \[http://a.b\]  & ” ’ ’’ ’’’ == = ~ ^ | \|\| ! # \ // – — … http://bare.org/x_y CamelCase ~~ %% ;: a:b \(c) + @ $5 {{a`b}} C:&bsol;foo\bar http:// a_b a\_\_b 1{_}2{_}3 \{\{x\}\} \[\[y\]\] \~tilde \-dash\- \+plus\+ ^car^ \??q\??
+
+\* star start
+
+# hash start
+
+* *\- dash start*
+colon start
+
+; semi start
+
+\| pipe
+
+= eq
+
+\-— rule
+
+----
+raw inline      *x*   @cite \[@cite, p. 3\] \[see @a; \-@b\]
+
+raw _html_ block
+
+{panel:k=v}
+{anchor:did}Div _text_
+
+second
+{panel}
+raw jira
+
+
+\[1] note _one_.
+

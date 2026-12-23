@@ -1,0 +1,53 @@
+====== Head one c ======
+
+===== Two  =====
+
+= Six =
+
+Text //emph// **strong** <del>del</del> <sup>sup</sup> <sub>sub</sub> small __under__ ‘single’ “double” ''%%co<d>e*%%'' ''%%x%%'' $a<b^2$ and $$x < y$$ end. Soft break here\\
+hard break. **a //b// <del>c</del>**. //a **b** c//. sp //x// mark
+
+https://e.org/a_b?x=1&y=2 [[https://e.org/a|lab]] [[page/sub.html|//emph// lab]] [[abs/page|x]] [[#frag|x]] #frag <me@e.org> <me@e.org> <m> page [[Page%20x|Page x]] [[http://empty.org|]] [[ftp://a.b/c|ftp]]
+
+{{i.png}} {{i.png|tit}} {{i.png?0x20|a}} {{i.png?192|a}} [[http://l.org|{{i.png|a}}]] {{i.png?30|b}} {{/x/i.png?0x30|b}}
+
+{{fig.png?40|Ti}}
+Caption //x//
+
+
+{{only.png}}
+
+Special: *a* //b// **c** {x} [y] [http:%%//%%a.b]  & ” ’ ’’ ’’’ == = ~ ^ | || ! # \ %%//%% – — … http:%%//%%bare.org/x_y CamelCase <sub></sub> %% ;: a:b (c) + @ $5 ''%%a`b%%'' C:\foo\bar http:%%//%% a_b a%%__%%b 1//2//3 {{x}} [[y]] ~tilde -dash- +plus+ <sup>car</sup> ??q??
+
+* star start
+
+# hash start
+
+  * **- dash start** colon start
+
+; semi start
+
+| pipe
+
+= eq
+
+-— rule
+
+
+----
+
+raw inline   **x**      @cite [@cite, p. 3] [see @a; -@b]
+
+raw //html// block
+
+Div //text//
+
+second
+
+
+
+raw dw
+
+
+
+
