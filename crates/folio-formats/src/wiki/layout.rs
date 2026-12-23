@@ -1,0 +1,123 @@
+//! Text output with collapsing line breaks.
+//!
+//! Adapters ask for a space, a line end or a blank line; the request is only
+//! written once more text follows, so neighbouring requests never add up and
+//! nothing is left dangling at a boundary.
+
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+enum Gap {
+    #[default]
+    None,
+    Space,
+    Line,
+    Blank,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Layout {
+    output: String,
+    gap: Gap,
+}
+
+impl Layout {
+    /// Literal text, including any line ends it contains.
+    pub(crate) fn text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        match std::mem::take(&mut self.gap) {
+            Gap::None => {}
+            Gap::Space => {
+                if !self.output.is_empty() && !self.output.ends_with('\n') {
+                    self.output.push(' ');
+                }
+            }
+            Gap::Line => self.end_with_newlines(1),
+            Gap::Blank => self.end_with_newlines(2),
+        }
+        self.output.push_str(text);
+    }
+
+    pub(crate) fn space(&mut self) {
+        self.gap = self.gap.max(Gap::Space);
+    }
+
+    pub(crate) fn line(&mut self) {
+        self.gap = self.gap.max(Gap::Line);
+    }
+
+    pub(crate) fn blank(&mut self) {
+        self.gap = Gap::Blank;
+    }
+
+    /// Current end of the output, for a later [`Self::chomp`].
+    pub(crate) fn position(&self) -> usize {
+        self.output.len()
+    }
+
+    /// Drop pending breaks and any line ends written since `start`.
+    pub(crate) fn chomp(&mut self, start: usize) {
+        self.gap = Gap::None;
+        while self.output.len() > start && self.output.ends_with('\n') {
+            self.output.pop();
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> String {
+        self.gap = Gap::None;
+        self.chomp(0);
+        self.output
+    }
+
+    fn end_with_newlines(&mut self, count: usize) {
+        if self.output.is_empty() {
+            return;
+        }
+        let present = self
+            .output
+            .bytes()
+            .rev()
+            .take(count)
+            .take_while(|byte| *byte == b'\n')
+            .count();
+        for _ in present..count {
+            self.output.push('\n');
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Layout;
+
+    #[test]
+    fn breaks_collapse_and_vanish_at_the_edges() {
+        let mut layout = Layout::default();
+        layout.blank();
+        layout.text("a");
+        layout.space();
+        layout.line();
+        layout.blank();
+        layout.line();
+        layout.text("b");
+        layout.space();
+        layout.space();
+        layout.text("c\n");
+        layout.space();
+        layout.text("d");
+        layout.blank();
+        assert_eq!(layout.finish(), "a\n\nb c\nd");
+    }
+
+    #[test]
+    fn chomp_keeps_text_before_its_start() {
+        let mut layout = Layout::default();
+        layout.text("x\n");
+        let start = layout.position();
+        layout.text("y\n\n");
+        layout.blank();
+        layout.chomp(start);
+        layout.text("z");
+        assert_eq!(layout.finish(), "x\nyz");
+    }
+}

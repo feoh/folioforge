@@ -6,7 +6,7 @@
 //! Creole block and inline rules.
 mod dialect;
 mod inlines;
-mod uri;
+pub(crate) mod uri;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
