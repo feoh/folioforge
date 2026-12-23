@@ -745,7 +745,7 @@
     "writer_options": [
       "--id-prefix=h-"
     ],
-    "compare_as": "json",
+    "compare_as": "ipynb",
     "feature_ids": [
       "id-prefix",
       "notes"
