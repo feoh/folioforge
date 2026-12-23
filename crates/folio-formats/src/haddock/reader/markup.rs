@@ -169,13 +169,22 @@ pub(super) fn append(left: Doc, right: Doc) -> Doc {
     }
 }
 
-/// `docConcat = foldr docAppend DocEmpty`.
+/// `docConcat = foldr docAppend DocEmpty`. Neighbouring strings are joined
+/// first: appending each to all that follow it would copy a long paragraph
+/// once per word.
 pub(super) fn concat(docs: Vec<Doc>) -> Doc {
-    let mut result = Doc::Empty;
-    for doc in docs.into_iter().rev() {
-        result = append(doc, result);
+    let mut joined: Vec<Doc> = Vec::new();
+    for doc in docs {
+        match (joined.last_mut(), doc) {
+            (_, Doc::Empty) => {}
+            (Some(Doc::Str(text)), Doc::Str(next)) => text.push(next),
+            (_, doc) => joined.push(doc),
+        }
     }
-    result
+    joined
+        .into_iter()
+        .rev()
+        .fold(Doc::Empty, |rest, doc| append(doc, rest))
 }
 
 /// haddock-library's `docParagraph`: a paragraph that is only monospaced
@@ -232,6 +241,37 @@ fn code_block(doc: Doc) -> Doc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concat_is_a_right_fold_of_append() {
+        let bad = |code| {
+            Doc::Str(Text {
+                text: "?".into(),
+                bad_code_point: Some(code),
+            })
+        };
+        let samples = [
+            Doc::Empty,
+            Doc::string("a"),
+            Doc::string(""),
+            bad(1),
+            bad(2),
+            Doc::Bold(Box::new(Doc::string("b"))),
+            append(Doc::AName("n".into()), Doc::string(".")),
+            Doc::UnorderedList(vec![Doc::string("i")]),
+        ];
+        let count = samples.len();
+        for index in 0..count.pow(4) {
+            let docs: Vec<Doc> = (0..4)
+                .map(|place| samples[index / count.pow(place) % count].clone())
+                .collect();
+            let folded = docs
+                .iter()
+                .rev()
+                .fold(Doc::Empty, |rest, doc| append(doc.clone(), rest));
+            assert_eq!(concat(docs.clone()), folded, "{docs:?}");
+        }
+    }
 
     #[test]
     fn append_merges_strings_and_lists_like_doc_append() {
