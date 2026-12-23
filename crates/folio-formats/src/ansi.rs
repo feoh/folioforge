@@ -61,7 +61,8 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         marked.push('\n');
     }
     let mut output = apply(&marked, &renderer.changes);
-    if !output.ends_with(RESET) {
+    // Highlighted code ends with a reset of its own.
+    if marked.ends_with(RAW_END) || !output.ends_with(RESET) {
         output.push_str(RESET);
     }
     output.push_str(LINK_END);
@@ -699,20 +700,17 @@ impl Renderer<'_> {
                 }
                 self.styled(Change::Code, content.then(" "))
             }
-            Inline::Math(kind, source) => {
-                let content = match crate::texmath::tex_to_inlines(source) {
-                    Ok(inlines) => self.inlines(&inlines),
-                    Err(_) => {
-                        let mark = if *kind == MathType::DisplayMath {
-                            "$$"
-                        } else {
-                            "$"
-                        };
-                        Doc::text(&self.text(&format!("{mark}{source}{mark}")))
-                    }
-                };
-                content
-            }
+            Inline::Math(kind, source) => match crate::texmath::tex_to_inlines(source) {
+                Ok(inlines) => self.inlines(&inlines),
+                Err(_) => {
+                    let mark = if *kind == MathType::DisplayMath {
+                        "$$"
+                    } else {
+                        "$"
+                    };
+                    Doc::text(&self.text(&format!("{mark}{source}{mark}")))
+                }
+            },
             Inline::RawInline(format, text) if format == "ansi" => Doc::text(&self.text(text)),
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(_, children, target) => {

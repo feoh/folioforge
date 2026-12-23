@@ -6,7 +6,6 @@
 //! blank lines without knowing its neighbours. The tree is stored as a flat
 //! token list, so rendering never recurses however deep the input nests.
 
-use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,10 +17,6 @@ enum Token {
     BlankLines(usize),
     /// Written only at the start of a line.
     AfterBreak(String),
-    /// Written only if more output follows on the same line.
-    BeforeNonBlank(Doc),
-    /// Lines occupying a fixed-width column.
-    Block(usize, Vec<String>),
     PushPrefix(String),
     PushFlush,
     Pop,
@@ -32,13 +27,6 @@ enum Token {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Doc {
     tokens: Vec<Token>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BlockAlign {
-    Left,
-    Center,
-    Right,
 }
 
 impl From<&str> for Doc {
@@ -100,10 +88,6 @@ impl Doc {
 
     pub fn after_break(text: &str) -> Self {
         Self::single(Token::AfterBreak(text.to_owned()))
-    }
-
-    pub fn before_non_blank(doc: Doc) -> Self {
-        Self::single(Token::BeforeNonBlank(doc))
     }
 
     /// Text that takes no room on the line.
@@ -214,11 +198,7 @@ impl Doc {
             index -= 1;
             match &mut self.tokens[index] {
                 Token::Pop => {}
-                Token::Space
-                | Token::CarriageReturn
-                | Token::NewLine
-                | Token::BlankLines(_)
-                | Token::BeforeNonBlank(_) => {
+                Token::Space | Token::CarriageReturn | Token::NewLine | Token::BlankLines(_) => {
                     self.tokens.remove(index);
                 }
                 Token::Text(text, width) => {
@@ -271,22 +251,13 @@ impl Doc {
         }
     }
 
-    /// Width of the longest line when nothing wraps.
-    pub fn width(&self) -> usize {
-        self.render(None)
-            .split('\n')
-            .map(UnicodeWidthStr::width)
-            .max()
-            .unwrap_or(0)
-    }
-
-    /// Like [`Doc::width`], but counting every space of a run.
+    /// Width of the longest line when nothing wraps, counting every space.
     pub fn offset(&self) -> usize {
         let mut widest = 0;
         let mut column = 0;
         for token in &self.tokens {
             match token {
-                Token::Text(_, width) | Token::Block(width, _) => column += width,
+                Token::Text(_, width) => column += width,
                 Token::Space => column += 1,
                 Token::CarriageReturn | Token::NewLine | Token::BlankLines(_) => column = 0,
                 _ => {}
@@ -301,42 +272,6 @@ impl Doc {
         self.render(Some(0))
             .split('\n')
             .map(UnicodeWidthStr::width)
-            .max()
-            .unwrap_or(0)
-    }
-
-    /// Fill the document into a column of the given width. Columns next to
-    /// each other render side by side.
-    pub fn block(self, width: usize, align: BlockAlign) -> Self {
-        let width = width.max(1);
-        let rendered = self.chomp().render(Some(width));
-        let mut lines = Vec::new();
-        for line in rendered.split('\n') {
-            for piece in split_to_width(line, width) {
-                let gap = width.saturating_sub(UnicodeWidthStr::width(piece));
-                let left = match align {
-                    BlockAlign::Left => 0,
-                    BlockAlign::Center => gap / 2,
-                    BlockAlign::Right => gap,
-                };
-                lines.push(format!("{}{piece}", " ".repeat(left)));
-            }
-        }
-        Self::single(Token::Block(width, lines))
-    }
-
-    /// A column repeating `text` on every line of its neighbours.
-    pub fn lines(lines: Vec<String>, width: usize) -> Self {
-        Self::single(Token::Block(width, lines))
-    }
-
-    pub fn height(&self) -> usize {
-        self.tokens
-            .iter()
-            .map(|token| match token {
-                Token::Block(_, lines) => lines.len(),
-                _ => 1,
-            })
             .max()
             .unwrap_or(0)
     }
@@ -399,23 +334,6 @@ pub fn join(docs: impl IntoIterator<Item = Doc>, separator: &Doc) -> Doc {
 /// Stack the non-empty documents on separate lines.
 pub fn stack(docs: impl IntoIterator<Item = Doc>) -> Doc {
     docs.into_iter().fold(Doc::empty(), Doc::above)
-}
-
-fn split_to_width(line: &str, width: usize) -> Vec<&str> {
-    let mut pieces = Vec::new();
-    let mut start = 0;
-    let mut used = 0;
-    for (index, ch) in line.char_indices() {
-        let ch_width = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-        if used + ch_width > width && index > start {
-            pieces.push(&line[start..index]);
-            start = index;
-            used = 0;
-        }
-        used += ch_width;
-    }
-    pieces.push(&line[start..]);
-    pieces
 }
 
 struct Renderer {
@@ -490,11 +408,6 @@ impl Renderer {
                         self.write(text, UnicodeWidthStr::width(text.as_str()));
                     }
                 }
-                Token::BeforeNonBlank(doc) => {
-                    if continues_line(&tokens[index..]) {
-                        self.run(&doc.tokens);
-                    }
-                }
                 Token::PushPrefix(prefix) => {
                     self.scopes.push(self.prefix.clone());
                     self.prefix.push_str(prefix);
@@ -507,49 +420,8 @@ impl Renderer {
                         self.prefix = prefix;
                     }
                 }
-                Token::Block(_, _) => {
-                    let mut end = index;
-                    while matches!(tokens.get(end), Some(Token::Block(..))) {
-                        end += 1;
-                    }
-                    self.columns_side_by_side(&tokens[index - 1..end]);
-                    index = end;
-                }
             }
         }
-    }
-
-    fn columns_side_by_side(&mut self, blocks: &[Token]) {
-        let columns: Vec<(usize, &Vec<String>)> = blocks
-            .iter()
-            .filter_map(|token| match token {
-                Token::Block(width, lines) => Some((*width, lines)),
-                _ => None,
-            })
-            .collect();
-        let height = columns.iter().map(|(_, lines)| lines.len()).max();
-        let outer = self.prefix.clone();
-        let offset = self
-            .column
-            .saturating_sub(UnicodeWidthStr::width(outer.as_str()));
-        self.prefix.push_str(&" ".repeat(offset));
-        for row in 0..height.unwrap_or(0) {
-            if row > 0 {
-                self.newline();
-            }
-            let mut text = String::new();
-            for (width, lines) in &columns {
-                let cell: Cow<'_, str> = lines.get(row).map_or("".into(), |line| line.into());
-                text.push_str(&cell);
-                let gap = width.saturating_sub(UnicodeWidthStr::width(cell.as_ref()));
-                text.push_str(&" ".repeat(gap));
-            }
-            let text = text.trim_end();
-            if !text.is_empty() {
-                self.write(text, UnicodeWidthStr::width(text));
-            }
-        }
-        self.prefix = outer;
     }
 
     fn indent(&mut self) {
@@ -581,22 +453,6 @@ impl Renderer {
     }
 }
 
-fn continues_line(tokens: &[Token]) -> bool {
-    tokens
-        .iter()
-        .find(|token| {
-            !matches!(
-                token,
-                Token::Pop | Token::PushPrefix(_) | Token::PushFlush | Token::Control(_)
-            )
-        })
-        .is_some_and(|token| match token {
-            Token::Text(text, _) => !text.starts_with(char::is_whitespace),
-            Token::Block(..) => true,
-            _ => false,
-        })
-}
-
 /// Width of the text up to the next place where the line may break. A nested
 /// scope counts as empty, however long its first word is.
 fn unbreakable_width(tokens: &[Token]) -> usize {
@@ -608,9 +464,9 @@ fn unbreakable_width(tokens: &[Token]) -> usize {
             Token::Pop if depth == 0 => break,
             Token::Pop => depth -= 1,
             _ if depth > 0 => {}
-            Token::Text(_, text_width) | Token::Block(text_width, _) => width += text_width,
+            Token::Text(_, text_width) => width += text_width,
             Token::Space | Token::CarriageReturn | Token::NewLine | Token::BlankLines(_) => break,
-            Token::AfterBreak(_) | Token::BeforeNonBlank(_) | Token::Control(_) => {}
+            Token::AfterBreak(_) | Token::Control(_) => {}
         }
     }
     width
@@ -654,15 +510,6 @@ mod tests {
     fn a_nested_scope_does_not_count_towards_the_wrapping_width() {
         let doc = words("aaaa b").then(words("longword x").nest(2));
         assert_eq!(doc.render(Some(8)), "aaaa blongword\n  x");
-    }
-
-    #[test]
-    fn columns_render_side_by_side() {
-        let doc = words("a b c")
-            .block(3, BlockAlign::Left)
-            .then(Doc::text("|").block(1, BlockAlign::Left))
-            .then(words("x").block(3, BlockAlign::Right));
-        assert_eq!(doc.render(Some(72)), "a b|  x\nc");
     }
 
     #[test]

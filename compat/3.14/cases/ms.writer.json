@@ -6,7 +6,21 @@
     "input": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": ["ms-writer", "metadata", "heading", "internal-link", "external-link", "emphasis", "footnote", "nested-list", "aligned-table", "table-caption", "inline-math", "display-math", "roff-injection-escaping"],
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -17,9 +31,15 @@
     "writer": "ms",
     "input": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
-    "writer_options": ["--pdf-engine=groff"],
+    "writer_options": [
+      "--pdf-engine=groff"
+    ],
     "compare_as": "text",
-    "feature_ids": ["ms-writer", "pdf-engine-groff", "pdfhref-internal-and-external-links"],
+    "feature_ids": [
+      "ms-writer",
+      "pdf-engine-groff",
+      "pdfhref-internal-and-external-links"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,9 +50,15 @@
     "writer": "ms",
     "input": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
-    "writer_options": ["--pdf-engine=pdfroff"],
+    "writer_options": [
+      "--pdf-engine=pdfroff"
+    ],
     "compare_as": "text",
-    "feature_ids": ["ms-writer", "pdf-engine-pdfroff", "pdfhref-internal-and-external-links"],
+    "feature_ids": [
+      "ms-writer",
+      "pdf-engine-pdfroff",
+      "pdfhref-internal-and-external-links"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -44,7 +70,12 @@
     "input": "crates/folio-formats/tests/compat/ms/writer/leading-plain.json",
     "json_document": "crates/folio-formats/tests/compat/ms/writer/leading-plain.json",
     "compare_as": "text",
-    "feature_ids": ["ms-writer", "leading-period", "leading-apostrophe", "roff-injection-escaping"],
+    "feature_ids": [
+      "ms-writer",
+      "leading-period",
+      "leading-apostrophe",
+      "roff-injection-escaping"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -56,7 +87,10 @@
     "input": "crates/folio-formats/tests/compat/ms/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/ms/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["ms-writer", "empty-document"],
+    "feature_ids": [
+      "ms-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -68,9 +102,403 @@
     "input": "crates/folio-formats/tests/compat/ms/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/ms/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": ["ms-writer", "raw-html-omission", "lossy-construct"],
+    "feature_ids": [
+      "ms-writer",
+      "raw-html-omission",
+      "lossy-construct"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-layout-lists",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "lists"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-text-tables",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/text-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "text-tables"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-spanning-tables",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/spanning-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "spanning-tables"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-blocks-and-raw",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/blocks-and-raw.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "blocks-and-raw"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-notes",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/notes.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "notes"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-links-and-images",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/links-and-images.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "links-and-images"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-unresolved-citations",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/unresolved-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "unresolved-citations"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-math",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/math.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "math"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-nested-blocks",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "nested-blocks"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-unusual-trees",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/unusual-trees.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "unusual-trees"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-column-widths",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "column-widths"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-rich-cells",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/rich-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "rich-cells"
+    ]
+  },
+  {
+    "id": "ms-writer-layout-aligned-spans",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/line-layout/aligned-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "metadata",
+      "heading",
+      "internal-link",
+      "external-link",
+      "emphasis",
+      "footnote",
+      "nested-list",
+      "aligned-table",
+      "table-caption",
+      "inline-math",
+      "display-math",
+      "roff-injection-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ms-writer",
+      "aligned-spans"
+    ]
   }
 ]

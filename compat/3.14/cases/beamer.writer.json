@@ -6,8 +6,14 @@
     "input": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
     "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
     "compare_as": "text",
-    "feature_ids": ["beamer-writer", "slide-title", "speaker-notes"],
-    "writer_options": ["--slide-level=1"],
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "writer_options": [
+      "--slide-level=1"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -19,8 +25,13 @@
     "input": "crates/folio-formats/tests/compat/beamer/writer/multiple-notes.json",
     "json_document": "crates/folio-formats/tests/compat/beamer/writer/multiple-notes.json",
     "compare_as": "text",
-    "feature_ids": ["beamer-writer", "speaker-notes"],
-    "writer_options": ["--slide-level=1"],
+    "feature_ids": [
+      "beamer-writer",
+      "speaker-notes"
+    ],
+    "writer_options": [
+      "--slide-level=1"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -32,8 +43,13 @@
     "input": "crates/folio-formats/tests/compat/beamer/writer/title-only.json",
     "json_document": "crates/folio-formats/tests/compat/beamer/writer/title-only.json",
     "compare_as": "text",
-    "feature_ids": ["beamer-writer", "title-section"],
-    "writer_options": ["--slide-level=2"],
+    "feature_ids": [
+      "beamer-writer",
+      "title-section"
+    ],
+    "writer_options": [
+      "--slide-level=2"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -45,8 +61,14 @@
     "input": "crates/folio-formats/tests/compat/beamer/writer/title-with-body.json",
     "json_document": "crates/folio-formats/tests/compat/beamer/writer/title-with-body.json",
     "compare_as": "text",
-    "feature_ids": ["beamer-writer", "title-section", "slide-title"],
-    "writer_options": ["--slide-level=2"],
+    "feature_ids": [
+      "beamer-writer",
+      "title-section",
+      "slide-title"
+    ],
+    "writer_options": [
+      "--slide-level=2"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -58,10 +80,275 @@
     "input": "crates/folio-formats/tests/compat/beamer/writer/horizontal-rule-split.json",
     "json_document": "crates/folio-formats/tests/compat/beamer/writer/horizontal-rule-split.json",
     "compare_as": "text",
-    "feature_ids": ["beamer-writer", "horizontal-rule-slide-split"],
-    "writer_options": ["--slide-level=1"],
+    "feature_ids": [
+      "beamer-writer",
+      "horizontal-rule-slide-split"
+    ],
+    "writer_options": [
+      "--slide-level=1"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-layout-lists",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "lists"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-text-tables",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/text-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "text-tables"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-spanning-tables",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/spanning-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "spanning-tables"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-blocks-and-raw",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/blocks-and-raw.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "blocks-and-raw"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-notes",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/notes.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "notes"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-links-and-images",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/links-and-images.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "links-and-images"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-unresolved-citations",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/unresolved-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "unresolved-citations"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-math",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/math.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "math"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-nested-blocks",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "nested-blocks"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-column-widths",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "column-widths"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-rich-cells",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/rich-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "rich-cells"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-aligned-spans",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/aligned-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "aligned-spans"
+    ]
+  },
+  {
+    "id": "beamer-writer-layout-figures",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/line-layout/figures.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-title",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "figures"
+    ]
   }
 ]

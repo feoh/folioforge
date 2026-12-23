@@ -94,19 +94,22 @@ impl Engine<'_> {
         let mut result = Doc::empty();
         // Columns still covered by a cell from an earlier row.
         let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
-        for row in rows {
+        for (index, row) in rows.iter().enumerate() {
+            // A span ends with the head, body or foot it is in.
+            let rows_left = i64::try_from(rows.len() - index).unwrap_or(i64::MAX);
             let mut cells = Vec::new();
             let mut position = 0;
             for cell in &row.cells {
+                let row_span = cell.row_span.min(rows_left);
                 while covered.contains_key(&position) {
                     cells.push(Doc::empty());
                     position += 1;
                 }
                 let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
-                cells.push(self.cell(cell, position, span, columns, is_head));
+                cells.push(self.cell(cell, position, (span, row_span), columns, is_head));
                 for column in position..(position + span).min(columns.specs.len()) {
-                    if cell.row_span > 1 {
-                        covered.insert(column, cell.row_span);
+                    if row_span > 1 {
+                        covered.insert(column, row_span);
                     }
                 }
                 position += span;
@@ -140,7 +143,7 @@ impl Engine<'_> {
         &mut self,
         cell: &Cell,
         position: usize,
-        span: usize,
+        (span, row_span): (usize, i64),
         columns: &Columns,
         is_head: bool,
     ) -> Doc {
@@ -176,14 +179,14 @@ impl Engine<'_> {
             .above(body)
             .above("\\end{minipage}");
         }
-        if cell.row_span > 1 {
+        if row_span > 1 {
             let width = if columns.paragraphs { "=" } else { "*" };
             let align = match column.map(|column| column.alignment) {
                 Some(Alignment::Right) => "\\raggedright\\arraybackslash ",
                 Some(Alignment::Center) => "\\centering\\arraybackslash ",
                 _ => "",
             };
-            content = Doc::from(format!("\\multirow{{{}}}{{{width}}}", cell.row_span))
+            content = Doc::from(format!("\\multirow{{{}}}{{{width}}}", row_span))
                 .then(content.inside(format!("{{{align}"), "}"));
         }
         if span > 1 {
