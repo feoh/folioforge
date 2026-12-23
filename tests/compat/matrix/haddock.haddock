@@ -1,0 +1,57 @@
+= Survey day
+
+Low water exposes /three/ pools and __two__ ledges; see
+<https://example.org/tides the club site> or [the map](https://example.org/map).
+Type @count --all@ at the desk, then call 'density' from "Survey.Count".
+
+#kit#
+The kit lives in the /blue/ shed.
+
+== Before you leave
+
+* Check the tide table
+
+    * low water at 06:40
+
+        * carry a lamp
+
+* Pack the quadrat
+
+1. Walk to the marker post
+
+2. Lay the quadrat
+
+    1. Photograph it
+
+    2. Count the limpets
+
+[Quadrat] A square frame, 0.5 m a side.
+
+[Splash zone] Rock wetted by spray only.
+
+== Results
+
+Counts for May:
+
++-------+---------+-----------+
+| Pool  | Limpets | Notes     |
++=======+=========+===========+
+| North | 14      | shaded    |
++-------+---------+-----------+
+| South | 9       | /exposed/ |
++-------+---------+-----------+
+
+<<limpet.png A limpet on wet rock>>
+
+@
+density count area = count / area
+@
+
+> density 14 0.25
+
+>>> density 14 0.25
+56.0
+
+The density is \(d = n / a\), so
+
+\[d = 14 / 0.25\]

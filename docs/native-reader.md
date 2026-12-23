@@ -29,7 +29,7 @@ Pandoc 3.14 reads native input with Haskell's derived `Read` instances of the pa
 
    Anything that does not convert is an error.
 
-Errors start with `couldn't read native`, Pandoc's whole message, followed by the line and column of the furthest failure and what was expected there. Pandoc exits 64. Folioforge's CLI exits 2.
+Errors start with `couldn't read native`, Pandoc's whole message, followed by the line and column of the furthest failure and what was expected there. Pandoc exits 64. Folioforge's CLI exits 64.
 
 ## Extensions
 

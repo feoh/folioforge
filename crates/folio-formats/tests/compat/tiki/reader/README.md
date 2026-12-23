@@ -14,7 +14,7 @@ The cases are pinned in `compat/3.14/cases/` (run with `xtask compat reader tiki
 | `table-delimiters.tiki` | `\|\|` row separators, newline row separators, a short row, inline markup in cells, a link split by a cell pipe, an unterminated table | `Table` with an empty header row sized to the first row, short rows padded with empty cells; the unterminated table is a paragraph |
 | `nested-document.tiki` | headings, links, mixed `#`/`*` nesting with an empty item, a one-line table, a definition list, a rule and a `{CODE(colors=…)}` block together | the combined AST, including the reference's merging of adjacent lists into the preceding item |
 | `truncated.tiki` | unclosed strong, external link, wiki link, `{CODE()}`, table, emphasis and code, plus a continuation line | no error: every unterminated construct is read back as literal text |
-| `invalid-escape.tiki` | `~1114112~`, a decimal escape past U+10FFFF | Pandoc aborts (`Prelude.chr: bad argument: 1114112`, exit 1); Folioforge reports a reader error containing the same `bad argument` text (exit 2) |
+| `invalid-escape.tiki` | `~1114112~`, a decimal escape past U+10FFFF | Pandoc aborts (`Prelude.chr: bad argument: 1114112`, exit 1); Folioforge reports a reader error containing the same `bad argument` text (exit 1) |
 | `extensions.tiki` | accented, repeated, numeric-leading, Devanagari and link/code headings; CJK and Latin soft breaks inside `{SUP()}`/`{SUB()}` | default identifiers plus the four extension variants |
 | `ordinary.tiki` | an ordinary volunteer-onboarding wiki page | headings, paragraphs, numbered and bullet lists, a contact table, a definition list, a code macro, an image reference, no-parse text, `%%%` line break and links |
 

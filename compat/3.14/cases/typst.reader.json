@@ -157,7 +157,6 @@
     "compare_as": "json",
     "feature_ids": ["typst-reader-malformed-input"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": [],
     "expected_warnings": []
   },
@@ -170,7 +169,7 @@
     "compare_as": "json",
     "feature_ids": ["typst-reader-security"],
     "expected_exit": 1,
-    "candidate_exit": 2,
+    "candidate_exit": 64,
     "expected_errors": [],
     "expected_warnings": []
   }

@@ -128,7 +128,6 @@
     "compare_as": "json",
     "feature_ids": ["textile-reader", "unclosed-inline-code"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected"],
     "expected_warnings": []
   },

@@ -24,7 +24,24 @@ cargo run --locked --offline -p xtask -- compat ledger \
   > parity-report.json
 ```
 
-The `Partial compatibility matrix` CI workflow runs four deterministic matrix shards and uploads their partial results. To combine local shard reports into the complete 4,004-pair inventory and a human-readable table, use `cargo run --locked --offline -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md`. Pair rows distinguish matches, observed empty/lossy fixtures (with case IDs and reasons), missing adapters, missing fixtures, unavailable conditional engines, diffs and shards that did not report. The final status remains `partial` while any pair is not a verified match; comparison failures still return a failing exit status.
+The `Partial compatibility matrix` CI workflow runs four deterministic matrix shards and uploads their partial results. To combine local shard reports into the complete 4,004-pair inventory and a human-readable table, use `cargo run --locked --offline -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md`. Pair rows distinguish matches, observed empty/lossy fixtures (with case IDs and reasons), missing adapters, missing fixtures, unavailable conditional engines, diffs and shards that did not report. The final status remains `partial` while any pair is not a verified match. The report also groups differing pairs by reader, by writer and by likely shared cause; causes are inferred and labelled so.
+
+### Per-reader matrix fixtures
+
+`matrix-fixtures.json` names one representative input for each reader, kept in `tests/compat/matrix/`. `compat matrix` crosses it with every registered writer, using only `--from` and `--to`, and compares exit status first and then output. Hand-written cases for the same pair still run. Report rows from these fixtures carry `source: "matrix_fixture"`, both exit codes and the SHA-256 of both outputs; package rows also list `differing_members`.
+
+These rows apply no normalization exception and have no expected-difference list, so a timestamp or UUID that Pandoc generates per run shows up as a difference. A difference gives the pair status `diff` but does **not** fail the command: the matrix is a partial report, and most pairs differ today. The command fails when a hand-written case breaks, or when pinned Pandoc cannot answer (it times out, for example). A pair where both programs exit with the same error is `observed_both_failed`, never `match`. PDF pairs stay `conditional_unavailable` until an engine and inspection tools are selected.
+
+Every converter and comparison process is killed after 120 seconds. Fixtures reference only local media, so no network is needed. Fixture pairs run on `--jobs N` threads (default: up to four). To list the differences for some formats only:
+
+```sh
+target/debug/xtask compat matrix --readers rst,org --writers rst,org --either \
+  --pandoc /path/to/pandoc-3.14/bin/pandoc \
+  --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
+```
+
+`--readers` and `--writers` together select the pairs on both lists; with `--either`, a pair on one list is enough. Each difference is printed as one `DIFF reader→writer: detail` line, and a filtered run also prints a `MISSING_ADAPTER` line for each pair Folioforge does not register.
+
 
 The archive must match `manifest.json`'s Linux amd64 SHA-256 and the executable must report exactly `pandoc 3.14`. An optional `--folioforge /absolute/path/to/folioforge` selects a non-default candidate; otherwise the runner uses `target/debug/folioforge`. The reference process has an isolated temporary `HOME`/`XDG_DATA_HOME`, `C.UTF-8`, UTC and a PATH containing only the reference binary directory; `PANDOC_DATA_DIR` points to an isolated empty directory inside that temporary home, so caller-installed templates/data cannot affect the run; the reference's built-in defaults remain the pinned executable's embedded data. The candidate receives the same locale/timezone and isolated home but an empty PATH, so it cannot find the reference by accident. Inputs run from their fixture directory. No expected files are updated or written by the runner.
 
@@ -56,6 +73,7 @@ cargo run --locked --offline -p xtask -- compat ledger \
 | `candidate_gap` | A case differs, a name is not registered, or the manifest declares the option unsupported or partial. |
 | `observed_lossy` | The outputs match on a fixture that probes a loss, but the case pins no evidence that the loss is Pandoc's. |
 | `observed_empty` | Both programs produced empty output for every fixture, so nothing was compared. |
+| `observed_both_failed` | Both programs exited with the same failure on a crossed fixture, so no output was compared. |
 | `conditional_unmeasured` | The row needs an engine that no accepted result used. |
 | `untested` | At least one case has no accepted result, or no case or fixture covers the row. |
 
@@ -63,11 +81,11 @@ Only the first three count as complete. A difference outranks everything else, a
 
 - A case whose `candidate_exit` differs from `expected_exit` still passes the runner, but the ledger records it as `candidate_gap` with cause `exit-status difference on malformed input`.
 - A result counts only on the route its case declares. `compat reader json` also runs JSON-to-writer cases with JSON output; the ledger ignores and counts those.
-- A pair the matrix runner generates without a registered case sets its route's status. It sets a direction's status only when the other side is JSON, because otherwise it cannot show which side differs.
+- A crossed matrix fixture sets its route's status alongside any registered cases. It sets a direction's status only when the other side is JSON, because otherwise it cannot show which side differs.
 - An option is `matched` only when its cases pass, each of its flags is used by some case, and the manifest declares no remaining limitation.
 
 A loss becomes `reference_loss` only when its case pins `reference_loss_text`: plain ASCII words that are in the source fixture and that Pandoc drops. On every run, the runner checks that each text is in the source and absent from the pinned reference's output, and fails the case otherwise. Punctuation is not allowed because it may only have been escaped, and ZIP and PDF cases cannot use the field because their bytes are compressed. A feature name containing `loss`, or a report's `observed_lossy` status, is not evidence.
 
 The report is `complete: false` until every in-scope row is complete. CI feeds a matrix run from the same job into the ledger, requires every case to have a result, and checks that no passing row hides a case that did not pass. The required constructor case is also a negative control: removing it makes ledger validation fail.
 
-The JSON route includes the complete modeled pandoc-types 1.23.1.2 constructor fixture. Markdown reader cases now cover each registered Markdown profile using an independently authored operations checklist with metadata, nested tables, citations, notes, fenced Divs, raw HTML, embedded media, plus a malformed-YAML recovery case. Their complete AST outputs are recorded under `crates/folio-formats/tests/compat/md/reader/`. Other formats appear in `matrix` only after both a case fixture and live adapter registration exist. Unit tests plant a deleted sentinel, reordered table cells, a wrong output dialect and a missing named media asset; each produces a readable failure, while identical JSON succeeds.
+The JSON route includes the complete modeled pandoc-types 1.23.1.2 constructor fixture. Markdown reader cases now cover each registered Markdown profile using an independently authored operations checklist with metadata, nested tables, citations, notes, fenced Divs, raw HTML, embedded media, plus a malformed-YAML recovery case. Their complete AST outputs are recorded under `crates/folio-formats/tests/compat/md/reader/`. A format pair runs in `matrix` once both adapters are registered. Unit tests plant a deleted sentinel, reordered table cells, a wrong output dialect and a missing named media asset; each produces a readable failure, while identical JSON succeeds.

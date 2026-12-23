@@ -82,7 +82,6 @@
     "compare_as": "json",
     "feature_ids": ["ris-reader", "truncated-record"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected '\\n'"],
     "expected_warnings": []
   },
@@ -95,7 +94,6 @@
     "compare_as": "json",
     "feature_ids": ["ris-reader", "continuation-rejected-by-reference"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected"],
     "expected_warnings": []
   }

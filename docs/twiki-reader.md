@@ -33,7 +33,7 @@ cargo run --locked --offline -p xtask -- compat reader twiki \
   --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-All twelve cases match the reference AST exactly (the malformed case matches the reference's failure; Folioforge exits 2 rather than 64, like the other readers).
+All twelve cases match the reference AST exactly (the malformed case matches the reference's failure; Folioforge also exits 64).
 
 ## Known limitations
 

@@ -21,7 +21,7 @@ The differential cases in `compat/3.14/cases/` (`mediawiki-reader-*`) compare th
 | `ordinary` | Ordinary real-world shape: an infobox, prose with refs, `__TOC__`, sections, lists, a definition list, an hours table, external/mailto links, `<references />`, categories | Exact AST match, including `toc: true` metadata |
 | `minimal` / `empty` | One line of text / zero bytes | One `Para` / no blocks |
 | `unclosed-markup` | An unclosed link, unclosed bold, an unterminated template and `<ref>`, an unclosed external-link bracket | Pandoc recovers each one as literal text (exit 0) |
-| `truncated-table` | A wikitable that ends before `|}` | Pandoc exits 64 with `unexpected end of input`; Folioforge exits 2 with the same diagnostic text, and it never panics |
+| `truncated-table` | A wikitable that ends before `|}` | Pandoc exits 64 with `unexpected end of input`; Folioforge exits 64 with the same diagnostic text, and it never panics |
 | `bare-uri-html5-entity` | A bare URL containing `&check;` | The full AST has the named entity decoded to `✓` in both the link label and target |
 
 The reader has no media of its own: `[[File:...]]` becomes an `Image` reference (or a `Figure` when it stands alone in a paragraph), and nothing is embedded in the media store.

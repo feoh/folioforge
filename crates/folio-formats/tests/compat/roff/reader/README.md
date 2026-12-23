@@ -21,8 +21,8 @@ Each `*.expected.json` is the exact `pandoc -f man -t json FILE` output of the c
 | `requests.man` | `.ds`, `.de` with `\\$1`, `.if`/`.ie`/`.el`, skipped layout requests | exit 0 |
 | `tables.man` | tbl tables: a header row separated by `_`, `T{`/`T}` text blocks (equal relative widths), and a spanned column the reference replaces with a `TABLE` paragraph | exit 0 |
 | `recovery.man` | stray `.RE`/`.fi`, unknown glyphs, `.UR` without `.UE`, unclosed `.RS` and `.nf` | exit 0 with the reference's recovery |
-| `truncated-macro.man` | `.de` with no `..` terminator | reference exit 64, Folioforge exit 2, both report `line 7, column 1` / `unexpected end of input` |
-| `bad-escape.man` | unterminated `\f[BI` | reference exit 64, Folioforge exit 2, both report `line 3, column 6` / `unexpected 'f'` |
+| `truncated-macro.man` | `.de` with no `..` terminator | exit 64 in both; both report `line 7, column 1` / `unexpected end of input` |
+| `bad-escape.man` | unterminated `\f[BI` | exit 64 in both; both report `line 3, column 6` / `unexpected 'f'` |
 
 The malformed cases share `empty.expected.json` as their nominal document because the runner compares only error behavior when the expected exit is nonzero.
 

@@ -28,7 +28,7 @@ The reference reads the txt2tags header and `%!` settings only in standalone mod
 | `tab-options.t2t` | plain | A tab in a fenced code block, with default, width-2, preserve, and explicit-false probes | Pandoc 3.14 accepts the options as no-ops; the code-block tab remains literal |
 | `links.t2t` | plain | named links, images, a linked image, bare URLs with login/query/anchor, guessed `www`/`ftp` hosts, e-mail addresses with a query, non-links, a link label across lines, malformed queries | targets kept verbatim, link text percent-escaped, `mailto:` text for e-mail, rejected forms stay text |
 | `truncated.t2t` | plain | source cut mid-element without a final newline: unclosed bold, code, table row, link and verbatim area | recovers: markers stay text, the open verbatim area runs to the end of input |
-| `malformed-header.t2t` | `-s` | a header with only its title line, ending the input | reference exits 64 with `unexpected end of input` at line 3, column 1; Folioforge exits 2 with the same message and never panics |
+| `malformed-header.t2t` | `-s` | a header with only its title line, ending the input | reference exits 64 with `unexpected end of input` at line 3, column 1; Folioforge exits 64 with the same message and never panics |
 | `east-asian.t2t` | plain and `+east_asian_line_breaks` | soft breaks between CJK, mixed and Latin lines | default keeps every `SoftBreak`; the extension drops those between two wide characters |
 | `ordinary.t2t` | `-s` | the realistic user guide described above | complete AST match, including metadata |
 

@@ -188,7 +188,6 @@
     "compare_as": "json",
     "feature_ids": ["muse-reader", "malformed-input-error"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected"],
     "expected_warnings": []
   },

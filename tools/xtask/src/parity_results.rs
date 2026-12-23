@@ -4,7 +4,7 @@
 //! the same Pandoc binary as the ledger run. See "Ledger statuses" in
 //! `compat/3.14/CONFORMANCE.md` for what each status means.
 
-use super::{Case, base_format, declared_route};
+use super::{Case, base_format, declared_route, matrix_fixtures};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -19,6 +19,7 @@ pub(super) enum Status {
     Untested,
     ConditionalUnmeasured,
     ObservedEmpty,
+    ObservedBothFailed,
     ObservedLossy,
     Matched,
     ReferenceLoss,
@@ -31,6 +32,7 @@ impl Status {
             Self::Untested => "untested",
             Self::ConditionalUnmeasured => "conditional_unmeasured",
             Self::ObservedEmpty => "observed_empty",
+            Self::ObservedBothFailed => "observed_both_failed",
             Self::ObservedLossy => "observed_lossy",
             Self::Matched => "matched",
             Self::ReferenceLoss => "reference_loss",
@@ -81,6 +83,10 @@ pub(super) fn combine(findings: &[Finding]) -> Finding {
         (
             Status::ConditionalUnmeasured,
             "need an engine that was not available",
+        ),
+        (
+            Status::ObservedBothFailed,
+            "compared no output because both programs failed",
         ),
         (
             Status::ObservedLossy,
@@ -153,8 +159,11 @@ fn row_finding(row: &Value, path: &Path) -> Result<Option<Finding>, String> {
     let detail = row["detail"].as_str().map(str::to_owned);
     let status = match text(row, "status", path)? {
         "passed" | "match" => Status::Matched,
+        // For a crossed fixture, `failed` means Pandoc itself could not be run.
+        "failed" if row["source"] == matrix_fixtures::SOURCE => Status::Untested,
         "failed" | "diff" => Status::CandidateGap,
         "observed_empty" => Status::ObservedEmpty,
+        "observed_both_failed" => Status::ObservedBothFailed,
         "observed_lossy" => Status::ObservedLossy,
         "conditional_unavailable" | "other_engine_only" => Status::ConditionalUnmeasured,
         "missing_fixture" | "missing_adapter" | "not_run" => return Ok(None),
@@ -448,7 +457,7 @@ mod tests {
     const CANDIDATE: &str = "aaaa";
     const REFERENCE: &str = "bbbb";
 
-    // Registered cases: a plain one, a waived exit status, a loss without
+    // Registered cases: a plain one, an expected failure, a loss without
     // pinned evidence and a loss with it.
     const PLAIN_CASE: &str = "pandoc-types-1.23.1.2-all-constructors";
     const EXIT_CASE: &str = "csv-reader-unclosed-quote";
@@ -569,7 +578,9 @@ mod tests {
 
     #[test]
     fn a_waived_exit_status_is_a_gap_with_a_shared_cause() {
-        let cases = parse_cases().unwrap();
+        let mut cases = parse_cases().unwrap();
+        let case = cases.iter_mut().find(|case| case.id == EXIT_CASE).unwrap();
+        case.candidate_exit = Some(2);
         let results = load(&cases, &[report(vec![row(&cases, EXIT_CASE, "passed")])]);
         let finding = results.direction("reader", "csv", &[EXIT_CASE]);
         assert_eq!(finding.status, Status::CandidateGap);
@@ -632,6 +643,36 @@ mod tests {
         assert_eq!(
             results.direction("writer", "man", &[]).status,
             Status::Untested
+        );
+    }
+
+    #[test]
+    fn crossed_fixture_rows_reach_routes_and_json_facing_directions() {
+        let cases = parse_cases().unwrap();
+        let fixture = |writer: &str, status: &str| {
+            json!({
+                "case_id": format!("matrix-fixture-rst-{writer}"),
+                "source": "matrix_fixture",
+                "reader": "rst", "writer": writer, "status": status, "detail": "line 1",
+            })
+        };
+        let results = load(
+            &cases,
+            &[report(vec![
+                fixture("json", "diff"),
+                fixture("man", "observed_both_failed"),
+                fixture("org", "failed"),
+                fixture("plain", "passed"),
+            ])],
+        );
+        let route = |writer: &str| results.route("rst", writer, &[]).status;
+        assert_eq!(route("json"), Status::CandidateGap);
+        assert_eq!(route("man"), Status::ObservedBothFailed);
+        assert_eq!(route("org"), Status::Untested);
+        assert_eq!(route("plain"), Status::Matched);
+        assert_eq!(
+            results.direction("reader", "rst", &[]).status,
+            Status::CandidateGap
         );
     }
 }

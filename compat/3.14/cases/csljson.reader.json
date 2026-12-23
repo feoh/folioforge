@@ -94,7 +94,6 @@
     "compare_as": "json",
     "feature_ids": ["csljson-reader", "empty-input"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["Unexpected end-of-input, expecting JSON value"],
     "expected_warnings": []
   },
@@ -107,7 +106,6 @@
     "compare_as": "json",
     "feature_ids": ["csljson-reader", "truncated-input"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["Unexpected end-of-input, expecting , or }"],
     "expected_warnings": []
   },
@@ -120,7 +118,6 @@
     "compare_as": "json",
     "feature_ids": ["csljson-reader", "malformed-shape", "missing-items-key"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["key \"items\" not found"],
     "expected_warnings": []
   },
@@ -133,7 +130,6 @@
     "compare_as": "json",
     "feature_ids": ["csljson-reader", "malformed-shape", "non-object-item"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["expected Object, but encountered String"],
     "expected_warnings": []
   },
@@ -146,7 +142,6 @@
     "compare_as": "json",
     "feature_ids": ["csljson-reader", "known-variable-type-error"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["expected String or Number, but encountered Boolean"],
     "expected_warnings": []
   },

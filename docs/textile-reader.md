@@ -37,7 +37,7 @@ During development, more than 8,000 hand-written and randomly generated inputs w
 
 ## Errors and robustness
 
-- An opening `<tt>` with no closing tag before the end of the paragraph is a hard error in Pandoc 3.14 (exit 64, `unexpected '\n'`). Folioforge reports `parse error at line L, column C: unexpected end of paragraph inside the <tt> opened here`, and the CLI exits 2.
+- An opening `<tt>` with no closing tag before the end of the paragraph is a hard error in Pandoc 3.14 (exit 64, `unexpected '\n'`). Folioforge reports `parse error at line L, column C: unexpected end of paragraph inside the <tt> opened here`, and the CLI exits 64.
 - Input that is not valid UTF-8 is rejected.
 - Pandoc never terminates on a note that references itself (`fn1. see [1]`). Folioforge limits note expansion to 8 levels and leaves the deeper reference as literal text.
 - Pandoc's backtracking is exponential on lines with many unclosed, nested delimiters. For example, three repetitions of `*a _b +c -d ^e ~f %g "h ` already take Pandoc more than 50 seconds. Folioforge remembers failed inline attempts per position, which keeps the same results in polynomial time. Inline nesting stops at 256 levels.

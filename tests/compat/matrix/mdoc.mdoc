@@ -1,0 +1,66 @@
+.\" Authored for the Folioforge conversion matrix.
+.Dd May 11, 2024
+.Dt COUNT 1
+.Os
+.Sh NAME
+.Nm count
+.Nd tally limpets from a survey sheet
+.Sh SYNOPSIS
+.Nm
+.Op Fl a
+.Op Fl p Ar pool
+.Ar sheet ...
+.Sh DESCRIPTION
+The
+.Nm
+utility reads each
+.Ar sheet
+and prints one
+.Sy total
+per pool, in
+.Em ascending
+order.
+See
+.Lk https://example.org/tides "the club site"
+or write to
+.Mt mara@example.org .
+.Bl -tag -width Ds
+.It Fl a
+Include the splash zone.
+.It Fl p Ar pool
+Count one pool only.
+.El
+.Ss Before you leave
+.Bl -bullet
+.It
+Check the tide table
+.Bl -dash
+.It
+low water at 06:40
+.El
+.It
+Pack the quadrat
+.El
+.Bl -enum
+.It
+Walk to the marker post
+.It
+Lay the quadrat
+.El
+.Sh RESULTS
+.Bl -column "Pool" "Limpets"
+.It Pool Ta Limpets
+.It North Ta 14
+.It South Ta 9
+.El
+.Bd -ragged -offset indent
+Leave every stone as you found it.
+.Ed
+.Sh EXAMPLES
+.Bd -literal
+count -a may.csv
+count -p North may.csv
+.Ed
+.Sh SEE ALSO
+.Xr tides 5 ,
+.Xr cron 8

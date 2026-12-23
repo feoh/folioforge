@@ -13,7 +13,7 @@ Each profile starts from the extension defaults recorded for its name in `compat
 - `ascii_identifiers` folds accents and removes non-ASCII characters from generated GFM identifiers; it does not turn identifier generation on by itself. `hard_line_breaks` renders soft source newlines as hard breaks. `implicit_figures` turns a paragraph consisting only of an image with nonempty alt text into a captioned figure, moving the image ID to the figure; plain images in tight lists stay inline.
 - `wikilinks_title_after_pipe` and `wikilinks_title_before_pipe` turn `[[…]]` into a link with class `wikilink`. The after-pipe mode wins when both are enabled. Pandoc decodes entities in both fields but keeps inline markup and backslashes literal.
 - Embedded `data:` images are decoded into the document media store through the shared Markdown media helper, so writers that package media see the same bytes.
-- Malformed input never panics. A truncated link stays literal text; malformed YAML front matter is an error (exit 2 vs. Pandoc's 64, with the same `unterminated flow sequence` message) where `yaml_metadata_block` is on, and ordinary text for `commonmark`.
+- Malformed input never panics. A truncated link stays literal text; malformed YAML front matter is an error (exit 64, as in Pandoc, with the same `unterminated flow sequence` message) where `yaml_metadata_block` is on, and ordinary text for `commonmark`.
 
 ## Limitations
 

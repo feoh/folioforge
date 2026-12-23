@@ -128,7 +128,6 @@
     "compare_as": "json",
     "feature_ids": ["latex-reader-truncated-group"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected"],
     "expected_warnings": []
   },

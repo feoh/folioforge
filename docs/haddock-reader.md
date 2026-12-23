@@ -33,7 +33,7 @@ cargo run --locked --offline -p xtask -- compat reader haddock \
   --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-All fourteen cases match the reference. The twelve successful cases match the AST exactly. The two failure cases match the reference's failure message; Folioforge exits 2 where the reference exits 1. During development, about 3,000 randomized token-soup inputs were also compared against the reference with no differences.
+All fourteen cases match the reference. The twelve successful cases match the AST exactly. The two failure cases match the reference's failure message; Folioforge exits 1, like the reference. During development, about 3,000 randomized token-soup inputs were also compared against the reference with no differences.
 
 ## Known limitations
 

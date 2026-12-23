@@ -1,0 +1,53 @@
+%title Tidepool survey handbook
+%date 2024-05-11
+%% Checked by the May volunteers.
+
+= Survey day =
+
+Low water exposes _three_ pools, *two* ledges and one ~~sandbar~~ gully; see
+[[https://example.org/tides|the club site]] or [[#Results|the results]].
+Write H,,2,,O and m^2^ by hand; type `count --all` at the desk. :field:
+
+== Before you leave ==
+
+* Check the tide table
+  * low water at 06:40
+    * carry a lamp
+* Pack the quadrat
+
+1. Walk to the marker post
+2. Lay the quadrat
+  1. Photograph it
+  2. Count the limpets
+
+* [X] Book the boat
+* [ ] Charge the radios
+
+Quadrat:: A square frame, 0.5 m a side.
+Splash zone:: Rock wetted by spray only.
+
+== Results ==
+
+| Pool  | Limpets | Notes     |
+|-------|---------|-----------|
+| North | 14      | shaded    |
+| South | 9       | _exposed_ |
+
+{{file:limpet.png|A limpet on wet rock}}
+
+    Leave every stone as you found it.
+
+{{{python
+def density(count, area):
+    return count / area
+}}}
+
+The density is $d = n / a$, so
+
+{{$
+d = 14 / 0.25
+}}$
+
+----
+
+Fish & chips afterwards. TODO: book a table.

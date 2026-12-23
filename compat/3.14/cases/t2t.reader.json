@@ -231,7 +231,6 @@
     "feature_ids": ["t2t-reader", "malformed-input-error", "three-line-header"],
     "writer_options": ["--standalone"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected end of input"],
     "expected_warnings": []
   },

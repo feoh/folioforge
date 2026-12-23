@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink" version="5.0">
+  <info>
+    <title>Tidepool survey handbook</title>
+    <author><personname><firstname>Mara</firstname><surname>Quill</surname></personname></author>
+    <date>2024-05-11</date>
+  </info>
+  <section xml:id="survey-day">
+    <title>Survey day</title>
+    <para>Low water exposes <emphasis>three</emphasis> pools and <emphasis role="strong">two</emphasis> ledges; see <link xlink:href="https://example.org/tides">the club site</link> or <xref linkend="results"/>. Write H<subscript>2</subscript>O and m<superscript>2</superscript> by hand; type <command>count</command> or <literal>count --all</literal> at the desk.<footnote><para>The kit lives in the <emphasis>blue</emphasis> shed.</para></footnote></para>
+    <section xml:id="leave">
+      <title>Before you leave</title>
+      <itemizedlist>
+        <listitem><para>Check the tide table</para>
+          <itemizedlist><listitem><para>low water at 06:40</para></listitem></itemizedlist>
+        </listitem>
+        <listitem><para>Pack the quadrat</para></listitem>
+      </itemizedlist>
+      <orderedlist numeration="loweralpha">
+        <listitem><para>Walk to the marker post</para></listitem>
+        <listitem><para>Lay the quadrat</para>
+          <orderedlist><listitem><para>Photograph it</para></listitem><listitem><para>Count the limpets</para></listitem></orderedlist>
+        </listitem>
+      </orderedlist>
+      <variablelist>
+        <varlistentry><term>Quadrat</term><listitem><para>A square frame, 0.5 m a side.</para></listitem></varlistentry>
+      </variablelist>
+    </section>
+    <section xml:id="results">
+      <title>Results</title>
+      <table>
+        <title>Counts for May</title>
+        <tgroup cols="3">
+          <colspec align="left"/><colspec align="right"/><colspec align="center"/>
+          <thead><row><entry>Pool</entry><entry>Limpets</entry><entry>Notes</entry></row></thead>
+          <tbody>
+            <row><entry>North</entry><entry>14</entry><entry>shaded</entry></row>
+            <row><entry>South</entry><entry>9</entry><entry><emphasis>exposed</emphasis></entry></row>
+          </tbody>
+        </tgroup>
+      </table>
+      <figure xml:id="fig-limpet">
+        <title>A limpet on wet rock</title>
+        <mediaobject>
+          <imageobject><imagedata fileref="limpet.png" width="120px"/></imageobject>
+          <textobject><phrase>A limpet</phrase></textobject>
+        </mediaobject>
+      </figure>
+      <blockquote><attribution>Mara Quill</attribution><para>Leave every stone as you found it.</para></blockquote>
+      <programlisting language="python">def density(count, area):
+    return count / area</programlisting>
+      <warning><para>Watch for swell after storms.</para></warning>
+      <para>The density is <inlineequation><mathphrase>d = n / a</mathphrase></inlineequation>. <quote>Fish &amp; chips</quote> afterwards.</para>
+    </section>
+  </section>
+</article>

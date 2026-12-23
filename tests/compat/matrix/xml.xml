@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Pandoc api-version="1,23,1,2">
+  <meta>
+    <entry key="author">
+      <MetaList>
+        <MetaInlines>Mara Quill</MetaInlines>
+      </MetaList>
+    </entry>
+    <entry key="date">
+      <MetaInlines>2024-05-11</MetaInlines>
+    </entry>
+    <entry key="draft">
+      <MetaBool value="true" />
+    </entry>
+    <entry key="title">
+      <MetaInlines>Tidepool survey handbook</MetaInlines>
+    </entry>
+  </meta>
+  <blocks>
+    <Header id="survey-day" class="chapter" region="west" level="1">Survey day</Header>
+    <Para>Low <Emph>three</Emph> <Strong>two</Strong> <Strikeout>sandbar</Strikeout> <Underline>gully</Underline> <SmallCaps>tide</SmallCaps>
+    <Link href="https://example.org/tides" title="Tide club">the club</Link>, H<Subscript>2</Subscript>O m<Superscript>2</Superscript><LineBreak /><Code class="sh">count --all</Code><Note>
+      <Para>Blue shed.</Para>
+      <Para>Return it.</Para>
+    </Note> <Quoted quote-type="DoubleQuote">fish <Quoted quote-type="SingleQuote">chips</Quoted></Quoted> <Span class="term">swell</Span> <Math math-type="InlineMath">d = n / a</Math> <Cite><citations>
+      <Citation id="quill2019" mode="NormalCitation" note-num="1" hash="0">
+        <prefix>see</prefix>
+        <suffix>, p. 4</suffix>
+      </Citation>
+    </citations>[see @quill2019, p. 4]</Cite></Para>
+    <Para><Math math-type="DisplayMath">d = \frac{14}{0.25}</Math></Para>
+    <Header id="leave" level="2">Before you leave</Header>
+    <BulletList>
+      <item>
+        <Plain>Tide table</Plain>
+        <BulletList>
+          <item>
+            <Plain>06:40</Plain>
+            <BulletList>
+              <item>
+                <Plain>lamp</Plain>
+              </item>
+            </BulletList>
+          </item>
+        </BulletList>
+      </item>
+      <item>
+        <Plain>Quadrat</Plain>
+      </item>
+    </BulletList>
+    <OrderedList start="3" number-style="LowerAlpha" number-delim="OneParen">
+      <item>
+        <Para>Walk</Para>
+      </item>
+      <item>
+        <Para>Lay</Para>
+        <OrderedList start="1" number-style="Decimal" number-delim="Period">
+          <item>
+            <Plain>Photograph</Plain>
+          </item>
+          <item>
+            <Plain>Count</Plain>
+          </item>
+        </OrderedList>
+      </item>
+    </OrderedList>
+    <DefinitionList>
+      <item>
+        <term>Quadrat</term>
+        <def>
+          <Para>Square frame.</Para>
+        </def>
+      </item>
+    </DefinitionList>
+    <Table id="may">
+      <Caption>
+        <Plain>May counts</Plain>
+      </Caption>
+      <colspecs>
+        <ColSpec alignment="AlignLeft" col-width="0" />
+        <ColSpec alignment="AlignRight" col-width="0" />
+      </colspecs>
+      <TableHead>
+        <Row>
+          <Cell alignment="AlignDefault">
+            <Plain>Pool</Plain>
+          </Cell>
+          <Cell alignment="AlignDefault">
+            <Plain>Limpets</Plain>
+          </Cell>
+        </Row>
+      </TableHead>
+      <TableBody row-head-columns="0">
+        <header />
+        <body>
+          <Row>
+            <Cell alignment="AlignDefault">
+              <Plain>North</Plain>
+            </Cell>
+            <Cell alignment="AlignDefault">
+              <Plain>14</Plain>
+            </Cell>
+          </Row>
+          <Row>
+            <Cell alignment="AlignDefault">
+              <Plain>South</Plain>
+            </Cell>
+            <Cell alignment="AlignDefault">
+              <Plain><Emph>9</Emph></Plain>
+            </Cell>
+          </Row>
+        </body>
+      </TableBody>
+      <TableFoot />
+    </Table>
+    <Figure id="fig-limpet">
+      <Caption>
+        <Plain>A limpet</Plain>
+      </Caption>
+      <Plain><Image width="40%" src="limpet.png" title="Limpet">limpet</Image></Plain>
+    </Figure>
+    <BlockQuote>
+      <Para>Leave every stone.</Para>
+    </BlockQuote>
+    <CodeBlock class="python">def density(count, area):
+    return count / area</CodeBlock>
+    <LineBlock>
+      <line>Gannet Cove</line>
+      <line>  North</line>
+    </LineBlock>
+    <Div id="swell" class="warning">
+      <Para>Watch it.</Para>
+    </Div>
+    <RawBlock format="html">&lt;p&gt;raw &lt;b&gt;html&lt;/b&gt;&lt;/p&gt;</RawBlock>
+    <RawBlock format="latex">\newpage</RawBlock>
+    <HorizontalRule />
+    <Para>Café <RawInline format="html">&lt;br /&gt;</RawInline> &amp; chips.</Para>
+  </blocks>
+</Pandoc>

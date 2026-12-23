@@ -2038,7 +2038,7 @@ fn rejected_options_can_close_stdin_before_all_input_is_written() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let input = vec![b'x'; 1024 * 1024];
-    let output = run_with_stdin(&["-f", "docbook", "--tab-stop=8"], &input, &home);
+    let output = run_with_stdin(&["-f", "docbook", "--tab-stop=0"], &input, &home);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("--tab-stop"));
     fs::remove_dir_all(home).unwrap();
@@ -2574,6 +2574,31 @@ fn slide_level_is_a_noop_for_non_slide_writers() {
     assert!(baseline.status.success());
     assert!(selected.status.success());
     assert_eq!(selected.stdout, baseline.stdout);
+    fs::remove_dir_all(home).unwrap();
+}
+
+/// Statuses observed with Pandoc 3.14 for the same malformed inputs.
+#[test]
+fn unreadable_documents_exit_with_pandoc_statuses_and_no_usage_text() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (format, input, status) in [
+        ("json", &b"{"[..], 64),
+        ("native", b"[", 64),
+        ("docbook", b"<a><b></a>", 44),
+        ("docx", b"not a zip archive", 63),
+        ("odt", b"not a zip archive", 64),
+        ("ipynb", b"{", 93),
+    ] {
+        let output = run_with_stdin(&["-f", format, "-t", "html"], input, &home);
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(status), "{format}: {error}");
+        assert!(!error.contains("Usage:"), "{format}: {error}");
+        assert!(output.stdout.is_empty(), "{format}");
+    }
+    let usage = run_with_stdin(&["--no-such-option"], b"", &home);
+    assert_eq!(usage.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&usage.stderr).contains("Usage:"));
     fs::remove_dir_all(home).unwrap();
 }
 

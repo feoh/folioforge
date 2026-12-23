@@ -69,7 +69,7 @@ cargo run --locked --offline -p xtask -- compat reader dokuwiki+raw_html --pando
 | Empty list items (`Plain [Space]`; a bare `  * ` ends the list) | `dokuwiki-reader-empty-list-item` | exact |
 | Combined nested document | `dokuwiki-reader-nested-document` | exact |
 | Unterminated markup recovers as literal text | `dokuwiki-reader-unterminated-markup` | exact |
-| Truncated table row: reference aborts (exit 64); candidate reports the same position and exits 2 | `dokuwiki-reader-truncated-table` | matching error |
+| Truncated table row: reference aborts (exit 64); candidate reports the same position and exits 64 | `dokuwiki-reader-truncated-table` | matching error |
 | Independent real-world page | `dokuwiki-reader-independent` | exact |
 | `<HTML>`/`<PHP>` blocks, `<html>`/`<php>` inlines | `dokuwiki-reader-raw-blocks` | exact |
 

@@ -44,7 +44,7 @@ cargo run --locked --offline -p xtask -- compat reader t2t \
   --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-All seventeen cases match the reference AST exactly (the truncated-header case matches the reference's failure; Folioforge exits 2 rather than 64, like the other readers). During development the port was also compared with the reference on several thousand random token sequences, with and without `-s`, with no differences other than the clock-dependent macros.
+All seventeen cases match the reference AST exactly (the truncated-header case matches the reference's failure; Folioforge also exits 64). During development the port was also compared with the reference on several thousand random token sequences, with and without `-s`, with no differences other than the clock-dependent macros.
 
 ## Known limitations
 

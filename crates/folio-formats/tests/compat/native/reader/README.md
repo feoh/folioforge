@@ -22,8 +22,8 @@ Every `*.expected.json` file is the exact stdout of the official Pandoc 3.14 Lin
 | `precedence.native` | Constructor precedence: redundant parentheses, `Header (-1)`, `- 2`, hex/octal levels, an `Int` that wraps modulo 2^64, parenthesized tuple parts, no-space layout, `Citation` records in both layouts with extreme `Int`s, `Format` newtype, all decoration constructors, `ColWidth` as integer/fraction/exponent/hex/`NaN` | `native-reader-precedence` | full JSON match |
 | `east-asian.native` | Soft breaks between wide, narrow, emphasized, quoted, Hangul, fullwidth and halfwidth text, in metadata and in a note | `native-reader-east-asian-default` | full JSON match |
 | `trail-log.native` | Ordinary real-world document (see below) | `native-reader-independent` | full JSON match |
-| `empty.native` | Zero-byte input | `native-reader-empty` | Pandoc exits 64 with `couldn't read native`. Folioforge exits 2 with `couldn't read native: line 1, column 1: expected a value, found end of input` |
-| `truncated.native` | Truncated constructor: the final `Para`'s closing brackets are missing | `native-reader-truncated` | both fail with `couldn't read native` (Pandoc exit 64, Folioforge exit 2 at line 3, column 1) |
+| `empty.native` | Zero-byte input | `native-reader-empty` | Pandoc exits 64 with `couldn't read native`. Folioforge exits 64 with `couldn't read native: line 1, column 1: expected a value, found end of input` |
+| `truncated.native` | Truncated constructor: the final `Para`'s closing brackets are missing | `native-reader-truncated` | both fail with `couldn't read native` (exit 64 in both at line 3, column 1) |
 | `record-order.native` | `Citation` record with fields out of declaration order | `native-reader-record-order` | both fail with `couldn't read native` |
 | `unparenthesized-argument.native` | Ambiguous `Emph Str "x"`, where a constructor argument is not parenthesized | `native-reader-unparenthesized-argument` | both fail with `couldn't read native` |
 | `trailing-comment.native` | A complete value followed by a Haskell `--` comment (comments are not data) | `native-reader-trailing-comment` | both fail with `couldn't read native` |

@@ -202,7 +202,6 @@
     "compare_as": "json",
     "feature_ids": ["commonmark-x-reader", "malformed-yaml-error"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unterminated flow sequence"],
     "expected_warnings": []
   }

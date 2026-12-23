@@ -30,4 +30,4 @@ pandoc -f biblatex -t json NAME.bib > NAME.biblatex.expected.json
 | `malformed.bib` | A complete entry followed by one missing the comma after its key | Exit 64, `Error at "malformed.bib" (line 3, column 18):` / `unexpected 't'`; no partial output |
 | `truncated.bib` | An entry cut off inside a braced value | Exit 64, `(line 5, column 1):` / `unexpected end of input` (the reference appends a newline before parsing) |
 
-The error cases use `empty.*.expected.json` only as a placeholder `json_document`, because the runner needs a path. Folioforge exits 2 for them (`candidate_exit`), and its message contains the reference's position and `unexpected …` text; it does not repeat the file name, which the reader does not know.
+The error cases use `empty.*.expected.json` only as a placeholder `json_document`, because the runner needs a path. Folioforge exits 64 for them, and its message contains the reference's position and `unexpected …` text; it does not repeat the file name, which the reader does not know.

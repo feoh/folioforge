@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xml><records>
+<record>
+<rec-number>1</rec-number>
+<ref-type name="Journal Article">17</ref-type>
+<contributors><authors><author>Quill, Mara</author><author>Oduya, Ines</author></authors></contributors>
+<titles><title>Limpets at <style face="italic">dusk</style></title><secondary-title>Shore Notes</secondary-title></titles>
+<periodical><full-title>Shore Notes</full-title></periodical>
+<pages>11-19</pages><volume>4</volume><number>2</number>
+<keywords><keyword>limpets</keyword><keyword>tides</keyword></keywords>
+<dates><year>2019</year></dates>
+<isbn>0000-0019</isbn>
+<abstract>Counts from two ledges.</abstract>
+<urls><related-urls><url>https://example.org/dusk</url></related-urls></urls>
+<electronic-resource-num>10.5555/shore.2019.11</electronic-resource-num>
+</record>
+<record>
+<rec-number>2</rec-number>
+<ref-type name="Book">6</ref-type>
+<contributors><authors><author>Oduya, Ines</author></authors><secondary-authors><author>Vane, Tom</author></secondary-authors></contributors>
+<titles><title>Rock &amp; Water</title></titles>
+<edition>2</edition><pub-location>Gannet Cove</pub-location><publisher>Ledge Press</publisher>
+<dates><year>2021</year></dates>
+</record>
+<record>
+<rec-number>3</rec-number>
+<ref-type name="Web Page">12</ref-type>
+<titles><title>Tide club</title></titles>
+<urls><related-urls><url>https://example.org/tides</url></related-urls></urls>
+</record>
+</records></xml>

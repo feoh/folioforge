@@ -108,7 +108,6 @@
     "compare_as": "json",
     "feature_ids": ["pod-reader", "truncated-raw-block"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected"],
     "expected_warnings": []
   }

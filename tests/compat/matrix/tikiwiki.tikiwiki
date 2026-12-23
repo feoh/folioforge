@@ -1,0 +1,36 @@
+! Survey day
+
+Low water exposes ''three'' pools, __two__ ledges and one --sandbar-- gully; see
+[https://example.org/tides|the club site] or ((Results|the results)).
+Type -+count+- at the desk.
+
+!! Before you leave
+
+* Check the tide table
+** low water at 06:40
+*** carry a lamp
+* Pack the quadrat
+
+# Walk to the marker post
+# Lay the quadrat
+## Photograph it
+## Count the limpets
+
+;Quadrat:A square frame, 0.5 m a side.
+;Splash zone:Rock wetted by spray only.
+
+!! Results
+
+||Pool|Limpets|Notes
+North|14|shaded
+South|9|''exposed''||
+
+{img src="limpet.png" alt="A limpet on wet rock" desc="Limpet"}
+
+{CODE(colors=python)}
+density = count / area
+{CODE}
+
+----
+
+Fish & chips ~np~__afterwards__~/np~.

@@ -17,7 +17,7 @@
 
 As in the reference's text-input preparation, a byte-order mark and every carriage return are removed, and raw tabs are expanded to four-column stops before JSON parsing. The top level must be an array or an object with an `items` array. A repeated JSON object key keeps its first value. Non-UTF-8 input is rejected (the reference falls back to Latin-1 with a warning).
 
-Malformed input is an error, never a panic. Folioforge exits 2, where the reference exits 64, and its message contains the reference's text for the pinned cases (`Unexpected end-of-input, expecting …`, `Error in $: key "items" not found`, `Error in $[1]: parsing Map failed, …`, `expected String or Number, but encountered Boolean`). JSON nested more than 512 levels deep and rich-text markup nested more than 256 levels deep are rejected with explicit messages. The rich-text parser is linear-time even for long runs of unclosed openers.
+Malformed input is an error, never a panic. Folioforge exits 64, like the reference, and its message contains the reference's text for the pinned cases (`Unexpected end-of-input, expecting …`, `Error in $: key "items" not found`, `Error in $[1]: parsing Map failed, …`, `expected String or Number, but encountered Boolean`). JSON nested more than 512 levels deep and rich-text markup nested more than 256 levels deep are rejected with explicit messages. The rich-text parser is linear-time even for long runs of unclosed openers.
 
 ## Extensions
 

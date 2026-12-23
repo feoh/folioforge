@@ -1,0 +1,47 @@
+Tidepool survey handbook
+Mara Quill
+2024-05-11
+
+= Survey day =[survey-day]
+
+Low water exposes //three// pools, **two** ledges and one --sandbar-- __gully__; see
+[the club site https://example.org/tides] or [the results #results].
+Type ``count --all`` at the desk.
+
+== Before you leave ==
+
+- Check the tide table
+  - low water at 06:40
+    - carry a lamp
+
+
+- Pack the quadrat
+
+
++ Walk to the marker post
++ Lay the quadrat
+  + Photograph it
+  + Count the limpets
+
+
+: Quadrat
+  A square frame, 0.5 m a side.
+
+
+== Results ==[results]
+
+|| Pool  | Limpets |  Notes  |
+|  North |      14 |  shaded |
+|  South |       9 | //exposed// |
+
+[limpet.png]
+
+	Leave every stone as you found it.
+
+```
+density = count / area
+```
+
+--------------------
+
+Fish and chips afterwards.

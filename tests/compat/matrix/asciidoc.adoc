@@ -1,0 +1,57 @@
+= Tidepool survey handbook
+Mara Quill <mara@example.org>
+2024-05-11
+:description: Notes for new volunteers
+
+[#survey-day]
+== Survey day
+
+Low water exposes _three_ pools, *two* ledges and one [.line-through]#sandbar# gully; see
+https://example.org/tides[the club site] or <<results,the results>>.
+Write H~2~O and m^2^ by hand; type `count --all` at the desk.footnote:[The kit lives in the _blue_ shed.]
+
+=== Before you leave
+
+* Check the tide table
+** low water at 06:40
+*** carry a lamp
+* Pack the quadrat
+
+. Walk to the marker post
+. Lay the quadrat
+.. Photograph it
+.. Count the limpets
+
+Quadrat:: A square frame, 0.5 m a side.
+Splash zone:: Rock wetted by spray only.
+
+[#results]
+=== Results
+
+.Counts for May
+[cols="<,>,^",options="header"]
+|===
+|Pool |Limpets |Notes
+|North |14 |shaded
+|South |9 |_exposed_
+|===
+
+.Limpet
+image::limpet.png[A limpet on wet rock,width=120]
+
+[quote,Mara Quill]
+____
+Leave every stone as you found it.
+____
+
+[source,python]
+----
+def density(count, area):
+    return count / area
+----
+
+WARNING: Watch for swell after storms.
+
+'''
+
+Fish and chips afterwards.

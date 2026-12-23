@@ -216,7 +216,6 @@
     "feature_ids": ["defaults-file", "unsupported-language-option-diagnostic"],
     "writer_options": ["--defaults=defaults/lang.yaml"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["lang"],
     "expected_warnings": []
   }

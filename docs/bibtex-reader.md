@@ -27,7 +27,7 @@
 
 ## Errors
 
-A syntax error is an error, never a panic: Folioforge exits 2, where the reference exits 64, and its message contains the reference's position and token, for example `(line 3, column 18):` and `unexpected 't'` (characters are written as Haskell's `show` writes them). It does not repeat the input file name, which the reader does not know. Non-UTF-8 input is rejected.
+A syntax error is an error, never a panic: Folioforge exits 64, like the reference, and its message contains the reference's position and token, for example `(line 3, column 18):` and `unexpected 't'` (characters are written as Haskell's `show` writes them). It does not repeat the input file name, which the reader does not know. Non-UTF-8 input is rejected.
 
 ## Extensions
 

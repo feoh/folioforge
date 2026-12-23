@@ -1699,7 +1699,24 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     Ok(())
 }
 
-fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
+/// Exit status for command-line and other failures without a more specific one.
+const USAGE_FAILURE: i32 = 2;
+
+/// Pandoc 3.14's exit status when a reader rejects its input.
+fn reader_failure_status(format: &str) -> i32 {
+    match format {
+        // These readers fail only through a Haskell runtime error.
+        "haddock" | "tikiwiki" => 1,
+        "bits" | "docbook" | "endnotexml" | "fb2" | "jats" | "opml" | "xml" => 44,
+        "docx" => 63,
+        "ipynb" => 93,
+        _ => 64,
+    }
+}
+
+/// Convert as the arguments ask. `failure_status` is set when a failure has a
+/// more specific exit status than [`USAGE_FAILURE`].
+fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Result<(), String> {
     let mut cli = parse_args(args)?;
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
@@ -1708,7 +1725,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         }
         return Ok(());
     }
-    apply_defaults(&mut cli)?;
+    let defaults_exist = cli.defaults.iter().all(|path| path.exists());
+    apply_defaults(&mut cli)
+        .inspect_err(|_| *failure_status = if defaults_exist { 64 } else { 1 })?;
     let from_spec = cli
         .from
         .as_deref()
@@ -2187,7 +2206,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .reader(&from.0)
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| {
+            *failure_status = reader_failure_status(&from.0);
+            error.to_string()
+        })?;
     for (key, value) in document_metadata {
         document.metadata.insert(key, value);
     }
@@ -2579,11 +2601,15 @@ fn main() {
     let conversion = std::thread::Builder::new()
         .name("conversion".into())
         .stack_size(CONVERSION_STACK_BYTES)
-        .spawn(|| run(env::args_os().skip(1)))
+        .spawn(|| {
+            let mut failure_status = USAGE_FAILURE;
+            run(env::args_os().skip(1), &mut failure_status)
+                .map_err(|error| (error, failure_status))
+        })
         .expect("the conversion thread starts");
     match conversion.join() {
         Ok(Ok(())) => {}
-        Ok(Err(error)) => {
+        Ok(Err((error, failure_status))) => {
             if let Some(path) = error.strip_prefix("pandoc-yaml-root:") {
                 eprintln!("Error at \"{path}\" (line 1, column 1):\nexpected YAML object");
                 std::process::exit(64);
@@ -2602,8 +2628,12 @@ fn main() {
                 );
                 std::process::exit(64);
             }
-            eprintln!("folioforge: {error}\n\n{}", usage());
-            std::process::exit(2);
+            if failure_status == USAGE_FAILURE {
+                eprintln!("folioforge: {error}\n\n{}", usage());
+            } else {
+                eprintln!("folioforge: {error}");
+            }
+            std::process::exit(failure_status);
         }
         Err(panic) => std::panic::resume_unwind(panic),
     }

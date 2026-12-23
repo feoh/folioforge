@@ -1,0 +1,1093 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Mara"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Quill"
+      }
+     ]
+    }
+   ]
+  },
+  "date": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "2024-05-11"
+    }
+   ]
+  },
+  "draft": {
+   "t": "MetaBool",
+   "c": true
+  },
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Tidepool"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "survey"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "handbook"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "survey-day",
+     [
+      "chapter"
+     ],
+     [
+      [
+       "region",
+       "west"
+      ]
+     ]
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Survey"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "day"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Low"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "three"
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Strong",
+     "c": [
+      {
+       "t": "Str",
+       "c": "two"
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Strikeout",
+     "c": [
+      {
+       "t": "Str",
+       "c": "sandbar"
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Underline",
+     "c": [
+      {
+       "t": "Str",
+       "c": "gully"
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "SmallCaps",
+     "c": [
+      {
+       "t": "Str",
+       "c": "tide"
+      }
+     ]
+    },
+    {
+     "t": "SoftBreak"
+    },
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "the"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "club"
+       }
+      ],
+      [
+       "https://example.org/tides",
+       "Tide club"
+      ]
+     ]
+    },
+    {
+     "t": "Str",
+     "c": ","
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "H"
+    },
+    {
+     "t": "Subscript",
+     "c": [
+      {
+       "t": "Str",
+       "c": "2"
+      }
+     ]
+    },
+    {
+     "t": "Str",
+     "c": "O"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "m"
+    },
+    {
+     "t": "Superscript",
+     "c": [
+      {
+       "t": "Str",
+       "c": "2"
+      }
+     ]
+    },
+    {
+     "t": "LineBreak"
+    },
+    {
+     "t": "Code",
+     "c": [
+      [
+       "",
+       [
+        "sh"
+       ],
+       []
+      ],
+      "count --all"
+     ]
+    },
+    {
+     "t": "Note",
+     "c": [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Blue"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "shed."
+        }
+       ]
+      },
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Return"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "it."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Quoted",
+     "c": [
+      {
+       "t": "DoubleQuote"
+      },
+      [
+       {
+        "t": "Str",
+        "c": "fish"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Quoted",
+        "c": [
+         {
+          "t": "SingleQuote"
+         },
+         [
+          {
+           "t": "Str",
+           "c": "chips"
+          }
+         ]
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Span",
+     "c": [
+      [
+       "",
+       [
+        "term"
+       ],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "swell"
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "d = n / a"
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Cite",
+     "c": [
+      [
+       {
+        "citationId": "quill2019",
+        "citationPrefix": [
+         {
+          "t": "Str",
+          "c": "see"
+         }
+        ],
+        "citationSuffix": [
+         {
+          "t": "Str",
+          "c": ","
+         },
+         {
+          "t": "Space"
+         },
+         {
+          "t": "Str",
+          "c": "p. 4"
+         }
+        ],
+        "citationMode": {
+         "t": "NormalCitation"
+        },
+        "citationNoteNum": 1,
+        "citationHash": 0
+       }
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "[see"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "@quill2019,"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "p. 4]"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "DisplayMath"
+      },
+      "d = \\frac{14}{0.25}"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "leave",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Before"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "you"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "leave"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "BulletList",
+   "c": [
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Str",
+        "c": "Tide"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "table"
+       }
+      ]
+     },
+     {
+      "t": "BulletList",
+      "c": [
+       [
+        {
+         "t": "Plain",
+         "c": [
+          {
+           "t": "Str",
+           "c": "06:40"
+          }
+         ]
+        },
+        {
+         "t": "BulletList",
+         "c": [
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Str",
+              "c": "lamp"
+             }
+            ]
+           }
+          ]
+         ]
+        }
+       ]
+      ]
+     }
+    ],
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Str",
+        "c": "Quadrat"
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "OrderedList",
+   "c": [
+    [
+     3,
+     {
+      "t": "LowerAlpha"
+     },
+     {
+      "t": "OneParen"
+     }
+    ],
+    [
+     [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Walk"
+        }
+       ]
+      }
+     ],
+     [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Lay"
+        }
+       ]
+      },
+      {
+       "t": "OrderedList",
+       "c": [
+        [
+         1,
+         {
+          "t": "Decimal"
+         },
+         {
+          "t": "Period"
+         }
+        ],
+        [
+         [
+          {
+           "t": "Plain",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Photograph"
+            }
+           ]
+          }
+         ],
+         [
+          {
+           "t": "Plain",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Count"
+            }
+           ]
+          }
+         ]
+        ]
+       ]
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "t": "DefinitionList",
+   "c": [
+    [
+     [
+      {
+       "t": "Str",
+       "c": "Quadrat"
+      }
+     ],
+     [
+      [
+       {
+        "t": "Para",
+        "c": [
+         {
+          "t": "Str",
+          "c": "Square"
+         },
+         {
+          "t": "Space"
+         },
+         {
+          "t": "Str",
+          "c": "frame."
+         }
+        ]
+       }
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "t": "Table",
+   "c": [
+    [
+     "may",
+     [],
+     []
+    ],
+    [
+     null,
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "May"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "counts"
+        }
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      {
+       "t": "AlignLeft"
+      },
+      {
+       "t": "ColWidthDefault"
+      }
+     ],
+     [
+      {
+       "t": "AlignRight"
+      },
+      {
+       "t": "ColWidthDefault"
+      }
+     ]
+    ],
+    [
+     [
+      "",
+      [],
+      []
+     ],
+     [
+      [
+       [
+        "",
+        [],
+        []
+       ],
+       [
+        [
+         [
+          "",
+          [],
+          []
+         ],
+         {
+          "t": "AlignDefault"
+         },
+         1,
+         1,
+         [
+          {
+           "t": "Plain",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Pool"
+            }
+           ]
+          }
+         ]
+        ],
+        [
+         [
+          "",
+          [],
+          []
+         ],
+         {
+          "t": "AlignDefault"
+         },
+         1,
+         1,
+         [
+          {
+           "t": "Plain",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Limpets"
+            }
+           ]
+          }
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       "",
+       [],
+       []
+      ],
+      0,
+      [],
+      [
+       [
+        [
+         "",
+         [],
+         []
+        ],
+        [
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Str",
+              "c": "North"
+             }
+            ]
+           }
+          ]
+         ],
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Str",
+              "c": "14"
+             }
+            ]
+           }
+          ]
+         ]
+        ]
+       ],
+       [
+        [
+         "",
+         [],
+         []
+        ],
+        [
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Str",
+              "c": "South"
+             }
+            ]
+           }
+          ]
+         ],
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Emph",
+              "c": [
+               {
+                "t": "Str",
+                "c": "9"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     [
+      "",
+      [],
+      []
+     ],
+     []
+    ]
+   ]
+  },
+  {
+   "t": "Figure",
+   "c": [
+    [
+     "fig-limpet",
+     [],
+     []
+    ],
+    [
+     null,
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "A"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "limpet"
+        }
+       ]
+      }
+     ]
+    ],
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Image",
+        "c": [
+         [
+          "",
+          [],
+          [
+           [
+            "width",
+            "40%"
+           ]
+          ]
+         ],
+         [
+          {
+           "t": "Str",
+           "c": "limpet"
+          }
+         ],
+         [
+          "limpet.png",
+          "Limpet"
+         ]
+        ]
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "BlockQuote",
+   "c": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Leave"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "every"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "stone."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "python"
+     ],
+     []
+    ],
+    "def density(count, area):\n    return count / area"
+   ]
+  },
+  {
+   "t": "LineBlock",
+   "c": [
+    [
+     {
+      "t": "Str",
+      "c": "Gannet"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "Cove"
+     }
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "  North"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Div",
+   "c": [
+    [
+     "swell",
+     [
+      "warning"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "Para",
+      "c": [
+       {
+        "t": "Str",
+        "c": "Watch"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "it."
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "html",
+    "<p>raw <b>html</b></p>"
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "latex",
+    "\\newpage"
+   ]
+  },
+  {
+   "t": "HorizontalRule"
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Café"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "RawInline",
+     "c": [
+      "html",
+      "<br />"
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "&"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "chips."
+    }
+   ]
+  }
+ ]
+}
