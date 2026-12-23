@@ -34,7 +34,13 @@ impl Evaluator<'_> {
             } else {
                 1
             };
-            return self.text(&super::sort::sortable_date(date, precision));
+            let affixes = Format {
+                prefix: format.prefix.clone(),
+                suffix: format.suffix.clone(),
+                ..Format::default()
+            };
+            let digits = self.text(&super::sort::sortable_date(date, precision));
+            return self.styled(digits, &affixes);
         }
         if self.substituting {
             self.substituted.insert(element.variable.clone());

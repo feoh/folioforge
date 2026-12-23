@@ -55,7 +55,22 @@ fn process_within(
     let mut report = CiteprocReport::default();
 
     let (items, by_id) = cited_items(document, &collected, &mut report);
-    let mut processor = Processor::new(&style, &locales, budget, items, Rc::new(abbreviations))?;
+    let mut cited = HashSet::new();
+    let citations = collected.groups.iter().flat_map(|group| &group.citations);
+    let unnamed_first = citations
+        .filter(|citation| cited.insert(&citation.id))
+        .filter(|citation| citation.mode == CitationMode::SuppressAuthor)
+        .filter_map(|citation| by_id.get(&citation.id).copied())
+        .collect::<HashSet<_>>();
+    let abbreviations = Rc::new(abbreviations);
+    let mut processor = Processor::new(
+        &style,
+        &locales,
+        budget,
+        items,
+        &unnamed_first,
+        abbreviations,
+    )?;
     processor.link_citations = flag(document, "link-citations").unwrap_or(false);
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 

@@ -13,7 +13,7 @@ use super::render_names::{Identities, Identity};
 use super::sort;
 use super::style::{Area, Collapse, Display, Format, Position, Style, SubstituteRule};
 use folio_core::model::{CitationMode, Inline};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -131,12 +131,15 @@ impl Piece<'_> {
 }
 
 impl<'a> Processor<'a> {
-    /// Number the cited references and put them in bibliography order.
+    /// Number the cited references and put them in bibliography order. Those
+    /// in `unnamed_first` are cited without their authors at first, and get
+    /// their year suffixes last.
     pub(super) fn new(
         style: &'a Style,
         locales: &'a Locales,
         budget: &'a Budget,
         items: Vec<(usize, Item)>,
+        unnamed_first: &HashSet<usize>,
         abbreviations: Rc<Abbreviations>,
     ) -> Result<Self, String> {
         let explicit = |area: &super::style::Area| {
@@ -170,16 +173,24 @@ impl<'a> Processor<'a> {
             explicit_suffix_in_citation: explicit(&style.citation),
             explicit_suffix_in_bibliography: style.bibliography.as_ref().is_some_and(explicit),
         };
-        processor.sort_bibliography()?;
+        let (named, mut unnamed): (Vec<_>, Vec<_>) =
+            (0..processor.entries.len()).partition(|entry| !unnamed_first.contains(entry));
+        unnamed.reverse();
+        let cited = named.into_iter().chain(unnamed).collect::<Vec<_>>();
+        for (position, entry) in cited.iter().enumerate() {
+            processor.order[*entry] = position;
+        }
+        processor.sort_bibliography(cited)?;
         Ok(processor)
     }
 
-    fn sort_bibliography(&mut self) -> Result<(), String> {
+    /// Sort the entries, which are given in the order that year suffixes follow.
+    fn sort_bibliography(&mut self, cited: Vec<usize>) -> Result<(), String> {
         if let Some(area) = &self.style.bibliography
             && !area.sort.is_empty()
         {
             let keys = self.keys(area)?;
-            let mut sorted = (0..self.entries.len()).collect::<Vec<_>>();
+            let mut sorted = cited;
             sorted.sort_by(|left, right| sort::compare(area, &keys[*left], &keys[*right]));
             for (position, entry) in sorted.iter().enumerate() {
                 self.order[*entry] = position;
