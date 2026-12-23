@@ -6,7 +6,10 @@
     "input": "crates/folio-formats/tests/compat/native/writer/empty-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/empty-probe.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "empty-document"],
+    "feature_ids": [
+      "native-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +21,13 @@
     "input": "crates/folio-formats/tests/compat/native/writer/release-notes.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/release-notes.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "ordinary-document", "nested-blocks", "notes", "table"],
+    "feature_ids": [
+      "native-writer",
+      "ordinary-document",
+      "nested-blocks",
+      "notes",
+      "table"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +39,11 @@
     "input": "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "unicode", "control-escapes"],
+    "feature_ids": [
+      "native-writer",
+      "unicode",
+      "control-escapes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +55,11 @@
     "input": "crates/folio-formats/tests/compat/native/writer/header-full-attr-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/header-full-attr-probe.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "header", "attributes"],
+    "feature_ids": [
+      "native-writer",
+      "header",
+      "attributes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +71,11 @@
     "input": "crates/folio-formats/tests/compat/native/writer/div-full-attr-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/div-full-attr-probe.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "div", "attributes"],
+    "feature_ids": [
+      "native-writer",
+      "div",
+      "attributes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -66,7 +87,11 @@
     "input": "crates/folio-formats/tests/compat/native/writer/table-attr-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/table-attr-probe.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "table", "attributes"],
+    "feature_ids": [
+      "native-writer",
+      "table",
+      "attributes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -78,7 +103,11 @@
     "input": "crates/folio-formats/tests/compat/native/writer/table-short-note-cell-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/table-short-note-cell-probe.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "table", "nested-note"],
+    "feature_ids": [
+      "native-writer",
+      "table",
+      "nested-note"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -89,9 +118,16 @@
     "writer": "native",
     "input": "crates/folio-formats/tests/compat/native/writer/standalone-inline-title-pair-body-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/standalone-inline-title-pair-body-probe.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "text",
-    "feature_ids": ["native-writer", "standalone", "metadata", "title"],
+    "feature_ids": [
+      "native-writer",
+      "standalone",
+      "metadata",
+      "title"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -102,9 +138,15 @@
     "writer": "native",
     "input": "crates/folio-formats/tests/compat/native/writer/empty-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/empty-probe.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "text",
-    "feature_ids": ["native-writer", "standalone", "empty-document"],
+    "feature_ids": [
+      "native-writer",
+      "standalone",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -115,9 +157,16 @@
     "writer": "native",
     "input": "crates/folio-formats/tests/compat/native/writer/metadata-probe.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/metadata-probe.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "text",
-    "feature_ids": ["native-writer", "standalone", "metadata", "title"],
+    "feature_ids": [
+      "native-writer",
+      "standalone",
+      "metadata",
+      "title"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -129,7 +178,10 @@
     "input": "crates/folio-formats/tests/compat/native/writer/east-asian-line-breaks.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/east-asian-line-breaks.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "east-asian-line-breaks-enabled"],
+    "feature_ids": [
+      "native-writer",
+      "east-asian-line-breaks-enabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -141,7 +193,85 @@
     "input": "crates/folio-formats/tests/compat/native/writer/east-asian-line-breaks.json",
     "json_document": "crates/folio-formats/tests/compat/native/writer/east-asian-line-breaks.json",
     "compare_as": "text",
-    "feature_ids": ["native-writer", "east-asian-line-breaks-disabled"],
+    "feature_ids": [
+      "native-writer",
+      "east-asian-line-breaks-disabled"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "native-writer-shared-blocks",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "native-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "native-writer-shared-lists",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "native-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "native-writer-shared-tables",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "native-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "native-writer-shared-attributes",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "native-writer",
+      "attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "native-writer-shared-nested-blocks",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "native-writer",
+      "nested-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

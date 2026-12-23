@@ -558,16 +558,12 @@ fn native_writer_bounds_nesting_and_wraps_long_constructors() {
     let ordered_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[1,{"t":"LowerRoman"},{"t":"Period"}],[[{"t":"Para","c":[{"t":"Str","c":"one"}]}],[{"t":"Para","c":[{"t":"Str","c":"two"}]}]]]}]}"#;
     assert!(
         render(ordered_list)
-            .unwrap_err()
-            .contains("pinned numbering styles")
+            .unwrap()
+            .contains("( 1 , LowerRoman , Period )")
     );
 
     let definition_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"DefinitionList","c":[[[{"t":"Str","c":"term"}],[[{"t":"Plain","c":[{"t":"Str","c":"one"}]}],[{"t":"Plain","c":[{"t":"Str","c":"two"}]}]]]]}]}"#;
-    let error = render(definition_list).unwrap_err();
-    assert!(
-        error.contains("definition lists support"),
-        "unexpected rejection: {error}"
-    );
+    assert!(render(definition_list).unwrap().contains("DefinitionList"));
 
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("native").is_ok());

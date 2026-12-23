@@ -1,0 +1,1 @@
+<!DOCTYPE article [<!ENTITY foo "F <emphasis>e</emphasis> &bar;"><!ENTITY bar 'B'>]><article><para>a &foo; b</para></article>

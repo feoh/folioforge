@@ -6,7 +6,14 @@
     "input": "crates/folio-formats/tests/compat/fb2/writer/ordinary-field-journal.json",
     "json_document": "crates/folio-formats/tests/compat/fb2/writer/ordinary-field-journal.json",
     "compare_as": "xml",
-    "feature_ids": ["fb2-writer", "ordinary-field-journal", "metadata", "sections", "notes", "links"],
+    "feature_ids": [
+      "fb2-writer",
+      "ordinary-field-journal",
+      "metadata",
+      "sections",
+      "notes",
+      "links"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +25,11 @@
     "input": "crates/folio-formats/tests/compat/fb2/writer/ordinary-before-section-div.json",
     "json_document": "crates/folio-formats/tests/compat/fb2/writer/ordinary-before-section-div.json",
     "compare_as": "xml",
-    "feature_ids": ["fb2-writer", "ordinary-body", "section-div"],
+    "feature_ids": [
+      "fb2-writer",
+      "ordinary-body",
+      "section-div"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +41,13 @@
     "input": "crates/folio-formats/tests/compat/fb2/writer/cover-body-image.json",
     "json_document": "crates/folio-formats/tests/compat/fb2/writer/cover-body-image.json",
     "compare_as": "xml",
-    "feature_ids": ["fb2-writer", "coverpage", "body-image", "local-resource", "media-identity"],
+    "feature_ids": [
+      "fb2-writer",
+      "coverpage",
+      "body-image",
+      "local-resource",
+      "media-identity"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +59,11 @@
     "input": "crates/folio-formats/tests/compat/fb2/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/fb2/writer/minimal.json",
     "compare_as": "xml",
-    "feature_ids": ["fb2-writer", "minimal-document", "paragraph"],
+    "feature_ids": [
+      "fb2-writer",
+      "minimal-document",
+      "paragraph"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +75,85 @@
     "input": "crates/folio-formats/tests/compat/fb2/writer/raw-block.json",
     "json_document": "crates/folio-formats/tests/compat/fb2/writer/raw-block.json",
     "compare_as": "xml",
-    "feature_ids": ["fb2-writer", "lossy-raw-block-omission"],
+    "feature_ids": [
+      "fb2-writer",
+      "lossy-raw-block-omission"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fb2-writer-shared-blocks",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "fb2-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fb2-writer-shared-lists",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "fb2-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fb2-writer-shared-tables",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "fb2-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fb2-writer-shared-attributes",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "fb2-writer",
+      "attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fb2-writer-shared-nested-blocks",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "fb2-writer",
+      "nested-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

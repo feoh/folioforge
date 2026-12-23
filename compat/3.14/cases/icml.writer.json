@@ -6,7 +6,10 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["icml-writer", "icml-empty"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-empty"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +21,10 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/lossy-raw.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/lossy-raw.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-lossy-raw-inline"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-lossy-raw-inline"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,8 +36,14 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/table.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/table.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-tables", "icml-styles"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-tables",
+      "icml-styles"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -43,8 +55,13 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/url-collision.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/url-collision.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-hyperlink-url-ids"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-hyperlink-url-ids"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -56,8 +73,16 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/independent-probe.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/independent-probe.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-styles", "icml-links", "icml-cross-references", "icml-repeated-styles"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-styles",
+      "icml-links",
+      "icml-cross-references",
+      "icml-repeated-styles"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -69,8 +94,14 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/url-attribute.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/url-attribute.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-hyperlink-url-ids", "icml-xml-escaping"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-hyperlink-url-ids",
+      "icml-xml-escaping"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -82,8 +113,13 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/empty-heading-link.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/empty-heading-link.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-empty-heading"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-empty-heading"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -95,8 +131,14 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/nested-styles.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/nested-styles.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-styles", "icml-nested-character-styles"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-styles",
+      "icml-nested-character-styles"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -108,8 +150,90 @@
     "input": "crates/folio-formats/tests/compat/icml/writer/caption-intermediate-table.json",
     "json_document": "crates/folio-formats/tests/compat/icml/writer/caption-intermediate-table.json",
     "compare_as": "icml",
-    "feature_ids": ["icml-writer", "icml-tables", "icml-table-captions", "icml-intermediate-table-heads"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "icml-writer",
+      "icml-tables",
+      "icml-table-captions",
+      "icml-intermediate-table-heads"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-shared-blocks",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-shared-lists",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-shared-tables",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-shared-attributes",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-shared-nested-blocks",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "nested-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

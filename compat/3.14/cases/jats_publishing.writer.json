@@ -5,10 +5,18 @@
     "writer": "jats_publishing",
     "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
     "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["jats-writer", "publishing-doctype", "standalone-article"],
-    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    "feature_ids": [
+      "jats-writer",
+      "publishing-doctype",
+      "standalone-article"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   },
   {
     "id": "jats-writer-publishing-profile-probe",
@@ -17,7 +25,87 @@
     "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
     "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
     "compare_as": "text",
-    "feature_ids": ["jats-writer", "publishing-profile"],
-    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    "feature_ids": [
+      "jats-writer",
+      "publishing-profile"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-publishing-writer-shared-blocks",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-publishing-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-publishing-writer-shared-lists",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-publishing-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-publishing-writer-shared-tables",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-publishing-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-publishing-writer-shared-attributes",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-publishing-writer",
+      "attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-publishing-writer-shared-nested-blocks",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-publishing-writer",
+      "nested-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
