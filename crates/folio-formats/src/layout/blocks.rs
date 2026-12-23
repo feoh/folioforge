@@ -1,0 +1,327 @@
+//! Questions about the document model that several text writers ask.
+
+use crate::layout::{Doc, cr, space};
+use crate::registry::FormatOptions;
+use crate::writer::{OrderedListCounter, WrapMode};
+use folio_core::model::{Block, Inline, ListAttributes, ListNumberStyle, Row, Table};
+
+/// Whether no item of the list starts with a paragraph.
+pub(crate) fn is_tight_list(items: &[Vec<Block>]) -> bool {
+    items
+        .iter()
+        .all(|item| matches!(item.first(), None | Some(Block::Plain(_))))
+}
+
+/// Whether the blocks end in text that does not close its own paragraph.
+pub(crate) fn ends_with_plain(blocks: &[Block]) -> bool {
+    matches!(blocks.last(), Some(Block::Plain(_)))
+}
+
+pub(crate) fn list_markers(mut attributes: ListAttributes, count: usize) -> Vec<String> {
+    if attributes.style == ListNumberStyle::Example {
+        attributes.style = ListNumberStyle::Decimal;
+    }
+    let mut counter = OrderedListCounter::new(attributes);
+    (0..count).map(|_| counter.next_marker()).collect()
+}
+
+pub(crate) fn all_rows(table: &Table) -> impl Iterator<Item = &Row> {
+    table
+        .head
+        .rows
+        .iter()
+        .chain(body_rows(table))
+        .chain(&table.foot.rows)
+}
+
+pub(crate) fn body_rows(table: &Table) -> impl Iterator<Item = &Row> {
+    table
+        .bodies
+        .iter()
+        .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
+}
+
+/// Whether every cell holds at most one run of text without line breaks.
+pub(crate) fn has_simple_cells(table: &Table) -> bool {
+    all_rows(table)
+        .flat_map(|row| &row.cells)
+        .all(|cell| match cell.blocks.as_slice() {
+            [] => true,
+            [Block::Plain(inlines) | Block::Para(inlines)] => !contains_line_break(inlines),
+            _ => false,
+        })
+}
+
+pub(crate) fn contains_line_break(inlines: &[Inline]) -> bool {
+    inlines.iter().any(|inline| match inline {
+        Inline::LineBreak => true,
+        other => children(other).is_some_and(|inner| contains_line_break(inner)),
+    })
+}
+
+/// The inline contents of a styling, quoting, linking or grouping inline.
+pub(crate) fn children(inline: &Inline) -> Option<&Vec<Inline>> {
+    match inline {
+        Inline::Emph(inner)
+        | Inline::Underline(inner)
+        | Inline::Strong(inner)
+        | Inline::Strikeout(inner)
+        | Inline::Superscript(inner)
+        | Inline::Subscript(inner)
+        | Inline::SmallCaps(inner)
+        | Inline::Quoted(_, inner)
+        | Inline::Cite(_, inner)
+        | Inline::Link(_, inner, _)
+        | Inline::Image(_, inner, _)
+        | Inline::Span(_, inner) => Some(inner),
+        _ => None,
+    }
+}
+
+pub(crate) fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
+    match inline {
+        Inline::Emph(inner)
+        | Inline::Underline(inner)
+        | Inline::Strong(inner)
+        | Inline::Strikeout(inner)
+        | Inline::Superscript(inner)
+        | Inline::Subscript(inner)
+        | Inline::SmallCaps(inner)
+        | Inline::Quoted(_, inner)
+        | Inline::Cite(_, inner)
+        | Inline::Link(_, inner, _)
+        | Inline::Image(_, inner, _)
+        | Inline::Span(_, inner) => Some(inner),
+        _ => None,
+    }
+}
+
+/// How a source line break is laid out under the wrapping policy.
+pub(crate) fn soft_break(options: &FormatOptions) -> Doc {
+    match options.wrap {
+        WrapMode::Preserve => cr(),
+        WrapMode::Auto | WrapMode::None => space(),
+    }
+}
+
+/// The wrapping width, or `None` when lines are only broken by the document.
+pub(crate) fn wrap_columns(options: &FormatOptions) -> Option<usize> {
+    (options.wrap == WrapMode::Auto).then_some(options.columns)
+}
+
+pub(crate) fn extension(options: &FormatOptions, name: &str, default: bool) -> bool {
+    options
+        .extensions
+        .iter()
+        .rev()
+        .find(|extension| extension.name == name)
+        .map_or(default, |extension| extension.enabled)
+}
+
+pub(crate) fn trim_inlines(mut inlines: &[Inline]) -> &[Inline] {
+    let blank = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+    while let [first, rest @ ..] = inlines
+        && blank(first)
+    {
+        inlines = rest;
+    }
+    while let [rest @ .., last] = inlines
+        && blank(last)
+    {
+        inlines = rest;
+    }
+    inlines
+}
+
+/// Text with formatting, notes and markup removed.
+pub(crate) fn stringify(inlines: &[Inline]) -> String {
+    let mut out = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => out.push_str(text),
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
+            Inline::Quoted(kind, inner) => {
+                let (open, close) = match kind {
+                    folio_core::model::QuoteType::SingleQuote => ('\u{2018}', '\u{2019}'),
+                    folio_core::model::QuoteType::DoubleQuote => ('\u{201c}', '\u{201d}'),
+                };
+                out.push(open);
+                out.push_str(&stringify(inner));
+                out.push(close);
+            }
+            other => {
+                if let Some(inner) = children(other) {
+                    out.push_str(&stringify(inner));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub(crate) use crate::rst::escape_uri;
+
+/// Whether the text is an absolute URI of a registered scheme as it stands.
+pub(crate) fn is_uri(source: &str) -> bool {
+    crate::rst::is_uri(source)
+        && !source.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`\\".contains(ch))
+}
+
+/// The path without its extension.
+pub(crate) fn stem(path: &str) -> &str {
+    let name = path.rfind('/').map_or(0, |slash| slash + 1);
+    match path[name..].rfind('.') {
+        Some(dot) if dot > 0 => &path[..name + dot],
+        _ => path,
+    }
+}
+
+/// A `width` or `height` attribute.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Dimension {
+    amount: f64,
+    unit: &'static str,
+}
+
+impl Dimension {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        let digits = value
+            .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+            .unwrap_or(value.len());
+        let (number, unit) = value.split_at(digits);
+        let unit = match unit {
+            "" | "px" => "px",
+            "inch" | "in" => "in",
+            _ => ["%", "cm", "mm", "pt", "pc", "em"]
+                .into_iter()
+                .find(|known| *known == unit)?,
+        };
+        Some(Self {
+            amount: number.parse().ok()?,
+            unit,
+        })
+    }
+
+    pub(crate) fn percent(self) -> Option<f64> {
+        (self.unit == "%").then_some(self.amount)
+    }
+
+    /// The length in pixels at 96 dots per inch.
+    pub(crate) fn pixels(self) -> i64 {
+        let inches = match self.unit {
+            "px" => return self.amount as i64,
+            "cm" => self.amount / 2.54,
+            "mm" => self.amount / 25.4,
+            "pt" => self.amount / 72.0,
+            "pc" => self.amount / 6.0,
+            "em" => self.amount * 11.0 / 72.0,
+            "%" => return 0,
+            _ => self.amount,
+        };
+        (inches * 96.0).floor() as i64
+    }
+}
+
+impl std::fmt::Display for Dimension {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.unit {
+            "px" => write!(formatter, "{}px", self.amount as i64),
+            "%" => write!(formatter, "{:?}%", self.amount),
+            unit => {
+                let number = format!("{:.5}", self.amount);
+                let number = number.trim_end_matches('0').trim_end_matches('.');
+                write!(formatter, "{number}{unit}")
+            }
+        }
+    }
+}
+
+/// Whether a reader could take the start of the text for a list marker.
+pub(crate) fn begins_with_ordered_marker(source: &str) -> bool {
+    let (open, rest) = match source.strip_prefix('(') {
+        Some(rest) => (true, rest),
+        None => (false, source),
+    };
+    let label = rest
+        .find(|ch: char| !ch.is_ascii_alphanumeric() && ch != '#')
+        .map_or(rest, |end| &rest[..end]);
+    let known = !label.is_empty()
+        && (label == "#"
+            || label.chars().all(|ch| ch.is_ascii_digit())
+            || (label.len() == 1 && label.chars().all(|ch| ch.is_ascii_alphabetic()))
+            || is_roman(label));
+    if !known {
+        return false;
+    }
+    let mut after = rest[label.len()..].chars();
+    let period = match after.next() {
+        Some('.') if !open => true,
+        Some(')') => false,
+        _ => return false,
+    };
+    // An initial such as "B. Russell" needs a second space to start a list.
+    let initial = period && label.len() == 1 && label.chars().all(|ch| ch.is_ascii_uppercase());
+    after.next() == Some(' ') && (!initial || after.next() == Some(' '))
+}
+
+fn is_roman(label: &str) -> bool {
+    let upper = label.to_ascii_uppercase();
+    if label != upper && label != label.to_ascii_lowercase() {
+        return false;
+    }
+    let mut value = 0;
+    let mut previous = 0;
+    for ch in upper.chars().rev() {
+        let digit = match ch {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            'C' => 100,
+            'D' => 500,
+            'M' => 1000,
+            _ => return false,
+        };
+        value += if digit < previous { -digit } else { digit };
+        previous = previous.max(digit);
+    }
+    crate::writer::roman(value) == upper
+}
+
+/// The contents of a formatted inline without the spaces at its edges, and
+/// whether each edge had one to print outside the markup.
+pub(crate) fn split_edge_spaces(inner: &[Inline]) -> (bool, &[Inline], bool) {
+    let trimmed = trim_inlines(inner);
+    if trimmed.len() == inner.len() {
+        return (false, trimmed, false);
+    }
+    (
+        inner.first() == Some(&Inline::Space),
+        trimmed,
+        inner.last() == Some(&Inline::Space),
+    )
+}
+
+/// The text of a leading task-list box, as `(done, rest)`.
+pub(crate) fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
+    match inlines {
+        [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☐" => Some((false, rest)),
+        [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☒" => Some((true, rest)),
+        _ => None,
+    }
+}
+
+/// Unicode punctuation (general category P), as opposed to symbols.
+pub(crate) fn is_punctuation(ch: char) -> bool {
+    match ch {
+        '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~' => false,
+        '\u{2044}' | '\u{2052}' | '\u{ff04}' | '\u{ff0b}' | '\u{ff1c}'..='\u{ff1e}' => false,
+        _ if ch.is_ascii() => ch.is_ascii_punctuation(),
+        '\u{a1}' | '\u{a7}' | '\u{ab}' | '\u{b6}' | '\u{b7}' | '\u{bb}' | '\u{bf}' => true,
+        '\u{2010}'..='\u{2027}' | '\u{2030}'..='\u{205e}' => true,
+        '\u{3001}'..='\u{3003}' | '\u{3008}'..='\u{3011}' | '\u{3014}'..='\u{301f}' => true,
+        '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}' => true,
+        '\u{ff3b}'..='\u{ff3d}' | '\u{ff5b}' | '\u{ff5d}' | '\u{ff5f}'..='\u{ff65}' => true,
+        _ => false,
+    }
+}

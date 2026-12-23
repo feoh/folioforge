@@ -5,6 +5,7 @@
 mod reader;
 
 pub use reader::{MAX_EXPANDED_BYTES, RstReader};
+pub(crate) use reader::{escape_uri, is_uri};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
