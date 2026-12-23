@@ -129,8 +129,18 @@ impl Default for NumberedLists {
 }
 
 impl NumberedLists {
-    /// Open a list and return the number its items refer to.
+    /// Open a list and return the number its items refer to. Example lists
+    /// all continue the first one.
     pub(super) fn start(&mut self, marker: Marker) -> usize {
+        let is_example = |marker: &Marker| {
+            matches!(marker, Marker::Number(attributes)
+                if attributes.style == ListNumberStyle::Example)
+        };
+        if is_example(&marker)
+            && let Some(first) = self.0.iter().position(is_example)
+        {
+            return FIRST_NUMBER + first;
+        }
         self.0.push(marker);
         FIRST_NUMBER + self.0.len() - 1
     }

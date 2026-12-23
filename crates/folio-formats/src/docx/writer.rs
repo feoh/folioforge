@@ -56,6 +56,7 @@ impl Writer for DocxWriter {
 #[derive(Clone, Debug, Default)]
 struct RunFormat {
     style: Option<String>,
+    east_asian: bool,
     bold: bool,
     italic: bool,
     small_caps: bool,
@@ -72,6 +73,9 @@ impl RunFormat {
         let mut xml = String::new();
         if let Some(style) = &self.style {
             xml.push_str(&format!("<w:rStyle w:val=\"{}\" />", escape(style)));
+        }
+        if self.east_asian {
+            xml.push_str("<w:rFonts w:hint=\"eastAsia\" />");
         }
         if self.bold {
             xml.push_str("<w:b /><w:bCs />");
@@ -105,6 +109,32 @@ impl RunFormat {
         xml
     }
 
+    /// Runs of text in a `tag` element. Words with ideographs stand apart so
+    /// that Word sets them in the East Asian font.
+    fn text_runs(&self, tag: &str, text: &str) -> String {
+        let mut output = String::new();
+        for (index, part) in text
+            .split('\u{ad}')
+            .filter(|part| !part.is_empty())
+            .enumerate()
+        {
+            if index > 0 || text.starts_with('\u{ad}') {
+                output.push_str(&self.run("<w:softHyphen />"));
+            }
+            for (east_asian, piece) in split_east_asian_words(part) {
+                let format = Self {
+                    east_asian,
+                    ..self.clone()
+                };
+                output.push_str(&format.run(&format!(
+                    "<w:{tag} xml:space=\"preserve\">{}</w:{tag}>",
+                    escape(piece)
+                )));
+            }
+        }
+        output
+    }
+
     fn run(&self, content: &str) -> String {
         let properties = self.to_xml();
         if properties.is_empty() {
@@ -113,6 +143,44 @@ impl RunFormat {
             format!("<w:r><w:rPr>{properties}</w:rPr>{content}</w:r>")
         }
     }
+}
+
+fn is_east_asian(character: char) -> bool {
+    matches!(
+        character,
+        '\u{4e00}'..='\u{a4cf}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{fe10}'..='\u{fe1f}'
+            | '\u{fe30}'..='\u{fe6f}'
+            | '\u{ff00}'..='\u{ffee}'
+            | '\u{1b000}'..='\u{1b16f}'
+            | '\u{20000}'..='\u{2a6df}'
+            | '\u{2a700}'..='\u{2ebef}'
+            | '\u{2f800}'..='\u{2fa1f}'
+            | '\u{30000}'..='\u{3134f}'
+    )
+}
+
+/// Split text around the words that have East Asian characters.
+fn split_east_asian_words(text: &str) -> Vec<(bool, &str)> {
+    let mut pieces = Vec::new();
+    let mut plain_start = 0;
+    let mut position = 0;
+    for word in text.split_inclusive(char::is_whitespace) {
+        let trimmed = word.trim_end();
+        if trimmed.contains(is_east_asian) {
+            if plain_start < position {
+                pieces.push((false, &text[plain_start..position]));
+            }
+            plain_start = position + trimmed.len();
+            pieces.push((true, trimmed));
+        }
+        position += word.len();
+    }
+    if plain_start < text.len() {
+        pieces.push((false, &text[plain_start..]));
+    }
+    pieces
 }
 
 /// How an item's paragraphs take part in its list.
@@ -131,6 +199,9 @@ struct BlockFormat {
     list: Option<ListPlace>,
     in_table: bool,
     hanging: bool,
+    /// Space between bibliography lines and entries, in twentieths of a point.
+    line_spacing: Option<i64>,
+    entry_spacing: Option<i64>,
 }
 
 struct DocumentWriter<'a> {
@@ -250,6 +321,16 @@ impl DocumentWriter<'_> {
             Some(true) => xml.push_str("<w:bidi />"),
             Some(false) => xml.push_str("<w:bidi w:val=\"0\" />"),
             None => {}
+        }
+        if format.line_spacing.is_some() || format.entry_spacing.is_some() {
+            xml.push_str("<w:spacing");
+            if let Some(line) = format.line_spacing {
+                xml.push_str(&format!(" w:line=\"{line}\" w:lineRule=\"auto\""));
+            }
+            if let Some(after) = format.entry_spacing {
+                xml.push_str(&format!(" w:after=\"{after}\""));
+            }
+            xml.push_str(" />");
         }
         if format.hanging {
             xml.push_str("<w:ind w:left=\"720\" w:hanging=\"720\" />");
@@ -658,7 +739,18 @@ impl DocumentWriter<'_> {
         }
         if attr.identifier == "refs" {
             inner.style = Some(self.paragraph_style("Bibliography"));
-            inner.hanging = attr.classes.iter().any(|class| class == "hanging-indent");
+        }
+        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+        if attr.identifier == "refs" || has_class("csl-bib-body") {
+            let spacing = |name, above: f64| {
+                attribute(attr, name)
+                    .and_then(|value| value.parse::<f64>().ok())
+                    .filter(|lines| *lines > above && lines.is_finite())
+                    .map(|lines| (lines * 240.0).round() as i64)
+            };
+            inner.hanging = has_class("hanging-indent");
+            inner.line_spacing = spacing("line-spacing", 1.0);
+            inner.entry_spacing = spacing("entry-spacing", 0.0);
         }
         // The name of a Div that is one section belongs on its heading.
         let named_heading = match children.first() {
@@ -705,6 +797,9 @@ impl DocumentWriter<'_> {
                 style: Some(self.character_style(style)),
                 ..surrounding
             };
+            if style == VERBATIM {
+                return format.text_runs("t", text);
+            }
             format.run(&format!(
                 "<w:t xml:space=\"preserve\">{}</w:t>",
                 escape(text)

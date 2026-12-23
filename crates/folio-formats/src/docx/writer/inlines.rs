@@ -45,14 +45,7 @@ impl DocumentWriter<'_> {
     }
 
     fn text(&self, text: &str, run: &RunFormat) -> String {
-        if text.is_empty() {
-            return String::new();
-        }
-        let tag = if self.in_deletion { "delText" } else { "t" };
-        run.run(&format!(
-            "<w:{tag} xml:space=\"preserve\">{}</w:{tag}>",
-            escape(text)
-        ))
+        run.text_runs(if self.in_deletion { "delText" } else { "t" }, text)
     }
 
     fn inline(&mut self, inline: &Inline, run: &RunFormat, output: &mut String) {

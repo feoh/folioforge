@@ -432,7 +432,7 @@ impl<'a> ContentWriter<'a> {
             Block::BlockQuote(blocks) => {
                 self.first_paragraph = true;
                 let outer = self.quote_level;
-                self.quote_level = outer.max(1);
+                self.quote_level += 1;
                 let quote = self.quotation(blocks);
                 self.quote_level = outer;
                 quote
@@ -673,11 +673,14 @@ impl<'a> ContentWriter<'a> {
             };
             let content = self.inlines(term)?;
             parts.push(self.paragraph(&format!("Definition_20_Term{tight}"), content));
+            let outer = self.quote_level;
+            self.quote_level = outer.max(1);
             for definition in definitions {
-                parts.push(
-                    self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition)?,
-                );
+                let blocks =
+                    self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition);
+                parts.push(blocks?);
             }
+            self.quote_level = outer;
         }
         Ok(vcat(parts))
     }

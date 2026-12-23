@@ -730,7 +730,7 @@ impl Parts {
                 section.write(&mut out);
             }
         }
-        out.push_str("</office:document>\n");
+        out.push_str("</office:document>");
         Ok(out)
     }
 }
@@ -898,7 +898,7 @@ impl StyleSheet {
                 Event::Text(text) => (
                     text.decode()
                         .map_err(|error| malformed(error.to_string()))?
-                        .into_owned(),
+                        .replace('\'', "&#39;"),
                     false,
                     None,
                 ),
@@ -937,10 +937,13 @@ impl StyleSheet {
                 (2, Some(Ok(section))) if is_element => {
                     section.pieces.push(Piece::Element { name, xml });
                 }
-                (2, Some(Ok(section))) if matches!(event, Event::End(_)) => {
+                (2.., Some(Ok(section))) if matches!(event, Event::End(_)) => {
                     if let Some(Piece::Element { xml: open, .. }) = section.pieces.last_mut() {
                         // An element left without content closes itself.
-                        if open.ends_with('>') && !open.ends_with("/>") && !open[1..].contains('<')
+                        let tag = open.rfind('<').map_or("", |start| &open[start..]);
+                        if !tag.starts_with("</")
+                            && !tag.ends_with("/>")
+                            && tag.find('>') == Some(tag.len().saturating_sub(1))
                         {
                             open.truncate(open.len() - 1);
                             open.push_str(" />");

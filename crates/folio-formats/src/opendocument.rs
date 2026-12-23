@@ -82,7 +82,10 @@ impl Writer for FodtWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let output = parts::build(document, options, context, true)?.flatten()?;
+        let mut output = parts::build(document, options, context, true)?.flatten()?;
+        if !crate::template::is_wanted(options) {
+            output.push('\n');
+        }
         sink.write_main(output.as_bytes())
             .map_err(|error| fail(format!("write fodt: {error}")))
     }

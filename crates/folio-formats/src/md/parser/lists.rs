@@ -261,7 +261,7 @@ impl Parser<'_> {
             return false;
         }
         // Inside an item, `1984. ...` is more likely prose than a list.
-        if self.in_list_item && number != 1 && style != ListNumberStyle::Example {
+        if self.in_list_item && number != 1 {
             return false;
         }
         let mut items = Vec::new();
