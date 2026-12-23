@@ -2,7 +2,7 @@
 
 use super::markup::has_markup;
 use super::style::Format;
-use folio_core::model::Inline;
+use folio_core::model::{Citation, Inline};
 use std::cell::Cell;
 
 /// Units of work for one run, a few seconds' worth. 3,000 references cited
@@ -154,8 +154,11 @@ pub(super) fn weight(inlines: &[Inline]) -> u64 {
         Inline::Link(_, children, target) => {
             (target.url.len() + target.title.len()) as u64 * TEXT + weight(children)
         }
-        Inline::Quoted(_, children) | Inline::Cite(_, children) | Inline::Image(_, children, _) => {
-            weight(children)
+        Inline::Quoted(_, children) | Inline::Image(_, children, _) => weight(children),
+        Inline::Cite(citations, children) => {
+            let affixes =
+                |citation: &Citation| INLINE + weight(&citation.prefix) + weight(&citation.suffix);
+            weight(children) + citations.iter().map(affixes).sum::<u64>()
         }
         other => super::output::children(other).map_or(0, |children| weight(children)),
     };

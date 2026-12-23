@@ -8,7 +8,7 @@ use super::locale::Locales;
 use super::locator::Locator;
 use super::number;
 use super::output::{Node, Tag};
-use super::render_names::{Identity, Person};
+use super::render_names::Identity;
 use super::style::{
     Area, Branch, Condition, Element, Format, Kind, Label, Match, NameOptions, Names, NumberForm,
     Plural, Position, Style, TermForm,
@@ -76,6 +76,15 @@ pub(super) fn is_english(item: &Item) -> Option<bool> {
     Some(language.starts_with("en"))
 }
 
+/// What tells references apart.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Compared {
+    /// All text of a citation.
+    Text,
+    /// The same, but of names only who they are, not how the list ends.
+    Names,
+}
+
 pub(super) struct Evaluator<'a> {
     pub(super) style: &'a Style,
     pub(super) locales: &'a Locales,
@@ -87,9 +96,12 @@ pub(super) struct Evaluator<'a> {
     pub(super) names: NameOptions,
     /// Name options of the sort key that is rendered.
     pub(super) sort_names: NameOptions,
+    /// Whether a sort key is a variable with names rather than a macro.
+    pub(super) sorts_variable: bool,
     pub(super) links: bool,
-    /// Leave out the term that stands for further names.
-    pub(super) names_only: bool,
+    /// Whether the output only serves to tell references apart. Text case
+    /// does not do that.
+    pub(super) comparing: Option<Compared>,
     /// Whether the area shows the year suffix with a variable of its own.
     pub(super) explicit_year_suffix: bool,
     pub(super) year_suffix_done: bool,
@@ -101,9 +113,13 @@ pub(super) struct Evaluator<'a> {
     /// The names element whose substitutes are evaluated.
     pub(super) inherited_names: Option<Rc<Names>>,
     /// Everyone named so far.
-    pub(super) people: Vec<Person>,
-    /// How often each of them was named.
-    pub(super) named: HashMap<usize, usize>,
+    pub(super) people: Vec<Rc<Identity>>,
+    /// Where in `people` each list of names starts.
+    pub(super) lists: Vec<usize>,
+    /// Everyone in the first list of names, shown or not.
+    pub(super) listed: Vec<usize>,
+    /// The variable that holds that list.
+    pub(super) listed_as: String,
     /// Whether any list of names was cut short.
     pub(super) truncated: bool,
     called: usize,
@@ -166,8 +182,9 @@ impl<'a> Evaluator<'a> {
             mode,
             names: area.names.clone(),
             sort_names: NameOptions::default(),
+            sorts_variable: false,
             links: false,
-            names_only: false,
+            comparing: None,
             explicit_year_suffix: false,
             year_suffix_done: false,
             substituted: HashSet::new(),
@@ -175,7 +192,9 @@ impl<'a> Evaluator<'a> {
             substituting: false,
             inherited_names: None,
             people: Vec::new(),
-            named: HashMap::new(),
+            lists: Vec::new(),
+            listed: Vec::new(),
+            listed_as: String::new(),
             truncated: false,
             called: 0,
             filled: 0,
@@ -275,9 +294,8 @@ impl<'a> Evaluator<'a> {
                     node = Node::Empty;
                 }
                 (self.called, self.filled) = (outer, outer_filled);
-                if called || !node.is_empty() {
-                    self.count(!node.is_empty());
-                }
+                // A macro that asks for no variable never empties a group.
+                self.count(!called || !node.is_empty());
                 self.styled(node, format)
             }
             Kind::Term { name, form, plural } => {
@@ -290,9 +308,11 @@ impl<'a> Evaluator<'a> {
                 {
                     let suffix = self.year_suffix();
                     self.year_suffix_done = !suffix.is_empty();
-                    node = Node::Join(String::new(), vec![node.tagged(Tag::Year), suffix]);
+                    // An abbreviation such as "n.d." needs no space.
+                    let space = if text.ends_with('.') { "" } else { " " };
+                    node = Node::Join(space.into(), vec![node.tagged(Tag::Year), suffix]);
                 }
-                self.styled(node, format)
+                self.styled_term(node, format)
             }
             Kind::Value(text) => self.styled(self.text(text), format),
             Kind::Number { variable, form } => self.number(variable, *form, format),
@@ -310,6 +330,15 @@ impl<'a> Evaluator<'a> {
 
     /// Apply text case and periods, then the rest of the formatting.
     pub(super) fn styled(&self, node: Node, format: &Format) -> Node {
+        self.styled_as(node, format, self.entry.english)
+    }
+
+    /// The same for terms, which take title case in every language.
+    fn styled_term(&self, node: Node, format: &Format) -> Node {
+        self.styled_as(node, format, true)
+    }
+
+    fn styled_as(&self, node: Node, format: &Format, english: bool) -> Node {
         if node.is_empty() {
             return Node::Empty;
         }
@@ -317,11 +346,11 @@ impl<'a> Evaluator<'a> {
             return node.formatted(format, self.budget);
         }
         let mut node = node;
-        self.recase(&mut node, format);
+        self.recase(&mut node, format, english);
         node.formatted(format, self.budget)
     }
 
-    fn recase(&self, node: &mut Node, format: &Format) {
+    fn recase(&self, node: &mut Node, format: &Format, english: bool) {
         if !self.budget.spend_each(node.size(), LOOK) {
             *node = Node::Empty;
             return;
@@ -337,11 +366,11 @@ impl<'a> Evaluator<'a> {
                 | Node::Format(_, child)
                 | Node::Link(_, child)
                 | Node::NoCase(child) => {
-                    self.recase(child, format);
+                    self.recase(child, format, english);
                 }
                 Node::Join(_, children) => {
                     for child in children {
-                        self.recase(child, format);
+                        self.recase(child, format, english);
                     }
                 }
                 Node::Empty | Node::Text(_) => {}
@@ -355,8 +384,8 @@ impl<'a> Evaluator<'a> {
         if format.strip_periods {
             strip_periods(&mut inlines);
         }
-        if let Some(case) = format.text_case {
-            inlines = text_case::apply(case, inlines, self.entry.english);
+        if let Some(case) = format.text_case.filter(|_| self.comparing.is_none()) {
+            inlines = text_case::apply(case, inlines, english);
         }
         *node = Node::Text(inlines);
     }
@@ -542,7 +571,7 @@ impl<'a> Evaluator<'a> {
         }
         let mut node = node;
         if !node.is_empty() && (format.text_case.is_some() || format.strip_periods) {
-            self.recase(&mut node, format);
+            self.recase(&mut node, format, self.entry.english);
         }
         if name == "title" {
             return node.tagged(Tag::Title).formatted(format, self.budget);
@@ -700,7 +729,7 @@ impl<'a> Evaluator<'a> {
             .locales
             .text(term, label.form, plural)
             .unwrap_or_default();
-        self.styled(self.text(text), &label.format)
+        self.styled_term(self.text(text), &label.format)
     }
 
     pub(super) fn term(&self, name: &str, form: TermForm) -> &str {

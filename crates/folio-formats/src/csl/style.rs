@@ -21,7 +21,7 @@ pub(super) fn text_with_parts(source: &Xml) -> usize {
     attribute_text(source) + parts.map(text_with_parts).sum::<usize>()
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Format {
     pub(super) italic: Option<bool>,
     pub(super) bold: Option<bool>,
@@ -356,6 +356,9 @@ pub(super) struct SortKey {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Area {
     pub(super) names: NameOptions,
+    /// The same for names inside a sort key, which settings of the whole style
+    /// do not apply to.
+    pub(super) sort_names: NameOptions,
     pub(super) sort: Vec<SortKey>,
     pub(super) format: Format,
     pub(super) children: Vec<Element>,
@@ -415,6 +418,8 @@ pub(super) enum PageRange {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Style {
     pub(super) is_note: bool,
+    /// Whether later citations of a reference may look different.
+    pub(super) varies_by_position: bool,
     pub(super) default_locale: Option<String>,
     pub(super) demote: DemoteParticle,
     pub(super) initialize_with_hyphen: bool,
@@ -456,6 +461,9 @@ pub(super) fn parse(source: &str) -> Result<Parsed, String> {
     let outer_text = attribute_text(root);
     let mut style = Style {
         is_note: root.value("class") == "note",
+        varies_by_position: [" position=", "et-al-subsequent-"]
+            .iter()
+            .any(|attribute| source.contains(attribute)),
         default_locale: root.attribute("default-locale").map(str::to_owned),
         demote: match root.value("demote-non-dropping-particle") {
             "never" => DemoteParticle::Never,
@@ -536,8 +544,10 @@ fn area(source: &Xml, outer: &NameOptions) -> Result<Area, String> {
             });
         }
     }
+    let own = name_options(source, true);
     Ok(Area {
-        names: name_options(source, true).or(outer),
+        names: own.or(outer),
+        sort_names: own,
         sort,
         format: format(layout),
         children: elements(layout)?,

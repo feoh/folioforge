@@ -18,12 +18,13 @@ printf '[@alpha; @beta; @alpha]\n\n[@missing]\n' | /tmp/pandoc-3.14/bin/pandoc -
 
 ## `citations/`
 
-Written by Folioforge contributors for `tests/citations.rs`: documents with their own references, and the CSL styles `notes.csl`, `numbers.csl` and `full-names.csl`. The expected files are the output of the pinned Pandoc 3.14 binary, run in that directory:
+Written by Folioforge contributors for `tests/citations.rs`: documents with their own references, and the CSL styles `notes.csl`, `numbers.csl`, `full-names.csl` and `collapse.csl`. The expected files are the output of the pinned Pandoc 3.14 binary, run in that directory:
 
 - `X.chicago.html`: `pandoc -f markdown -t html --wrap=none -C X.md`
 - `X.notes.html`: the same with `--csl=notes.csl`
 - `X.numbers.html`: the same with `--csl=numbers -M link-citations -M 'reference-section-title=Works cited'`
 - `X.full-names.html`: the same as `X.chicago.html` with `--csl=full-names.csl`
+- `collapse.collapse.html`: the same with `--csl=collapse.csl`
 - `grouping.numbers.native`: `pandoc -f markdown -t native -C --csl=numbers.csl grouping.md`
 - `latex.natbib.tex` and `latex.biblatex.tex`: `pandoc -f markdown -t latex --natbib latex.md` and the same with `--biblatex`
 

@@ -46,7 +46,7 @@ pub(super) fn label(item: &Item) -> Option<String> {
         .date("issued")
         .and_then(|date| date.parts.first()?.first().copied())
     {
-        label.push_str(&format!("{:02}", year.unsigned_abs() % 100));
+        label.push_str(&format!("{:02}", year.rem_euclid(100)));
     }
     (!label.is_empty()).then_some(label)
 }

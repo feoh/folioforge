@@ -2,7 +2,7 @@
 //! by a CSL style without any network access.
 
 use super::Abbreviations;
-use super::budget::Budget;
+use super::budget::{self, Budget};
 use super::evaluate::Cite;
 use super::item::{self, Item};
 use super::locale::Locales;
@@ -50,26 +50,53 @@ fn process_within(
         .or_else(|| style.default_locale.clone())
         .unwrap_or_else(|| "en-US".into());
     let locales = Locales::select(&style.locales, &language)?;
-    let mut collected = Collected::default();
+    let mut collected = Collected {
+        groups: Vec::new(),
+        nocite: Vec::new(),
+        note: 0,
+        budget,
+    };
     collected.document(document);
+    budget.check()?;
     let mut report = CiteprocReport::default();
 
     let (items, by_id) = cited_items(document, &collected, &mut report);
-    let mut processor = Processor::new(&style, &locales, budget, items, Rc::new(abbreviations))?;
+    let mut cited = HashSet::new();
+    let citations = collected.groups.iter().flat_map(|group| &group.citations);
+    let unnamed_first = citations
+        .filter(|citation| cited.insert(&citation.id))
+        .filter(|citation| citation.mode == CitationMode::SuppressAuthor)
+        .filter_map(|citation| by_id.get(&citation.id).copied())
+        .collect::<HashSet<_>>();
+    let abbreviations = Rc::new(abbreviations);
+    let mut processor = Processor::new(
+        &style,
+        &locales,
+        budget,
+        items,
+        &unnamed_first,
+        abbreviations,
+    )?;
     processor.link_citations = flag(document, "link-citations").unwrap_or(false);
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 
     let words = locales.locator_words();
     let near = style.citation_options.near_note_distance;
     let groups = positioned(&collected.groups, &by_id, &words, near);
-    // References that only `nocite` names are compared as if cited once.
-    let all = (0..processor.entries.len()).map(|entry| (entry, Position::First));
-    let uses = groups
-        .iter()
-        .flatten()
-        .filter_map(|item| Some((item.entry?, item.cite.position)))
-        .chain(all)
+    for (group, items) in collected.groups.iter().zip(&groups) {
+        for entry in items.iter().filter_map(|item| item.entry) {
+            processor.first_notes[entry].get_or_insert(group.note);
+        }
+    }
+    let entries = 0..processor.entries.len();
+    let mut uses = entries
+        .clone()
+        .map(|entry| (entry, Position::First))
         .collect::<Vec<_>>();
+    if style.varies_by_position {
+        // Later citations have to differ too, even where there are none.
+        uses.extend(entries.map(|entry| (entry, Position::Subsequent)));
+    }
     processor.disambiguate(&uses)?;
     let mut rendered = Vec::with_capacity(groups.len());
     for group in &groups {
@@ -86,7 +113,8 @@ fn process_within(
     if flag(document, "suppress-bibliography") != Some(true) {
         let entries = processor.bibliography()?;
         if style.bibliography.is_some() {
-            place_bibliography(document, &style, entries);
+            place_bibliography(document, &style, entries, budget);
+            budget.check()?;
         }
     }
     let mut seen = HashSet::new();
@@ -194,6 +222,17 @@ enum Place {
     WholeNote,
 }
 
+impl Place {
+    /// The place of inlines inside others.
+    fn inside(self) -> Self {
+        if self == Self::Text {
+            Self::Text
+        } else {
+            Self::Note
+        }
+    }
+}
+
 /// Something done to every citation in document order.
 trait Visitor {
     fn enter_note(&mut self) {}
@@ -208,6 +247,8 @@ trait Visitor {
     );
 
     fn list(&mut self, _inlines: &mut Vec<Inline>) {}
+
+    fn division(&mut self, _attr: &mut Attr, _children: &mut Vec<Block>) {}
 
     fn meta(&mut self, value: &mut MetaValue) {
         match value {
@@ -237,12 +278,7 @@ trait Visitor {
                 | Inline::Link(_, children, _)
                 | Inline::Image(_, children, _)
                 | Inline::Span(_, children) => {
-                    let place = if place == Place::Text {
-                        Place::Text
-                    } else {
-                        Place::Note
-                    };
-                    self.inlines(children, place);
+                    self.inlines(children, place.inside());
                 }
                 Inline::Note(blocks) => {
                     self.enter_note();
@@ -289,8 +325,10 @@ trait Visitor {
                         self.inlines(line, place);
                     }
                 }
-                Block::BlockQuote(children) | Block::Div(_, children) => {
+                Block::BlockQuote(children) => self.blocks(children, place),
+                Block::Div(attr, children) => {
                     self.blocks(children, place);
+                    self.division(attr, children);
                 }
                 Block::Figure(_, caption, children) => {
                     self.caption(caption, place);
@@ -325,14 +363,14 @@ trait Visitor {
 }
 
 /// The citations of a document, numbered by the notes they are or would be in.
-#[derive(Default)]
-struct Collected {
+struct Collected<'a> {
     groups: Vec<Group>,
     nocite: Vec<String>,
     note: i64,
+    budget: &'a Budget,
 }
 
-impl Collected {
+impl Collected<'_> {
     fn document(&mut self, document: &mut Document) {
         for (key, value) in &mut document.metadata {
             let cited = self.groups.len();
@@ -349,7 +387,7 @@ impl Collected {
     }
 }
 
-impl Visitor for Collected {
+impl Visitor for Collected<'_> {
     fn enter_note(&mut self) {
         self.note += 1;
     }
@@ -361,51 +399,33 @@ impl Visitor for Collected {
         place: Place,
         _last: bool,
     ) {
-        self.note += count_notes(citations);
-        let nested = nested_citations(citations);
         if place == Place::Text {
-            self.note += 1 + i64::try_from(nested.len()).unwrap_or(0);
+            self.note += 1;
         }
+        let index = self.groups.len();
+        self.groups.push(Group {
+            citations: Vec::new(),
+            note: 0,
+        });
         for citation in citations.iter_mut() {
+            self.inlines(&mut citation.prefix, place);
+            self.inlines(&mut citation.suffix, place);
             citation.note_number = self.note;
         }
-        for (citations, _) in nested_citations_mut(citations) {
-            for citation in citations {
-                citation.note_number = self.note;
-            }
+        // Citations inside others are copied with each of them.
+        let affixes = |citation: &Citation| {
+            budget::weight(&citation.prefix) + budget::weight(&citation.suffix)
+        };
+        if !self.budget.hold(citations.iter().map(affixes).sum()) {
+            return;
         }
-        self.groups.push(Group {
+        self.groups[index] = Group {
             citations: citations.clone(),
-            note: self.note,
-        });
-        for citations in nested {
-            self.groups.push(Group {
-                citations,
-                note: self.note,
-            });
-        }
+            note: citations
+                .first()
+                .map_or(self.note, |first| first.note_number),
+        };
     }
-}
-
-fn affixes(citations: &[Citation]) -> impl Iterator<Item = &Inline> {
-    citations
-        .iter()
-        .flat_map(|citation| citation.prefix.iter().chain(&citation.suffix))
-}
-
-fn count_notes(citations: &[Citation]) -> i64 {
-    let notes = affixes(citations).filter(|inline| matches!(inline, Inline::Note(_)));
-    i64::try_from(notes.count()).unwrap_or(i64::MAX / 2)
-}
-
-/// Citations written inside the prefix or suffix of others.
-fn nested_citations(citations: &[Citation]) -> Vec<Vec<Citation>> {
-    affixes(citations)
-        .filter_map(|inline| match inline {
-            Inline::Cite(nested, _) => Some(nested.clone()),
-            _ => None,
-        })
-        .collect()
 }
 
 /// Keys that `nocite` gives as text, such as `@key`.
@@ -528,7 +548,11 @@ impl Placer<'_> {
             drop_final_period(&mut body);
         }
         let mut content = author;
-        if !content.is_empty() && !body.is_empty() {
+        if body.is_empty() {
+            content.push(Inline::Span(Attr::empty(), Vec::new()));
+            return content;
+        }
+        if !content.is_empty() {
             if output::first_character(&body) != Some('(') {
                 content.push(Inline::Str(",".into()));
             }
@@ -547,19 +571,19 @@ impl Visitor for Placer<'_> {
         place: Place,
         last: bool,
     ) {
+        // Pandoc shows a citation inside the affix of another in its place.
+        // The text of the outer one goes to the first inside it, and so on.
+        for citation in citations.iter_mut() {
+            self.inlines(&mut citation.prefix, place);
+            self.inlines(&mut citation.suffix, place);
+        }
         let Some(mut rendered) = self.rendered.next() else {
             return;
         };
-        let mut mode = citations.first().map(|citation| citation.mode);
-        // Pandoc shows a citation inside the text of another in its place.
-        // The text of the outer one goes to the first inside it, and so on.
-        for (citations, content) in nested_citations_mut(citations) {
-            if let Some(inner) = self.rendered.next() {
-                let outer = std::mem::replace(&mut rendered, inner);
-                *content = joined(outer);
-                mode = citations.first().map(|citation| citation.mode);
-            }
+        if self.is_note {
+            drop_spaces_before_notes(&mut rendered.body);
         }
+        let mode = citations.first().map(|citation| citation.mode);
         let author_in_text = mode == Some(CitationMode::AuthorInText);
         *content = match place {
             _ if !self.is_note => joined(rendered),
@@ -576,10 +600,8 @@ impl Visitor for Placer<'_> {
             Place::Text => {
                 let RenderedCitation { author, mut body } = rendered;
                 let mut content = author;
-                if !body.is_empty() || !content.is_empty() {
-                    text_case::capitalize_first(&mut body);
-                    content.push(Inline::Note(vec![Block::Para(body)]));
-                }
+                text_case::capitalize_first(&mut body);
+                content.push(Inline::Note(vec![Block::Para(body)]));
                 content
             }
         };
@@ -590,16 +612,18 @@ impl Visitor for Placer<'_> {
     }
 }
 
-fn nested_citations_mut(
-    citations: &mut [Citation],
-) -> impl Iterator<Item = (&mut Vec<Citation>, &mut Vec<Inline>)> {
-    citations
-        .iter_mut()
-        .flat_map(|citation| citation.prefix.iter_mut().chain(&mut citation.suffix))
-        .filter_map(|inline| match inline {
-            Inline::Cite(nested, content) => Some((nested, content)),
-            _ => None,
-        })
+/// A footnote at the end of a citation, or before punctuation in it, follows
+/// the text without a space.
+fn drop_spaces_before_notes(inlines: &mut Vec<Inline>) {
+    for index in (1..inlines.len()).rev() {
+        let ends = match inlines.get(index + 1) {
+            Some(Inline::Str(text)) => text.starts_with(is_punctuation),
+            next => next.is_none(),
+        };
+        if ends && matches!(inlines[index], Inline::Note(_)) && is_space(&inlines[index - 1]) {
+            inlines.remove(index - 1);
+        }
+    }
 }
 
 /// The author, if apart, and the rest of a citation in running text.
@@ -748,10 +772,45 @@ fn ends_with_punctuation(inlines: &[Inline]) -> bool {
         .is_some_and(|character| matches!(character, '.' | ',' | '?' | '!' | ';' | ':'))
 }
 
+/// Puts the bibliography into every division that the document sets aside for
+/// it.
+struct Filler<'a> {
+    classes: Vec<String>,
+    key_values: Vec<(String, String)>,
+    entries: Vec<Block>,
+    /// Budget units for a copy of the entries.
+    weight: u64,
+    budget: &'a Budget,
+    filled: bool,
+}
+
+impl Visitor for Filler<'_> {
+    fn cite(&mut self, _: &mut Vec<Citation>, _: &mut Vec<Inline>, _: Place, _: bool) {}
+
+    fn division(&mut self, attr: &mut Attr, children: &mut Vec<Block>) {
+        // The input files of `--file-scope` have prefixes on identifiers.
+        if attr.identifier != "refs" && !attr.identifier.ends_with("__refs") {
+            return;
+        }
+        self.filled = true;
+        if !self.budget.hold(self.weight) {
+            return;
+        }
+        for class in &self.classes {
+            if !attr.classes.contains(class) {
+                attr.classes.push(class.clone());
+            }
+        }
+        attr.key_values.extend(self.key_values.iter().cloned());
+        children.extend(self.entries.iter().cloned());
+    }
+}
+
 fn place_bibliography(
     document: &mut Document,
     style: &Style,
     entries: Vec<super::processor::RenderedEntry>,
+    budget: &Budget,
 ) {
     let options = &style.bibliography_options;
     let mut classes = vec!["references".to_owned(), "csl-bib-body".to_owned()];
@@ -770,6 +829,8 @@ fn place_bibliography(
             key_values.push((name.to_owned(), spacing.to_string()));
         }
     }
+    let weights = entries.iter().map(|entry| budget::weight(&entry.inlines));
+    let weight = weights.sum::<u64>() + (entries.len() * size_of::<Block>() * 2) as u64;
     let content = entries
         .into_iter()
         .map(|entry| {
@@ -803,18 +864,26 @@ fn place_bibliography(
             title,
         )
     });
-    if let Some((attr, children)) = find_references(&mut document.blocks) {
-        for class in classes {
-            if !attr.classes.contains(&class) {
-                attr.classes.push(class);
-            }
-        }
-        attr.key_values.extend(key_values);
-        children.extend(heading);
-        children.extend(content);
+    if content.is_empty() {
         return;
     }
-    if content.is_empty() {
+    let mut filler = Filler {
+        classes,
+        key_values,
+        entries: content,
+        weight,
+        budget,
+        filled: false,
+    };
+    filler.blocks(&mut document.blocks, Place::Text);
+    let Filler {
+        classes,
+        key_values,
+        entries: content,
+        filled,
+        ..
+    } = filler;
+    if filled {
         return;
     }
     match heading {
@@ -835,31 +904,6 @@ fn place_bibliography(
         },
         content,
     ));
-}
-
-fn is_references(block: &Block) -> bool {
-    match block {
-        Block::Div(attr, children) => {
-            attr.identifier == "refs" || children.iter().any(is_references)
-        }
-        Block::BlockQuote(children) => children.iter().any(is_references),
-        _ => false,
-    }
-}
-
-/// The division that the document sets aside for the bibliography.
-fn find_references(blocks: &mut [Block]) -> Option<(&mut Attr, &mut Vec<Block>)> {
-    match blocks.iter_mut().find(|block| is_references(block))? {
-        Block::Div(attr, children) => {
-            if attr.identifier == "refs" {
-                Some((attr, children))
-            } else {
-                find_references(children)
-            }
-        }
-        Block::BlockQuote(children) => find_references(children),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

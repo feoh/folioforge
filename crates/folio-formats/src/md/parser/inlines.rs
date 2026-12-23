@@ -1227,8 +1227,7 @@ impl Parser<'_> {
         self.source.pos = end;
         // A bracketed locator or further citations may follow the key.
         let open = self.skip_spaces_newline(end);
-        if mode == CitationMode::AuthorInText
-            && text[open..].starts_with('[')
+        if text[open..].starts_with('[')
             && note_label(&text[open..]).is_none()
             && let Some(close) = self.matching_bracket(open)
             && !self.is_link_tail(close + 1)
@@ -1238,23 +1237,26 @@ impl Parser<'_> {
             let (suffix, rest) = split_first_citation(body);
             let has_link = self.find_known_link(body);
             if !has_link && !bare.is_empty() {
-                let starts_with_citation = bare.starts_with('@') || bare.starts_with("-@");
-                if starts_with_citation {
-                    if let Some(more) = self.citation_list(body, number) {
-                        citations.extend(more);
-                    }
-                } else {
+                let saved = self.checkpoint();
+                let more = self.citation_list(body).or_else(|| {
+                    self.restore(saved);
                     let suffix = sequence::trim(self.nested_inlines(suffix.to_owned()));
+                    let more = match rest {
+                        Some(rest) => self.citation_list(rest)?,
+                        None => Vec::new(),
+                    };
                     citations[0].suffix = suffix;
-                    if let Some(rest) = rest
-                        && let Some(more) = self.citation_list(rest, number)
-                    {
+                    Some(more)
+                });
+                match more {
+                    Some(more) => {
                         citations.extend(more);
+                        sequence::push(&mut fallback, Inline::Space);
+                        sequence::extend(&mut fallback, text_inlines(&text[open..=close]));
+                        self.source.pos = close + 1;
                     }
+                    None => self.restore(saved),
                 }
-                sequence::push(&mut fallback, Inline::Space);
-                sequence::extend(&mut fallback, text_inlines(&text[open..=close]));
-                self.source.pos = close + 1;
             }
         }
         sequence::push(out, Inline::Cite(citations, fallback));
@@ -1286,8 +1288,7 @@ impl Parser<'_> {
         }
         let saved = self.checkpoint();
         self.note_number += i64::from(!self.in_inline_note);
-        let number = self.note_number;
-        let Some(citations) = self.citation_list(body, number) else {
+        let Some(citations) = self.citation_list(body) else {
             self.restore(saved);
             return false;
         };
@@ -1300,7 +1301,7 @@ impl Parser<'_> {
     }
 
     /// `prefix @key suffix; ...`; every part must contain a key.
-    fn citation_list(&mut self, body: &str, number: i64) -> Option<Vec<Citation>> {
+    fn citation_list(&mut self, body: &str) -> Option<Vec<Citation>> {
         let mut citations = Vec::new();
         for part in split_citations(body) {
             let (at, suppressed) = self.find_key(part)?;
@@ -1311,6 +1312,7 @@ impl Parser<'_> {
             };
             let prefix = part[..at - usize::from(suppressed)].to_owned();
             let (id, end) = self.nested(part.to_owned(), |parser| parser.citation_key(at + 1))?;
+            let prefix = sequence::trim(self.nested_inlines(prefix));
             let suffix = part[end..].to_owned();
             let spaced = suffix.starts_with(scan::is_space);
             let mut suffix_inlines = self.nested_inlines(suffix);
@@ -1321,18 +1323,29 @@ impl Parser<'_> {
             citations.push(Citation {
                 id,
                 mode,
-                prefix: sequence::trim(self.nested_inlines(prefix)),
+                prefix,
                 suffix: suffix_inlines,
-                note_number: number,
+                // Notes and citations in the affixes count first.
+                note_number: self.note_number,
                 hash: 0,
             });
         }
         (!citations.is_empty()).then_some(citations)
     }
 
-    /// First `@key` that starts a word: its offset, and whether `-` precedes.
+    /// First `@key` outside brackets that starts a word: its offset, and
+    /// whether `-` precedes.
     fn find_key(&self, part: &str) -> Option<(usize, bool)> {
+        let mut depth = 0i32;
+        let mut looked = 0;
         part.match_indices('@').find_map(|(at, _)| {
+            for bracket in part[looked..at].bytes() {
+                depth += i32::from(bracket == b'[') - i32::from(bracket == b']');
+            }
+            looked = at;
+            if depth > 0 {
+                return None;
+            }
             let suppressed = part[..at].ends_with('-');
             let before = part[..at - usize::from(suppressed)].chars().next_back();
             let next = part[at + 1..].chars().next()?;

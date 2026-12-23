@@ -4,15 +4,16 @@ use super::Abbreviations;
 use super::budget::{self, Budget};
 use super::collation::CollationKey;
 use super::disambiguate::Disambiguation;
-use super::evaluate::{Cite, Entry, Evaluator, Mode, identifier_url, is_english};
+use super::evaluate::{Cite, Compared, Entry, Evaluator, Mode, identifier_url, is_english};
 use super::item::Item;
 use super::locale::{self, Locales};
+use super::markup::push_inline;
 use super::output::{self, Node, Tag, append, link, span};
-use super::render_names::{Identities, Person};
+use super::render_names::{Identities, Identity};
 use super::sort;
 use super::style::{Area, Collapse, Display, Format, Position, Style, SubstituteRule};
 use folio_core::model::{CitationMode, Inline};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -51,6 +52,8 @@ pub(super) struct Processor<'a> {
     pub(super) order: Vec<usize>,
     /// Entries in the order that the bibliography lists them.
     listed: Vec<usize>,
+    /// The note that cites each entry first, if another cites it again.
+    pub(super) first_notes: Vec<Option<i64>>,
     pub(super) link_citations: bool,
     pub(super) link_bibliography: bool,
     pub(super) warnings: Vec<String>,
@@ -61,23 +64,55 @@ pub(super) struct Processor<'a> {
 }
 
 /// Who a citation names.
-struct Named {
-    people: Vec<Person>,
+pub(super) struct Named {
+    pub(super) people: Vec<Rc<Identity>>,
+    /// Where in `people` each list of names starts.
+    pub(super) lists: Vec<usize>,
+    /// Everyone in the first list of names, shown or not.
+    listed: Vec<usize>,
+    /// The variable that holds that list.
+    listed_as: String,
     truncated: bool,
     warnings: Vec<String>,
+}
+
+/// What else keeps the same names apart.
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct Look {
+    truncated: bool,
+    /// Whether a change of case leaves the names alone.
+    fixed_case: bool,
+    english: bool,
+    /// The variable that the names are from.
+    variable: String,
+}
+
+/// What the items of a group have in common.
+#[derive(Clone, Eq, Hash, PartialEq)]
+enum GroupKey {
+    /// All people in the list that is named first, shown or not.
+    People(Vec<usize>),
+    /// The names that are shown and who they belong to.
+    Shown(String, Vec<usize>, Look),
+    /// Text that stands in for names, before any change of case.
+    Substitute(String),
+    /// The text apart from the year, where nothing stands in for names.
+    Text(String),
 }
 
 /// A citation item on its way into the citation.
 struct Piece<'i> {
     item: &'i CitationItem,
     node: Node,
-    /// Names as text, for grouping.
-    names: String,
+    /// Any of these groups the item with others. Items with neither names nor
+    /// a year stay apart.
+    groups: Vec<GroupKey>,
     /// The year, for collapsing suffixes.
     year: String,
-    /// The people that the citation names, and whether it leaves some out.
-    people: (Vec<usize>, bool),
+    /// The citation number, if the citation shows it.
     number: Option<usize>,
+    /// Whether the style shows nothing at all for the item.
+    unprinted: bool,
 }
 
 impl Piece<'_> {
@@ -85,8 +120,12 @@ impl Piece<'_> {
         self.node.find(Tag::Locator).is_none()
     }
 
+    fn is_affixed(&self) -> bool {
+        !(self.item.prefix.is_empty() && self.item.suffix.is_empty())
+    }
+
     fn is_blank(&self) -> bool {
-        self.node.is_empty() && self.item.prefix.is_empty() && self.item.suffix.is_empty()
+        self.node.is_empty() && !self.is_affixed()
     }
 
     /// Whether this is only the author of an author-in-text citation.
@@ -96,12 +135,15 @@ impl Piece<'_> {
 }
 
 impl<'a> Processor<'a> {
-    /// Number the cited references and put them in bibliography order.
+    /// Number the cited references and put them in bibliography order. Those
+    /// in `unnamed_first` are cited without their authors at first, and get
+    /// their year suffixes last.
     pub(super) fn new(
         style: &'a Style,
         locales: &'a Locales,
         budget: &'a Budget,
         items: Vec<(usize, Item)>,
+        unnamed_first: &HashSet<usize>,
         abbreviations: Rc<Abbreviations>,
     ) -> Result<Self, String> {
         let explicit = |area: &super::style::Area| {
@@ -113,12 +155,13 @@ impl<'a> Processor<'a> {
             locales,
             budget,
             order: (0..items.len()).collect(),
+            first_notes: vec![None; items.len()],
             listed: (0..items.len()).collect(),
             entries: items
                 .into_iter()
                 .enumerate()
                 .map(|(index, (source, item))| Entry {
-                    identities: identities.of(&item),
+                    identities: identities.of(&item, style.initialize_with_hyphen),
                     english: is_english(&item).unwrap_or_else(|| locales.is_english()),
                     item,
                     source,
@@ -134,16 +177,29 @@ impl<'a> Processor<'a> {
             explicit_suffix_in_citation: explicit(&style.citation),
             explicit_suffix_in_bibliography: style.bibliography.as_ref().is_some_and(explicit),
         };
-        processor.sort_bibliography()?;
+        let (named, mut unnamed): (Vec<_>, Vec<_>) =
+            (0..processor.entries.len()).partition(|entry| {
+                let item = &processor.entries[*entry];
+                let nameless =
+                    item.identities.is_empty() && !item.item.variables.contains_key("title");
+                nameless || !unnamed_first.contains(entry)
+            });
+        unnamed.reverse();
+        let cited = named.into_iter().chain(unnamed).collect::<Vec<_>>();
+        for (position, entry) in cited.iter().enumerate() {
+            processor.order[*entry] = position;
+        }
+        processor.sort_bibliography(cited)?;
         Ok(processor)
     }
 
-    fn sort_bibliography(&mut self) -> Result<(), String> {
+    /// Sort the entries, which are given in the order that year suffixes follow.
+    fn sort_bibliography(&mut self, cited: Vec<usize>) -> Result<(), String> {
         if let Some(area) = &self.style.bibliography
             && !area.sort.is_empty()
         {
             let keys = self.keys(area)?;
-            let mut sorted = (0..self.entries.len()).collect::<Vec<_>>();
+            let mut sorted = cited;
             sorted.sort_by(|left, right| sort::compare(area, &keys[*left], &keys[*right]));
             for (position, entry) in sorted.iter().enumerate() {
                 self.order[*entry] = position;
@@ -176,7 +232,7 @@ impl<'a> Processor<'a> {
         &self,
         entry: usize,
         cite: &Cite,
-        names_only: bool,
+        comparing: Option<Compared>,
     ) -> Result<(Node, Named), String> {
         let area = &self.style.citation;
         let mut evaluator = Evaluator::new(
@@ -189,7 +245,7 @@ impl<'a> Processor<'a> {
             area,
         );
         evaluator.links = self.link_bibliography;
-        evaluator.names_only = names_only;
+        evaluator.comparing = comparing;
         evaluator.explicit_year_suffix = self.explicit_suffix_in_citation;
         let nodes = evaluator.sequence(&area.children);
         self.budget.check()?;
@@ -199,6 +255,9 @@ impl<'a> Processor<'a> {
                 Node::Join(String::new(), nodes),
                 Named {
                     people: evaluator.people,
+                    lists: evaluator.lists,
+                    listed: evaluator.listed,
+                    listed_as: evaluator.listed_as,
                     truncated: evaluator.truncated,
                     warnings: evaluator.warnings,
                 },
@@ -211,25 +270,26 @@ impl<'a> Processor<'a> {
         &self,
         entry: usize,
         position: Position,
-        names_only: bool,
-    ) -> Result<(String, Vec<Person>), String> {
+        compared: Compared,
+    ) -> Result<(String, Named), String> {
         let cite = Cite {
             position,
+            first_note: self.first_notes[entry].filter(|_| position != Position::First),
             ..Cite::default()
         };
         let held = self.budget.held();
-        let (node, named) = self.evaluate_citation(entry, &cite, names_only)?;
+        let (node, named) = self.evaluate_citation(entry, &cite, Some(compared))?;
         // Leaving names out counts even where the style does not show it.
-        let mark = if named.truncated && !names_only {
+        let mark = if named.truncated && compared == Compared::Text {
             "\u{1}"
         } else {
             ""
         };
-        let text = node.plain(self.budget) + mark;
+        let text = output::text_without_marks(&node.render(self.budget)) + mark;
         self.budget.check()?;
-        let people = named.people.len() * (size_of::<Person>() + size_of::<usize>());
+        let people = (named.people.len() + named.lists.len()) * 2 * size_of::<usize>();
         self.budget.release(held, (text.len() + people) as u64);
-        Ok((text, named.people))
+        Ok((text, named))
     }
 
     pub(super) fn citation(&mut self, items: &[CitationItem]) -> Result<RenderedCitation, String> {
@@ -249,16 +309,44 @@ impl<'a> Processor<'a> {
         for item in items {
             // Every item takes delimiters and affixes of the layout.
             budget.copy(self.style.citation.text);
+            budget.inlines(&item.prefix);
+            budget.inlines(&item.suffix);
             budget.check()?;
-            let mut people = (Vec::new(), false);
+            let mut groups = Vec::new();
             let (node, number) = match item.entry {
                 Some(entry) => {
                     keys.push(Rc::clone(&self.citation_keys[entry]));
-                    let (node, named) = self.evaluate_citation(entry, &item.cite, false)?;
+                    let (node, named) = self.evaluate_citation(entry, &item.cite, None)?;
                     self.warnings.extend(named.warnings);
-                    let ids = named.people.iter().map(|person| person.identity.id);
-                    people = (ids.collect(), named.truncated);
-                    (node, Some(self.entries[entry].number))
+                    if let Some(names) = node.find(Tag::Names) {
+                        let count = count_names(names);
+                        let people = named.people.iter().take(count);
+                        let ids = people.map(|person| person.id).collect();
+                        if count > 0 {
+                            groups.push(GroupKey::People(named.listed));
+                            let look = Look {
+                                truncated: named.truncated,
+                                fixed_case: names.has_fixed_case(),
+                                english: self.entries[entry].english,
+                                variable: named.listed_as,
+                            };
+                            groups.push(GroupKey::Shown(plain(names), ids, look));
+                        } else {
+                            let compared = Some(Compared::Text);
+                            let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;
+                            let text = raw.find(Tag::Names).map(plain).unwrap_or_default();
+                            groups.push(GroupKey::Substitute(text));
+                        }
+                    } else if node.find(Tag::Year).is_some() {
+                        let mut rest = node.clone();
+                        for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
+                            rest.take(tag);
+                        }
+                        groups.push(GroupKey::Text(plain(&rest)));
+                    }
+                    let number = node.find(Tag::CitationNumber);
+                    let number = number.map(|_| self.entries[entry].number);
+                    (node, number)
                 }
                 None => {
                     keys.push(vec![None; self.style.citation.sort.len()].into());
@@ -268,9 +356,9 @@ impl<'a> Processor<'a> {
             };
             pieces.push(Piece {
                 item,
-                names: node.leading_names().map(plain).unwrap_or_default(),
+                groups,
                 year: String::new(),
-                people,
+                unprinted: node.is_empty(),
                 node,
                 number,
             });
@@ -280,18 +368,23 @@ impl<'a> Processor<'a> {
             match piece.item.mode {
                 CitationMode::NormalCitation => {}
                 CitationMode::SuppressAuthor => {
-                    piece.node.take_leading_names();
+                    piece.node.take(Tag::Names);
                 }
                 CitationMode::AuthorInText => {
                     let whole = piece.node.clone();
-                    let names = piece.node.take_leading_names().unwrap_or_default();
+                    let names = piece.node.take(Tag::Names).unwrap_or_default();
                     let names = match piece.item.entry {
                         // "Ibid." names nobody, but the text still does.
-                        Some(entry) if names.is_empty() => {
+                        Some(entry)
+                            if names.is_empty() && piece.item.cite.position != Position::First =>
+                        {
                             piece.node = whole.clone();
-                            let first = Cite::default();
-                            let mut first = self.evaluate_citation(entry, &first, false)?.0;
-                            first.take_leading_names().unwrap_or_default()
+                            let later = Cite {
+                                position: Position::Subsequent,
+                                ..piece.item.cite.clone()
+                            };
+                            let mut later = self.evaluate_citation(entry, &later, None)?.0;
+                            later.take(Tag::Names).unwrap_or_default()
                         }
                         _ => names,
                     };
@@ -303,13 +396,11 @@ impl<'a> Processor<'a> {
                     }
                 }
             }
-            piece.year = piece.node.find(Tag::Year).map(plain).unwrap_or_default();
-            if piece.names.is_empty() {
-                let mut rest = piece.node.clone();
-                for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
-                    rest.take(tag);
-                }
-                piece.names = plain(&rest);
+            let entry = piece.item.entry.map(|entry| &self.entries[entry]);
+            let issued = entry.and_then(|entry| entry.item.date("issued"));
+            if let Some((year, issued)) = piece.node.find(Tag::Year).zip(issued) {
+                // A span of time is not the same as the year it is in.
+                piece.year = format!("{}/{}", plain(year), issued.parts.len());
             }
         }
         let sorts = !self.style.citation.sort.is_empty() && pieces.len() > 1;
@@ -320,10 +411,10 @@ impl<'a> Processor<'a> {
             let name = Piece {
                 node: names,
                 item: pieces[0].item,
-                names: pieces[0].names.clone(),
+                groups: pieces[0].groups.clone(),
                 year: String::new(),
-                people: pieces[0].people.clone(),
                 number: None,
+                unprinted: false,
             };
             let mut name_keys = keys[0].to_vec();
             name_keys
@@ -344,30 +435,35 @@ impl<'a> Processor<'a> {
                 author.clear();
             }
         }
-        for chunk in &mut chunks {
-            chunk.retain(|piece| self.link_citations || !piece.is_blank());
-        }
-        chunks.retain(|chunk| !chunk.is_empty());
-        if author.is_empty() && chunks.iter().flatten().all(|piece| piece.node.is_empty()) {
+        if author.is_empty() && chunks.iter().flatten().all(|piece| piece.unprinted) {
             let ids = items
                 .iter()
                 .map(|item| item.id.as_str())
                 .collect::<Vec<_>>();
             self.warnings
                 .push(format!("Citation with no printed form: {}", ids.join(",")));
-            return Ok(RenderedCitation {
-                author,
-                body: Vec::new(),
-            });
         }
+        for chunk in &mut chunks {
+            chunk.retain(|piece| self.is_shown(piece));
+        }
+        chunks.retain(|chunk| !chunk.is_empty());
         let mut body = Vec::new();
-        for chunk in chunks {
+        let options = &self.style.citation_options;
+        let layout = &self.style.citation.format.delimiter;
+        // The author is an item of its own to collapsed citation numbers.
+        if !author.is_empty()
+            && !self.style.is_note
+            && options.collapse == Some(Collapse::CitationNumber)
+        {
+            body = output::style_text(layout);
+        }
+        let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
+        let by_year = options.collapse == Some(Collapse::Year);
+        for (index, chunk) in chunks.into_iter().enumerate() {
             let chunk = self.join_pieces(chunk);
-            if !body.is_empty() && !chunk.is_empty() {
-                append(
-                    &mut body,
-                    output::style_text(&self.style.citation.format.delimiter),
-                );
+            if index > 0 && !chunk.is_empty() {
+                let delimiter = if by_year { after } else { layout };
+                append(&mut body, output::style_text(delimiter));
             }
             append(&mut body, chunk);
         }
@@ -390,23 +486,25 @@ impl<'a> Processor<'a> {
         })
     }
 
-    /// Sort the items. One with a prefix or suffix stays where it is and
-    /// divides those around it.
+    /// Divide the items where one has a prefix or suffix, and sort those
+    /// without. One with only a prefix leads the items after it.
     fn sorted_chunks<'i>(&self, pieces: Vec<(Piece<'i>, Keys)>) -> Vec<Vec<Piece<'i>>> {
         let area = &self.style.citation;
         let mut chunks: Vec<Vec<_>> = Vec::new();
         let mut open = false;
         for (piece, keys) in pieces {
-            let affixed =
-                !piece.is_name() && !(piece.item.prefix.is_empty() && piece.item.suffix.is_empty());
+            let affixed = !piece.is_name() && piece.is_affixed();
+            let ends = !piece.is_name() && !piece.item.suffix.is_empty();
             match chunks.last_mut() {
                 Some(chunk) if open && !affixed => chunk.push((piece, keys)),
                 _ => chunks.push(vec![(piece, keys)]),
             }
-            open = !affixed;
+            open = !ends;
         }
         for chunk in &mut chunks {
-            chunk.sort_by(|(_, left), (_, right)| sort::compare(area, left, right));
+            let (first, _) = &chunk[0];
+            let fixed = usize::from(!first.is_name() && first.is_affixed());
+            chunk[fixed..].sort_by(|(_, left), (_, right)| sort::compare(area, left, right));
         }
         chunks
             .into_iter()
@@ -457,9 +555,10 @@ impl<'a> Processor<'a> {
         let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
         let groups = grouped(pieces);
         let mut previous_size = 0;
+        let by_year = options.collapse == Some(Collapse::Year);
         for mut group in groups {
             if previous_size > 0 {
-                let delimiter = if previous_size > 1 && collapse {
+                let delimiter = if by_year || (previous_size > 1 && collapse) {
                     after
                 } else {
                     layout
@@ -469,8 +568,13 @@ impl<'a> Processor<'a> {
             previous_size = group.len();
             if collapse {
                 for piece in group.iter_mut().skip(1).filter(|piece| !piece.is_name()) {
-                    piece.node.take_leading_names();
+                    piece.node.take_all_names();
                 }
+                let mut position = 0;
+                group.retain(|piece| {
+                    position += 1;
+                    position == 1 || self.is_shown(piece)
+                });
             }
             let runs = self.suffix_runs(&group);
             let suffixes = matches!(
@@ -512,9 +616,8 @@ impl<'a> Processor<'a> {
             match runs.last_mut() {
                 Some(run)
                     if collapse
-                        && group[run.start].year == piece.year
-                        && self.year_suffix(&group[run.start]).is_some()
-                        && self.year_suffix(piece).is_some() =>
+                        && !group[run.start].is_name()
+                        && group[run.start].year == piece.year =>
                 {
                     run.end = index + 1;
                 }
@@ -552,18 +655,26 @@ impl<'a> Processor<'a> {
             }
             let delimiter = if end > index { "–" } else { delimiter };
             let end = if end > index { end } else { index };
-            append(output, output::style_text(delimiter));
             let piece = &mut group[end];
-            piece.node.take_leading_names();
-            piece.node.take(Tag::Year);
-            append(output, self.finished(piece));
+            piece.node.take_all_names();
+            if !piece.year.is_empty() {
+                piece.node.take(Tag::Year);
+            }
+            if self.is_shown(piece) {
+                append(output, output::style_text(delimiter));
+                append(output, self.finished(piece));
+            }
             index = end + 1;
         }
     }
 
+    /// A citation whose names are left out still links to its reference.
+    fn is_shown(&self, piece: &Piece<'_>) -> bool {
+        !piece.is_blank() || (self.link_citations && !piece.unprinted)
+    }
+
     fn linked(&self, piece: &Piece<'_>, inlines: Vec<Inline>) -> Vec<Inline> {
-        // A citation without output still links to its reference.
-        if self.link_citations {
+        if self.link_citations && !piece.unprinted {
             vec![link(&format!("#ref-{}", piece.item.id), inlines)]
         } else {
             inlines
@@ -579,7 +690,7 @@ impl<'a> Processor<'a> {
         }
         let core = self.linked(piece, core);
         let mut output = piece.item.prefix.clone();
-        if !output.is_empty() && !core.is_empty() {
+        if !output.is_empty() {
             append(&mut output, vec![Inline::Space]);
         }
         append(&mut output, core);
@@ -629,23 +740,37 @@ impl<'a> Processor<'a> {
                 ));
             }
             let parts = nodes.iter().filter(|node| !node.is_empty()).count();
+            let address = if self.link_bibliography {
+                unshown_address(&nodes, &entry.item)
+            } else {
+                None
+            };
+            let title = nodes.iter_mut().find_map(|node| node.find_mut(Tag::Title));
+            let address = match (address, title) {
+                (Some(address), Some(title)) => {
+                    *title = Node::Link(address, Box::new(std::mem::take(title)));
+                    None
+                }
+                (address, _) => address,
+            };
             if let Some(substitute) = &options.subsequent_author_substitute {
                 match nodes.iter_mut().find_map(|node| node.find_mut(Tag::Names)) {
                     Some(target) => {
                         let count = count_names(target);
                         let people = evaluator.people.iter().take(count);
-                        let names = people.map(|person| person.identity.id).collect();
+                        let names = people.map(|person| person.id).collect();
                         let text = target.plain(budget);
                         budget.texts(1 + count, substitute);
                         budget.check()?;
-                        let rule = options.substitute_rule;
+                        // An entry that is all link keeps its names.
+                        let rule = address.is_none().then_some(options.substitute_rule);
                         substitute_names(target, text, names, &mut before, substitute, rule);
                     }
                     None => before = Repeated::default(),
                 }
             }
-            if self.link_bibliography {
-                link_title(&mut nodes, &entry.item, options.second_field_align);
+            if let Some(address) = address {
+                link_entry(&mut nodes, address, options.second_field_align, budget);
             }
             let format = &area.format;
             let inlines = if options.second_field_align {
@@ -723,8 +848,9 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
     };
     let mut margin = output::style_text(&format.prefix);
     append(&mut margin, first.render(budget));
+    let left = output::last_character(&margin);
     append(&mut margin, vec![Inline::Space]);
-    let body = Node::Join(format.delimiter.clone(), rest)
+    let mut body = Node::Join(format.delimiter.clone(), rest)
         .formatted(
             &Format {
                 prefix: String::new(),
@@ -733,11 +859,14 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
             budget,
         )
         .render(budget);
+    output::meet_across(left, &mut body);
     let mut output = Node::Text(margin)
         .formatted(&display(Display::LeftMargin), budget)
         .render(budget);
     let body = trimmed(body);
-    if !body.is_empty() {
+    if body.is_empty() {
+        append(&mut output, output::style_text(&format.suffix));
+    } else {
         output.push(span("csl-right-inline", body));
     }
     output
@@ -746,9 +875,13 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
 /// The end of a run of consecutive citation numbers.
 fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
     let mut end = start;
+    let in_range = |piece: &Piece<'_>| {
+        let more = [Tag::Names, Tag::Year, Tag::Locator];
+        !piece.is_affixed() && more.iter().all(|tag| piece.node.find(*tag).is_none())
+    };
     while end + 1 < pieces.len()
-        && pieces[end].is_plain()
-        && pieces[end + 1].is_plain()
+        && in_range(&pieces[end])
+        && in_range(&pieces[end + 1])
         && pieces[end]
             .number
             .zip(pieces[end + 1].number)
@@ -762,16 +895,16 @@ fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
 /// Items with the same names, brought together at the first of them.
 fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
-    let mut by_names: HashMap<(String, (Vec<usize>, bool)), usize> = HashMap::new();
+    let mut known: HashMap<GroupKey, usize> = HashMap::new();
     for piece in pieces {
-        let key = (piece.names.clone(), piece.people.clone());
-        let known = by_names.get(&key).copied();
-        match known {
-            Some(group) => groups[group].push(piece),
-            None => {
-                by_names.insert(key, groups.len());
-                groups.push(vec![piece]);
-            }
+        let found = piece.groups.iter().find_map(|key| known.get(key).copied());
+        let group = found.unwrap_or(groups.len());
+        for key in &piece.groups {
+            known.entry(key.clone()).or_insert(group);
+        }
+        match groups.get_mut(group) {
+            Some(group) => group.push(piece),
+            None => groups.push(vec![piece]),
         }
     }
     groups
@@ -803,7 +936,7 @@ fn substitute_names(
     names: Vec<usize>,
     before: &mut Repeated,
     substitute: &str,
-    rule: SubstituteRule,
+    rule: Option<SubstituteRule>,
 ) {
     let same = if names.is_empty() {
         before.names.is_empty() && text == before.text
@@ -818,25 +951,25 @@ fn substitute_names(
     let substitute = Node::text(substitute);
     if names.is_empty() {
         // Whatever stood in for the names is repeated.
-        if same {
+        if same && rule.is_some() {
             *target = substitute.tagged(Tag::Names);
         }
     } else {
         match rule {
-            SubstituteRule::CompleteAll if same => {
+            Some(SubstituteRule::CompleteAll) if same => {
                 replace_all_names(target, &mut Some(substitute));
             }
-            SubstituteRule::CompleteEach if same => {
+            Some(SubstituteRule::CompleteEach) if same => {
                 replace_names(target, &substitute, &mut names.iter(), &|_| true);
             }
-            SubstituteRule::PartialEach if shared > 0 => {
+            Some(SubstituteRule::PartialEach) if shared > 0 => {
                 let repeated = &names[..shared];
                 replace_names(target, &substitute, &mut names.iter(), &|name| {
                     repeated.contains(name)
                 });
                 return;
             }
-            SubstituteRule::PartialFirst if shared > 0 => {
+            Some(SubstituteRule::PartialFirst) if shared > 0 => {
                 replace_names(target, &substitute, &mut names[..1].iter(), &|_| true);
             }
             _ => {}
@@ -904,13 +1037,13 @@ fn has_link(node: &Node) -> bool {
     }
 }
 
-/// Link the title, or the whole entry without one, when the entry has an
-/// address that the style does not show.
-fn link_title(nodes: &mut Vec<Node>, item: &Item, second_field: bool) {
+/// The address of an item, unless the entry already shows one. It goes to the
+/// title or, without one, to the whole entry.
+fn unshown_address(nodes: &[Node], item: &Item) -> Option<String> {
     if nodes.iter().any(has_link) {
-        return;
+        return None;
     }
-    let url = ["DOI", "PMCID", "PMID", "URL"]
+    ["DOI", "PMCID", "PMID", "URL"]
         .into_iter()
         .find_map(|name| {
             let value = match item.variables.get(name)? {
@@ -919,23 +1052,30 @@ fn link_title(nodes: &mut Vec<Node>, item: &Item, second_field: bool) {
                 _ => return None,
             };
             identifier_url(name, &value)
-        });
-    let Some(url) = url else {
-        return;
-    };
+        })
+}
+
+/// Link a whole entry. Punctuation does not meet across a part of it that has
+/// no output.
+fn link_entry(nodes: &mut Vec<Node>, address: String, second_field: bool, budget: &Budget) {
     if nodes.iter().all(Node::is_empty) {
-        nodes.push(Node::Link(url, Box::new(Node::Empty)));
+        nodes.push(Node::Link(address, Box::new(Node::Empty)));
         return;
     }
-    match nodes.iter_mut().find_map(|node| node.find_mut(Tag::Title)) {
-        Some(title) => *title = Node::Link(url, Box::new(std::mem::take(title))),
-        None => {
-            let first = nodes
-                .iter()
-                .position(|node| !node.is_empty())
-                .map_or(0, |index| index + usize::from(second_field));
-            let whole = nodes.split_off(first);
-            nodes.push(Node::Link(url, Box::new(Node::Join(String::new(), whole))));
+    let first = nodes
+        .iter()
+        .position(|node| !node.is_empty())
+        .map_or(0, |index| index + usize::from(second_field));
+    let mut linked = Vec::new();
+    let mut part = Vec::new();
+    for node in nodes.split_off(first).into_iter().chain([Node::Empty]) {
+        if !node.is_empty() {
+            part.push(node);
+            continue;
+        }
+        for inline in Node::Join(String::new(), std::mem::take(&mut part)).render(budget) {
+            push_inline(&mut linked, inline);
         }
     }
+    nodes.push(Node::Link(address, Box::new(Node::Text(linked))));
 }

@@ -171,24 +171,19 @@ impl Node {
         }
     }
 
-    /// The names that the output starts with.
-    pub(super) fn leading_names(&self) -> Option<&Self> {
+    pub(super) fn has_fixed_case(&self) -> bool {
         match self {
-            Self::Tagged(Tag::Names, _) => Some(self),
-            Self::Join(_, children) => children
-                .iter()
-                .find(|child| !child.is_empty())?
-                .leading_names(),
+            Self::NoCase(_) => true,
+            Self::Join(_, children) => children.iter().any(Self::has_fixed_case),
             Self::Format(_, child) | Self::Tagged(_, child) | Self::Link(_, child) => {
-                child.leading_names()
+                child.has_fixed_case()
             }
-            Self::Empty | Self::Text(_) | Self::NoCase(_) => None,
+            Self::Empty | Self::Text(_) => false,
         }
     }
 
-    pub(super) fn take_leading_names(&mut self) -> Option<Self> {
-        self.leading_names()?;
-        self.take(Tag::Names)
+    pub(super) fn take_all_names(&mut self) {
+        while self.take(Tag::Names).is_some() {}
     }
 
     /// Take the first part with a tag out of the output.
@@ -342,6 +337,16 @@ pub(super) fn append(output: &mut Vec<Inline>, mut next: Vec<Inline>) {
     }
 }
 
+/// Drop the punctuation at the start of a text that gives way to a character
+/// before it.
+pub(super) fn meet_across(left: Option<char>, next: &mut Vec<Inline>) {
+    if let (Some(left), Some(right)) = (left, first_character(next))
+        && matches!(meet(left, right), Meeting::DropRight)
+    {
+        remove_first(next, left);
+    }
+}
+
 enum Meeting {
     Keep,
     DropLeft,
@@ -350,14 +355,13 @@ enum Meeting {
 
 fn meet(left: char, right: char) -> Meeting {
     match (left, right) {
-        (' ', ' ')
-        | (',', ',')
+        (',', ',')
         | ('.', '.')
         | ('?', '.' | '?' | ':')
         | ('!', '.' | '!' | ':')
         | (';', '.' | ';' | ':')
         | (':', '.' | ':') => Meeting::DropRight,
-        (';' | ':', '?' | '!') | (' ', '.' | ',') => Meeting::DropLeft,
+        (';' | ':', '?' | '!') | (' ', ' ' | '.' | ',') => Meeting::DropLeft,
         _ => Meeting::Keep,
     }
 }
@@ -392,10 +396,28 @@ fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     }
 }
 
+/// Where the text of a span ends, before the closing mark if it is a
+/// quotation from [`mark_quotations`].
+fn text_end(attr: &Attr, children: &[Inline]) -> usize {
+    let is_mark = |inline: &Inline| {
+        matches!(inline, Inline::Str(mark)
+            if !mark.is_empty() && mark.chars().all(|c| c.is_whitespace() || "\"'“”„‚‘’«»‹›「」『』".contains(c)))
+    };
+    match children {
+        [open, .., close] if *attr == Attr::empty() && is_mark(open) && is_mark(close) => {
+            children.len() - 1
+        }
+        _ => children.len(),
+    }
+}
+
 pub(super) fn last_character(inlines: &[Inline]) -> Option<char> {
     match inlines.last()? {
         Inline::Str(text) => text.chars().next_back(),
         Inline::Space | Inline::SoftBreak => Some(' '),
+        // Punctuation also meets across a closing quotation mark.
+        Inline::Quoted(_, children) => last_character(children),
+        Inline::Span(attr, children) => last_character(&children[..text_end(attr, children)]),
         inline => last_character(children(inline)?),
     }
 }
@@ -444,6 +466,12 @@ pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
         Some(Inline::Space | Inline::SoftBreak) => {
             inlines.pop();
         }
+        Some(Inline::Quoted(_, children)) => remove_last(children),
+        Some(Inline::Span(attr, children)) => {
+            let marks = children.split_off(text_end(attr, children));
+            remove_last(children);
+            children.extend(marks);
+        }
         Some(inline) => {
             if let Some(children) = children_mut(inline) {
                 remove_last(children);
@@ -451,6 +479,25 @@ pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
         }
         None => {}
     }
+}
+
+/// Text without the marks that formatted quotations would get.
+pub(super) fn text_without_marks(inlines: &[Inline]) -> String {
+    let mut text = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Quoted(_, children) => text.push_str(&text_without_marks(children)),
+            other => match children(other) {
+                Some(inner) => text.push_str(&text_without_marks(inner)),
+                None => {
+                    text.push_str(&crate::layout::blocks::stringify(std::slice::from_ref(
+                        other,
+                    )));
+                }
+            },
+        }
+    }
+    text
 }
 
 /// Turn quotations into the locale's quotation marks. Quotations inside

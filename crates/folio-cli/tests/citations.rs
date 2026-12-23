@@ -42,7 +42,18 @@ fn assert_matches(arguments: &[&str], expected: &str) {
 
 #[test]
 fn the_default_style_groups_sorts_and_disambiguates() {
-    for name in ["grouping", "types", "names", "people", "given"] {
+    for name in [
+        "grouping",
+        "types",
+        "names",
+        "people",
+        "given",
+        "scripts",
+        "order",
+        "apart",
+        "nested",
+        "divisions",
+    ] {
         let source = format!("{name}.md");
         assert_matches(
             &["-t", "html", "--wrap=none", "-C", &source],
@@ -53,7 +64,7 @@ fn the_default_style_groups_sorts_and_disambiguates() {
 
 #[test]
 fn note_styles_place_footnotes_after_punctuation() {
-    for name in ["notes", "names"] {
+    for name in ["notes", "names", "nested", "apart"] {
         let source = format!("{name}.md");
         let arguments = [
             "-t",
@@ -100,6 +111,37 @@ fn given_names_tell_apart_lists_that_are_already_complete() {
         ],
         "given.full-names.html",
     );
+}
+
+#[test]
+fn year_suffixes_collapse_and_repeated_authors_are_replaced() {
+    assert_matches(
+        &[
+            "-t",
+            "html",
+            "--wrap=none",
+            "-C",
+            "--csl=collapse.csl",
+            "collapse.md",
+        ],
+        "collapse.collapse.html",
+    );
+}
+
+#[test]
+fn a_bibliography_division_stays_as_it_is_when_nothing_is_cited() {
+    let root = temp_path("citations-none");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("doc.md"), "::: {#refs .own}\nKept\n:::\n").unwrap();
+    let output = isolated_command(&root)
+        .current_dir(&root)
+        .args(["-f", "markdown", "-t", "native", "-C", "doc.md"])
+        .output()
+        .unwrap();
+    let native = String::from_utf8(output.stdout).unwrap();
+    let expected = r#"[ Div ( "refs" , [ "own" ] , [] ) [ Para [ Str "Kept" ] ] ]"#;
+    assert_eq!(native.trim(), expected);
+    fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]

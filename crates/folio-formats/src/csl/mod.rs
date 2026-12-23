@@ -12,6 +12,7 @@ mod collation;
 pub(crate) mod date;
 mod disambiguate;
 mod evaluate;
+mod initials;
 pub(crate) mod item;
 mod json;
 mod label;

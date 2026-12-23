@@ -1,6 +1,7 @@
 //! The `cs:names` element.
 
-use super::evaluate::{Evaluator, Mode};
+use super::evaluate::{Compared, Evaluator, Mode};
+use super::initials::initials;
 use super::item::{Item, Name, Variable};
 use super::output::{Node, Tag};
 use super::style::{
@@ -31,6 +32,7 @@ pub(super) struct Identity {
     /// The same for all names with the same short form.
     pub(super) short: usize,
     pub(super) given: Option<String>,
+    pub(super) initials: String,
     /// Bytes in all parts of the name.
     text: usize,
 }
@@ -44,18 +46,19 @@ pub(super) struct Identities {
 
 impl Identities {
     /// The people in each variable of an item.
-    pub(super) fn of(&mut self, item: &Item) -> HashMap<String, Vec<Rc<Identity>>> {
+    pub(super) fn of(&mut self, item: &Item, hyphen: bool) -> HashMap<String, Vec<Rc<Identity>>> {
         let mut identities = HashMap::new();
         for (variable, value) in &item.variables {
             if let Variable::Names(names) = value {
-                let people = names.iter().map(|name| self.identity(name)).collect();
+                let people = names.iter().map(|name| self.identity(name, hyphen));
+                let people = people.collect();
                 identities.insert(variable.clone(), people);
             }
         }
         identities
     }
 
-    fn identity(&mut self, name: &Name) -> Rc<Identity> {
+    fn identity(&mut self, name: &Name, hyphen: bool) -> Rc<Identity> {
         let key = name_key(name);
         if let Some(known) = self.known.get(&key) {
             return Rc::clone(known);
@@ -65,20 +68,12 @@ impl Identities {
             id: self.known.len(),
             short: *self.short.entry(short_key(name)).or_insert(count),
             given: name.given.clone(),
+            initials: initials(text(&name.given), ".", hyphen, true),
             text: key.len(),
         });
         self.known.insert(key, Rc::clone(&identity));
         identity
     }
-}
-
-/// Someone a citation names, with the initials the name would show.
-#[derive(Clone, Debug)]
-pub(super) struct Person {
-    pub(super) identity: Rc<Identity>,
-    pub(super) initials: Option<String>,
-    /// How often the citation named the same person before.
-    pub(super) repeated: usize,
 }
 
 /// Text that tells two people apart.
@@ -118,76 +113,30 @@ fn join(parts: &[&str]) -> String {
     joined
 }
 
-fn is_cjk(character: char) -> bool {
-    matches!(
-        u32::from(character),
-        0x1100..=0x11ff | 0x2e80..=0x9fff | 0xa960..=0xa97f | 0xac00..=0xd7ff
-            | 0xf900..=0xfaff | 0xff00..=0xffef | 0x20000..=0x3ffff
-    )
+/// Whether a script separates the parts of a name, unlike Chinese, Japanese
+/// and Korean. The reference counts only some letters.
+pub(super) fn is_spaced_script(character: char) -> bool {
+    character.is_ascii_alphanumeric()
+        || character.is_lowercase()
+        || matches!(
+            character,
+            '-' | '\'' | '’' | '\u{c0}'..='\u{17f}' | '\u{370}'..='\u{3ff}'
+                | '\u{400}'..='\u{52f}' | '\u{590}'..='\u{6ff}'
+                | '\u{e00}'..='\u{e7f}' | '\u{1f00}'..='\u{1fff}'
+        )
 }
 
-fn is_cjk_name(name: &Name) -> bool {
-    text(&name.family).contains(is_cjk)
+fn is_unspaced_name(name: &Name) -> bool {
+    let family = text(&name.family);
+    !family.is_empty() && !family.contains(is_spaced_script)
 }
 
-/// Initials of given names. Lowercase words such as particles stay.
-pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) -> String {
-    let mut output = String::new();
-    let mut after_word = false;
-    for word in given.split_whitespace() {
-        let hyphenated = word.split('-').filter(|part| !part.is_empty());
-        for (index, part) in hyphenated.enumerate() {
-            if index > 0 {
-                if !part.starts_with(char::is_uppercase) {
-                    continue;
-                }
-                let trimmed = output.trim_end().len();
-                output.truncate(trimmed);
-                if hyphen {
-                    output.push('-');
-                }
-                after_word = false;
-            }
-            let pieces = part
-                .split('.')
-                .filter(|piece| !piece.is_empty())
-                .collect::<Vec<_>>();
-            let has_period = part.contains('.');
-            for piece in pieces {
-                let is_word = !piece.starts_with(char::is_uppercase)
-                    || (!abbreviate && !has_period && piece.chars().any(char::is_lowercase));
-                if is_word {
-                    if !output.is_empty() && !output.ends_with(char::is_whitespace) {
-                        output.push(' ');
-                    }
-                    output.push_str(piece);
-                    if has_period && !piece.starts_with(char::is_uppercase) {
-                        output.push('.');
-                    }
-                    after_word = true;
-                    continue;
-                }
-                if after_word {
-                    output.push(' ');
-                    after_word = false;
-                }
-                let all_capitals = piece.chars().all(char::is_uppercase);
-                if all_capitals && abbreviate {
-                    for letter in piece.chars() {
-                        output.push(letter);
-                        output.push_str(mark);
-                    }
-                } else if has_period || all_capitals {
-                    output.push_str(piece);
-                    output.push_str(mark);
-                } else {
-                    output.extend(piece.chars().next());
-                    output.push_str(mark);
-                }
-            }
-        }
-    }
-    output.trim_end().to_owned()
+/// Whether the first letter is lowercase. Letters without case are not.
+fn starts_lowercase(part: &Option<String>) -> bool {
+    text(part)
+        .chars()
+        .find(|character| character.is_alphabetic())
+        .is_some_and(char::is_lowercase)
 }
 
 /// The names of one variable.
@@ -272,6 +221,11 @@ impl Evaluator<'_> {
         if !self.budget.spend(NAMES) {
             return Node::Empty;
         }
+        if self.listed.is_empty() {
+            self.listed_as.clone_from(&lists[0].variable);
+            let people = lists.iter().flat_map(|list| list.people);
+            self.listed = people.map(|person| person.id).collect();
+        }
         self.merge_editor_and_translator(&mut lists);
         let name_format = merged(&names.name_format, format);
         if options.form == Some(NameForm::Count) {
@@ -293,8 +247,9 @@ impl Evaluator<'_> {
             }
             let mut node = Node::Join(String::new(), parts);
             let lowercase = list.names.iter().any(|name| {
-                let shown = name.literal.as_ref().or(name.family.as_ref());
-                shown.is_some_and(|shown| shown.chars().next().is_some_and(|c| !c.is_uppercase()))
+                [&name.literal, &name.family, &name.given]
+                    .into_iter()
+                    .any(starts_lowercase)
             });
             if lowercase && self.mode != Mode::Sort {
                 node = Node::NoCase(Box::new(node));
@@ -419,53 +374,57 @@ impl Evaluator<'_> {
         if !self.budget.copy(text) || !self.budget.hold(shown as u64 * SHOWN) {
             return Node::Empty;
         }
-        let first = self.people.len();
-        // Only citations are compared with each other.
-        let compared = self.mode == Mode::Citation;
-        let mark = options.initialize_with.as_deref().filter(|_| compared);
-        for (name, identity) in list[..shown].iter().zip(people) {
-            let given = name.given.as_deref().unwrap_or_default();
-            let hyphen = self.style.initialize_with_hyphen;
-            let named = self.named.entry(identity.id).or_default();
-            self.people.push(Person {
-                repeated: *named,
-                identity: Rc::clone(identity),
-                initials: mark.map(|mark| initials(given, mark, hyphen, true)),
-            });
-            *named += 1;
-        }
+        self.lists.push(self.people.len());
+        self.people.extend(people[..shown].iter().map(Rc::clone));
         let inverted = |index: usize| match options.sort_order {
+            _ if list[index].literal.is_some() => false,
             Some(SortOrder::All) => true,
             Some(SortOrder::First) => index == 0,
             None => false,
         };
-        let given_names = &self.entry.disambiguation.given;
-        let level =
-            |person: &Identity, repeated: usize| given_names.get(&(person.id, repeated)).copied();
+        let added = &self.entry.disambiguation;
+        let list_number = self.lists.len();
+        let level = |index: usize| {
+            if let Some(places) = added.given_at.as_ref().filter(|_| self.comparing.is_some()) {
+                return places.get(&(list_number, index)).copied();
+            }
+            let covered = !added.only_first || index == 0;
+            added
+                .given
+                .get(&people[index].id)
+                .filter(|_| covered)
+                .copied()
+        };
         let rendered = list[..shown]
             .iter()
             .enumerate()
             .map(|(index, name)| {
                 (
-                    self.name(
-                        names,
-                        options,
-                        name,
-                        inverted(index),
-                        level(&people[index], self.people[first + index].repeated),
-                    )
-                    .formatted(format, self.budget)
-                    .tagged(Tag::Name),
+                    self.name(names, options, name, inverted(index), level(index))
+                        .formatted(format, self.budget)
+                        .tagged(Tag::Name),
                     index,
                 )
             })
             .filter(|(name, _)| !name.is_empty())
             .collect::<Vec<_>>();
         let delimiter = options.delimiter.as_deref().unwrap_or(", ");
-        // A longer list sorts after a name with any punctuation of its own.
+        // In a macro the names around a delimiter sort as one word.
         let words = delimiter.contains(char::is_alphanumeric);
-        let delimiter = if self.mode == Mode::Sort && !words {
-            "~ "
+        // The reference drops the space of a delimiter when names have a
+        // prefix with a space of its own.
+        let spaced_prefix = format.prefix.starts_with(' ') || format.prefix.ends_with(' ');
+        let delimiter = if spaced_prefix {
+            delimiter.trim_end()
+        } else {
+            delimiter
+        };
+        let delimiter = if self.comparing == Some(Compared::Names) {
+            "\u{1}"
+        } else if self.sorts_variable {
+            " "
+        } else if self.mode == Mode::Sort && !words {
+            ""
         } else {
             delimiter
         };
@@ -480,10 +439,13 @@ impl Evaluator<'_> {
         for (position, (name, index)) in rendered.into_iter().enumerate() {
             if position > 0 {
                 let last = position + 1 == count && !truncated;
-                let and = options.and.filter(|_| last).map(|and| match and {
-                    And::Text => self.term("and", TermForm::Long).to_owned(),
-                    And::Symbol => "&".to_owned(),
-                });
+                let and = options
+                    .and
+                    .filter(|_| last && self.comparing != Some(Compared::Names))
+                    .map(|and| match and {
+                        And::Text => self.term("and", TermForm::Long).to_owned(),
+                        And::Symbol => "&".to_owned(),
+                    });
                 let separator = match and {
                     Some(and) => {
                         let before = if precedes(options.precedes_last, count > 2, index - 1) {
@@ -500,30 +462,35 @@ impl Evaluator<'_> {
             }
             parts.push(name);
         }
-        if truncated && self.mode != Mode::Sort && !self.names_only {
+        let complete = self.mode == Mode::Sort && options.et_al_use_last != Some(true);
+        if truncated && !complete && self.comparing != Some(Compared::Names) {
             let before = if precedes(options.precedes_et_al, count > 1, shown - 1) {
                 delimiter
             } else {
                 " "
             };
-            let space = if before.ends_with(' ') { "" } else { " " };
+            let space = if spaced_prefix || before.ends_with(' ') {
+                ""
+            } else {
+                " "
+            };
             let separator = self.text(&format!("{before}{space}"));
-            if options.et_al_use_last == Some(true) {
+            if self.mode == Mode::Sort {
+                parts.push(self.text(delimiter));
+                parts.extend(list.last().map(|last| {
+                    let index = list.len() - 1;
+                    self.name(names, options, last, inverted(index), level(index))
+                }));
+            } else if options.et_al_use_last == Some(true) {
                 parts.push(separator);
                 parts.push(Node::text("…"));
                 if list.len() > shown + 1 {
                     parts.push(Node::text(" "));
                     let last = list.len() - 1;
                     parts.push(
-                        self.name(
-                            names,
-                            options,
-                            &list[last],
-                            inverted(last),
-                            level(&people[last], 0),
-                        )
-                        .formatted(format, self.budget)
-                        .tagged(Tag::Name),
+                        self.name(names, options, &list[last], inverted(last), level(last))
+                            .formatted(format, self.budget)
+                            .tagged(Tag::Name),
                     );
                 }
             } else {
@@ -576,12 +543,42 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        let short = options.form == Some(NameForm::Short) && level.is_none();
+        let short = options.form == Some(NameForm::Short)
+            && level.is_none()
+            && !text(&name.family).is_empty();
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
-        if short {
+        if self.sorts_variable {
+            let parts = [
+                family,
+                text(&name.dropping_particle),
+                non_dropping,
+                text(&name.given),
+                text(&name.suffix),
+            ];
+            let parts = parts.into_iter().map(|part| self.literal(part)).collect();
+            return Node::Join(" ".into(), parts);
+        }
+        let with_particle = || {
             let parts = vec![family_node(non_dropping), family_node(family)];
-            return affixed(spaced(parts, non_dropping), &family_format);
+            spaced(parts, non_dropping, &bare(&family_format))
+        };
+        if short {
+            let shown = if is_unspaced_name(name) {
+                family_node(family)
+            } else {
+                with_particle()
+            };
+            if self.comparing == Some(Compared::Names) {
+                // Parts that do not show tell people apart as well.
+                let hidden = [text(&name.dropping_particle), text(&name.suffix)];
+                let hidden = hidden.map(|part| self.literal(part)).into_iter();
+                return Node::Join(
+                    "\u{2}".into(),
+                    std::iter::once(shown).chain(hidden).collect(),
+                );
+            }
+            return affixed(shown, &family_format);
         }
         let mut given = text(&name.given).to_owned();
         if let Some(mark) = options.initialize_with.as_deref()
@@ -597,22 +594,19 @@ impl Evaluator<'_> {
         }
         let suffix = text(&name.suffix);
         let dropping = text(&name.dropping_particle);
-        if is_cjk_name(name) {
+        if is_unspaced_name(name) {
             return Node::Join(String::new(), vec![family_node(family), given_node(&given)]);
         }
         if !inverted {
             let given_parts = vec![given_node(&given), given_node(dropping)];
             let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
-            let mut family = spaced(
-                vec![family_node(non_dropping), family_node(family)],
-                non_dropping,
-            );
+            let mut family = with_particle();
             if !suffix.is_empty() {
                 let separator = if name.comma_suffix { ", " } else { " " };
                 family = Node::Join(separator.into(), vec![family, self.literal(suffix)]);
             }
             let family = affixed(family, &family_format);
-            return spaced(vec![given, family], dropping);
+            return spaced(vec![given, family], dropping, &bare(&given_format));
         }
         let demoted = match self.style.demote {
             DemoteParticle::Never => false,
@@ -624,10 +618,7 @@ impl Evaluator<'_> {
             given_parts.push(family_node(non_dropping));
             family_node(family)
         } else {
-            spaced(
-                vec![family_node(non_dropping), family_node(family)],
-                non_dropping,
-            )
+            with_particle()
         };
         let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
         let family = affixed(family, &family_format);
@@ -640,35 +631,13 @@ impl Evaluator<'_> {
 }
 
 /// Two parts with a space between them unless the first ends in an elision.
-fn spaced(parts: Vec<Node>, particle: &str) -> Node {
-    let separator = if particle.ends_with(['’', '\'', '-', '–']) {
+/// The reference overlooks the elision in a particle with a format.
+fn spaced(parts: Vec<Node>, particle: &str, format: &Format) -> Node {
+    let elided = particle.ends_with(['’', '\'', '-', '–']);
+    let separator = if elided && *format == Format::default() {
         ""
     } else {
         " "
     };
     Node::Join(separator.into(), parts)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::initials;
-
-    #[test]
-    fn initials_follow_the_reference() {
-        for (given, mark, expected) in [
-            ("Jean-Paul Q.", ". ", "J.-P. Q."),
-            ("Jean-Paul Q.", ".", "J.-P.Q."),
-            ("jean-paul", ". ", "jean"),
-            ("U.K. Mary", ". ", "U. K. M."),
-            ("ibn Ty", ".", "ibn T."),
-            ("Émile Ph.", ". ", "É. Ph."),
-            ("John D’Arcy", ". ", "J. D."),
-            ("J.-L. M.L. Ph. Ab.Cd. iv X", "", "J-LMLPhAbCd iv X"),
-            ("JM", ".", "J.M."),
-        ] {
-            assert_eq!(initials(given, mark, true, true), expected, "{given}");
-        }
-        assert_eq!(initials("Jean-Paul Q", ".", false, true), "J.P.Q.");
-        assert_eq!(initials("U.K. Mary", ". ", true, false), "U. K. Mary");
-    }
 }

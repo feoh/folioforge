@@ -5,11 +5,11 @@ use super::collation::{self, CollationKey};
 use super::evaluate::{Cite, Entry, Evaluator, Mode};
 use super::item::Date;
 use super::locale::Locales;
+use super::output::text_without_marks;
 use super::style::{
     Area, Element, Format, Kind, NameForm, NameOptions, Names, SortKey, SortOrder, SortTarget,
     Style,
 };
-use folio_core::model::Inline;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
@@ -36,7 +36,9 @@ pub(super) fn keys(
         .iter()
         .map(|key| {
             let held = budget.held();
-            let evaluator = Evaluator::new(style, locales, budget, entry, &cite, Mode::Sort, area);
+            let mut evaluator =
+                Evaluator::new(style, locales, budget, entry, &cite, Mode::Sort, area);
+            evaluator.names = area.sort_names.clone();
             let (key, size) = sort_key(evaluator, key)?;
             budget.release(held, size);
             Ok(key)
@@ -84,12 +86,14 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
             let text = if let Some(date) = entry.item.date(name) {
                 sortable_date(date, 3)
             } else if entry.item.names(name).is_some() {
+                evaluator.sorts_variable = true;
+                evaluator.sort_names = NameOptions::default();
                 let names = Element {
                     kind: Kind::Names(Box::new(whole_names(name))),
                     format: Format::default(),
                     text: name.len(),
                 };
-                plain(&evaluator.element(&names).render(budget))
+                text_without_marks(&evaluator.element(&names).render(budget))
             } else {
                 evaluator.value(name).unwrap_or_default()
             };
@@ -101,7 +105,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
                 format: Format::default(),
                 text: name.len(),
             };
-            let text = plain(&evaluator.element(&element).render(budget));
+            let text = text_without_marks(&evaluator.element(&element).render(budget));
             (text, true)
         }
     };
@@ -115,25 +119,6 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
     let shown = is_macro || !text.is_empty();
     let key = shown.then(|| Key::Text(collation::key(&text, language)));
     Ok((key, size))
-}
-
-/// Text without the marks that formatted quotations would get.
-fn plain(inlines: &[Inline]) -> String {
-    let mut text = String::new();
-    for inline in inlines {
-        match inline {
-            Inline::Quoted(_, children) => text.push_str(&plain(children)),
-            other => match super::output::children(other) {
-                Some(children) => text.push_str(&plain(children)),
-                None => {
-                    text.push_str(&crate::layout::blocks::stringify(std::slice::from_ref(
-                        other,
-                    )));
-                }
-            },
-        }
-    }
-    text
 }
 
 fn whole_names(variable: &str) -> Names {
