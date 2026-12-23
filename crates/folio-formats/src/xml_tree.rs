@@ -348,7 +348,7 @@ impl Parser {
         let (prefix, name) = qualified.split_once(':').unwrap_or(("", &qualified));
         let mut attributes: Vec<(String, String)> = Vec::new();
         let mut namespaces = Vec::new();
-        for attribute in event.attributes() {
+        for attribute in event.attributes().with_checks(false) {
             let attribute = attribute.map_err(|e| e.to_string())?;
             let key = std::str::from_utf8(attribute.key.into_inner())
                 .map_err(|e| e.to_string())?
@@ -389,12 +389,12 @@ impl Parser {
         ))
     }
 
-    /// White space in attribute values is normalized to spaces.
+    /// White space in attribute values is kept, as in Pandoc.
     fn attribute_value(&mut self, raw: &str, depth: usize) -> Result<String, String> {
         let mut value = String::with_capacity(raw.len());
         let mut rest = raw;
         while let Some(start) = rest.find('&') {
-            value.push_str(&rest[..start].replace(['\t', '\n', '\r'], " "));
+            value.push_str(&rest[..start]);
             let reference = &rest[start + 1..];
             let end = reference.find(';').ok_or("incomplete entity reference")?;
             let name = &reference[..end];
@@ -408,7 +408,7 @@ impl Parser {
             }
             rest = &reference[end + 1..];
         }
-        value.push_str(&rest.replace(['\t', '\n', '\r'], " "));
+        value.push_str(rest);
         Ok(value)
     }
 
