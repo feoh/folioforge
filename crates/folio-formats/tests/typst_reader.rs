@@ -233,6 +233,35 @@ fn file_access_constructs_are_rejected_without_reading_a_disallowed_file() {
 }
 
 #[test]
+fn only_a_refused_file_is_reported_as_a_file_access_failure() {
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: FIXTURES.into(),
+        allowed_roots: vec![FIXTURES.into()],
+        search_paths: Vec::new(),
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("typst").unwrap();
+    for (source, file) in [
+        ("#include \"tides.typ\"", true),
+        ("#import \"tides.typ\": low", true),
+        ("#read(\"tides.txt\")", true),
+        ("#yaml(\"tides.yaml\")", true),
+        ("#import \"@preview/tides:1.0.0\": low", false),
+        ("#include \"@preview/tides:1.0.0\"", false),
+        ("#assert(false, message: \"file access denied\")", false),
+        ("#read()", false),
+    ] {
+        let error = reader
+            .read(source.as_bytes(), &FormatOptions::default(), &mut context)
+            .unwrap_err();
+        assert_eq!(error.file_access_denied, file, "{source}: {error}");
+    }
+}
+
+#[test]
 fn image_resources_are_embedded_with_a_verified_digest() {
     let fixture_root = Path::new(FIXTURES);
     let registry = FormatRegistry::builtins();

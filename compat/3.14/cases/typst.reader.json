@@ -169,7 +169,6 @@
     "compare_as": "json",
     "feature_ids": ["typst-reader-security"],
     "expected_exit": 1,
-    "candidate_exit": 64,
     "expected_errors": [],
     "expected_warnings": []
   },
@@ -310,6 +309,30 @@
       "typst-reader-slashes-after-strong"
     ],
     "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-data-file-missing",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/data-file-missing.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["typst-reader-security"],
+    "expected_exit": 1,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-package-missing",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/package-missing.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["typst-reader-security"],
+    "expected_exit": 64,
     "expected_errors": [],
     "expected_warnings": []
   }

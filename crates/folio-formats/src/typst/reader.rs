@@ -105,11 +105,14 @@ impl Reader for TypstReader {
                 .name("typst-reader".into())
                 .stack_size(STACK_BYTES)
                 .spawn_scoped(scope, || convert(&normalized, identifier_options, context))
-                .map_err(|error| Failure(format!("could not start the reader: {error}")))?
+                .map_err(|error| Failure::from(format!("could not start the reader: {error}")))?
                 .join()
-                .map_err(|_| Failure("internal error: the reader panicked".to_owned()))?
+                .map_err(|_| Failure::from("internal error: the reader panicked".to_owned()))?
         })
-        .map_err(|Failure(message)| FormatError::new("typst", message))?;
+        .map_err(|failure| FormatError {
+            file_access_denied: failure.file_access_denied,
+            ..FormatError::new("typst", failure.message)
+        })?;
         if let Some(diagnostic) = context.validate_document(&document).first() {
             return Err(FormatError::new("typst", diagnostic.message.clone()));
         }
@@ -123,13 +126,18 @@ fn convert(
     context: &mut ConversionContext,
 ) -> Result<Document, Failure> {
     // Documents end with a paragraph break.
-    let root = parse(format!("{source}\n\n")).map_err(Failure)?;
+    let root = parse(format!("{source}\n\n")).map_err(Failure::from)?;
     if let Some(error) = root.errors().first() {
-        return Err(Failure(format!("malformed Typst input: {}", error.message)));
+        return Err(Failure::from(format!(
+            "malformed Typst input: {}",
+            error.message
+        )));
     }
-    check_tree_limits(&root).map_err(Failure)?;
+    check_tree_limits(&root).map_err(Failure::from)?;
     let Some(markup) = ast::Markup::from_untyped(&root) else {
-        return Err(Failure("parser did not produce a markup root".to_owned()));
+        return Err(Failure::from(
+            "parser did not produce a markup root".to_owned(),
+        ));
     };
     let mut evaluator = Evaluator::new();
     let content = evaluator.document(markup)?;
