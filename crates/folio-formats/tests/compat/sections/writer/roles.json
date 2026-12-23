@@ -1,0 +1,56 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "slack---ebb",
+     [],
+     [
+      [
+       "role",
+       "a\" b=\"c"
+      ]
+     ]
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Slack"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "-"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "ebb"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Out."
+    }
+   ]
+  }
+ ]
+}

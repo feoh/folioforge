@@ -651,10 +651,21 @@ fn heading(
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
 ) {
-    let depth = options
+    let division = options
         .top_level_division
-        .unwrap_or(TopLevelDivision::Default)
-        .depth(level);
+        .unwrap_or(TopLevelDivision::Default);
+    let on_slides = options.incremental.is_some();
+    let depth = match division {
+        // Beamer has parts but no chapters.
+        TopLevelDivision::Part | TopLevelDivision::Chapter if on_slides => {
+            if level <= 1 {
+                -1
+            } else {
+                level - 1
+            }
+        }
+        _ => division.depth(level),
+    };
     let command = match depth {
         ..=-1 => "part",
         0 => "chapter",
@@ -673,12 +684,18 @@ fn heading(
     let unnumbered = has_class("unnumbered");
     let mut rendered = String::new();
     inlines(title, &mut rendered, notes, options);
+    let rendered = rendered.replace("\\pandocbounded{", "\\protect\\pandocbounded{");
     let mut bookmark = String::new();
-    escape(&crate::passes::plain_text(title), &mut bookmark);
+    bookmark_text(title, &mut bookmark);
     out.push('\\');
     out.push_str(command);
     if unnumbered {
         out.push('*');
+    } else if contains_note_or_image(title) {
+        // The contents and running heads must not repeat notes and images.
+        out.push('[');
+        inlines(&contents_title(title, false), out, notes, options);
+        out.push(']');
     }
     // PDF bookmarks cannot hold markup, so give them the plain title.
     if rendered.replace('\n', " ") == bookmark {
@@ -690,9 +707,89 @@ fn heading(
         out.push_str(&format!("\\label{{{}}}", attr.identifier));
     }
     if unnumbered && !has_class("unlisted") {
-        out.push_str(&format!(
-            "\n\\addcontentsline{{toc}}{{{command}}}{{{rendered}}}"
-        ));
+        out.push_str(&format!("\n\\addcontentsline{{toc}}{{{command}}}{{"));
+        inlines(&contents_title(title, true), out, notes, options);
+        out.push('}');
+    }
+}
+
+fn contains_note_or_image(inlines: &[Inline]) -> bool {
+    inlines.iter().any(|inline| match inline {
+        Inline::Note(_) | Inline::Image(..) => true,
+        other => inline_children(other).is_some_and(|children| contains_note_or_image(children)),
+    })
+}
+
+fn inline_children(inline: &Inline) -> Option<&Vec<Inline>> {
+    match inline {
+        Inline::Emph(children)
+        | Inline::Underline(children)
+        | Inline::Strong(children)
+        | Inline::Strikeout(children)
+        | Inline::Superscript(children)
+        | Inline::Subscript(children)
+        | Inline::SmallCaps(children)
+        | Inline::Quoted(_, children)
+        | Inline::Span(_, children)
+        | Inline::Link(_, children, _)
+        | Inline::Cite(_, children) => Some(children),
+        _ => None,
+    }
+}
+
+/// A title without notes and images and, for `\addcontentsline`, with links
+/// reduced to a group around their text.
+fn contents_title(title: &[Inline], unlink: bool) -> Vec<Inline> {
+    let mut result = Vec::new();
+    for inline in title {
+        let mut inline = inline.clone();
+        match &mut inline {
+            Inline::Note(_) | Inline::Image(..) => continue,
+            Inline::Link(_, children, _) if unlink => {
+                let group = |brace: &str| Inline::RawInline("latex".into(), brace.into());
+                result.push(group("{"));
+                result.extend(contents_title(children, unlink));
+                result.push(group("}"));
+                continue;
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Cite(_, children) => *children = contents_title(children, unlink),
+            _ => {}
+        }
+        result.push(inline);
+    }
+    result
+}
+
+/// Title text for a PDF bookmark: no markup, but with LaTeX quotation marks.
+fn bookmark_text(inlines: &[Inline], out: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Quoted(kind, children) => {
+                let (open, close) = if *kind == QuoteType::DoubleQuote {
+                    ("``", "''")
+                } else {
+                    ("`", "'")
+                };
+                out.push_str(open);
+                bookmark_text(children, out);
+                out.push_str(close);
+            }
+            Inline::Image(_, children, _) => bookmark_text(children, out),
+            other => match inline_children(other) {
+                Some(children) => bookmark_text(children, out),
+                None => escape(&crate::passes::plain_text(std::slice::from_ref(other)), out),
+            },
+        }
     }
 }
 
@@ -1659,8 +1756,23 @@ fn escape_url(text: &str, out: &mut String) {
 }
 
 fn escape(text: &str, out: &mut String) {
-    for ch in text.chars() {
+    let mut characters = text.chars().peekable();
+    while let Some(ch) = characters.next() {
         match ch {
+            // Brackets would end an optional argument such as an item label.
+            '[' => out.push_str("{[}"),
+            ']' => out.push_str("{]}"),
+            '\u{2026}' => out.push_str(if characters.peek().is_some_and(|c| c.is_alphabetic()) {
+                "\\ldots "
+            } else {
+                "\\ldots{}"
+            }),
+            '\u{2013}' => out.push_str("--"),
+            '\u{2014}' => out.push_str("---"),
+            '\u{2018}' => out.push('`'),
+            '\u{2019}' => out.push('\''),
+            '\u{201c}' => out.push_str("``"),
+            '\u{201d}' => out.push_str("''"),
             '\\' => out.push_str("\\textbackslash{}"),
             '{' => out.push_str("\\{"),
             '}' => out.push_str("\\}"),

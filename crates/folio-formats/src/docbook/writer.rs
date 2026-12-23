@@ -49,7 +49,8 @@ impl Writer for DocBookWriter {
         let division = options
             .top_level_division
             .unwrap_or(TopLevelDivision::Default);
-        let blocks = crate::passes::section_blocks(document, division);
+        let blocks = crate::passes::section_blocks(document, division)
+            .map_err(|message| FormatError::new("docbook", message))?;
         for block in &blocks {
             if let Block::Header(depth, attr, title) = block {
                 section_start(
@@ -60,7 +61,7 @@ impl Writer for DocBookWriter {
                     &mut levels,
                     base,
                     !options.standalone && *depth == division.depth(1),
-                )?;
+                );
                 continue;
             }
             block_out(block, self.0, &mut out, &mut levels, base)?;
@@ -104,7 +105,7 @@ fn block_out(
             }
         }
         Block::Header(level, attr, title) => {
-            section_start(*level, (attr, title), version, out, levels, base, false)?;
+            section_start(*level, (attr, title), version, out, levels, base, false);
         }
         Block::CodeBlock(_, code) => {
             let depth = base + levels.len();
@@ -528,13 +529,7 @@ fn section_start(
     levels: &mut Vec<i64>,
     base: usize,
     declare_namespaces: bool,
-) -> Result<(), FormatError> {
-    if depth > 512 {
-        return Err(FormatError::new(
-            "docbook",
-            "section nesting exceeds 512 levels",
-        ));
-    }
+) {
     while levels.last().is_some_and(|open| *open >= depth) {
         let closed = levels.pop().unwrap();
         close_empty_section(out, base + levels.len() + 1);
@@ -564,7 +559,7 @@ fn section_start(
         });
     if let Some(role) = role {
         out.push_str(" role=\"");
-        text(role, out);
+        attribute(role, out);
         out.push('"');
     }
     out.push_str(">\n");
@@ -573,7 +568,6 @@ fn section_start(
     inlines(title, version, out);
     out.push_str("</title>\n");
     levels.push(depth);
-    Ok(())
 }
 
 /// DocBook sections need content, so an empty one gets an empty paragraph.

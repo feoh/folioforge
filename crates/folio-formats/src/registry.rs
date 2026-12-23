@@ -270,7 +270,7 @@ impl FormatOptions {
             if docx || epub {
                 return Err("--top-level-division");
             }
-            if !(docbook || latex || matches!(writer, "context" | "tei")) {
+            if !(docbook || latex || beamer || matches!(writer, "context" | "tei")) {
                 self.top_level_division = None;
             }
         }

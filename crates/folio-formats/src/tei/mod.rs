@@ -7,7 +7,6 @@ use folio_core::resource::ConversionContext;
 const NS: &str = "http://www.tei-c.org/ns/1.0";
 
 struct Tei {
-    division: TopLevelDivision,
     out: String,
     indent: usize,
 }
@@ -202,8 +201,12 @@ impl Tei {
                 Block::CodeBlock(attr, s) => {
                     self.out.push_str(&" ".repeat(self.indent));
                     self.out.push_str("<ab type='codeblock ");
-                    if let Some(language) = attr.classes.first() {
-                        escape_attr(language, &mut self.out);
+                    if let Some(language) = attr
+                        .classes
+                        .iter()
+                        .find_map(|class| crate::highlight::reference_language(class))
+                    {
+                        self.out.push_str(language);
                     }
                     self.out.push_str("'>\n");
                     self.text(s);
@@ -305,7 +308,7 @@ impl Tei {
         self.close("row");
     }
 
-    fn standalone(mut self, document: &Document) -> String {
+    fn standalone(mut self, document: &Document, blocks: &[Block]) -> String {
         self.out.clear();
         self.out
             .push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<TEI xmlns=\"");
@@ -334,7 +337,7 @@ impl Tei {
             }
         }
         self.out.push_str("    </titleStmt>\n    <publicationStmt>\n    </publicationStmt>\n    <sourceDesc>\n      <p>Produced by pandoc.</p>\n    </sourceDesc>\n  </fileDesc>\n</teiHeader>\n<text>\n<body>\n");
-        self.blocks(&crate::passes::section_blocks(document, self.division));
+        self.blocks(blocks);
         self.out.push_str("</body>\n");
         self.out.push_str("</text>\n</TEI>\n");
         self.out
@@ -385,17 +388,19 @@ impl Writer for TeiWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let division = options
+            .top_level_division
+            .unwrap_or(TopLevelDivision::Default);
+        let blocks = crate::passes::section_blocks(document, division)
+            .map_err(|message| FormatError::new("tei", message))?;
         let mut tei = Tei {
-            division: options
-                .top_level_division
-                .unwrap_or(TopLevelDivision::Default),
             out: String::new(),
             indent: 0,
         };
         let output = if options.standalone {
-            tei.standalone(document)
+            tei.standalone(document, &blocks)
         } else {
-            tei.blocks(&crate::passes::section_blocks(document, tei.division));
+            tei.blocks(&blocks);
             tei.out
         }
         .into_bytes();

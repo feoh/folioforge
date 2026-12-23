@@ -82,6 +82,16 @@ impl Writer for RstWriter {
     }
 }
 
+/// The identifier Pandoc derives from a title, before it is made unique.
+fn automatic_identifier(title: &[Inline]) -> String {
+    let identifier = crate::tiki::identifiers::inline_list_to_identifier(Default::default(), title);
+    if identifier.is_empty() {
+        "section".into()
+    } else {
+        identifier
+    }
+}
+
 /// A complete reStructuredText document may not skip heading levels, so each
 /// heading becomes one level deeper than the section that contains it.
 fn close_level_gaps(blocks: &mut [Block]) {
@@ -439,10 +449,13 @@ fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut 
             Block::Header(level, attr, inlines) => {
                 let title = inline_text(inlines);
                 // Docutils derives this target from the title by itself.
-                if !attr.identifier.is_empty()
-                    && attr.identifier != crate::passes::heading_identifier(inlines)
-                {
-                    out.push_str(&format!(".. _{}:\n\n", attr.identifier));
+                if !attr.identifier.is_empty() && attr.identifier != automatic_identifier(inlines) {
+                    let quote = if attr.identifier.contains(':') {
+                        "`"
+                    } else {
+                        ""
+                    };
+                    out.push_str(&format!(".. _{quote}{}{quote}:\n\n", attr.identifier));
                 }
                 out.push_str(&pad);
                 out.push_str(&title);

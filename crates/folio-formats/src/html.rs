@@ -446,8 +446,18 @@ fn toc_list(
         while end < entries.len() && entries[end].level > entry.level {
             end += 1;
         }
+        let mut title = Vec::new();
+        if let Some(number) = &entry.number {
+            title.push(Node::element(
+                "span",
+                vec![("class".into(), "toc-section-number".into())],
+                vec![Node::text(crate::passes::number_text(number))],
+            ));
+            title.push(Node::text(" "));
+        }
+        title.extend(inline(&entry.title, notes, html5, math_method));
         let label = if entry.identifier.is_empty() {
-            inline(&entry.title, notes, html5, math_method)
+            title
         } else {
             // Pandoc 3.14's html, html4 and html5 writers all stamp the TOC
             // anchor with its own toc- identifier.
@@ -455,11 +465,7 @@ fn toc_list(
                 ("href".into(), format!("#{}", entry.identifier)),
                 ("id".into(), format!("toc-{}", entry.identifier)),
             ];
-            vec![Node::element(
-                "a",
-                attrs,
-                inline(&entry.title, notes, html5, math_method),
-            )]
+            vec![Node::element("a", attrs, title)]
         };
         let mut children = label;
         if let Some(nested) = toc_list(&entries[index + 1..end], notes, html5, math_method) {
@@ -508,6 +514,8 @@ fn inline_plain(v: &[Inline]) -> String {
     s
 }
 struct HtmlCodeState<'a> {
+    /// Whether headings here open sections: not in lists or quotations.
+    in_sections: bool,
     /// Whether lists here are revealed one item at a time.
     incremental: bool,
     options: &'a FormatOptions,
@@ -728,6 +736,52 @@ fn token_lines(
     lines
 }
 
+/// Merge a Div with the one section inside it.
+fn div_section(div: &Attr, level: i64, mut children: Vec<Node>, section_divs: bool) -> Node {
+    let heading = children.first_mut();
+    let mut heading_attributes = Vec::new();
+    if let Some(Node::Element { attrs, .. }) = heading {
+        if div.identifier.is_empty() {
+            heading_attributes.clone_from(attrs);
+            attrs.retain(|(name, _)| name != "id");
+        } else {
+            heading_attributes.extend(attrs.iter().filter(|(name, _)| name != "id").cloned());
+        }
+    }
+    let take = |attributes: &mut Vec<(String, String)>, name: &str| {
+        attributes
+            .iter()
+            .position(|(key, _)| key == name)
+            .map(|index| attributes.remove(index).1)
+    };
+    let mut div_attributes = attrs(div);
+    let identifier =
+        take(&mut div_attributes, "id").or_else(|| take(&mut heading_attributes, "id"));
+    let classes = [
+        section_divs.then(|| format!("level{level}")),
+        take(&mut heading_attributes, "class"),
+        take(&mut div_attributes, "class"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ");
+    let mut attributes = Vec::new();
+    if let Some(identifier) = identifier {
+        attributes.push(("id".into(), identifier));
+    }
+    if !classes.is_empty() {
+        attributes.push(("class".into(), classes));
+    }
+    attributes.extend(div_attributes);
+    attributes.extend(heading_attributes);
+    if section_divs {
+        let rest = children.split_off(children.len().min(1));
+        children.extend(sectionize(rest));
+    }
+    Node::element("section", attributes, children)
+}
+
 fn ordered_list_attributes(attributes: ListAttributes, incremental: bool) -> Vec<(String, String)> {
     let mut classes = Vec::new();
     if incremental {
@@ -769,159 +823,183 @@ fn blocks(
     html5: bool,
     code_state: &mut HtmlCodeState<'_>,
 ) -> Vec<Node> {
-    bs.iter()
-        .flat_map(|b| match b {
-            Block::Plain(x) => inline(x, notes, html5, code_state.options.math_method.as_ref()),
-            Block::Para(x) => wrap(
-                "p",
-                inline(x, notes, html5, code_state.options.math_method.as_ref()),
-            ),
-            Block::Header(level, a, x) => {
-                let name = match level {
-                    1 => "h1",
-                    2 => "h2",
-                    3 => "h3",
-                    4 => "h4",
-                    5 => "h5",
-                    _ => "h6",
-                };
-                let mut attributes = attrs(a);
-                // HTML stops at h6; deeper headings are marked paragraphs.
-                let name = if *level > 6 {
-                    match attributes.iter_mut().find(|(key, _)| key == "class") {
-                        Some((_, classes)) => classes.insert_str(0, "heading "),
-                        None => {
-                            let after_id = usize::from(!a.identifier.is_empty());
-                            attributes.insert(after_id, ("class".into(), "heading".into()));
-                        }
-                    }
-                    "p"
-                } else {
-                    name
-                };
-                vec![Node::element(
-                    name,
-                    attributes,
-                    inline(x, notes, html5, code_state.options.math_method.as_ref()),
-                )]
-            }
-            Block::CodeBlock(attr, source) => vec![code_block(attr, source, code_state)],
-            Block::RawBlock(fmt, s) => {
-                if fmt.eq_ignore_ascii_case("html")
-                    || fmt.eq_ignore_ascii_case("html4")
-                    || fmt.eq_ignore_ascii_case("html5")
-                {
-                    vec![Node::Raw(s.clone())]
-                } else {
-                    vec![]
-                }
-            }
-            Block::HorizontalRule => vec![Node::void("hr", vec![])],
-            Block::BlockQuote(x) => {
-                vec![Node::element(
-                    "blockquote",
-                    vec![],
-                    blocks(x, notes, html5, code_state),
-                )]
-            }
-            Block::Div(a, x) => {
-                let outer = code_state.incremental;
-                code_state.incremental = crate::writer::div_incremental(a, outer);
-                let children = blocks(x, notes, html5, code_state);
-                code_state.incremental = outer;
-                vec![Node::element("div", attrs(a), children)]
-            }
-            Block::BulletList(items) => vec![Node::element(
-                "ul",
-                incremental_class(code_state),
-                items
-                    .iter()
-                    .map(|item| {
-                        Node::element(
-                            "li",
-                            vec![],
-                            list_item_blocks(item, notes, html5, code_state),
-                        )
-                    })
-                    .collect(),
-            )],
-            Block::OrderedList(attributes, items) => vec![Node::element(
-                "ol",
-                ordered_list_attributes(*attributes, code_state.incremental),
-                items
-                    .iter()
-                    .map(|item| {
-                        Node::element(
-                            "li",
-                            vec![],
-                            list_item_blocks(item, notes, html5, code_state),
-                        )
-                    })
-                    .collect(),
-            )],
-            Block::LineBlock(lines) => vec![Node::element(
-                "div",
-                vec![("class".into(), "line-block".into())],
-                lines
-                    .iter()
-                    .map(|x| {
-                        let mut n =
-                            inline(x, notes, html5, code_state.options.math_method.as_ref());
-                        n.push(Node::void("br", vec![]));
-                        Node::element("p", vec![], n)
-                    })
-                    .collect(),
-            )],
-            Block::DefinitionList(items) => vec![Node::element(
-                "dl",
-                incremental_class(code_state),
-                items
-                    .iter()
-                    .flat_map(|(term, defs)| {
-                        let mut v = vec![Node::element(
-                            "dt",
-                            vec![],
-                            inline(term, notes, html5, code_state.options.math_method.as_ref()),
-                        )];
-                        v.extend(defs.iter().map(|d| {
-                            Node::element(
-                                "dd",
-                                vec![],
-                                definition_blocks(d, notes, html5, code_state),
-                            )
-                        }));
-                        v
-                    })
-                    .collect(),
-            )],
-            Block::Figure(a, caption, content) => {
-                let mut children = blocks(content, notes, html5, code_state);
-                if !caption.long.is_empty() || caption.short.is_some() {
-                    children.push(Node::element(
-                        if html5 { "figcaption" } else { "div" },
-                        if html5 {
-                            vec![]
-                        } else {
-                            vec![("class".into(), "figcaption".into())]
-                        },
-                        caption_nodes(caption, notes, html5, code_state),
-                    ));
-                }
-                vec![Node::element(
-                    if html5 { "figure" } else { "div" },
-                    if html5 {
-                        attrs(a)
-                    } else {
-                        let mut at = attrs(a);
-                        at.push(("class".into(), "float".into()));
-                        at
-                    },
-                    children,
-                )]
-            }
-            Block::Table(t) => vec![table(t, notes, html5, code_state)],
+    let outer_sections = code_state.in_sections;
+    let nodes = bs
+        .iter()
+        .flat_map(|b| {
+            code_state.in_sections = outer_sections && matches!(b, Block::Div(..));
+            block_nodes(b, notes, html5, code_state)
         })
-        .collect()
+        .collect();
+    code_state.in_sections = outer_sections;
+    nodes
+}
+
+fn block_nodes(
+    b: &Block,
+    notes: &mut Vec<Vec<Block>>,
+    html5: bool,
+    code_state: &mut HtmlCodeState<'_>,
+) -> Vec<Node> {
+    match b {
+        Block::Plain(x) => inline(x, notes, html5, code_state.options.math_method.as_ref()),
+        Block::Para(x) => wrap(
+            "p",
+            inline(x, notes, html5, code_state.options.math_method.as_ref()),
+        ),
+        Block::Header(level, a, x) => {
+            let name = match level {
+                1 => "h1",
+                2 => "h2",
+                3 => "h3",
+                4 => "h4",
+                5 => "h5",
+                _ => "h6",
+            };
+            let mut attributes = attrs(a);
+            // HTML stops at h6; deeper headings are marked paragraphs.
+            let name = if *level > 6 {
+                match attributes.iter_mut().find(|(key, _)| key == "class") {
+                    Some((_, classes)) => classes.insert_str(0, "heading "),
+                    None => {
+                        let after_id = usize::from(!a.identifier.is_empty());
+                        attributes.insert(after_id, ("class".into(), "heading".into()));
+                    }
+                }
+                "p"
+            } else {
+                name
+            };
+            vec![Node::element(
+                name,
+                attributes,
+                inline(x, notes, html5, code_state.options.math_method.as_ref()),
+            )]
+        }
+        Block::CodeBlock(attr, source) => vec![code_block(attr, source, code_state)],
+        Block::RawBlock(fmt, s) => {
+            if fmt.eq_ignore_ascii_case("html")
+                || fmt.eq_ignore_ascii_case("html4")
+                || fmt.eq_ignore_ascii_case("html5")
+            {
+                vec![Node::Raw(s.clone())]
+            } else {
+                vec![]
+            }
+        }
+        Block::HorizontalRule => vec![Node::void("hr", vec![])],
+        Block::BlockQuote(x) => {
+            vec![Node::element(
+                "blockquote",
+                vec![],
+                blocks(x, notes, html5, code_state),
+            )]
+        }
+        Block::Div(a, x) => {
+            let outer = code_state.incremental;
+            code_state.incremental = crate::writer::div_incremental(a, outer);
+            let mut children = blocks(x, notes, html5, code_state);
+            code_state.incremental = outer;
+            let section_divs = code_state.options.section_divs;
+            // A Div that holds exactly one section becomes that section.
+            if let Some((Block::Header(level, _, _), rest)) = x.split_first()
+                && code_state.in_sections
+                && !rest
+                    .iter()
+                    .any(|block| matches!(block, Block::Header(other, _, _) if other <= level))
+            {
+                return vec![div_section(a, *level, children, section_divs)];
+            }
+            if section_divs && code_state.in_sections {
+                children = sectionize(children);
+            }
+            vec![Node::element("div", attrs(a), children)]
+        }
+        Block::BulletList(items) => vec![Node::element(
+            "ul",
+            incremental_class(code_state),
+            items
+                .iter()
+                .map(|item| {
+                    Node::element(
+                        "li",
+                        vec![],
+                        list_item_blocks(item, notes, html5, code_state),
+                    )
+                })
+                .collect(),
+        )],
+        Block::OrderedList(attributes, items) => vec![Node::element(
+            "ol",
+            ordered_list_attributes(*attributes, code_state.incremental),
+            items
+                .iter()
+                .map(|item| {
+                    Node::element(
+                        "li",
+                        vec![],
+                        list_item_blocks(item, notes, html5, code_state),
+                    )
+                })
+                .collect(),
+        )],
+        Block::LineBlock(lines) => vec![Node::element(
+            "div",
+            vec![("class".into(), "line-block".into())],
+            lines
+                .iter()
+                .map(|x| {
+                    let mut n = inline(x, notes, html5, code_state.options.math_method.as_ref());
+                    n.push(Node::void("br", vec![]));
+                    Node::element("p", vec![], n)
+                })
+                .collect(),
+        )],
+        Block::DefinitionList(items) => vec![Node::element(
+            "dl",
+            incremental_class(code_state),
+            items
+                .iter()
+                .flat_map(|(term, defs)| {
+                    let mut v = vec![Node::element(
+                        "dt",
+                        vec![],
+                        inline(term, notes, html5, code_state.options.math_method.as_ref()),
+                    )];
+                    v.extend(defs.iter().map(|d| {
+                        Node::element("dd", vec![], definition_blocks(d, notes, html5, code_state))
+                    }));
+                    v
+                })
+                .collect(),
+        )],
+        Block::Figure(a, caption, content) => {
+            let mut children = blocks(content, notes, html5, code_state);
+            if !caption.long.is_empty() || caption.short.is_some() {
+                children.push(Node::element(
+                    if html5 { "figcaption" } else { "div" },
+                    if html5 {
+                        vec![]
+                    } else {
+                        vec![("class".into(), "figcaption".into())]
+                    },
+                    caption_nodes(caption, notes, html5, code_state),
+                ));
+            }
+            vec![Node::element(
+                if html5 { "figure" } else { "div" },
+                if html5 {
+                    attrs(a)
+                } else {
+                    let mut at = attrs(a);
+                    at.push(("class".into(), "float".into()));
+                    at
+                },
+                children,
+            )]
+        }
+        Block::Table(t) => vec![table(t, notes, html5, code_state)],
+    }
 }
 fn definition_blocks(
     definition: &[Block],
@@ -1128,6 +1206,7 @@ impl Writer for HtmlWriter {
         let mut notes = Vec::new();
         let mut code_state = HtmlCodeState {
             options,
+            in_sections: true,
             incremental: options.incremental.unwrap_or(false),
             next_id: 0,
             has_highlight: false,

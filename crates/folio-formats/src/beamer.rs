@@ -154,6 +154,7 @@ fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
         standalone: options.standalone,
         slide_level: options.slide_level,
         incremental: options.incremental,
+        top_level_division: options.top_level_division,
         list_of_figures: options.list_of_figures,
         list_of_tables: options.list_of_tables,
         ..FormatOptions::default()
@@ -161,7 +162,7 @@ fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
     if options != &supported {
         return Err(FormatError::new(
             "beamer",
-            "only standalone output, slide-level, incremental and list-of-figures/tables options are supported",
+            "only standalone output, slide-level, top-level-division, incremental and list-of-figures/tables options are supported",
         ));
     }
     Ok(())

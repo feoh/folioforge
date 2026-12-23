@@ -244,7 +244,7 @@ fn annotate_blocks(blocks: &mut [Block], entries: &mut std::slice::Iter<'_, Sect
     }
 }
 
-fn number_text(number: &[i64]) -> String {
+pub(crate) fn number_text(number: &[i64]) -> String {
     number
         .iter()
         .map(i64::to_string)
@@ -813,82 +813,152 @@ fn inline_text(inlines: &[Inline], output: &mut String) {
     }
 }
 
+/// Deepest section that writers with container sections will nest.
+const MAX_CONTAINER_DEPTH: i64 = 512;
+
 /// Blocks for writers whose sections are containers. Heading levels become
 /// depths below the top-level division, counted from the shallowest heading
-/// anywhere in the document. Headings that cannot open a section,
-/// because they sit in a list, quotation, figure or table, are dropped, as
-/// Pandoc's XML writers do.
+/// anywhere in the document. Headings that cannot open a section, because they
+/// sit in a list, quotation, figure, table or note, are dropped, as Pandoc's
+/// XML writers do.
 pub(crate) fn section_blocks(
     document: &Document,
     division: crate::registry::TopLevelDivision,
-) -> Vec<Block> {
-    fn drop_headings(blocks: &mut Vec<Block>, shallowest: &mut i64) {
+) -> Result<Vec<Block>, String> {
+    fn set_depths(blocks: &mut [Block], depth: &impl Fn(i64) -> i64) -> Result<(), String> {
+        for block in blocks {
+            match block {
+                Block::Header(level, _, _) => {
+                    *level = depth(*level);
+                    if *level > MAX_CONTAINER_DEPTH {
+                        return Err(format!(
+                            "section nesting exceeds {MAX_CONTAINER_DEPTH} levels"
+                        ));
+                    }
+                }
+                Block::Div(_, children) => set_depths(children, depth)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    let mut blocks = document.blocks.clone();
+    let mut unsectioned = UnsectionedHeadings {
+        shallowest: i64::MAX,
+    };
+    unsectioned.drop_below(&mut blocks);
+    set_depths(&mut blocks, &|level| {
+        division.depth(
+            level
+                .saturating_sub(unsectioned.shallowest)
+                .saturating_add(1),
+        )
+    })?;
+    Ok(blocks)
+}
+
+/// Removes headings that cannot open a section, noting the shallowest level
+/// among all headings on the way.
+struct UnsectionedHeadings {
+    shallowest: i64,
+}
+
+impl UnsectionedHeadings {
+    /// Visit blocks whose own headings do open sections.
+    fn drop_below(&mut self, blocks: &mut [Block]) {
+        for block in blocks {
+            match block {
+                Block::Header(level, _, title) => {
+                    self.shallowest = self.shallowest.min(*level);
+                    self.inlines(title);
+                }
+                Block::Div(_, children) => self.drop_below(children),
+                other => self.contents(other),
+            }
+        }
+    }
+
+    fn drop(&mut self, blocks: &mut Vec<Block>) {
         blocks.retain(|block| {
             if let Block::Header(level, _, _) = block {
-                *shallowest = (*shallowest).min(*level);
+                self.shallowest = self.shallowest.min(*level);
                 return false;
             }
             true
         });
         for block in blocks {
-            nested(block, shallowest);
+            self.contents(block);
         }
     }
-    fn nested(block: &mut Block, shallowest: &mut i64) {
+
+    fn contents(&mut self, block: &mut Block) {
         match block {
-            Block::Div(_, children) | Block::BlockQuote(children) => {
-                drop_headings(children, shallowest)
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                self.inlines(inlines);
             }
+            Block::LineBlock(lines) => lines.iter_mut().for_each(|line| self.inlines(line)),
+            Block::Div(_, children) | Block::BlockQuote(children) => self.drop(children),
             Block::BulletList(items) | Block::OrderedList(_, items) => {
-                for item in items {
-                    drop_headings(item, shallowest);
+                items.iter_mut().for_each(|item| self.drop(item));
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    self.inlines(term);
+                    definitions
+                        .iter_mut()
+                        .for_each(|definition| self.drop(definition));
                 }
             }
-            Block::DefinitionList(items) => items
-                .iter_mut()
-                .flat_map(|(_, definitions)| definitions)
-                .for_each(|definition| drop_headings(definition, shallowest)),
-            Block::Figure(_, _, content) => drop_headings(content, shallowest),
+            Block::Figure(_, caption, content) => {
+                self.caption(caption);
+                self.drop(content);
+            }
             Block::Table(table) => {
+                self.caption(&mut table.caption);
+                let bodies = table
+                    .bodies
+                    .iter_mut()
+                    .flat_map(|body| body.intermediate_head.iter_mut().chain(&mut body.body_rows));
                 table
                     .head
                     .rows
                     .iter_mut()
-                    .chain(table.bodies.iter_mut().flat_map(|body| {
-                        body.intermediate_head.iter_mut().chain(&mut body.body_rows)
-                    }))
+                    .chain(bodies)
                     .chain(&mut table.foot.rows)
                     .flat_map(|row| &mut row.cells)
-                    .for_each(|cell| drop_headings(&mut cell.blocks, shallowest))
+                    .for_each(|cell| self.drop(&mut cell.blocks));
             }
-            _ => {}
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
         }
     }
-    fn drop_unsectioned(blocks: &mut [Block], shallowest: &mut i64) {
-        for block in blocks {
-            match block {
-                Block::Header(level, _, _) => *shallowest = (*shallowest).min(*level),
-                Block::Div(_, children) => drop_unsectioned(children, shallowest),
-                other => nested(other, shallowest),
-            }
+
+    fn caption(&mut self, caption: &mut Caption) {
+        if let Some(short) = &mut caption.short {
+            self.inlines(short);
         }
+        self.drop(&mut caption.long);
     }
-    fn set_depths(blocks: &mut [Block], depth: &impl Fn(i64) -> i64) {
-        for block in blocks {
-            match block {
-                Block::Header(level, _, _) => *level = depth(*level),
-                Block::Div(_, children) => set_depths(children, depth),
+
+    fn inlines(&mut self, inlines: &mut [Inline]) {
+        for inline in inlines {
+            match inline {
+                Inline::Note(blocks) => self.drop(blocks),
+                Inline::Emph(children)
+                | Inline::Underline(children)
+                | Inline::Strong(children)
+                | Inline::Strikeout(children)
+                | Inline::Superscript(children)
+                | Inline::Subscript(children)
+                | Inline::SmallCaps(children)
+                | Inline::Quoted(_, children)
+                | Inline::Span(_, children)
+                | Inline::Link(_, children, _)
+                | Inline::Image(_, children, _)
+                | Inline::Cite(_, children) => self.inlines(children),
                 _ => {}
             }
         }
     }
-    let mut blocks = document.blocks.clone();
-    let mut shallowest = i64::MAX;
-    drop_unsectioned(&mut blocks, &mut shallowest);
-    set_depths(&mut blocks, &|level| {
-        division.depth(level.saturating_sub(shallowest).saturating_add(1))
-    });
-    blocks
 }
 
 /// Text of a title without markup, on one line.
@@ -911,15 +981,6 @@ fn unique_identifier(base: &str, used: &mut HashSet<String>) -> String {
         }
         suffix += 1;
     }
-}
-
-/// The identifier Pandoc derives from a title, before it is made unique.
-pub(crate) fn heading_identifier(title: &[Inline]) -> String {
-    let slug = slug(&plain_text(title), false);
-    let start = slug
-        .find(char::is_alphabetic)
-        .map_or("", |index| &slug[index..]);
-    if start.is_empty() { "section" } else { start }.to_owned()
 }
 
 fn slug(label: &str, ascii_only: bool) -> String {
