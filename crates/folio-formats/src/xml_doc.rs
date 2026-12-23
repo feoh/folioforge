@@ -661,9 +661,11 @@ fn collect_sections(
         }
         match block {
             Block::Header(level, attr, title) => {
-                let section = Attr {
-                    identifier: attr.identifier.clone(),
-                    ..Attr::empty()
+                let mut section = attr.clone();
+                section.classes.insert(0, "section".into());
+                let attr = Attr {
+                    identifier: String::new(),
+                    ..attr
                 };
                 let mut content = vec![Block::Header(level, attr, title)];
                 content.append(&mut collect_sections(blocks, Some(level), depth + 1)?);
@@ -679,6 +681,12 @@ fn collect_sections(
                     if !attr.identifier.is_empty() {
                         section.identifier = attr.identifier;
                     }
+                    for class in attr.classes {
+                        if !section.classes.contains(&class) {
+                            section.classes.push(class);
+                        }
+                    }
+                    section.key_values.extend(attr.key_values);
                     output.append(&mut children);
                 } else {
                     output.push(Block::Div(attr, children));
