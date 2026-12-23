@@ -2,7 +2,9 @@
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tab_options::normalize_source;
-use crate::xml_tree::{Content, Element, Inlines, MATHML, MAX_XML_BYTES, parse, trimmed, words};
+use crate::xml_tree::{
+    Content, Element, Inlines, MATHML, MAX_XML_BYTES, parse_with_html_entities, trimmed, words,
+};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, MathType, MetaValue, QuoteType, Row, Table, TableBody,
@@ -37,7 +39,8 @@ impl Reader for DocBookReader {
             MAX_XML_BYTES,
         )
         .map_err(error)?;
-        let content = parse(&source, context.validation_limits()).map_err(error)?;
+        let content =
+            parse_with_html_entities(&source, context.validation_limits()).map_err(error)?;
         let mut identified = HashMap::new();
         for child in &content {
             if let Content::Element(element) = child {

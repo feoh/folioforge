@@ -1,8 +1,8 @@
 //! XML parsed into a tree for the readers of XML vocabularies.
 //!
 //! External entities and DTDs are never loaded. Entities declared inside the
-//! document are expanded within limits, and the HTML entity names are known,
-//! as in Pandoc.
+//! document are expanded within limits. DocBook input may also use the HTML
+//! entity names, as in Pandoc.
 
 use crate::texmath::MathmlNode;
 use folio_core::model::{
@@ -18,6 +18,7 @@ pub(crate) const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ENTITY_DEPTH: usize = 16;
 
 pub(crate) const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+pub(crate) const XLINK: &str = "http://www.w3.org/1999/xlink";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Content {
@@ -33,6 +34,8 @@ pub(crate) struct Element {
     pub(crate) namespace: String,
     /// Attributes with their names as written.
     pub(crate) attributes: Vec<(String, String)>,
+    /// Positions and namespaces of the attributes that have a declared prefix.
+    pub(crate) attribute_namespaces: Vec<(usize, String)>,
     pub(crate) children: Vec<Content>,
 }
 
@@ -41,6 +44,16 @@ impl Element {
     pub(crate) fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
+            .find(|(key, _)| key.rsplit(':').next() == Some(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Value of an attribute that belongs to a namespace.
+    pub(crate) fn attribute_in(&self, namespace: &str, name: &str) -> Option<&str> {
+        self.attribute_namespaces
+            .iter()
+            .filter(|(_, declared)| declared == namespace)
+            .filter_map(|(index, _)| self.attributes.get(*index))
             .find(|(key, _)| key.rsplit(':').next() == Some(name))
             .map(|(_, value)| value.as_str())
     }
@@ -154,6 +167,22 @@ impl Element {
 
 /// Parse a document or a sequence of elements.
 pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Content>, String> {
+    parse_with(source, limits, false)
+}
+
+/// Like [`parse`], for input that may use the HTML entity names undeclared.
+pub(crate) fn parse_with_html_entities(
+    source: &str,
+    limits: ValidationLimits,
+) -> Result<Vec<Content>, String> {
+    parse_with(source, limits, true)
+}
+
+fn parse_with(
+    source: &str,
+    limits: ValidationLimits,
+    html_entities: bool,
+) -> Result<Vec<Content>, String> {
     if source.len() > MAX_XML_BYTES {
         return Err(format!(
             "input exceeds the {} MiB limit",
@@ -162,6 +191,7 @@ pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Conten
     }
     let mut parser = Parser {
         limits,
+        html_entities,
         nodes: 0,
         expanded: 0,
         entities: HashMap::new(),
@@ -176,6 +206,7 @@ pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Conten
 
 struct Parser {
     limits: ValidationLimits,
+    html_entities: bool,
     nodes: usize,
     /// Bytes that came from entity values.
     expanded: usize,
@@ -218,7 +249,7 @@ impl Parser {
                 }
                 Event::GeneralRef(reference) => {
                     let name = reference.decode().map_err(|e| failure(e.to_string()))?;
-                    if let Some(text) = character(&name) {
+                    if let Some(text) = self.character(&name) {
                         self.text(&text).map_err(failure)?;
                     } else if let Some(value) = self.entities.get(name.as_ref()).cloned() {
                         self.charge_expansion(&value, entity_depth)
@@ -240,6 +271,26 @@ impl Parser {
             Ok(())
         } else {
             Err("missing end tag".into())
+        }
+    }
+
+    /// Text for a character reference or an entity that needs no declaration.
+    fn character(&self, name: &str) -> Option<String> {
+        if let Some(number) = name.strip_prefix('#') {
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(digits) => u32::from_str_radix(digits, 16).ok()?,
+                None => number.parse().ok()?,
+            };
+            return char::from_u32(code).map(String::from);
+        }
+        match name {
+            "amp" => Some("&".into()),
+            "lt" => Some("<".into()),
+            "gt" => Some(">".into()),
+            "quot" => Some("\"".into()),
+            "apos" => Some("'".into()),
+            _ if self.html_entities => crate::textile::entities::lookup(name).map(String::from),
+            _ => None,
         }
     }
 
@@ -312,18 +363,26 @@ impl Parser {
                 attributes.push((key, value));
             }
         }
-        let namespace = namespaces
+        let resolve = |prefix: &str| {
+            namespaces
+                .iter()
+                .chain(self.stack.iter().rev().flat_map(|(_, declared)| declared))
+                .find(|(declared, _)| declared == prefix)
+                .map(|(_, uri)| uri.clone())
+        };
+        let namespace = resolve(prefix).unwrap_or_default();
+        let attribute_namespaces = attributes
             .iter()
-            .chain(self.stack.iter().rev().flat_map(|(_, declared)| declared))
-            .find(|(declared, _)| declared == prefix)
-            .map(|(_, uri)| uri.clone())
-            .unwrap_or_default();
+            .enumerate()
+            .filter_map(|(index, (key, _))| Some((index, resolve(key.split_once(':')?.0)?)))
+            .collect();
         Ok((
             Element {
                 name: name.to_owned(),
                 prefix: prefix.to_owned(),
                 namespace,
                 attributes,
+                attribute_namespaces,
                 children: Vec::new(),
             },
             namespaces,
@@ -339,7 +398,7 @@ impl Parser {
             let reference = &rest[start + 1..];
             let end = reference.find(';').ok_or("incomplete entity reference")?;
             let name = &reference[..end];
-            if let Some(text) = character(name) {
+            if let Some(text) = self.character(name) {
                 value.push_str(&text);
             } else if let Some(entity) = self.entities.get(name).cloned() {
                 self.charge_expansion(&entity, depth)?;
@@ -385,26 +444,6 @@ impl Parser {
             }
         }
     }
-}
-
-/// Text for a character reference or an entity that needs no declaration.
-fn character(name: &str) -> Option<String> {
-    if let Some(number) = name.strip_prefix('#') {
-        let code = match number.strip_prefix(['x', 'X']) {
-            Some(digits) => u32::from_str_radix(digits, 16).ok()?,
-            None => number.parse().ok()?,
-        };
-        return char::from_u32(code).map(String::from);
-    }
-    match name {
-        "amp" => return Some("&".into()),
-        "lt" => return Some("<".into()),
-        "gt" => return Some(">".into()),
-        "quot" => return Some("\"".into()),
-        "apos" => return Some("'".into()),
-        _ => {}
-    }
-    crate::textile::entities::lookup(name).map(String::from)
 }
 
 /// Inlines in which neighbours of the same kind are joined, as in Pandoc.
@@ -473,14 +512,9 @@ pub(crate) fn words(text: &str) -> Vec<Inline> {
     inlines
 }
 
-/// Remove white space at both ends.
+/// Remove white space at both ends. Hard line breaks stay, as in Pandoc.
 pub(crate) fn trimmed(mut inlines: Vec<Inline>) -> Vec<Inline> {
-    let is_space = |inline: &Inline| {
-        matches!(
-            inline,
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak
-        )
-    };
+    let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
     while inlines.last().is_some_and(is_space) {
         inlines.pop();
     }

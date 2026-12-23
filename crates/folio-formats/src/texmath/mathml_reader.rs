@@ -479,7 +479,8 @@ impl MathmlReader {
                 Expr::Delimited(open, content, close)
             }
             "mtable" => self.table(node, depth)?,
-            _ => Expr::Group(Vec::new()),
+            "maligngroup" | "malignmark" | "merror" => Expr::Group(Vec::new()),
+            name => return Err(format!("unexpected MathML element {name}")),
         })
     }
 
