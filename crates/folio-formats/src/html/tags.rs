@@ -5,6 +5,8 @@
 pub(super) struct Open {
     pub name: String,
     pub attributes: Vec<(String, String)>,
+    /// Whether an element without content was written as `<x/>`.
+    pub is_closed: bool,
 }
 
 impl Open {
@@ -103,12 +105,14 @@ fn markup<'s>(source: &'s str, tags: &mut Vec<Tag>) -> &'s str {
             .map_or("", |(_, rest)| rest);
     }
     let (attributes, self_closing, rest) = read_attributes(&body[name_end..]);
+    let is_void = VOID_ELEMENTS.contains(&name.as_str());
     tags.push(Tag::Open(Open {
         name: name.clone(),
         attributes,
+        is_closed: self_closing && is_void,
     }));
     if self_closing {
-        if !VOID_ELEMENTS.contains(&name.as_str()) {
+        if !is_void {
             tags.push(Tag::Close(name));
         }
         return rest;
@@ -243,15 +247,46 @@ fn numeric_character(code: u32) -> char {
     }
 }
 
-/// Serialize a tag again, for formats that keep the markup itself.
+/// Write a start tag without its closing bracket.
+fn start_tag(open: &Open, output: &mut String) {
+    output.push('<');
+    output.push_str(&open.name);
+    for (name, value) in &open.attributes {
+        output.push(' ');
+        output.push_str(name);
+        if value.is_empty() {
+            continue;
+        }
+        output.push_str("=\"");
+        output.push_str(&super::markup::escape_text(value).replace('"', "&quot;"));
+        output.push('"');
+    }
+}
+
+/// Serialize a tag that stands alone. One that closes itself becomes two.
+pub(super) fn render_separately(tag: &Tag) -> Vec<String> {
+    let Tag::Open(open) = tag else {
+        return vec![render(std::slice::from_ref(tag))];
+    };
+    let mut start = String::new();
+    start_tag(open, &mut start);
+    start.push('>');
+    let end = open.is_closed.then(|| format!("</{}>", open.name));
+    std::iter::once(start).chain(end).collect()
+}
+
+/// Serialize tags again, for formats that keep the markup itself.
 pub(super) fn render(tags: &[Tag]) -> String {
     /// Elements written as `<x />` when they are empty.
     const MINIMIZED: &[&str] = &["br", "hr", "img", "link", "meta", "path", "rect", "use"];
     let mut output = String::new();
     let mut index = 0;
     while let Some(tag) = tags.get(index) {
+        let is_raw_text = matches!(index.checked_sub(1).and_then(|last| tags.get(last)),
+            Some(Tag::Open(open)) if matches!(open.name.as_str(), "script" | "style"));
         index += 1;
         match tag {
+            Tag::Text(text) if is_raw_text => output.push_str(text),
             Tag::Text(text) => output.push_str(&super::markup::escape_text(text)),
             Tag::Comment(text) => {
                 output.push_str("<!--");
@@ -264,15 +299,7 @@ pub(super) fn render(tags: &[Tag]) -> String {
                 output.push('>');
             }
             Tag::Open(open) => {
-                output.push('<');
-                output.push_str(&open.name);
-                for (name, value) in &open.attributes {
-                    output.push(' ');
-                    output.push_str(name);
-                    output.push_str("=\"");
-                    output.push_str(&super::markup::escape_text(value).replace('"', "&quot;"));
-                    output.push('"');
-                }
+                start_tag(open, &mut output);
                 let is_void = VOID_ELEMENTS.contains(&open.name.as_str());
                 let closes = tags.get(index) == Some(&Tag::Close(open.name.clone()));
                 if MINIMIZED.contains(&open.name.as_str()) && (closes || is_void) {
@@ -298,6 +325,7 @@ mod tests {
                 .iter()
                 .map(|(name, value)| ((*name).into(), (*value).into()))
                 .collect(),
+            is_closed: false,
         })
     }
 

@@ -7,7 +7,7 @@
 use super::super::attributes::is_html5_attribute;
 use super::super::tags::{Open, Tag, tokenize};
 use super::builder::{Inlines, is_space};
-use super::elements::ends_element;
+use super::elements::{ends_element, is_block_element};
 use crate::registry::FormatOptions;
 use base64::Engine as _;
 use folio_core::model::{
@@ -40,44 +40,120 @@ pub(super) struct Parser<'a> {
     pub code: Attr,
     pub in_single_quote: bool,
     pub in_note: bool,
+    /// Whether links back to the text are left out.
+    pub drops_backlinks: bool,
     note_bytes: usize,
-    /// Content of end notes by identifier.
-    pub notes: &'a HashMap<String, Range<usize>>,
+    /// Notes by identifier.
+    pub notes: &'a HashMap<String, NoteSource>,
     pub base: Option<String>,
     /// Elements that turned out to have no end where they stand.
     unended: HashSet<(usize, Position)>,
+    /// [`matching_end`] of every start tag, once it is needed.
+    ends: Option<Vec<usize>>,
     pub error: Option<String>,
 }
 
-/// The content range of every identified list item in an end-note section.
-pub(super) fn note_ranges(tags: &[Tag]) -> HashMap<String, Range<usize>> {
+/// Where the content of a note stands.
+#[derive(Clone, Debug)]
+pub(super) struct NoteSource {
+    content: Range<usize>,
+    /// Whether it is part of an end-note section, whose links back to the
+    /// text are not part of the notes.
+    in_endnotes: bool,
+}
+
+/// The EPUB vocabulary term an element is marked with.
+pub(super) fn epub_type(open: &Open) -> &str {
+    open.attribute("type")
+        .or_else(|| open.attribute("epub:type"))
+        .unwrap_or_default()
+}
+
+fn is_endnotes(open: &Open, epub: bool) -> bool {
+    open.has_role("doc-endnotes") || (epub && matches!(epub_type(open), "footnotes" | "rearnotes"))
+}
+
+fn is_epub_note(open: &Open) -> bool {
+    matches!(epub_type(open), "footnote" | "rearnote") && is_block_element(&open.name)
+}
+
+/// Whether an element is only read together with the list or table around it.
+fn is_part(open: &Open) -> bool {
+    matches!(
+        open.name.as_str(),
+        "li" | "dt" | "dd" | "tr" | "td" | "th" | "tbody" | "thead" | "tfoot" | "caption"
+    )
+}
+
+/// Every identified note: list items in end-note sections and, in EPUB
+/// chapters, elements marked as notes. The last one with an identifier counts.
+pub(super) fn note_sources(tags: &[Tag], epub: bool) -> HashMap<String, NoteSource> {
+    let is_single_note = |open: &Open| epub && is_epub_note(open) && !is_part(open);
+    let is_note = |open: &Open| is_endnotes(open, epub) || is_single_note(open);
     let mut notes = HashMap::new();
-    let mut index = 0;
-    while index < tags.len() {
-        let Tag::Open(open) = &tags[index] else {
-            index += 1;
+    if !tags
+        .iter()
+        .any(|tag| matches!(tag, Tag::Open(open) if is_note(open)))
+    {
+        return notes;
+    }
+    let ends = element_ends(tags);
+    let (mut section_end, mut bullets_end, mut item_end) = (0, 0, 0);
+    for (index, tag) in tags.iter().enumerate() {
+        let Tag::Open(open) = tag else {
             continue;
         };
-        if !open.has_role("doc-endnotes") {
-            index += 1;
+        if is_endnotes(open, epub) {
+            section_end = section_end.max(ends[index]);
+        }
+        let in_endnotes = index < section_end;
+        let is_item = open.name == "li"
+            && in_endnotes
+            && index >= bullets_end
+            && index >= item_end
+            && open.attribute("id").is_some();
+        if open.name == "ul" && index >= item_end {
+            bullets_end = bullets_end.max(ends[index]);
+        }
+        if is_item {
+            item_end = ends[index];
+        } else if !is_single_note(open) {
             continue;
         }
-        let end = matching_end(tags, index);
-        let mut inner = index + 1;
-        while inner < end {
-            match &tags[inner] {
-                Tag::Open(item) if item.name == "li" && item.attribute("id").is_some() => {
-                    let item_end = matching_end(tags, inner).min(end);
-                    let id = item.attribute("id").unwrap_or_default().to_owned();
-                    notes.entry(id).or_insert(inner + 1..item_end);
-                    inner = item_end.max(inner + 1);
-                }
-                _ => inner += 1,
-            }
-        }
-        index = end.max(index + 1);
+        let id = open.attribute("id").unwrap_or_default().to_owned();
+        let end = if is_item {
+            ends[index].min(section_end)
+        } else {
+            ends[index]
+        };
+        let content = index + 1..end;
+        notes.insert(
+            id,
+            NoteSource {
+                content,
+                in_endnotes,
+            },
+        );
     }
     notes
+}
+
+/// [`matching_end`] of every start tag.
+fn element_ends(tags: &[Tag]) -> Vec<usize> {
+    let mut ends = vec![tags.len(); tags.len()];
+    let mut unclosed: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, tag) in tags.iter().enumerate() {
+        match tag {
+            Tag::Open(open) => unclosed.entry(&open.name).or_default().push(index),
+            Tag::Close(name) => {
+                if let Some(start) = unclosed.get_mut(name.as_str()).and_then(Vec::pop) {
+                    ends[start] = index;
+                }
+            }
+            Tag::Text(_) | Tag::Comment(_) => {}
+        }
+    }
+    ends
 }
 
 /// Index of the end tag for the start tag at `start`, or the end of input.
@@ -104,7 +180,7 @@ pub(super) fn matching_end(tags: &[Tag], start: usize) -> usize {
 impl<'a> Parser<'a> {
     pub fn new(
         tags: &'a [Tag],
-        notes: &'a HashMap<String, Range<usize>>,
+        notes: &'a HashMap<String, NoteSource>,
         options: &'a FormatOptions,
     ) -> Self {
         Self {
@@ -117,10 +193,12 @@ impl<'a> Parser<'a> {
             code: Attr::empty(),
             in_single_quote: false,
             in_note: false,
+            drops_backlinks: false,
             note_bytes: 0,
             notes,
             base: None,
             unended: HashSet::new(),
+            ends: None,
             error: None,
         }
     }
@@ -209,9 +287,10 @@ impl<'a> Parser<'a> {
 
     /// Blocks of an end note.
     pub fn note(&mut self, id: &str) -> Vec<Block> {
-        let Some(range) = self.notes.get(id) else {
+        let Some(source) = self.notes.get(id) else {
             return Vec::new();
         };
+        let range = source.content.clone();
         self.note_bytes += self.tags[range.clone()]
             .iter()
             .map(|tag| match tag {
@@ -229,12 +308,14 @@ impl<'a> Parser<'a> {
         (self.index, self.end) = (range.start, range.end);
         self.position = Position::default();
         self.in_note = true;
+        self.drops_backlinks = source.in_endnotes;
         let mut blocks = Vec::new();
         while self.error.is_none() && self.peek().is_some() {
             self.block(&mut blocks);
         }
         promote_plain(&mut blocks, true);
         self.in_note = false;
+        self.drops_backlinks = false;
         (self.index, self.end, self.position) = outer;
         blocks
     }
@@ -267,13 +348,16 @@ impl<'a> Parser<'a> {
 
     fn element(&mut self, open: &'a Open) -> Option<Vec<Block>> {
         let name = open.name.as_str();
+        if let Some(blocks) = self.epub_element(open) {
+            return Some(blocks);
+        }
         match name {
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => self.attempt(|parser, open| {
                 let level = i64::from(open.name.as_bytes()[1] - b'0');
                 let inlines = parser.inlines_until_end_of(&open.name)?;
                 Some(vec![Block::Header(
                     level,
-                    attributes(open, &[]),
+                    heading_attributes(open),
                     inlines.trimmed(),
                 )])
             }),
@@ -335,6 +419,120 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Elements whose place in a book decides how they are read.
+    fn epub_element(&mut self, open: &'a Open) -> Option<Vec<Block>> {
+        let kind = epub_type(open);
+        let name = open.name.as_str();
+        if self.has_extension("epub_html_exts") {
+            if name == "switch" {
+                return self.attempt(|parser, _| parser.epub_switch());
+            }
+            if kind.contains("chapter") && matches!(name, "article" | "aside" | "nav" | "section") {
+                return self.attempt(|parser, open| {
+                    parser.position.in_list = false;
+                    Some(parser.blocks_until_end_of(&open.name))
+                });
+            }
+            if matches!(kind, "footnotes" | "rearnotes") && is_block_element(name) {
+                return self.attempt(|parser, open| parser.container(open));
+            }
+            if is_epub_note(open) || (kind == "toc" && is_block_element(name)) {
+                self.skip_block();
+                return Some(Vec::new());
+            }
+        }
+        let can_be_title_page = matches!(
+            name,
+            "section"
+                | "p"
+                | "hr"
+                | "pre"
+                | "blockquote"
+                | "ol"
+                | "ul"
+                | "li"
+                | "dl"
+                | "dt"
+                | "dd"
+                | "figure"
+                | "figcaption"
+                | "div"
+                | "main"
+        );
+        if can_be_title_page && kind.contains("titlepage") {
+            self.skip_block();
+            return Some(Vec::new());
+        }
+        None
+    }
+
+    /// Index of the end tag for the start tag that is next.
+    fn element_end(&mut self) -> usize {
+        let tags = self.tags;
+        self.ends.get_or_insert_with(|| element_ends(tags))[self.index].min(self.end)
+    }
+
+    fn skip_block(&mut self) {
+        let is_void = matches!(self.peek(), Some(Tag::Open(open)) if open.name == "hr");
+        self.index = if is_void {
+            self.index + 1
+        } else {
+            (self.element_end() + 1).min(self.end)
+        };
+    }
+
+    /// The first alternative with a known namespace, or else the default.
+    fn epub_switch(&mut self) -> Option<Vec<Block>> {
+        let mut chosen = None;
+        loop {
+            self.skip_blank_text();
+            let Some(Tag::Open(open)) = self.peek() else {
+                return None;
+            };
+            match open.name.as_str() {
+                "case" => {
+                    let end = self.element_end();
+                    if open.attribute("required-namespace") == Some(crate::xml_tree::MATHML) {
+                        self.index += 1;
+                        let math = self.case_math()?;
+                        if self.index != end {
+                            return None;
+                        }
+                        chosen.get_or_insert(vec![Block::Para(math)]);
+                    }
+                    self.index = (end + 1).min(self.end);
+                }
+                "default" => break,
+                _ => return None,
+            }
+        }
+        self.index += 1;
+        let default = self.blocks_until_end_of("default");
+        self.skip_blank_text();
+        if !matches!(self.peek(), Some(Tag::Close(name)) if name == "switch") {
+            return None;
+        }
+        self.index += 1;
+        Some(chosen.unwrap_or(default))
+    }
+
+    fn case_math(&mut self) -> Option<Vec<Inline>> {
+        self.skip_blank_text();
+        if !matches!(self.peek(), Some(Tag::Open(open)) if open.name == "math") {
+            return None;
+        }
+        let mut math = Inlines::default();
+        self.inline(&mut math);
+        self.skip_blank_text();
+        Some(math.into_vec())
+    }
+
+    fn skip_blank_text(&mut self) {
+        while matches!(self.peek(), Some(Tag::Text(text)) if text.chars().all(is_space)) {
+            self.index += 1;
+        }
+    }
+
     /// Text outside any paragraph. Tags that start nothing are skipped.
     fn loose_text(&mut self, out: &mut Vec<Block>) {
         let start = self.index;
@@ -344,11 +542,13 @@ impl<'a> Parser<'a> {
         if self.index == start {
             if self.has_extension("raw_html")
                 && let Some(tag) = self.peek()
+                && !is_document_tag(tag)
             {
-                out.push(Block::RawBlock(
-                    "html".into(),
-                    super::super::tags::render(std::slice::from_ref(tag)),
-                ));
+                out.extend(
+                    super::super::tags::render_separately(tag)
+                        .into_iter()
+                        .map(|html| Block::RawBlock("html".into(), html)),
+                );
             }
             self.index += 1;
         }
@@ -478,7 +678,7 @@ impl<'a> Parser<'a> {
         self.index = (matching_end(self.tags, self.index - 1) + 1).min(self.end);
         let source = String::from_utf8_lossy(&bytes);
         let tags = tokenize(&source);
-        let notes = note_ranges(&tags);
+        let notes = note_sources(&tags, self.has_extension("epub_html_exts"));
         let mut inner = Parser::new(&tags, &notes, self.options);
         inner.depth = self.depth;
         let blocks = inner.document_blocks();
@@ -500,13 +700,9 @@ impl<'a> Parser<'a> {
             return Some(vec![Block::LineBlock(self.line_block()?)]);
         }
         let mut blocks = self.blocks_until_end_of(&open.name);
-        if open.has_role("doc-endnotes") {
-            blocks.retain(|block| {
-                !matches!(
-                    block,
-                    Block::HorizontalRule | Block::OrderedList(..) | Block::BulletList(_)
-                )
-            });
+        let is_endnotes = is_endnotes(open, self.has_extension("epub_html_exts"));
+        if is_endnotes {
+            blocks.retain(|block| !matches!(block, Block::HorizontalRule | Block::OrderedList(..)));
             if blocks.is_empty() {
                 return Some(blocks);
             }
@@ -515,7 +711,7 @@ impl<'a> Parser<'a> {
             "main" if open.attribute("role").is_none() => {
                 attr.key_values.push(("role".into(), "main".into()));
             }
-            name @ ("section" | "header" | "aside") if !open.has_role("doc-endnotes") => {
+            name @ ("section" | "header" | "aside") if !is_endnotes => {
                 attr.classes.insert(0, name.to_owned())
             }
             _ => {}
@@ -589,6 +785,16 @@ impl<'a> Parser<'a> {
             return Some(Vec::new());
         }
         Some(vec![Block::Plain(inlines.into_vec())])
+    }
+}
+
+/// Whether a tag belongs to the page rather than to its content.
+fn is_document_tag(tag: &Tag) -> bool {
+    match tag {
+        Tag::Open(Open { name, .. }) | Tag::Close(name) => {
+            matches!(name.as_str(), "html" | "head" | "body")
+        }
+        Tag::Text(_) | Tag::Comment(_) => false,
     }
 }
 
@@ -673,6 +879,13 @@ pub(super) fn attributes(open: &Open, consumed: &[&str]) -> Attr {
         }
     }
     attr.classes.extend(epub_types);
+    attr
+}
+
+/// Headings do not take part in the EPUB vocabulary.
+fn heading_attributes(open: &Open) -> Attr {
+    let mut attr = attributes(open, &[]);
+    attr.classes = words(open.attribute("class").unwrap_or_default());
     attr
 }
 

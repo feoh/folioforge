@@ -1,9 +1,9 @@
 //! Text-level elements.
 
-use super::super::tags::{Open, Tag, render};
+use super::super::tags::{Open, Tag, render, render_separately};
 use super::builder::Inlines;
 use super::elements::{is_block_element, is_embedded_element};
-use super::parser::{Parser, attributes, matching_end, style_property};
+use super::parser::{Parser, attributes, epub_type, matching_end, style_property};
 use crate::texmath::MathmlNode;
 use base64::Engine as _;
 use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
@@ -64,7 +64,9 @@ impl<'a> Parser<'a> {
     }
 
     fn interrupts(&self, name: &str) -> bool {
-        is_block_element(name) || (self.position.loose && is_embedded_element(name))
+        is_block_element(name)
+            || (name == "svg" && self.has_extension("raw_html"))
+            || (self.position.loose && is_embedded_element(name))
     }
 
     /// Pass over the tag of an element that has no meaning in text.
@@ -82,8 +84,9 @@ impl<'a> Parser<'a> {
 
     fn raw_tag(&self, tag: &Tag, out: &mut Inlines) {
         if self.has_extension("raw_html") {
-            let html = render(std::slice::from_ref(tag));
-            out.push(Inline::RawInline("html".into(), html));
+            for html in render_separately(tag) {
+                out.push(Inline::RawInline("html".into(), html));
+            }
         }
     }
 
@@ -257,7 +260,7 @@ impl<'a> Parser<'a> {
                 self.skip_element();
                 Some(Vec::new())
             }
-            "svg" => {
+            "svg" if !self.has_extension("raw_html") => {
                 let start = self.index;
                 self.skip_element();
                 let source = render(&self.tags[start..self.index]);
@@ -338,10 +341,11 @@ impl<'a> Parser<'a> {
             return Some(vec![Inline::Span(attr, children)]);
         };
         let children = self.inlines_until_end_of("a")?;
-        if open.has_role("doc-backlink") && self.in_note {
+        if open.has_role("doc-backlink") && self.drops_backlinks {
             return Some(Vec::new());
         }
-        if open.has_role("doc-noteref")
+        let is_epub_noteref = self.has_extension("epub_html_exts") && epub_type(open) == "noteref";
+        if (is_epub_noteref || open.has_role("doc-noteref"))
             && let Some(id) = href.strip_prefix('#')
         {
             if self.in_note {

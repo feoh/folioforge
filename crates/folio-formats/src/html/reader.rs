@@ -11,7 +11,7 @@ use crate::registry::{FormatError, FormatOptions, Reader};
 use builder::Inlines;
 use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
-use parser::{Parser, matching_end, note_ranges};
+use parser::{Parser, epub_type, matching_end, note_sources};
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -27,6 +27,7 @@ impl Reader for HtmlReader {
                 | "ascii_identifiers"
                 | "gfm_auto_identifiers"
                 | "empty_paragraphs"
+                | "epub_html_exts"
                 | "line_blocks"
                 | "native_divs"
                 | "native_spans"
@@ -53,8 +54,16 @@ impl Reader for HtmlReader {
             .map_err(|error| fail(format!("input is not UTF-8: {error}")))?;
         let tab_stop = options.tab_stop.unwrap_or(4);
         let source = normalize_source(source, tab_stop, options.preserve_tabs).map_err(fail)?;
+        let has_extension = |name: &str, default: bool| {
+            options
+                .extensions
+                .iter()
+                .rev()
+                .find(|extension| extension.name == name)
+                .map_or(default, |extension| extension.enabled)
+        };
         let tags = tokenize(&source);
-        let notes = note_ranges(&tags);
+        let notes = note_sources(&tags, has_extension("epub_html_exts", false));
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
         let base = read_metadata(&tags, &mut document);
@@ -79,14 +88,6 @@ impl Reader for HtmlReader {
         {
             document.blocks = std::mem::take(blocks);
         }
-        let has_extension = |name: &str, default: bool| {
-            options
-                .extensions
-                .iter()
-                .rev()
-                .find(|extension| extension.name == name)
-                .map_or(default, |extension| extension.enabled)
-        };
         document = crate::passes::assign_header_ids(
             &document,
             crate::passes::IdentifierOptions {
@@ -137,8 +138,9 @@ fn main_elements(tags: &[Tag]) -> Vec<Range<usize>> {
     let mut parts = Vec::new();
     let mut end = 0;
     for (start, tag) in tags.iter().enumerate() {
-        let is_main = matches!(tag, Tag::Open(open) if open.name == "main"
-            || (matches!(open.name.as_str(), "div" | "section") && open.has_role("main")));
+        let is_main = matches!(tag, Tag::Open(open) if (open.name == "main"
+            || (matches!(open.name.as_str(), "div" | "section") && open.has_role("main")))
+            && !epub_type(open).contains("titlepage"));
         if is_main && start >= end {
             end = (matching_end(tags, start) + 1).min(tags.len());
             parts.push(start..end);
