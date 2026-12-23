@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Output;
+use std::process::{Command, Output};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -186,9 +186,10 @@ fn text_difference(reference: &[u8], candidate: &[u8]) -> String {
             (None, None) => return "outputs differ only in bytes that are not UTF-8".to_owned(),
             (a, b) => {
                 let show = |side: Option<&str>| {
-                    side.map_or_else(|| "end of output".to_owned(), |text| {
-                        format!("{:?}", excerpt(text))
-                    })
+                    side.map_or_else(
+                        || "end of output".to_owned(),
+                        |text| format!("{:?}", excerpt(text)),
+                    )
                 };
                 return format!("line {line}: reference {}, Folioforge {}", show(a), show(b));
             }
@@ -220,9 +221,9 @@ fn difference(
     scratch: &Scratch,
     label: &str,
     config: &Config,
-) -> Result<Option<Difference>, String> {
+) -> Option<Difference> {
     if reference == candidate {
-        return Ok(None);
+        return None;
     }
     let parsed = |bytes: &[u8], side: &str| -> Result<Value, String> {
         match kind {
@@ -252,34 +253,30 @@ fn difference(
         }
     };
     if kind == "text" {
-        return Ok(Some(text_difference(reference, candidate).into()));
+        return Some(text_difference(reference, candidate).into());
     }
     let left = match parsed(reference, "reference") {
         Ok(value) => value,
         // Pandoc copies raw markup through, so its own output need not parse.
         // The bytes are already known to differ.
         Err(error) => {
-            return Ok(Some(
+            return Some(
                 format!(
                     "{}; compared as text: {}",
                     excerpt(error.lines().last().unwrap_or(&error)),
                     text_difference(reference, candidate)
                 )
                 .into(),
-            ));
+            );
         }
     };
     let right = match parsed(candidate, "Folioforge") {
         Ok(value) => value,
         Err(error) => {
-            return Ok(Some(
-                excerpt(error.lines().last().unwrap_or(&error)).into(),
-            ));
+            return Some(excerpt(error.lines().last().unwrap_or(&error)).into());
         }
     };
-    let Some(detail) = json_difference(&left, &right, "") else {
-        return Ok(None);
-    };
+    let detail = json_difference(&left, &right, "")?;
     let mut members = Vec::new();
     if let (true, Some(a), Some(b)) = (kind == "zip", left.as_object(), right.as_object()) {
         members = a
@@ -291,10 +288,10 @@ fn difference(
             .into_iter()
             .collect();
     }
-    Ok(Some(Difference {
+    Some(Difference {
         detail: excerpt(&detail),
         members,
-    }))
+    })
 }
 
 /// Runs both programs on one fixture with the same arguments.
@@ -367,8 +364,7 @@ fn run_pair(
     row["folioforge_output_sha256"] = json!(digest(&candidate.stdout));
     row["folioforge_output_empty"] = json!(candidate.stdout.is_empty());
     let label = format!("matrix-{reader}-{writer}");
-    let (status, detail, members) =
-        judge(kind, &reference, &candidate, scratch, &label, config);
+    let (status, detail, members) = judge(kind, &reference, &candidate, scratch, &label, config);
     row["status"] = json!(status);
     row["detail"] = json!(detail);
     if !members.is_empty() {
@@ -422,9 +418,7 @@ fn judge(
     if reference.stdout.is_empty() && candidate.stdout.is_empty() {
         return (
             "observed_empty",
-            Some(
-                "Pandoc and Folioforge both emitted an empty output for this fixture".to_owned(),
-            ),
+            Some("Pandoc and Folioforge both emitted an empty output for this fixture".to_owned()),
             Vec::new(),
         );
     }
@@ -436,9 +430,8 @@ fn judge(
         label,
         config,
     ) {
-        Ok(None) => ("passed", None, Vec::new()),
-        Ok(Some(found)) => ("diff", Some(found.detail), found.members),
-        Err(error) => ("failed", Some(error), Vec::new()),
+        None => ("passed", None, Vec::new()),
+        Some(found) => ("diff", Some(found.detail), found.members),
     }
 }
 
@@ -450,17 +443,22 @@ pub(super) fn run_pairs(
     pairs: &[(&MatrixFixture, &str)],
     jobs: usize,
 ) -> Result<Vec<Value>, String> {
+    // Without this a missing interpreter would look like a difference in every
+    // markup and package pair.
+    Command::new("python3")
+        .arg("--version")
+        .output()
+        .map_err(|error| format!("matrix comparison requires python3: {error}"))?;
     let next = AtomicUsize::new(0);
     let rows = Mutex::new(vec![Value::Null; pairs.len()]);
     std::thread::scope(|scope| {
         for _ in 0..jobs.clamp(1, pairs.len().max(1)) {
             scope.spawn(|| {
-                while let Some((fixture, writer)) = pairs.get(next.fetch_add(1, Ordering::Relaxed))
-                {
-                    let index = pairs
-                        .iter()
-                        .position(|pair| std::ptr::eq(pair.0, *fixture) && pair.1 == *writer)
-                        .expect("the pair came from this slice");
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((fixture, writer)) = pairs.get(index) else {
+                        break;
+                    };
                     let row = run_pair(config, home, scratch, fixture, writer);
                     rows.lock().expect("matrix rows")[index] = row;
                 }
@@ -478,4 +476,321 @@ pub(super) fn run_pairs(
         row["input_sha256"] = json!(digests[&fixture.input]);
     }
     Ok(rows)
+}
+
+/// Maps each pinned format name to the module that owns its adapter, so formats
+/// served by one adapter are grouped together.
+fn owners(manifest: &Value, direction: &str) -> BTreeMap<String, String> {
+    manifest[direction]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let owner = row["owner"].as_str()?;
+            Some((
+                row["name"].as_str()?.to_owned(),
+                owner
+                    .strip_prefix("folio-formats::")
+                    .unwrap_or(owner)
+                    .to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// Whether a reader's own document matched, judged by its fixture's JSON pair.
+fn reader_documents(cases: &[Value]) -> BTreeMap<&str, bool> {
+    cases
+        .iter()
+        .filter(|row| row["source"] == SOURCE && row["writer"] == "json")
+        .filter_map(|row| Some((row["reader"].as_str()?, row["status"] == "passed")))
+        .collect()
+}
+
+/// Groups differing pairs by reader, writer and likely shared cause. Causes are
+/// inferred from two facts only: how the pair failed, and whether the reader's
+/// document already differed in the JSON pair.
+pub(super) fn failure_groups(manifest: &Value, pairs: &[Value], cases: &[Value]) -> Value {
+    let reader_owners = owners(manifest, "readers");
+    let writer_owners = owners(manifest, "writers");
+    let documents = reader_documents(cases);
+    let fixture_rows = cases
+        .iter()
+        .filter(|row| row["source"] == SOURCE)
+        .filter_map(|row| Some(((row["reader"].as_str()?, row["writer"].as_str()?), row)))
+        .collect::<BTreeMap<_, _>>();
+    let mut by_reader = BTreeMap::<&str, Vec<&str>>::new();
+    let mut by_writer = BTreeMap::<&str, Vec<&str>>::new();
+    let mut same_document = BTreeMap::<&str, usize>::new();
+    let mut causes = BTreeMap::<String, Vec<(String, String)>>::new();
+    for pair in pairs.iter().filter(|pair| pair["status"] == "diff") {
+        let (Some(reader), Some(writer)) = (pair["reader"].as_str(), pair["writer"].as_str())
+        else {
+            continue;
+        };
+        by_reader.entry(reader).or_default().push(writer);
+        by_writer.entry(writer).or_default().push(reader);
+        let document = documents.get(reader).copied();
+        if document == Some(true) {
+            *same_document.entry(writer).or_default() += 1;
+        }
+        let owner = |owners: &BTreeMap<String, String>, name: &str| {
+            owners.get(name).cloned().unwrap_or_else(|| name.to_owned())
+        };
+        let row = fixture_rows
+            .get(&(reader, writer))
+            .filter(|row| row["status"] == "diff");
+        let detail = row.map_or("", |row| row["detail"].as_str().unwrap_or(""));
+        let cause = if row.is_none() {
+            "only a hand-written case differs; the matrix fixture matches".to_owned()
+        } else if row.is_some_and(|row| row["folioforge_exit"].is_null()) {
+            format!(
+                "Folioforge did not finish: {}",
+                owner(&writer_owners, writer)
+            )
+        } else if let Some(message) = detail.strip_prefix("exit status: ") {
+            format!("exit status differs: {message}")
+        } else if document == Some(false) {
+            format!(
+                "{} builds a different document",
+                owner(&reader_owners, reader)
+            )
+        } else if document == Some(true) {
+            format!(
+                "{} renders the same document differently",
+                owner(&writer_owners, writer)
+            )
+        } else {
+            "unattributed: the reader's JSON pair was not run".to_owned()
+        };
+        causes
+            .entry(cause)
+            .or_default()
+            .push((format!("{reader}→{writer}"), detail.to_owned()));
+    }
+    let mut causes = causes.into_iter().collect::<Vec<_>>();
+    causes.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| a.0.cmp(&b.0)));
+    json!({
+        "total": by_reader.values().map(Vec::len).sum::<usize>(),
+        "by_reader": by_reader.iter().map(|(reader, writers)| json!({
+            "reader": reader,
+            "count": writers.len(),
+            "reader_document_matches": documents.get(reader),
+            "writers": writers,
+        })).collect::<Vec<_>>(),
+        "by_writer": by_writer.iter().map(|(writer, readers)| json!({
+            "writer": writer,
+            "count": readers.len(),
+            "count_with_matching_reader_document": same_document.get(writer).copied().unwrap_or(0),
+            "readers": readers,
+        })).collect::<Vec<_>>(),
+        "likely_causes": causes.iter().map(|(cause, found)| {
+            // The JSON pair points straight at the document node that differs.
+            let example = found
+                .iter()
+                .find(|(pair, _)| pair.ends_with("→json"))
+                .unwrap_or(&found[0]);
+            json!({
+                "cause": cause,
+                "basis": "inferred",
+                "count": found.len(),
+                "example": {"pair": example.0, "detail": example.1},
+                "pairs": found.iter().map(|(pair, _)| pair).collect::<Vec<_>>(),
+            })
+        }).collect::<Vec<_>>(),
+    })
+}
+
+/// Escapes text for a Markdown table cell.
+pub(super) fn cell(text: &str) -> String {
+    text.replace('|', "\\|").replace('\n', " ")
+}
+
+pub(super) fn failures_markdown(groups: &Value) -> String {
+    let text = |value: &Value| value.as_str().unwrap_or("").to_owned();
+    let names = |value: &Value| {
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let rows = |key: &str| groups[key].as_array().cloned().unwrap_or_default();
+    let mut out = format!(
+        "\n## Differing pairs\n\n{} pairs differ from pinned Pandoc.\n\n### By likely shared cause (inferred)\n\nEvery cause here is inferred, not diagnosed. A pair is put down to its reader when that reader's fixture already gives different Pandoc JSON, and to its writer when the JSON matches. A pair in the first group can hide a writer difference as well.\n\n| Likely cause | Pairs | Example | First difference |\n|---|---:|---|---|\n",
+        groups["total"]
+    );
+    for row in rows("likely_causes") {
+        out.push_str(&format!(
+            "| {} | {} | {} | {} |\n",
+            cell(&text(&row["cause"])),
+            row["count"],
+            text(&row["example"]["pair"]),
+            cell(&text(&row["example"]["detail"]))
+        ));
+    }
+    out.push_str("\n### By reader\n\n| Reader | Pairs | JSON document matches | Writers |\n|---|---:|---|---|\n");
+    for row in rows("by_reader") {
+        let document = match row["reader_document_matches"].as_bool() {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => "not run",
+        };
+        out.push_str(&format!(
+            "| {} | {} | {document} | {} |\n",
+            text(&row["reader"]),
+            row["count"],
+            names(&row["writers"])
+        ));
+    }
+    out.push_str("\n### By writer\n\n| Writer | Pairs | With a matching reader document | Readers |\n|---|---:|---:|---|\n");
+    for row in rows("by_writer") {
+        out.push_str(&format!(
+            "| {} | {} | {} | {} |\n",
+            text(&row["writer"]),
+            row["count"],
+            row["count_with_matching_reader_document"],
+            names(&row["readers"])
+        ));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ROOT, reference_pairs};
+
+    fn root() -> PathBuf {
+        Path::new(ROOT).join("../..")
+    }
+
+    #[test]
+    fn every_pinned_reader_has_one_matrix_fixture() {
+        let fixtures = load(&root()).unwrap();
+        let covered = fixtures
+            .iter()
+            .map(|fixture| fixture.reader.clone())
+            .collect::<BTreeSet<_>>();
+        let readers = reference_pairs()
+            .unwrap()
+            .into_iter()
+            .map(|(reader, _)| reader)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(covered, readers);
+        assert!(fixtures.iter().all(|fixture| !fixture.features.is_empty()));
+    }
+
+    #[test]
+    fn built_package_fixtures_match_their_recorded_digests() {
+        let built = load(&root())
+            .unwrap()
+            .into_iter()
+            .filter_map(|fixture| Some((fixture.built_sha256.clone()?, fixture)))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            built
+                .iter()
+                .map(|(_, f)| f.reader.as_str())
+                .collect::<Vec<_>>(),
+            ["docx", "epub", "fodt", "odt", "pptx", "xlsx"]
+        );
+        for (expected, fixture) in built {
+            assert_eq!(
+                sha256(&fixture.input).unwrap(),
+                expected,
+                "{}",
+                fixture.reader
+            );
+        }
+    }
+
+    #[test]
+    fn filters_combine_and_reject_unknown_names() {
+        let mut filter = PairFilter::default();
+        assert!(!filter.is_active() && filter.accepts("rst", "html"));
+        filter.set("--formats", "rst, org").unwrap();
+        assert!(filter.is_active());
+        assert!(filter.accepts("rst", "html") && filter.accepts("html", "org"));
+        assert!(!filter.accepts("html", "latex"));
+        filter.set("--writers", "html").unwrap();
+        assert!(filter.accepts("rst", "html") && !filter.accepts("html", "org"));
+        let pairs = reference_pairs().unwrap();
+        assert!(filter.check(&pairs).is_ok());
+        // `pod` is only a reader, so it cannot select a writer.
+        filter.set("--writers", "pod").unwrap();
+        assert!(filter.check(&pairs).unwrap_err().contains("\"pod\""));
+        assert!(filter.set("--readers", "rst,,org").is_err());
+    }
+
+    #[test]
+    fn text_difference_names_the_first_differing_line() {
+        assert_eq!(
+            text_difference(b"same\nleft\n", b"same\nright\n"),
+            "line 2: reference \"left\", Folioforge \"right\""
+        );
+        assert_eq!(
+            text_difference(b"same", b"same\nmore"),
+            "line 2: reference end of output, Folioforge \"more\""
+        );
+    }
+
+    #[test]
+    fn failures_are_attributed_by_the_readers_json_pair() {
+        let manifest = json!({
+            "readers": [
+                {"name": "org", "owner": "folio-formats::reader::org"},
+                {"name": "rst", "owner": "folio-formats::reader::rst"},
+            ],
+            "writers": [{"name": "man", "owner": "folio-formats::writer::man"}],
+        });
+        let row = |reader: &str, writer: &str, status: &str, detail: &str| {
+            json!({"source": SOURCE, "reader": reader, "writer": writer, "status": status,
+                "detail": detail, "folioforge_exit": 0})
+        };
+        let cases = [
+            row("org", "json", "diff", "/blocks/0"),
+            row("org", "man", "diff", "line 1"),
+            row("rst", "json", "passed", ""),
+            row("rst", "man", "diff", "line 9"),
+        ];
+        let pairs = cases
+            .iter()
+            .map(|row| {
+                let status = if row["status"] == "passed" {
+                    "match"
+                } else {
+                    "diff"
+                };
+                json!({"reader": row["reader"], "writer": row["writer"], "status": status})
+            })
+            .collect::<Vec<_>>();
+        let groups = failure_groups(&manifest, &pairs, &cases);
+        assert_eq!(groups["total"], 3);
+        let causes = groups["likely_causes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    row["cause"].as_str().unwrap(),
+                    row["count"].as_u64().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            causes,
+            [
+                ("reader::org builds a different document", 2),
+                ("writer::man renders the same document differently", 1),
+            ]
+        );
+        assert_eq!(
+            groups["by_writer"][1]["count_with_matching_reader_document"],
+            1
+        );
+        assert!(failures_markdown(&groups).contains("| rst | 1 | yes | man |"));
+    }
 }

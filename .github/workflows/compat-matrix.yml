@@ -41,6 +41,9 @@ jobs:
           binary_checksum=c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899
           printf '%s  %s\n' "$binary_checksum" "$binary" | sha256sum --check --status
           test "$("$binary" --version | head -n 1)" = "pandoc 3.14"
+      # Exits nonzero only when a hand-written case breaks or Pandoc itself cannot
+      # answer. Differences found by the per-reader fixtures are reported as
+      # `diff` pairs in the shard report and do not fail the job.
       - name: Run pinned matrix shard
         run: >-
           target/debug/xtask compat matrix
@@ -69,6 +72,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Fetch locked dependencies
         run: cargo fetch --locked
+      - name: Check package fixtures against their source
+        run: python3 tests/compat/matrix/build_packages.py --check
       - name: Build report aggregator
         run: cargo build --locked --offline -p xtask
       - name: Download shard reports

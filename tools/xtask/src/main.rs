@@ -6,10 +6,12 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 mod archive;
+mod matrix_fixtures;
 mod parity;
 mod sbom;
 
@@ -146,6 +148,9 @@ elif kind == 'zip':
 else: raise SystemExit('unsupported structural comparison kind: '+kind)
 print(json.dumps(result, ensure_ascii=False, separators=(',', ':')))
 "#;
+
+/// Longest any one converter, comparison or inspection process may run.
+const PROCESS_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug)]
 struct Case {
@@ -718,6 +723,51 @@ fn base_env(home: &Path) -> BTreeMap<String, String> {
     env
 }
 
+/// Like `Command::output`, but kills the process once `timeout` has passed.
+fn output_within(command: &mut Command, timeout: Duration) -> io::Result<Output> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    // Both pipes are drained while waiting, so a large output cannot block the child.
+    let drain = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            pipe.read_to_end(&mut bytes).map(|_| bytes)
+        })
+    };
+    let stdout = drain(Box::new(child.stdout.take().expect("stdout is piped")));
+    let stderr = drain(Box::new(child.stderr.take().expect("stderr is piped")));
+    let deadline = Instant::now() + timeout;
+    let mut pause = Duration::from_millis(1);
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            child.kill()?;
+            child.wait()?;
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("no result after {} s", timeout.as_secs()),
+            ));
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(5));
+    };
+    let collect = |thread: std::thread::JoinHandle<io::Result<Vec<u8>>>| {
+        thread
+            .join()
+            .unwrap_or_else(|_| Err(io::Error::other("output reader panicked")))
+    };
+    Ok(Output {
+        status,
+        stdout: collect(stdout)?,
+        stderr: collect(stderr)?,
+    })
+}
+
 fn run_reference(
     pandoc: &Path,
     home: &Path,
@@ -743,7 +793,7 @@ fn run_reference(
                 .map_err(|error| format!("invalid Pandoc data directories: {error}"))?,
         );
     }
-    command.output().map_err(|error| {
+    output_within(&mut command, PROCESS_TIMEOUT).map_err(|error| {
         format!(
             "failed to run pinned reference {}: {error}",
             pandoc.display()
@@ -773,8 +823,7 @@ fn run_candidate(
                 .map_err(|error| format!("invalid Pandoc data directories: {error}"))?,
         );
     }
-    let output = command
-        .output()
+    let output = output_within(&mut command, PROCESS_TIMEOUT)
         .map_err(|error| format!("failed to run Folioforge {}: {error}", binary.display()))?;
     Ok(output)
 }
@@ -914,14 +963,15 @@ fn normalize_structural(
 ) -> Result<Value, String> {
     let input = scratch.0.join(format!("{label}.{kind}"));
     fs::write(&input, bytes).map_err(|error| format!("cannot stage {kind} output: {error}"))?;
-    let output = Command::new("python3")
+    let mut command = Command::new("python3");
+    command
         .arg("-c")
         .arg(STRUCTURAL_NORMALIZER)
         .arg(kind)
         .arg(&input)
         .env_clear()
-        .env("PATH", env::var_os("PATH").unwrap_or_default())
-        .output()
+        .env("PATH", env::var_os("PATH").unwrap_or_default());
+    let output = output_within(&mut command, PROCESS_TIMEOUT)
         .map_err(|error| format!("{} comparison requires python3: {error}", kind))?;
     if !output.status.success() {
         return Err(format!(
@@ -1475,17 +1525,25 @@ fn matrix_report(args: &[OsString]) -> Result<(), String> {
         .iter()
         .filter(|case| case["status"] == "failed")
         .count();
-    let known_diffs = cases.iter().filter(|case| case["status"] == "diff").count();
+    let (fixture_diffs, known_diffs) = cases
+        .iter()
+        .filter(|case| case["status"] == "diff")
+        .partition::<Vec<_>, _>(|case| case["source"] == matrix_fixtures::SOURCE);
+    let (fixture_diffs, known_diffs) = (fixture_diffs.len(), known_diffs.len());
+    let manifest: Value = serde_json::from_str(REFERENCE_INVENTORY)
+        .map_err(|error| format!("invalid reference inventory: {error}"))?;
+    let failures = matrix_fixtures::failure_groups(&manifest, &pairs, &cases);
     let partial = !missing_shards.is_empty()
         || counts.get("match").copied().unwrap_or(0) != pairs.len()
         || failed > 0;
     let reason = partial.then(|| {
         format!(
-            "{} of {} shards missing; {} of {} pairs matched; {} known diff(s); {} unexpected comparison failure(s)",
+            "{} of {} shards missing; {} of {} pairs matched; {} fixture diff(s); {} known diff(s); {} unexpected comparison failure(s)",
             missing_shards.len(),
             expected_count,
             counts.get("match").copied().unwrap_or(0),
             pairs.len(),
+            fixture_diffs,
             known_diffs,
             failed
         )
@@ -1505,6 +1563,8 @@ fn matrix_report(args: &[OsString]) -> Result<(), String> {
         "case_count": cases.len(),
         "failed_case_count": failed,
         "known_diff_case_count": known_diffs,
+        "fixture_diff_case_count": fixture_diffs,
+        "failures": failures,
         "pairs": pairs,
         "cases": cases,
     });
@@ -1529,7 +1589,7 @@ fn matrix_report(args: &[OsString]) -> Result<(), String> {
         )
     };
     let mut markdown = format!(
-        "# Compatibility matrix report\n\n**Status:** {}  \n**Pandoc:** {}  \n**Folioforge:** {} ({})  \n**Engines:** {}  \n**Shards:** {}/{}  \n**Cases:** {} ({} failed, {} known diff)\n\n",
+        "# Compatibility matrix report\n\n**Status:** {}  \n**Pandoc:** {}  \n**Folioforge:** {} ({})  \n**Engines:** {}  \n**Shards:** {}/{}  \n**Cases:** {} ({} failed, {} known diff, {} fixture diff)\n\n",
         report["status"].as_str().unwrap_or("unknown"),
         report["reference"]["pandoc_version"]
             .as_str()
@@ -1543,12 +1603,15 @@ fn matrix_report(args: &[OsString]) -> Result<(), String> {
         report["shards"]["expected"],
         report["case_count"],
         report["failed_case_count"],
-        report["known_diff_case_count"]
+        report["known_diff_case_count"],
+        report["fixture_diff_case_count"]
     );
     markdown.push_str("| Pair status | Count |\n|---|---:|\n");
     for (status, count) in &counts {
         markdown.push_str(&format!("| {status} | {count} |\n"));
     }
+    markdown.push_str(&matrix_fixtures::failures_markdown(&report["failures"]));
+    markdown.push_str("\n## Every pair\n");
     markdown
         .push_str("\n| Reader | Writer | Status | Fixtures | Detail |\n|---|---|---|---|---|\n");
     for pair in report["pairs"]
@@ -1562,11 +1625,7 @@ fn matrix_report(args: &[OsString]) -> Result<(), String> {
             .filter_map(Value::as_str)
             .collect::<Vec<_>>()
             .join(", ");
-        let detail = pair["detail"]
-            .as_str()
-            .unwrap_or("")
-            .replace('|', "\\|")
-            .replace('\n', " ");
+        let detail = matrix_fixtures::cell(pair["detail"].as_str().unwrap_or(""));
         markdown.push_str(&format!(
             "| {} | {} | {} | {} | {} |\n",
             pair["reader"].as_str().unwrap_or("unknown"),
@@ -1597,12 +1656,23 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
     let mut shard_index = None;
     let mut shard_count = None;
     let mut report_path = None;
+    let mut jobs = None;
+    let mut filter = matrix_fixtures::PairFilter::default();
     let mut cursor = 0;
     while cursor < args.len() {
         let arg = args[cursor]
             .to_str()
             .ok_or_else(|| "arguments must be UTF-8".to_owned())?;
-        if matches!(arg, "--shard-index" | "--shard-count" | "--report") {
+        if matches!(
+            arg,
+            "--shard-index"
+                | "--shard-count"
+                | "--report"
+                | "--jobs"
+                | "--readers"
+                | "--writers"
+                | "--formats"
+        ) {
             cursor += 1;
             let value = args
                 .get(cursor)
@@ -1622,7 +1692,17 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                             .map_err(|_| "--shard-count must be a positive integer".to_owned())?,
                     )
                 }
-                _ => report_path = Some(PathBuf::from(value)),
+                "--report" => report_path = Some(PathBuf::from(value)),
+                "--jobs" => {
+                    jobs = Some(
+                        value
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|jobs| *jobs > 0)
+                            .ok_or("--jobs must be a positive integer")?,
+                    )
+                }
+                _ => filter.set(arg, value)?,
             }
         } else {
             filtered.push(args[cursor].clone());
@@ -1648,6 +1728,9 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         ("reader" | "writer", 1) | ("pair", 2) | ("matrix" | "ledger", 0) => {}
         _ => return Err(format!("invalid compat command arguments: {positionals:?}")),
     }
+    if command != "matrix" && (jobs.is_some() || filter.is_active()) {
+        return Err("--jobs, --readers, --writers and --formats apply only to matrix".into());
+    }
     let cases = parse_cases()?;
     let scratch =
         Scratch::new().map_err(|error| format!("cannot create scratch directory: {error}"))?;
@@ -1671,10 +1754,13 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
     }
 
     let pairs = reference_pairs()?;
+    filter.check(&pairs)?;
     let selected_pairs = pairs
         .iter()
         .enumerate()
-        .filter(|(index, _)| shard_for(*index, shard))
+        .filter(|(index, (reader, writer))| {
+            shard_for(*index, shard) && filter.accepts(reader, writer)
+        })
         .map(|(_, pair)| pair.clone())
         .collect::<Vec<_>>();
     let selected_cases = cases
@@ -1685,6 +1771,14 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             })
         })
         .collect::<Vec<_>>();
+    let fixtures = matrix_fixtures::load(&Path::new(ROOT).join("../.."))?;
+    let fixture_pairs = selected_pairs
+        .iter()
+        .filter_map(|(reader, writer)| {
+            let fixture = fixtures.iter().find(|fixture| &fixture.reader == reader)?;
+            Some((fixture, writer.as_str()))
+        })
+        .collect::<Vec<_>>();
     let represented_pairs = selected_cases
         .iter()
         .map(|case| {
@@ -1693,6 +1787,11 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 base_format(&case.writer).to_owned(),
             )
         })
+        .chain(
+            fixture_pairs
+                .iter()
+                .map(|(fixture, writer)| (fixture.reader.clone(), (*writer).to_owned())),
+        )
         .collect::<BTreeSet<_>>();
     let unrepresented_pairs = selected_pairs
         .iter()
@@ -1787,6 +1886,38 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
         }));
     }
+    let registered_fixture_pairs = fixture_pairs
+        .iter()
+        .filter(|(fixture, writer)| {
+            candidate_readers.contains(&fixture.reader) && candidate_writers.contains(*writer)
+        })
+        .copied()
+        .collect::<Vec<_>>();
+    let default_jobs = std::thread::available_parallelism().map_or(1, |count| count.get().min(4));
+    let fixture_rows = matrix_fixtures::run_pairs(
+        &config,
+        &home,
+        &scratch,
+        &registered_fixture_pairs,
+        jobs.unwrap_or(default_jobs),
+    )?;
+    for row in &fixture_rows {
+        let status = row["status"].as_str().unwrap_or("unknown");
+        if matches!(status, "diff" | "failed") {
+            println!(
+                "{} {}→{}: {}",
+                status.to_uppercase(),
+                row["reader"].as_str().unwrap_or("unknown"),
+                row["writer"].as_str().unwrap_or("unknown"),
+                row["detail"].as_str().unwrap_or("")
+            );
+        }
+    }
+    let fixture_diffs = fixture_rows
+        .iter()
+        .filter(|row| row["status"] == "diff")
+        .count();
+    results.extend(fixture_rows);
     let pair_results = selected_pairs
         .iter()
         .map(|(reader, writer)| {
@@ -1813,7 +1944,9 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             let observations = case_rows
                 .iter()
                 .filter(|row| {
-                    row["status"] == "observed_empty" || row["status"] == "observed_lossy"
+                    row["status"]
+                        .as_str()
+                        .is_some_and(|status| status.starts_with("observed_"))
                 })
                 .map(|row| {
                     serde_json::json!({
@@ -1870,6 +2003,11 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 ("observed_empty", Some(observation_details.join("; ")))
             } else if case_rows
                 .iter()
+                .any(|row| row["status"] == "observed_both_failed")
+            {
+                ("observed_both_failed", Some(observation_details.join("; ")))
+            } else if case_rows
+                .iter()
                 .any(|row| row["status"] == "observed_lossy")
             {
                 ("observed_lossy", Some(observation_details.join("; ")))
@@ -1905,6 +2043,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             .or_default() += 1;
     }
     let partial = shard.count > 1
+        || filter.is_active()
         || pair_status_counts.get("match").copied().unwrap_or(0) < pair_results.len();
     let reference_version = serde_json::from_str::<Value>(CASES)
         .ok()
@@ -1932,7 +2071,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         "status": if partial { "partial" } else { "complete" },
         "partial_reason": if partial { serde_json::json!("shard is incomplete, a route lacks an adapter or fixture, a comparison differs, or a conditional engine is unavailable") } else { Value::Null },
         "reference_pair_count": pairs.len(), "shard": {"index": shard.index, "count": shard.count, "pair_count": selected_pairs.len()},
-        "reference": {"pandoc_version": reference_version},
+        "reference": {"pandoc_version": reference_version, "binary_sha256": sha256(&config.pandoc)?},
         "candidate": {"version": candidate_version, "binary_sha256": sha256(&config.folioforge)?},
         "engine": {
             "pdf_engine": config.pdf_engine.as_ref().map(|path| path.to_string_lossy().into_owned()),
@@ -1940,20 +2079,26 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "pdf_tools_dir": config.pdf_tools_dir.as_ref().map(|path| path.to_string_lossy().into_owned()),
         },
         "case_count": results.len(), "represented_pair_count": represented_pairs.len(), "passed": passed, "failed": failed, "conditional_unavailable": conditional,
+        "fixture_diff_case_count": fixture_diffs,
         "pair_status_counts": pair_status_counts,
         "unrepresented_pair_count": unrepresented, "unrepresented_pairs": unrepresented_pairs,
         "pairs": pair_results, "cases": results
     });
     println!(
-        "Matrix shard {}/{}: {} reference pairs; {} cases ({} passed, {} failed, {} conditional unavailable); partial status: {}",
+        "Matrix shard {}/{}: {} reference pairs; {} cases ({} passed, {} failed, {} fixture diffs, {} conditional unavailable); partial status: {}",
         shard.index,
         shard.count,
         selected_pairs.len(),
         results.len(),
         passed,
         failed,
+        fixture_diffs,
         conditional,
         report["status"]
+    );
+    println!(
+        "Pair status: {}",
+        serde_json::to_string(&report["pair_status_counts"]).map_err(|error| error.to_string())?
     );
     if let Some(path) = report_path {
         let encoded = serde_json::to_vec_pretty(&report).map_err(|error| error.to_string())?;
@@ -2031,7 +2176,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         Some("package-zip") => run_package_zip(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH]\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--formats A,B]\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
             );
             Ok(())
         }
@@ -2051,7 +2196,7 @@ mod tests {
     use super::{
         Config, Scratch, Shard, Strict, Value, apply_normalization_exceptions, base_format,
         compare, compare_json, compare_text, ensure_matrix_gate, json_difference, matrix_report,
-        pdf_engine_ready, reference_pairs, shard_for, spec_matches,
+        output_within, pdf_engine_ready, reference_pairs, shard_for, spec_matches,
     };
     use std::process::Command;
     use std::{ffi::OsString, path::PathBuf};
@@ -2091,6 +2236,28 @@ mod tests {
         std::fs::write(tools.join("pdftotext"), b"tool").unwrap();
         std::fs::write(tools.join("pdfinfo"), b"tool").unwrap();
         assert!(pdf_engine_ready(&config));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_past_its_timeout_is_killed() {
+        let started = std::time::Instant::now();
+        let error = output_within(
+            Command::new("sleep").arg("30"),
+            std::time::Duration::from_millis(50),
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        let output = output_within(
+            Command::new("sh").args(["-c", "head -c 300000 /dev/zero; exit 3"]),
+            std::time::Duration::from_secs(30),
+        )
+        .unwrap();
+        assert_eq!(
+            (output.stdout.len(), output.status.code()),
+            (300_000, Some(3))
+        );
     }
 
     #[test]
