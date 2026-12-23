@@ -336,7 +336,9 @@ fn syntax_highlighting_options_reject_writers_without_native_renderers() {
         &home,
     );
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("supported only for HTML and LaTeX"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("supported only for HTML, LaTeX and DOCX")
+    );
     assert!(output.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
@@ -2633,8 +2635,8 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
             "Argument of --lof must be either true or false",
         ),
         (
-            ["docx", "--number-sections"],
-            "--number-sections/--number-offset is not implemented for docx output yet",
+            ["epub", "--section-divs"],
+            "--section-divs is not implemented for epub output yet",
         ),
         (
             ["epub", "--lot"],

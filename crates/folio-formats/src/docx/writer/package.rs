@@ -1,0 +1,974 @@
+//! The parts around the text: styles, settings, properties and relationships.
+use super::{DocumentWriter, style_id};
+use crate::{
+    docx::xml::escape,
+    highlight::BUILT_IN_STYLES,
+    package::{Package, PackageError, PackageLimits, write_deterministic},
+    registry::SyntaxHighlighting,
+};
+use folio_core::{
+    model::{Block, Inline, MetaValue},
+    resource::ConversionContext,
+};
+use quick_xml::events::Event;
+use std::{
+    collections::BTreeMap,
+    io::Cursor,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+/// Namespaces declared on every part that holds text.
+const TEXT_NAMESPACES: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
+
+const DEFAULT_PARTS: [(&str, &str); 11] = [
+    ("docProps/app.xml", include_str!("../reference/app.xml")),
+    (
+        "word/_rels/document.xml.rels",
+        include_str!("../reference/document.rels.xml"),
+    ),
+    (
+        "word/comments.xml",
+        include_str!("../reference/comments.xml"),
+    ),
+    (
+        "word/document.xml",
+        include_str!("../reference/document.xml"),
+    ),
+    (
+        "word/fontTable.xml",
+        include_str!("../reference/fontTable.xml"),
+    ),
+    (
+        "word/footnotes.xml",
+        include_str!("../reference/footnotes.xml"),
+    ),
+    (
+        "word/numbering.xml",
+        include_str!("../reference/numbering.xml"),
+    ),
+    (
+        "word/settings.xml",
+        include_str!("../reference/settings.xml"),
+    ),
+    ("word/styles.xml", include_str!("../reference/styles.xml")),
+    (
+        "word/theme/theme1.xml",
+        include_str!("../reference/theme1.xml"),
+    ),
+    (
+        "word/webSettings.xml",
+        include_str!("../reference/webSettings.xml"),
+    ),
+];
+
+/// Settings every document starts from; a reference document's own win.
+const DEFAULT_SETTINGS: [(&str, &str); 17] = [
+    ("zoom", "<w:zoom w:percent=\"100\" />"),
+    ("embedSystemFonts", "<w:embedSystemFonts />"),
+    (
+        "proofState",
+        "<w:proofState w:spelling=\"clean\" w:grammar=\"clean\" />",
+    ),
+    (
+        "stylePaneFormatFilter",
+        "<w:stylePaneFormatFilter w:val=\"0004\" />",
+    ),
+    ("doNotTrackMoves", "<w:doNotTrackMoves />"),
+    ("defaultTabStop", "<w:defaultTabStop w:val=\"720\" />"),
+    (
+        "drawingGridHorizontalSpacing",
+        "<w:drawingGridHorizontalSpacing w:val=\"360\" />",
+    ),
+    (
+        "drawingGridVerticalSpacing",
+        "<w:drawingGridVerticalSpacing w:val=\"360\" />",
+    ),
+    (
+        "displayHorizontalDrawingGridEvery",
+        "<w:displayHorizontalDrawingGridEvery w:val=\"0\" />",
+    ),
+    (
+        "displayVerticalDrawingGridEvery",
+        "<w:displayVerticalDrawingGridEvery w:val=\"0\" />",
+    ),
+    (
+        "characterSpacingControl",
+        "<w:characterSpacingControl w:val=\"doNotCompress\" />",
+    ),
+    ("savePreviewPicture", "<w:savePreviewPicture />"),
+    ("rsids", "<w:rsids>\n  </w:rsids>"),
+    ("themeFontLang", "<w:themeFontLang w:val=\"en-US\" />"),
+    (
+        "clrSchemeMapping",
+        "<w:clrSchemeMapping w:bg1=\"light1\" w:t1=\"dark1\" w:bg2=\"light2\" w:t2=\"dark2\" w:accent1=\"accent1\" w:accent2=\"accent2\" w:accent3=\"accent3\" w:accent4=\"accent4\" w:accent5=\"accent5\" w:accent6=\"accent6\" w:hyperlink=\"hyperlink\" w:followedHyperlink=\"followedHyperlink\" />",
+    ),
+    ("decimalSymbol", "<w:decimalSymbol w:val=\".\" />"),
+    ("listSeparator", "<w:listSeparator w:val=\",\" />"),
+];
+
+/// Order the schema prescribes for settings. Those that point to other parts
+/// of the reference document are left out, as those parts are not copied.
+const SETTINGS_ORDER: &str = "writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges bordersDoNotSurroundHeader bordersDoNotSurroundFooter gutterAtTop hideSpellingErrors hideGrammaticalErrors activeWritingStyle proofState formsDesign linkStyles stylePaneFormatFilter stylePaneSortMethod documentType revisionView trackRevisions doNotTrackMoves doNotTrackFormatting documentProtection autoFormatOverride styleLockTheme styleLockQFSet defaultTabStop autoHyphenation consecutiveHyphenLimit hyphenationZone doNotHyphenateCaps showEnvelope summaryLength clickAndTypeStyle defaultTableStyle evenAndOddHeaders bookFoldRevPrinting bookFoldPrinting bookFoldPrintingSheets drawingGridHorizontalSpacing drawingGridVerticalSpacing displayHorizontalDrawingGridEvery displayVerticalDrawingGridEvery doNotUseMarginsForDrawingGridOrigin drawingGridHorizontalOrigin drawingGridVerticalOrigin doNotShadeFormData noPunctuationKerning characterSpacingControl printTwoOnOne strictFirstAndLastChars noLineBreaksAfter noLineBreaksBefore savePreviewPicture doNotValidateAgainstSchema saveInvalidXml ignoreMixedContent alwaysShowPlaceholderText doNotDemarcateInvalidXml saveXmlDataOnly useXSLTWhenSaving showXMLTags alwaysMergeEmptyNamespace updateFields compat docVars rsids themeFontLang clrSchemeMapping doNotIncludeSubdocsInStats doNotAutoCompressPictures forceUpgrade captions readModeInkLockDown smartTagType schemaLibrary shapeDefaults doNotEmbedSmartTags decimalSymbol listSeparator";
+
+/// A direct child of a part's root element, as written there.
+struct Fragment {
+    /// Local name.
+    name: String,
+    attributes: Vec<(String, String)>,
+    source: String,
+}
+
+impl Fragment {
+    fn attr(&self, name: &str) -> Option<&str> {
+        self.attributes
+            .iter()
+            .find_map(|(key, value)| (key == name).then_some(value.as_str()))
+    }
+}
+
+/// The start tag of the root element at `depth` zero, and what the element at
+/// the given path directly contains.
+fn fragments(source: &str, path: &[&str]) -> Result<(String, Vec<Fragment>), String> {
+    let mut reader = quick_xml::Reader::from_str(source);
+    let mut root = String::new();
+    let mut found = Vec::new();
+    let mut depth = 0_usize;
+    let mut matched = 0_usize;
+    let mut open: Option<(usize, Fragment)> = None;
+    loop {
+        let before = reader.buffer_position() as usize;
+        let event = reader.read_event().map_err(|error| error.to_string())?;
+        let after = reader.buffer_position() as usize;
+        let start = |element: &quick_xml::events::BytesStart<'_>| Fragment {
+            name: String::from_utf8_lossy(element.local_name().as_ref()).into_owned(),
+            attributes: element
+                .attributes()
+                .flatten()
+                .map(|attribute| {
+                    (
+                        String::from_utf8_lossy(attribute.key.as_ref()).into_owned(),
+                        String::from_utf8_lossy(&attribute.value).into_owned(),
+                    )
+                })
+                .collect(),
+            source: String::new(),
+        };
+        match event {
+            Event::Start(element) => {
+                let fragment = start(&element);
+                if depth == 0 {
+                    root = source[before..after].to_owned();
+                }
+                if matched == path.len() && depth == path.len() && open.is_none() {
+                    open = Some((before, fragment));
+                } else if depth == matched && matched < path.len() && fragment.name == path[matched]
+                {
+                    matched += 1;
+                }
+                depth += 1;
+            }
+            Event::Empty(element) => {
+                if depth == 0 {
+                    root = source[before..after].replace("/>", ">");
+                }
+                if matched == path.len() && depth == path.len() {
+                    let mut fragment = start(&element);
+                    source[before..after].clone_into(&mut fragment.source);
+                    found.push(fragment);
+                }
+            }
+            Event::End(_) => {
+                depth = depth.checked_sub(1).ok_or("unexpected closing element")?;
+                if depth == path.len()
+                    && let Some((from, mut fragment)) = open.take()
+                {
+                    source[from..after].clone_into(&mut fragment.source);
+                    found.push(fragment);
+                }
+                if depth < matched {
+                    matched = path.len() + 1;
+                }
+            }
+            Event::DocType(_) => return Err("DOCTYPE declarations are not accepted".into()),
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok((root, found))
+}
+
+/// The package that supplies styles and page setup.
+pub(super) struct Reference {
+    parts: BTreeMap<String, Vec<u8>>,
+    section: Vec<Fragment>,
+    /// Headers and footers with the relationships that name them.
+    furniture: Vec<Fragment>,
+}
+
+impl Reference {
+    pub(super) fn open(source: Option<&[u8]>, context: &ConversionContext) -> Result<Self, String> {
+        let mut parts = DEFAULT_PARTS
+            .iter()
+            .map(|(name, content)| ((*name).to_owned(), content.as_bytes().to_vec()))
+            .collect::<BTreeMap<_, _>>();
+        if let Some(source) = source {
+            let limits = PackageLimits {
+                max_members: context.max_package_members(),
+                max_total_bytes: context.max_package_bytes(),
+                max_xml_depth: context.max_xml_depth(),
+                ..PackageLimits::default()
+            };
+            let describe = |error: PackageError| format!("reference document: {error}");
+            let mut package = Package::open(Cursor::new(source), limits).map_err(describe)?;
+            if !package.contains("word/document.xml") {
+                return Err("reference document is not a DOCX package".into());
+            }
+            let names = package
+                .names()
+                .filter(|name| name.starts_with("word/") || *name == "docProps/app.xml")
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            for name in names {
+                let bytes = package.read(&name).map_err(describe)?;
+                if name.ends_with(".xml") || name.ends_with(".rels") {
+                    crate::docx::xml::parse(&bytes, context.max_xml_depth())
+                        .map_err(|error| format!("reference document: {name}: {error}"))?;
+                }
+                parts.insert(name, bytes);
+            }
+        }
+        let mut reference = Self {
+            parts,
+            section: Vec::new(),
+            furniture: Vec::new(),
+        };
+        let document = reference.text("word/document.xml")?;
+        reference.section = fragments(document, &["document", "body", "sectPr"])?.1;
+        let relationships = reference.text("word/_rels/document.xml.rels")?;
+        reference.furniture = fragments(relationships, &["Relationships"])?
+            .1
+            .into_iter()
+            .filter(|relationship| {
+                relationship
+                    .attr("Type")
+                    .is_some_and(|kind| kind.ends_with("/header") || kind.ends_with("/footer"))
+            })
+            .collect();
+        Ok(reference)
+    }
+
+    fn text(&self, name: &str) -> Result<&str, String> {
+        let bytes = self
+            .parts
+            .get(name)
+            .ok_or_else(|| format!("reference document has no {name}"))?;
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| format!("reference document: {name} is not UTF-8"))?;
+        Ok(text.trim_start_matches('\u{feff}'))
+    }
+
+    /// Relationship numbers up to here belong to headers and footers.
+    fn last_reserved_id(&self) -> u64 {
+        self.furniture
+            .iter()
+            .filter_map(|relationship| relationship.attr("Id")?.strip_prefix("rId")?.parse().ok())
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub(super) fn first_free_id(&self) -> u64 {
+        self.last_reserved_id() + BASE_RELATIONSHIPS.len() as u64 + 1
+    }
+
+    /// Width of the text on the page in points.
+    pub(super) fn text_width(&self) -> f64 {
+        /// Letter paper with the margins Word starts with.
+        const DEFAULT: f64 = 420.0;
+        let measure = |element: &str, attribute: &str| {
+            self.section
+                .iter()
+                .find(|fragment| fragment.name == element)?
+                .attr(attribute)?
+                .parse::<f64>()
+                .ok()
+        };
+        let width = (|| {
+            Some(
+                measure("pgSz", "w:w")?
+                    - measure("pgMar", "w:left")?
+                    - measure("pgMar", "w:right")?
+                    - measure("pgMar", "w:gutter").unwrap_or(0.0),
+            )
+        })();
+        width
+            .filter(|width| *width > 0.0)
+            .map_or(DEFAULT, |width| (width / 20.0).floor())
+    }
+
+    fn section_properties(&self) -> String {
+        if self.section.is_empty() {
+            return "    <w:sectPr />".to_owned();
+        }
+        let mut output = "    <w:sectPr>\n".to_owned();
+        for fragment in &self.section {
+            indent(&fragment.source, 6, &mut output);
+        }
+        output.push_str("    </w:sectPr>");
+        output
+    }
+}
+
+/// Put each element of a fragment without text on a line of its own.
+fn indent(source: &str, column: usize, output: &mut String) {
+    let mut level = column;
+    let mut rest = source.trim();
+    while let Some(end) = rest.find('>') {
+        let tag = rest[..=end].trim();
+        let is_end = tag.starts_with("</");
+        if is_end {
+            level = level.saturating_sub(2);
+        }
+        output.push_str(&" ".repeat(level));
+        output.push_str(tag);
+        output.push('\n');
+        if !is_end && !tag.ends_with("/>") {
+            level += 2;
+        }
+        rest = rest[end + 1..].trim_start();
+    }
+}
+
+/// Relationships of the main document in output order, last number first.
+const BASE_RELATIONSHIPS: [(&str, &str); 8] = [
+    ("numbering", "numbering.xml"),
+    ("styles", "styles.xml"),
+    ("settings", "settings.xml"),
+    ("webSettings", "webSettings.xml"),
+    ("fontTable", "fontTable.xml"),
+    ("theme", "theme/theme1.xml"),
+    ("footnotes", "footnotes.xml"),
+    ("comments", "comments.xml"),
+];
+
+fn metadata_inlines(value: &MetaValue) -> Vec<Inline> {
+    match value {
+        MetaValue::Inlines(content) => content.clone(),
+        MetaValue::String(text) => vec![Inline::Str(text.clone())],
+        MetaValue::Blocks(blocks) => blocks
+            .iter()
+            .flat_map(|block| match block {
+                Block::Plain(content) | Block::Para(content) => content.clone(),
+                _ => vec![],
+            })
+            .collect(),
+        MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => vec![],
+    }
+}
+
+fn metadata_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::Bool(true) => "True".to_owned(),
+        MetaValue::Bool(false) => "False".to_owned(),
+        other => super::inlines::stringify(&metadata_inlines(other)),
+    }
+}
+
+fn metadata_list(value: &MetaValue) -> Vec<&MetaValue> {
+    match value {
+        MetaValue::List(values) => values.iter().collect(),
+        other => vec![other],
+    }
+}
+
+fn utc_timestamp() -> String {
+    let seconds = std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or_else(|| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_secs())
+        })
+        // The last second of the year 9999.
+        .min(253_402_300_799);
+    let days = (seconds / 86_400) as i64;
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let seconds_of_day = seconds % 86_400;
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        seconds_of_day / 3_600,
+        seconds_of_day % 3_600 / 60,
+        seconds_of_day % 60
+    )
+}
+
+/// Color and emphasis of each kind of code token in the default style.
+const TOKEN_STYLES: [(&str, &str, &str); 31] = [
+    ("KeywordTok", "b", "007020"),
+    ("DataTypeTok", "", "902000"),
+    ("DecValTok", "", "40a070"),
+    ("BaseNTok", "", "40a070"),
+    ("FloatTok", "", "40a070"),
+    ("ConstantTok", "", "880000"),
+    ("CharTok", "", "4070a0"),
+    ("SpecialCharTok", "", "4070a0"),
+    ("StringTok", "", "4070a0"),
+    ("VerbatimStringTok", "", "4070a0"),
+    ("SpecialStringTok", "", "bb6688"),
+    ("ImportTok", "b", "008000"),
+    ("CommentTok", "i", "60a0b0"),
+    ("DocumentationTok", "i", "ba2121"),
+    ("AnnotationTok", "bi", "60a0b0"),
+    ("CommentVarTok", "bi", "60a0b0"),
+    ("OtherTok", "", "007020"),
+    ("FunctionTok", "", "06287e"),
+    ("VariableTok", "", "19177c"),
+    ("ControlFlowTok", "b", "007020"),
+    ("OperatorTok", "", "666666"),
+    ("BuiltInTok", "", "008000"),
+    ("ExtensionTok", "", ""),
+    ("PreprocessorTok", "", "bc7a00"),
+    ("AttributeTok", "", "7d9029"),
+    ("RegionMarkerTok", "", ""),
+    ("InformationTok", "bi", "60a0b0"),
+    ("WarningTok", "bi", "60a0b0"),
+    ("AlertTok", "b", "ff0000"),
+    ("ErrorTok", "b", "ff0000"),
+    ("NormalTok", "", ""),
+];
+
+const CUSTOM_STYLE: &str = "w:customStyle=\"1\" w:styleId";
+
+fn token_styles() -> String {
+    let mut output = format!(
+        "<w:style w:type=\"paragraph\" {CUSTOM_STYLE}=\"SourceCode\"><w:name w:val=\"Source Code\" /><w:basedOn w:val=\"Normal\" /><w:link w:val=\"VerbatimChar\" /><w:pPr><w:wordWrap w:val=\"off\" /></w:pPr></w:style>"
+    );
+    for (name, emphasis, color) in TOKEN_STYLES {
+        let mut run = String::new();
+        if emphasis.contains('b') {
+            run.push_str("<w:b />");
+        }
+        if emphasis.contains('i') {
+            run.push_str("<w:i />");
+        }
+        if !color.is_empty() {
+            run.push_str(&format!("<w:color w:val=\"{color}\" />"));
+        }
+        output.push_str(&format!(
+            "<w:style w:type=\"character\" {CUSTOM_STYLE}=\"{name}\"><w:name w:val=\"{name}\" /><w:basedOn w:val=\"VerbatimChar\" /><w:rPr>{run}</w:rPr></w:style>"
+        ));
+    }
+    output
+}
+
+impl DocumentWriter<'_> {
+    fn metadata(&self, key: &str) -> Option<&MetaValue> {
+        self.document.metadata.get(key)
+    }
+
+    fn language(&self) -> Option<String> {
+        self.metadata("lang")
+            .map(metadata_text)
+            .filter(|language| !language.is_empty())
+    }
+
+    /// Lines of the body, from the title to the section properties.
+    pub(super) fn document_body(&mut self) -> String {
+        let run = super::RunFormat {
+            language: self.language(),
+            ..super::RunFormat::default()
+        };
+        let mut lines = Vec::new();
+        let mut heading = |style: &str, runs: String| {
+            lines.push(format!(
+                "    <w:p>\n      <w:pPr>\n        <w:pStyle w:val=\"{style}\" />\n      </w:pPr>\n      {runs}\n    </w:p>"
+            ));
+        };
+        for (key, style) in [
+            ("title", "Title"),
+            ("subtitle", "Subtitle"),
+            ("author", "Author"),
+            ("date", "Date"),
+        ] {
+            let values = self
+                .metadata(key)
+                .map(metadata_list)
+                .unwrap_or_default()
+                .into_iter()
+                .map(metadata_inlines)
+                .filter(|content| !content.is_empty())
+                .collect::<Vec<_>>();
+            for content in values {
+                let runs = self.inlines(&content, &run);
+                heading(style, runs);
+            }
+        }
+        let format = super::BlockFormat::default();
+        let summary = match self.metadata("abstract") {
+            Some(MetaValue::Blocks(blocks)) => blocks.clone(),
+            Some(other) => {
+                let content = metadata_inlines(other);
+                if content.is_empty() {
+                    vec![]
+                } else {
+                    vec![Block::Para(content)]
+                }
+            }
+            None => vec![],
+        };
+        let mut elements = Vec::new();
+        if !summary.is_empty() {
+            let title = self
+                .metadata("abstract-title")
+                .map_or_else(|| "Abstract".to_owned(), metadata_text);
+            heading(
+                "AbstractTitle",
+                format!(
+                    "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>",
+                    escape(&title)
+                ),
+            );
+            let format = super::BlockFormat {
+                style: Some("Abstract".to_owned()),
+                ..format.clone()
+            };
+            elements.append(&mut self.blocks(&summary, &format, &run));
+        }
+        elements.append(&mut self.contents_lists(&run));
+        let blocks = self.document.blocks.clone();
+        elements.append(&mut self.blocks(&blocks, &format, &run));
+        if elements.is_empty() {
+            elements.push(String::new());
+        }
+        lines.extend(elements.into_iter().map(|element| format!("    {element}")));
+        lines.push(self.reference.section_properties());
+        lines.join("\n")
+    }
+
+    /// Fields that Word fills in: contents, figures and tables.
+    fn contents_lists(&self, run: &super::RunFormat) -> Vec<String> {
+        let title = self
+            .metadata("toc-title")
+            .map_or_else(|| "Table of Contents".to_owned(), metadata_text);
+        [
+            (
+                self.options.table_of_contents,
+                "Table of Contents",
+                title,
+                format!("TOC \\o \"1-{}\" \\h \\z \\u", self.options.toc_depth),
+            ),
+            (
+                self.options.list_of_figures,
+                "List of Figures",
+                "List of Figures".to_owned(),
+                "TOC \\h \\z \\t \"Image Caption\" \\c".to_owned(),
+            ),
+            (
+                self.options.list_of_tables,
+                "List of Tables",
+                "List of Tables".to_owned(),
+                "TOC \\h \\z \\t \"Table Caption\" \\c".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .filter(|(wanted, ..)| *wanted)
+        .map(|(_, gallery, title, instruction)| {
+            let title = run.run(&format!(
+                "<w:t xml:space=\"preserve\">{}</w:t>",
+                escape(&title)
+            ));
+            format!(
+                "<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val=\"{gallery}\" /><w:docPartUnique /></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:pPr><w:pStyle w:val=\"TOCHeading\" /></w:pPr>{title}</w:p><w:p><w:r><w:fldChar w:fldCharType=\"begin\" w:dirty=\"true\" /><w:instrText xml:space=\"preserve\">{}</w:instrText><w:fldChar w:fldCharType=\"separate\" /><w:fldChar w:fldCharType=\"end\" /></w:r></w:p></w:sdtContent></w:sdt>",
+                escape(&instruction)
+            )
+        })
+        .collect()
+    }
+
+    fn styles(&self) -> Result<String, String> {
+        let source = self.reference.text("word/styles.xml")?;
+        let known = fragments(source, &["styles"])?
+            .1
+            .iter()
+            .filter_map(|style| {
+                Some((
+                    style.attr("w:type")?.to_owned(),
+                    style.attr("w:styleId")?.to_owned(),
+                ))
+            })
+            .collect::<std::collections::HashSet<_>>();
+        let is_known = |kind: &str, id: &str| known.contains(&(kind.to_owned(), id.to_owned()));
+        let mut added = String::new();
+        for name in &self.custom_paragraph_styles {
+            let id = style_id(name);
+            if !is_known("paragraph", &id) {
+                added.push_str(&format!(
+                    "<w:style w:type=\"paragraph\" {CUSTOM_STYLE}=\"{}\"><w:name w:val=\"{}\" /><w:basedOn w:val=\"BodyText\" /><w:qFormat /></w:style>",
+                    escape(&id),
+                    escape(name)
+                ));
+            }
+        }
+        for name in &self.custom_character_styles {
+            let id = style_id(name);
+            if !is_known("character", &id) {
+                added.push_str(&format!(
+                    "<w:style w:type=\"character\" {CUSTOM_STYLE}=\"{}\"><w:name w:val=\"{}\" /><w:basedOn w:val=\"BodyTextChar\" /></w:style>",
+                    escape(&id),
+                    escape(name)
+                ));
+            }
+        }
+        let highlights = match &self.options.syntax_highlighting {
+            SyntaxHighlighting::None => false,
+            SyntaxHighlighting::Style(style) => BUILT_IN_STYLES.contains(&style.as_str()),
+            SyntaxHighlighting::Default | SyntaxHighlighting::Idiomatic => true,
+        };
+        if highlights {
+            added.push_str(&token_styles());
+        }
+        let mut styles = without_declaration(source).to_owned();
+        let end = styles
+            .rfind("</")
+            .ok_or("reference document: word/styles.xml has no styles")?;
+        styles.insert_str(end, &added);
+        if let Some(language) = self.language() {
+            styles = replace_language(&styles, &language);
+        }
+        Ok(format!("{DECLARATION}{styles}"))
+    }
+
+    fn settings(&self) -> Result<String, String> {
+        let source = self.reference.text("word/settings.xml")?;
+        let mut chosen = DEFAULT_SETTINGS
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect::<BTreeMap<_, _>>();
+        for setting in fragments(source, &["settings"])?.1 {
+            chosen.insert(setting.name, setting.source);
+        }
+        let ordered = SETTINGS_ORDER
+            .split(' ')
+            .filter_map(|name| chosen.get(name).map(String::as_str))
+            .collect::<String>();
+        Ok(format!(
+            "{DECLARATION}<w:settings xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"{OFFICE}\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:sl=\"http://schemas.openxmlformats.org/schemaLibrary/2006/main\">{ordered}</w:settings>"
+        ))
+    }
+
+    fn numbering(&self) -> Result<String, String> {
+        /// Numbers from here on are the writer's own.
+        const FIRST_OWN_DEFINITION: u64 = 990;
+        const FIRST_OWN_INSTANCE: u64 = 1000;
+        let source = self.reference.text("word/numbering.xml")?;
+        let (root, elements) = fragments(source, &["numbering"])?;
+        let kept = |name: &str, attribute: &str, limit: u64| {
+            elements
+                .iter()
+                .filter(|element| {
+                    element.name == name
+                        && element
+                            .attr(attribute)
+                            .and_then(|id| id.parse::<u64>().ok())
+                            .is_some_and(|id| id < limit)
+                })
+                .map(|element| element.source.as_str())
+                .collect::<String>()
+        };
+        let (definitions, instances) = self.lists.to_xml();
+        Ok(format!(
+            "{DECLARATION}{root}{}{definitions}{}{instances}</w:numbering>",
+            kept("abstractNum", "w:abstractNumId", FIRST_OWN_DEFINITION),
+            kept("num", "w:numId", FIRST_OWN_INSTANCE),
+        ))
+    }
+
+    fn core_properties(&self) -> String {
+        let text = |key: &str| self.metadata(key).map(metadata_text).unwrap_or_default();
+        let joined = |key: &str, separator: &str| {
+            self.metadata(key)
+                .map(metadata_list)
+                .unwrap_or_default()
+                .into_iter()
+                .map(metadata_text)
+                .collect::<Vec<_>>()
+                .join(separator)
+        };
+        let mut output = format!(
+            "{DECLARATION}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>",
+            escape(&text("title")),
+            escape(&joined("author", "; ")),
+        );
+        for (key, tag) in [
+            ("category", "cp:category"),
+            ("description", "dc:description"),
+            ("lang", "dc:language"),
+            ("subject", "dc:subject"),
+        ] {
+            if self.metadata(key).is_some() {
+                output.push_str(&format!("<{tag}>{}</{tag}>", escape(&text(key))));
+            }
+        }
+        let timestamp = utc_timestamp();
+        output.push_str(&format!(
+            "<cp:keywords>{}</cp:keywords><dcterms:created xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:created><dcterms:modified xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:modified></cp:coreProperties>",
+            escape(&joined("keywords", ", "))
+        ));
+        output
+    }
+
+    fn custom_properties(&self) -> String {
+        const CORE: [&str; 7] = [
+            "title",
+            "author",
+            "keywords",
+            "category",
+            "description",
+            "lang",
+            "subject",
+        ];
+        let properties = self
+            .document
+            .metadata
+            .iter()
+            .filter(|(key, _)| !CORE.contains(&key.as_str()))
+            .enumerate()
+            .map(|(index, (key, value))| {
+                format!(
+                    "<property fmtid=\"{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}\" pid=\"{}\" name=\"{}\"><vt:lpwstr>{}</vt:lpwstr></property>",
+                    index + 2,
+                    escape(key),
+                    escape(&metadata_text(value))
+                )
+            })
+            .collect::<String>();
+        format!(
+            "{DECLARATION}<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">{properties}</Properties>"
+        )
+    }
+
+    /// Relationships of the document part and of the notes part.
+    fn relationships(&self) -> (String, String) {
+        let last = self.reference.last_reserved_id();
+        let count = BASE_RELATIONSHIPS.len() as u64;
+        let mut document = String::new();
+        for (index, (kind, target)) in BASE_RELATIONSHIPS.iter().enumerate() {
+            document.push_str(&format!(
+                "<Relationship Type=\"{OFFICE}/{kind}\" Id=\"rId{}\" Target=\"{target}\" />",
+                last + count - index as u64
+            ));
+        }
+        for relationship in &self.reference.furniture {
+            document.push_str(&relationship.source);
+        }
+        for picture in &self.pictures {
+            document.push_str(&format!(
+                "<Relationship Type=\"{OFFICE}/image\" Id=\"rId{}\" Target=\"media/{}\" />",
+                picture.id, picture.file
+            ));
+        }
+        let links = self
+            .links
+            .iter()
+            .map(|(target, id)| {
+                format!(
+                    "<Relationship Type=\"{OFFICE}/hyperlink\" Id=\"rId{id}\" Target=\"{}\" TargetMode=\"External\" />",
+                    escape(target)
+                )
+            })
+            .collect::<String>();
+        let wrap = |content: &str| {
+            format!(
+                "{DECLARATION}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{content}</Relationships>"
+            )
+        };
+        (wrap(&format!("{document}{links}")), wrap(&links))
+    }
+
+    fn content_types(&self, copied_media: &[String]) -> String {
+        const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+        const OFFICE_TYPE: &str = "application/vnd.openxmlformats-officedocument";
+        let mut output = format!(
+            "{DECLARATION}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\" /><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\" /><Default Extension=\"odttf\" ContentType=\"application/vnd.openxmlformats-officedocument.obfuscatedFont\" />"
+        );
+        let mut part = |name: &str, kind: &str| {
+            output.push_str(&format!(
+                "<Override PartName=\"/{}\" ContentType=\"{}\" />",
+                escape(name),
+                escape(kind)
+            ));
+        };
+        for name in ["webSettings", "numbering", "settings"] {
+            part(&format!("word/{name}.xml"), &format!("{WORD}.{name}+xml"));
+        }
+        part("word/theme/theme1.xml", &format!("{OFFICE_TYPE}.theme+xml"));
+        part("word/fontTable.xml", &format!("{WORD}.fontTable+xml"));
+        part(
+            "docProps/app.xml",
+            &format!("{OFFICE_TYPE}.extended-properties+xml"),
+        );
+        part(
+            "docProps/core.xml",
+            "application/vnd.openxmlformats-package.core-properties+xml",
+        );
+        part(
+            "docProps/custom.xml",
+            &format!("{OFFICE_TYPE}.custom-properties+xml"),
+        );
+        part("word/styles.xml", &format!("{WORD}.styles+xml"));
+        part("word/document.xml", &format!("{WORD}.document.main+xml"));
+        part("word/comments.xml", &format!("{WORD}.comments+xml"));
+        part("word/footnotes.xml", &format!("{WORD}.footnotes+xml"));
+        for relationship in &self.reference.furniture {
+            let kind = relationship
+                .attr("Type")
+                .and_then(|kind| kind.rsplit('/').next())
+                .unwrap_or_default();
+            if let Some(target) = relationship.attr("Target") {
+                part(&format!("word/{target}"), &format!("{WORD}.{kind}+xml"));
+            }
+        }
+        for picture in &self.pictures {
+            part(&format!("word/media/{}", picture.file), &picture.media_type);
+        }
+        for name in copied_media {
+            let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
+            let kind = match extension {
+                "png" => "image/png",
+                "jpg" | "jpeg" => "image/jpeg",
+                "gif" => "image/gif",
+                "svg" => "image/svg+xml",
+                "emf" => "image/x-emf",
+                "wmf" => "image/x-wmf",
+                "bmp" => "image/x-ms-bmp",
+                "tif" | "tiff" => "image/tiff",
+                _ => "application/octet-stream",
+            };
+            part(name, kind);
+        }
+        output.push_str("</Types>");
+        output
+    }
+
+    pub(super) fn package(mut self, body: &str) -> Result<Vec<u8>, String> {
+        self.pictures
+            .sort_by(|left, right| left.source.cmp(&right.source));
+        let mut members = BTreeMap::new();
+        for name in [
+            "docProps/app.xml",
+            "word/theme/theme1.xml",
+            "word/fontTable.xml",
+            "word/webSettings.xml",
+        ] {
+            members.insert(name.to_owned(), self.reference.parts[name].clone());
+        }
+        let mut copied_media = Vec::new();
+        if !self.reference.furniture.is_empty() {
+            for (name, bytes) in &self.reference.parts {
+                let is_furniture = self.reference.furniture.iter().any(|relationship| {
+                    relationship.attr("Target").is_some_and(|target| {
+                        *name == format!("word/{target}")
+                            || *name == format!("word/_rels/{target}.rels")
+                    })
+                });
+                let is_media = name.starts_with("word/media/");
+                if is_media {
+                    copied_media.push(name.clone());
+                }
+                if is_furniture || is_media {
+                    members.insert(name.clone(), bytes.clone());
+                }
+            }
+        }
+        let (document_relationships, note_relationships) = self.relationships();
+        let mut insert = |name: &str, content: String| {
+            members.insert(name.to_owned(), content.into_bytes());
+        };
+        insert("[Content_Types].xml", self.content_types(&copied_media));
+        insert(
+            "_rels/.rels",
+            format!(
+                "{DECLARATION}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{OFFICE}/officeDocument\" Target=\"word/document.xml\" /><Relationship Id=\"rId4\" Type=\"{OFFICE}/extended-properties\" Target=\"docProps/app.xml\" /><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\" /><Relationship Id=\"rId5\" Type=\"{OFFICE}/custom-properties\" Target=\"docProps/custom.xml\" /></Relationships>"
+            ),
+        );
+        insert(
+            "word/document.xml",
+            format!(
+                "{DECLARATION}\n<w:document {TEXT_NAMESPACES}>\n<w:body>\n{body}\n  </w:body>\n</w:document>\n"
+            ),
+        );
+        insert("word/_rels/document.xml.rels", document_relationships);
+        insert("word/_rels/footnotes.xml.rels", note_relationships);
+        insert("word/styles.xml", self.styles()?);
+        insert("word/settings.xml", self.settings()?);
+        insert("word/numbering.xml", self.numbering()?);
+        insert(
+            "word/footnotes.xml",
+            format!(
+                "{DECLARATION}<w:footnotes {TEXT_NAMESPACES}><w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator /></w:r></w:p></w:footnote><w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator /></w:r></w:p></w:footnote>{}</w:footnotes>",
+                self.notes.values().map(String::as_str).collect::<String>()
+            ),
+        );
+        insert(
+            "word/comments.xml",
+            format!(
+                "{DECLARATION}<w:comments {TEXT_NAMESPACES}>{}</w:comments>",
+                self.comments.concat()
+            ),
+        );
+        insert("docProps/core.xml", self.core_properties());
+        insert("docProps/custom.xml", self.custom_properties());
+        for picture in &self.pictures {
+            members.insert(
+                format!("word/media/{}", picture.file),
+                picture.bytes.to_vec(),
+            );
+        }
+        write_deterministic(&members).map_err(|error| error.to_string())
+    }
+}
+
+fn without_declaration(source: &str) -> &str {
+    let source = source.trim_start();
+    match source.strip_prefix("<?xml") {
+        Some(rest) => rest
+            .split_once("?>")
+            .map_or(source, |(_, rest)| rest.trim_start()),
+        None => source,
+    }
+}
+
+/// Set the document language in the default run properties.
+fn replace_language(styles: &str, language: &str) -> String {
+    let Some(defaults) = styles.find("<w:docDefaults") else {
+        return styles.to_owned();
+    };
+    let tag = "<w:lang";
+    let Some(start) = styles[defaults..].find(tag).map(|index| index + defaults) else {
+        return styles.to_owned();
+    };
+    let Some(end) = styles[start..].find('>').map(|index| index + start) else {
+        return styles.to_owned();
+    };
+    format!(
+        "{}<w:lang w:val=\"{}\" />{}",
+        &styles[..start],
+        escape(language),
+        &styles[end + 1..]
+    )
+}

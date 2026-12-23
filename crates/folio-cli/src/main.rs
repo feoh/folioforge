@@ -1075,6 +1075,13 @@ fn supports_highlighting_options(writer: &str) -> bool {
             | "s5"
             | "slideous"
             | "slidy"
+            | "docx"
+            | "opendocument"
+            | "odt"
+            | "fodt"
+            | "epub"
+            | "epub2"
+            | "epub3"
     )
 }
 
@@ -1810,7 +1817,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     to.1.slide_level = cli.slide_level;
     if !cli.syntax_definition.is_empty() && !supports_highlighting_options(&to.0) {
         return Err(format!(
-            "--syntax-definition is supported only for HTML and LaTeX writers, not {}",
+            "--syntax-definition is not supported by the {} writer",
             to.0
         ));
     }
@@ -1823,7 +1830,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     }
     if cli.syntax_highlighting.is_some() && !supports_highlighting_options(&to.0) {
         return Err(format!(
-            "syntax-highlighting options are currently supported only for HTML and LaTeX writers, not {}",
+            "syntax-highlighting options are not supported by the {} writer",
             to.0
         ));
     }

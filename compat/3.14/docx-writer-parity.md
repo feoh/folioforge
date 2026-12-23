@@ -1,7 +1,13 @@
-# DOCX writer parity follow-up
+# DOCX writer parity
 
-| Case | Pinned reproduction | Classification | Remaining difference | Owner task |
-| --- | --- | --- | --- | --- |
-| `docx-writer-reference-app-properties` | `cargo run -p xtask -- compat writer docx --pandoc "$HOME/.cache/pandoc314-odt/pandoc-3.14/bin/pandoc" --archive "$HOME/.cache/pandoc-3.14-linux-amd64.tar.gz" --folioforge target/debug/folioforge` | DOCX package serialization | The same Folioforge-authored `reference.docx` is supplied to Pandoc 3.14 and Folioforge. `docProps/app.xml` is passed through exactly. The remaining first exact-package mismatch is Word document XML namespace serialization: Pandoc includes the `xmlns:a` declaration where Folioforge's document XML has `xmlns:r` at the corresponding normalized position. No XML-content/style/media normalization is permitted for this case. | DOCX writer task: reconcile Word document XML namespaces/serialization or prove an existing XML-aware comparison can preserve all semantics while ignoring only serialization details. |
+Package comparisons give Pandoc and Folioforge the same Folioforge-authored `tests/compat/docx/writer/reference.docx`. The only normalization is `docx-core-created-modified-timestamps`. Without `--reference-doc` the two tools style their output with their own reference documents, so those packages differ in styles, theme and fonts by design.
 
-The case's only normalization is the named `docx-core-created-modified-timestamps` exception for Pandoc's per-run core-properties timestamps. App properties, other core properties, XML content/structure, styles, and media remain compared exactly. The reference package is Folioforge-authored; no Pandoc distribution files or reference documents were copied.
+Differences that remain, with a JSON document that shows each:
+
+| Difference | Reproduction | Classification |
+| --- | --- | --- |
+| Pandoc writes a reference to a note inside a note but not the inner note itself; Folioforge writes both | `printf 'a^[b^[c]]' \| pandoc -t json` (as `Note` in `Note`) | deliberate: the reference file has a dangling reference |
+| Pandoc repeats `w:jc` or `w:vertAlign` when alignment or scripts nest; Folioforge writes the inner one | a table inside an aligned table cell; `Subscript` inside `Superscript` | deliberate: the schema allows one |
+| Task-list items (`☐`, `☒`) in tight lists use numbering definitions 992 and 993 in Pandoc | `printf -- '- [ ] a\n- [x] b\n'` | open |
+| Links that occur only in metadata are not given a relationship | `biblatex`/`bibtex` matrix fixtures | open |
+| Token styles follow Folioforge's shared highlighter | any highlighted code block | shared highlighter |

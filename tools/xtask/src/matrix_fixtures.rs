@@ -6,8 +6,8 @@
 //! a hand-written case that broke and for a pair the oracle could not answer.
 
 use super::{
-    Config, Scratch, command_args, json_difference, normalize_structural, pdf_engine_ready,
-    pdf_facts, run_candidate, run_reference, sha256,
+    Config, ROOT, Scratch, apply_normalization_exceptions, command_args, json_difference,
+    normalize_structural, pdf_engine_ready, pdf_facts, run_candidate, run_reference, sha256,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -92,6 +92,16 @@ fn comparison_for(writer: &str) -> &'static str {
         "pdf" => "pdf",
         _ => "text",
     }
+}
+
+/// The reference document both tools style their output with, and the values
+/// that vary between runs. Pandoc's own reference document is not ours to ship,
+/// so without a shared one no two packages could be equal.
+fn package_setup(writer: &str) -> Option<(&'static str, &'static [&'static str])> {
+    (writer == "docx").then_some((
+        "tests/compat/docx/writer/reference.docx",
+        &["docx-core-created-modified-timestamps"] as &[&str],
+    ))
 }
 
 /// The `--readers` and `--writers` selection of a matrix run. A pair must be on
@@ -216,8 +226,8 @@ impl From<String> for Difference {
     }
 }
 
-/// Compares two successful outputs. No normalization exception is applied, so a
-/// value Pandoc generates per run (a timestamp, a UUID) is reported as it is.
+/// Compares two successful outputs. Only the exceptions of `package_setup` are
+/// applied, so any other value generated per run is reported as it is.
 fn difference(
     kind: &str,
     reference: &[u8],
@@ -225,6 +235,7 @@ fn difference(
     scratch: &Scratch,
     label: &str,
     config: &Config,
+    exceptions: &[String],
 ) -> Option<Difference> {
     if reference == candidate {
         return None;
@@ -253,6 +264,7 @@ fn difference(
                 serde_json::from_slice(&facts).map_err(|error| error.to_string())
             }
             _ => normalize_structural(kind, bytes, scratch, &format!("{label}-{side}"))
+                .and_then(|value| apply_normalization_exceptions(kind, exceptions, value))
                 .map_err(|error| format!("{side}: {}", error.trim())),
         }
     };
@@ -328,6 +340,15 @@ fn run_pair(
     if let ("pdf", Some(engine)) = (writer, &config.pdf_engine) {
         args.push(format!("--pdf-engine={}", engine.display()));
     }
+    let setup = package_setup(writer);
+    if let Some((reference_doc, _)) = setup {
+        let path = Path::new(ROOT).join("../../").join(reference_doc);
+        args.push(format!("--reference-doc={}", path.display()));
+        row["reference_doc"] = json!(reference_doc);
+    }
+    let exceptions: Vec<String> = setup
+        .map(|(_, exceptions)| exceptions.iter().map(|name| (*name).to_owned()).collect())
+        .unwrap_or_default();
     let extra_paths = config.execution_paths();
     let reference = run_reference(
         &config.pandoc,
@@ -368,7 +389,15 @@ fn run_pair(
     row["folioforge_output_sha256"] = json!(digest(&candidate.stdout));
     row["folioforge_output_empty"] = json!(candidate.stdout.is_empty());
     let label = format!("matrix-{reader}-{writer}");
-    let (status, detail, members) = judge(kind, &reference, &candidate, scratch, &label, config);
+    let (status, detail, members) = judge(
+        kind,
+        &reference,
+        &candidate,
+        scratch,
+        &label,
+        config,
+        &exceptions,
+    );
     row["status"] = json!(status);
     row["detail"] = json!(detail);
     if !members.is_empty() {
@@ -384,6 +413,7 @@ fn judge(
     scratch: &Scratch,
     label: &str,
     config: &Config,
+    exceptions: &[String],
 ) -> (&'static str, Option<String>, Vec<String>) {
     let exit = |output: &Output| {
         output
@@ -433,6 +463,7 @@ fn judge(
         scratch,
         label,
         config,
+        exceptions,
     ) {
         None => ("passed", None, Vec::new()),
         Some(found) => ("diff", Some(found.detail), found.members),

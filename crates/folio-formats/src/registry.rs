@@ -248,14 +248,14 @@ impl FormatOptions {
             return Err("section and list-of-figures/tables options");
         }
         if self.number_sections {
-            if docx || (standalone && matches!(writer, "beamer" | "context" | "typst")) {
+            if standalone && matches!(writer, "beamer" | "context" | "typst") {
                 return Err("--number-sections/--number-offset");
             }
             self.number_sections = html
                 || slides
                 || epub
                 || jats
-                || matches!(writer, "ansi" | "ms")
+                || matches!(writer, "ansi" | "ms" | "docx")
                 || (standalone && matches!(writer, "latex" | "rst"));
         }
         if !self.number_sections {
@@ -279,10 +279,10 @@ impl FormatOptions {
             self.incremental = None;
         }
         if self.list_of_figures || self.list_of_tables {
-            if docx || epub || (standalone && writer == "context") {
+            if epub || (standalone && writer == "context") {
                 return Err("--list-of-figures/--list-of-tables");
             }
-            if !(standalone && (latex || beamer)) {
+            if !(docx || (standalone && (latex || beamer))) {
                 self.list_of_figures = false;
                 self.list_of_tables = false;
             }
