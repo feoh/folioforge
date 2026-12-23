@@ -356,6 +356,8 @@ pub(super) struct SortKey {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Area {
     pub(super) names: NameOptions,
+    /// The same for names inside a sort key.
+    pub(super) sort_names: NameOptions,
     pub(super) sort: Vec<SortKey>,
     pub(super) format: Format,
     pub(super) children: Vec<Element>,
@@ -536,8 +538,14 @@ fn area(source: &Xml, outer: &NameOptions) -> Result<Area, String> {
             });
         }
     }
+    // Settings of the whole style for "et al." do not apply to sort keys.
+    let own = name_options(source, true);
+    let mut sort_names = own.or(outer);
+    sort_names.et_al_min = own.et_al_min;
+    sort_names.et_al_use_first = own.et_al_use_first;
     Ok(Area {
-        names: name_options(source, true).or(outer),
+        names: own.or(outer),
+        sort_names,
         sort,
         format: format(layout),
         children: elements(layout)?,

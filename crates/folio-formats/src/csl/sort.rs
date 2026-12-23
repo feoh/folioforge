@@ -36,7 +36,9 @@ pub(super) fn keys(
         .iter()
         .map(|key| {
             let held = budget.held();
-            let evaluator = Evaluator::new(style, locales, budget, entry, &cite, Mode::Sort, area);
+            let mut evaluator =
+                Evaluator::new(style, locales, budget, entry, &cite, Mode::Sort, area);
+            evaluator.names = area.sort_names.clone();
             let (key, size) = sort_key(evaluator, key)?;
             budget.release(held, size);
             Ok(key)
@@ -85,6 +87,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
                 sortable_date(date, 3)
             } else if entry.item.names(name).is_some() {
                 evaluator.sorts_variable = true;
+                evaluator.sort_names = NameOptions::default();
                 let names = Element {
                     kind: Kind::Names(Box::new(whole_names(name))),
                     format: Format::default(),

@@ -464,7 +464,8 @@ impl Evaluator<'_> {
             }
             parts.push(name);
         }
-        if truncated && self.mode != Mode::Sort && self.comparing != Some(Compared::Names) {
+        let complete = self.mode == Mode::Sort && options.et_al_use_last != Some(true);
+        if truncated && !complete && self.comparing != Some(Compared::Names) {
             let before = if precedes(options.precedes_et_al, count > 1, shown - 1) {
                 delimiter
             } else {
@@ -472,7 +473,13 @@ impl Evaluator<'_> {
             };
             let space = if before.ends_with(' ') { "" } else { " " };
             let separator = self.text(&format!("{before}{space}"));
-            if options.et_al_use_last == Some(true) {
+            if self.mode == Mode::Sort {
+                parts.push(self.text(delimiter));
+                parts.extend(list.last().map(|last| {
+                    let index = list.len() - 1;
+                    self.name(names, options, last, inverted(index), level(index))
+                }));
+            } else if options.et_al_use_last == Some(true) {
                 parts.push(separator);
                 parts.push(Node::text("…"));
                 if list.len() > shown + 1 {
