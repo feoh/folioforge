@@ -116,6 +116,7 @@ fn text_style(name: &str) -> Option<Style> {
         "textbf" => Style::Bold,
         "textit" => Style::Italic,
         "texttt" => Style::Monospace,
+        "textsf" => Style::SansSerif,
         _ => return None,
     })
 }
@@ -298,7 +299,8 @@ impl Parser {
             let command = self.peek_command();
             let finished = match self.peek() {
                 None => true,
-                Some('}') => end == End::Brace,
+                // `\substack` ends with the brace that closes its argument.
+                Some('}') => matches!(end, End::Brace | End::Cell),
                 Some('$') => end == End::Dollar,
                 Some('&') => end == End::Cell,
                 _ => match command.as_deref() {
@@ -634,7 +636,13 @@ impl Parser {
                 Expr::Symbol(Class::Binary, text) => vec![Expr::Symbol(Class::Ordinary, text)],
                 single => vec![single],
             };
-            return Ok(Some(Nucleus::plain(Expr::Styled(style, content))));
+            // `\mathbf` is upright, the other bold commands keep the slant.
+            let styled = Expr::Styled(style, content);
+            return Ok(Some(Nucleus::plain(if name == "mathbf" {
+                Expr::Styled(Style::Normal, vec![styled])
+            } else {
+                styled
+            })));
         }
         if let Some(style) = text_style(&name) {
             return self.text(style).map(Nucleus::plain).map(Some);
@@ -745,10 +753,10 @@ impl Parser {
                     other => other,
                 }
             }
-            "bmod" => {
+            "bmod" | "mod" => {
                 let modulus = self.argument()?;
                 Expr::Group(vec![
-                    Expr::Space(222),
+                    Expr::Space(if name == "mod" { 444 } else { 222 }),
                     Expr::Function("mod".into()),
                     Expr::Space(222),
                     modulus,
@@ -765,6 +773,12 @@ impl Parser {
                     Expr::Symbol(Class::Close, ")".into()),
                 ])
             }
+            "pod" => Expr::Group(vec![
+                Expr::Space(222),
+                Expr::Symbol(Class::Open, "(".into()),
+                self.argument()?,
+                Expr::Symbol(Class::Close, ")".into()),
+            ]),
             "boxed" => Expr::Boxed(self.boxed_argument()?),
             "phantom" => Expr::Phantom(self.boxed_argument()?),
             "cancel" => Expr::Struck(Strike::Up, self.boxed_argument()?),
@@ -998,7 +1012,7 @@ impl Parser {
             while self.eat_command("hline") {
                 self.skip_space();
             }
-            let cell = self.cell()?;
+            let cell = self.sequence(End::Cell)?;
             if let Some(row) = rows.last_mut() {
                 row.push(cell);
             }
@@ -1014,22 +1028,6 @@ impl Parser {
                 continue;
             }
             return Ok(rows);
-        }
-    }
-
-    fn cell(&mut self) -> Parsed<Vec<Expr>> {
-        let start = self.position;
-        let depth = self.depth;
-        match self.sequence(End::Cell) {
-            Ok(cell) => Ok(cell),
-            // `\substack` ends with the brace that closes its argument.
-            Err(_) if self.peek() == Some('}') || self.input.get(start) == Some(&'}') => {
-                self.position = start;
-                self.depth = depth;
-                let cell = self.sequence(End::Brace)?;
-                Ok(cell)
-            }
-            Err(error) => Err(error),
         }
     }
 

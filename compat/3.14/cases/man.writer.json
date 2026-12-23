@@ -6,7 +6,13 @@
     "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
     "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
     "compare_as": "text",
-    "feature_ids": ["man-writer", "man-page-metadata", "roff-escaping", "basic-blocks", "inline-formatting"],
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -17,9 +23,23 @@
     "writer": "man",
     "input": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
-    "writer_options": ["--standalone", "--template=manual.template", "--data-dir=."],
+    "writer_options": [
+      "--standalone",
+      "--template=manual.template",
+      "--data-dir=."
+    ],
     "compare_as": "text",
-    "feature_ids": ["man-writer", "standalone-template", "TH", "sections", "tagged-paragraphs", "font-escapes", "hyphen-minus", "leading-dot-escaping", "image-link-fallback"],
+    "feature_ids": [
+      "man-writer",
+      "standalone-template",
+      "TH",
+      "sections",
+      "tagged-paragraphs",
+      "font-escapes",
+      "hyphen-minus",
+      "leading-dot-escaping",
+      "image-link-fallback"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -31,7 +51,10 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["man-writer", "empty-document"],
+    "feature_ids": [
+      "man-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,9 +65,17 @@
     "writer": "man",
     "input": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "text",
-    "feature_ids": ["man-writer", "standalone-template", "default-template", "TH", "man-metadata"],
+    "feature_ids": [
+      "man-writer",
+      "standalone-template",
+      "default-template",
+      "TH",
+      "man-metadata"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -55,11 +86,348 @@
     "writer": "man",
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "text",
-    "feature_ids": ["man-writer", "standalone-template", "default-template", "empty-document"],
+    "feature_ids": [
+      "man-writer",
+      "standalone-template",
+      "default-template",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "man-writer-layout-inline-markup-and-escapes",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/inline-markup-and-escapes.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "inline-markup-and-escapes"
+    ]
+  },
+  {
+    "id": "man-writer-layout-lists",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/lists.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "lists"
+    ]
+  },
+  {
+    "id": "man-writer-layout-text-tables",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/text-tables.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "text-tables"
+    ]
+  },
+  {
+    "id": "man-writer-layout-spanning-tables",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/spanning-tables.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "spanning-tables"
+    ]
+  },
+  {
+    "id": "man-writer-layout-blocks-and-raw",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/blocks-and-raw.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "blocks-and-raw"
+    ]
+  },
+  {
+    "id": "man-writer-layout-notes",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/notes.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "notes"
+    ]
+  },
+  {
+    "id": "man-writer-layout-links-and-images",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/links-and-images.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "links-and-images"
+    ]
+  },
+  {
+    "id": "man-writer-layout-unresolved-citations",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/unresolved-citations.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "unresolved-citations"
+    ]
+  },
+  {
+    "id": "man-writer-layout-math",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/math.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "math"
+    ]
+  },
+  {
+    "id": "man-writer-layout-nested-blocks",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "nested-blocks"
+    ]
+  },
+  {
+    "id": "man-writer-layout-unusual-trees",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/unusual-trees.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "unusual-trees"
+    ]
+  },
+  {
+    "id": "man-writer-layout-column-widths",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/column-widths.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "column-widths"
+    ]
+  },
+  {
+    "id": "man-writer-layout-rich-cells",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/rich-cells.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "rich-cells"
+    ]
+  },
+  {
+    "id": "man-writer-layout-aligned-spans",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/aligned-spans.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "aligned-spans"
+    ]
+  },
+  {
+    "id": "man-writer-layout-figures",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/line-layout/figures.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "man-page-metadata",
+      "roff-escaping",
+      "basic-blocks",
+      "inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "man-writer",
+      "figures"
+    ]
   }
 ]

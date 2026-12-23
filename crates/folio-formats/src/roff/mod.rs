@@ -11,6 +11,7 @@ mod lexer;
 mod man;
 mod tbl;
 mod unicode;
+pub(crate) mod writer;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Attr, Block, Document, Inline};

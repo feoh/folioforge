@@ -6,7 +6,11 @@
     "input": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": ["ansi-writer", "ansi-style-resets", "visible-text"],
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +22,12 @@
     "input": "crates/folio-formats/tests/compat/plain/writer/ansi-code-block.json",
     "json_document": "crates/folio-formats/tests/compat/plain/writer/ansi-code-block.json",
     "compare_as": "text",
-    "feature_ids": ["ansi-writer", "syntax-highlighting", "ansi-comment-highlighting", "code-block"],
+    "feature_ids": [
+      "ansi-writer",
+      "syntax-highlighting",
+      "ansi-comment-highlighting",
+      "code-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +39,11 @@
     "input": "crates/folio-formats/tests/compat/plain/writer/image.json",
     "json_document": "crates/folio-formats/tests/compat/plain/writer/image.json",
     "compare_as": "text",
-    "feature_ids": ["ansi-writer", "image-alt-fallback", "image-target-omission"],
+    "feature_ids": [
+      "ansi-writer",
+      "image-alt-fallback",
+      "image-target-omission"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,9 +55,213 @@
     "input": "crates/folio-formats/tests/compat/plain/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/plain/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": ["ansi-writer", "raw-inline-fallback", "raw-block-fallback"],
+    "feature_ids": [
+      "ansi-writer",
+      "raw-inline-fallback",
+      "raw-block-fallback"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-layout-inline-markup-and-escapes",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/inline-markup-and-escapes.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "inline-markup-and-escapes"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-lists",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "lists"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-text-tables",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/text-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "text-tables"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-blocks-and-raw",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/blocks-and-raw.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "blocks-and-raw"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-notes",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/notes.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "notes"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-links-and-images",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/links-and-images.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "links-and-images"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-unresolved-citations",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/unresolved-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "unresolved-citations"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-math",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/math.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "math"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-nested-blocks",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "nested-blocks"
+    ]
+  },
+  {
+    "id": "ansi-writer-layout-aligned-spans",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/line-layout/aligned-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "ansi-style-resets",
+      "visible-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "ansi-writer",
+      "aligned-spans"
+    ]
   }
 ]

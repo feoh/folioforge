@@ -270,86 +270,36 @@ fn latex_writer_matches_the_pinned_simple_plain_text_note_probe() {
 }
 
 #[test]
-fn latex_writer_rejects_unsupported_note_structures() {
-    let mut json: serde_json::Value =
-        serde_json::from_slice(include_bytes!("compat/latex/writer/simple-note.json")).unwrap();
-    *json.pointer_mut("/blocks/0/c/3/c/0/c/0").unwrap() = serde_json::json!({
-        "t": "Strong",
-        "c": [{"t": "Str", "c": "carefully"}]
-    });
-    let document = folio_formats::json::decode(&serde_json::to_vec(&json).unwrap()).unwrap();
-    let mut context = ConversionContext::new(ResourceOptions {
-        input_base: PathBuf::from("."),
-        allowed_roots: Vec::new(),
-        search_paths: Vec::new(),
-        quotas: Default::default(),
-        source: None,
-    })
-    .unwrap();
-    let mut output = BufferedOutput::default();
-    let error = LatexWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut output,
-        )
-        .unwrap_err();
-    assert!(error.to_string().contains("plain-text paragraph"));
+fn latex_writer_matches_pinned_formatted_note() {
+    let output = render(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Read"},{"t":"Space"},{"t":"Str","c":"carefully"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Strong","c":[{"t":"Str","c":"carefully"}]},{"t":"Space"},{"t":"Str","c":"plain"},{"t":"Space"},{"t":"Str","c":"note."}]}]},{"t":"Str","c":"."}]}]}"####.as_bytes(), &FormatOptions::default());
+    assert_eq!(
+        output,
+        r####"Read carefully\footnote{\textbf{carefully} plain note.}.
+"####
+    );
 }
 
 #[test]
-fn latex_writer_rejects_table_cell_spans_instead_of_flattening_them() {
-    let mut json: serde_json::Value =
-        serde_json::from_slice(include_bytes!("compat/latex/writer/captioned-tabular.json"))
-            .unwrap();
-    *json.pointer_mut("/blocks/0/c/4/0/3/0/1/0/2").unwrap() = serde_json::json!(2);
-    let document = folio_formats::json::decode(&serde_json::to_vec(&json).unwrap()).unwrap();
-    let mut context = ConversionContext::new(ResourceOptions {
-        input_base: PathBuf::from("."),
-        allowed_roots: Vec::new(),
-        search_paths: Vec::new(),
-        quotas: Default::default(),
-        source: None,
-    })
-    .unwrap();
-    let mut output = BufferedOutput::default();
-    let error = LatexWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut output,
-        )
-        .unwrap_err();
-    assert!(error.to_string().contains("spans are unsupported"));
-}
-
-#[test]
-fn latex_writer_rejects_rows_without_matching_column_declarations() {
-    let mut json: serde_json::Value =
-        serde_json::from_slice(include_bytes!("compat/latex/writer/captioned-tabular.json"))
-            .unwrap();
-    *json.pointer_mut("/blocks/0/c/2").unwrap() = serde_json::json!([]);
-    let document = folio_formats::json::decode(&serde_json::to_vec(&json).unwrap()).unwrap();
-    let mut context = ConversionContext::new(ResourceOptions {
-        input_base: PathBuf::from("."),
-        allowed_roots: Vec::new(),
-        search_paths: Vec::new(),
-        quotas: Default::default(),
-        source: None,
-    })
-    .unwrap();
-    let mut output = BufferedOutput::default();
-    let error = LatexWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut output,
-        )
-        .unwrap_err();
-    assert!(error.to_string().contains("without declared columns"));
+fn latex_writer_matches_pinned_table_cell_span() {
+    let output = render(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Table","c":[["measurements",[],[]],[[{"t":"Str","c":"Values"}],[{"t":"Plain","c":[{"t":"Str","c":"Measured"},{"t":"Space"},{"t":"Str","c":"values"}]}]],[[{"t":"AlignLeft"},{"t":"ColWidthDefault"}],[{"t":"AlignRight"},{"t":"ColWidthDefault"}]],[["",[],[]],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"Item"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"Value"}]}]]]]]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},2,1,[{"t":"Plain","c":[{"t":"Str","c":"Sample"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"42"}]}]]]]]]],[["",[],[]],[]]]}]}"####.as_bytes(), &FormatOptions::default());
+    assert_eq!(
+        output,
+        r####"\begin{longtable}[]{@{}lr@{}}
+\caption[Values]{Measured values}\label{measurements}\tabularnewline
+\toprule\noalign{}
+Item & Value \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Item & Value \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Sample & 42 \\
+\end{longtable}
+"####
+    );
 }
 
 #[test]
@@ -364,7 +314,7 @@ fn latex_writer_minimal_and_standalone_are_well_formed_fragments() {
         },
     );
     assert!(output.starts_with("\\documentclass{article}\n"));
-    assert!(output.contains("\\usepackage[normalem]{ulem}\n"));
+    assert!(output.contains("soul"));
     assert!(output.contains("\\begin{document}\nhello\n"), "{output:?}");
     assert!(output.contains("\\providecommand{\\tightlist}"));
     assert!(output.ends_with("\\end{document}\n"));

@@ -1,9 +1,20 @@
-//! Native ConTeXt writer for the modeled document AST.
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
-use folio_core::model::{Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType};
+//! Native ConTeXt writer for the modeled document tree.
+
+use crate::highlight::{Token, TokenKind};
+use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
+use crate::registry::{
+    ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
+};
+use crate::tex_layout::{Doc, concat};
+use crate::writer::WrapMode;
+use folio_core::model::{
+    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberDelimiter,
+    ListNumberStyle, MathType, QuoteType, Row, Table,
+};
 use folio_core::resource::ConversionContext;
 
 pub struct ContextWriter;
+
 impl Writer for ContextWriter {
     fn write(
         &self,
@@ -12,18 +23,19 @@ impl Writer for ContextWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut body = String::new();
-        write_blocks(
-            &document.blocks,
-            Headings {
-                division: options.top_level_division,
-                sections: true,
-            },
-            &mut body,
-        );
-        while body.ends_with('\n') {
-            body.pop();
+        let mut renderer = Renderer {
+            options,
+            urls: 0,
+            enumerations: 0,
+            error: None,
+        };
+        let body = renderer.sections(&document.blocks);
+        if let Some(error) = renderer.error {
+            return Err(error);
         }
+        let width = (options.wrap == WrapMode::Auto).then_some(options.columns);
+        let mut body = body.render(width);
+        body.truncate(body.trim_end_matches('\n').len());
         let output = options
             .template
             .render(document, &body, "context", options.standalone, escape)
@@ -33,299 +45,807 @@ impl Writer for ContextWriter {
     }
 }
 
-fn escape(s: &str) -> String {
+struct Renderer<'a> {
+    options: &'a FormatOptions,
+    urls: usize,
+    /// Enclosing ordered lists, which pick the default numbering.
+    enumerations: usize,
+    error: Option<FormatError>,
+}
+
+impl Renderer<'_> {
+    /// Blocks at document level, where headings open sections that last until
+    /// the next heading of the same or a higher level.
+    fn sections(&mut self, blocks: &[Block]) -> Doc {
+        let mut result = Doc::empty();
+        let mut rest = blocks;
+        while let Some((block, after)) = rest.split_first() {
+            rest = after;
+            let rendered = match block {
+                Block::Header(level, attr, title) => {
+                    let count = rest
+                        .iter()
+                        .position(
+                            |next| matches!(next, Block::Header(inner, _, _) if inner <= level),
+                        )
+                        .unwrap_or(rest.len());
+                    let (content, following) = rest.split_at(count);
+                    rest = following;
+                    self.section(*level, attr, title, content)
+                }
+                Block::Div(attr, children)
+                    if matches!(children.first(), Some(Block::Header(..))) =>
+                {
+                    self.section_div(attr, children)
+                }
+                _ => self.block(block),
+            };
+            result = result.above(rendered);
+        }
+        result
+    }
+
+    /// A wrapper around one section lends it its identifier.
+    fn section_div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
+        if let Some(section) = Section::of_div(attr, children) {
+            let mut heading = section.heading.clone();
+            if !attr.identifier.is_empty() {
+                heading.identifier.clone_from(&attr.identifier);
+            }
+            return self.section(section.level, &heading, section.title, section.content);
+        }
+        let content = self.sections(children);
+        wrap_div(attr, content)
+    }
+
+    fn section(&mut self, level: i64, attr: &Attr, title: &[Inline], content: &[Block]) -> Doc {
+        let name = section_name(self.options.top_level_division, level, attr);
+        let open = self.section_start(&format!("\\start{name}"), attr, title);
+        let content = self.sections(content);
+        open.then(Doc::blank())
+            .then(content)
+            .then(Doc::cr())
+            .then(format!("\\stop{name}"))
+            .then(Doc::blank())
+    }
+
+    fn section_start(&mut self, command: &str, attr: &Attr, title: &[Inline]) -> Doc {
+        let mut arguments = Vec::new();
+        if !title.is_empty() {
+            arguments.push(self.inlines(title).inside("title={", "}"));
+        }
+        if !attr.identifier.is_empty() {
+            arguments.push(format!("reference={{{}}}", label(&attr.identifier)).into());
+        }
+        if has_class(attr, "unnumbered") {
+            arguments.push("number=no,incrementnumber=no".into());
+        }
+        Doc::from(command).then(joined(arguments).inside("[", "]"))
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Doc {
+        blocks.iter().fold(Doc::empty(), |result, block| {
+            let rendered = self.block(block);
+            result.above(rendered)
+        })
+    }
+
+    fn block(&mut self, block: &Block) -> Doc {
+        match block {
+            Block::Plain(inlines) => self.inlines(inlines),
+            Block::Para(inlines) => self.inlines(inlines).then(Doc::blank()),
+            Block::LineBlock(lines) => {
+                let mut result = Doc::from("\\startlines").then(Doc::cr());
+                for line in lines {
+                    let line = self.inlines(line);
+                    result.push(line);
+                    result.push(Doc::text("\n"));
+                }
+                result.then("\\stoplines").then(Doc::blank())
+            }
+            // Headings inside other blocks cannot open a section.
+            Block::Header(level, attr, title) => match self.options.top_level_division {
+                None | Some(TopLevelDivision::Default) if !is_unlisted(attr) => {
+                    Doc::from("\\").then(Doc::blank())
+                }
+                division => {
+                    let name = section_name(division, *level, attr);
+                    self.section_start(&format!("\\{name}"), attr, title)
+                        .then(Doc::blank())
+                }
+            },
+            Block::CodeBlock(attr, text) => self.code_block(attr, text),
+            Block::RawBlock(format, text) if matches!(format.as_str(), "context" | "tex") => {
+                Doc::text(text).then(Doc::blank())
+            }
+            Block::RawBlock(..) => Doc::empty(),
+            Block::BlockQuote(children) => Doc::from("\\startblockquote")
+                .above(self.blocks(children).chomp())
+                .above("\\stopblockquote")
+                .then(Doc::blank()),
+            Block::Div(attr, children) => {
+                if Section::of_div(attr, children).is_some() {
+                    return self.section_div(attr, children);
+                }
+                let content = self.blocks(children);
+                wrap_div(attr, content)
+            }
+            Block::BulletList(items) => {
+                let packed = if items.iter().all(|item| is_tight(item)) {
+                    "[packed]"
+                } else {
+                    ""
+                };
+                self.list(&format!("\\startitemize{packed}"), "itemize", items)
+            }
+            Block::OrderedList(attributes, items) => {
+                let tight = items.iter().all(|item| is_tight(item));
+                let options = numbering(*attributes, tight, self.enumerations);
+                self.enumerations += 1;
+                let list = self.list(&format!("\\startenumerate{options}"), "enumerate", items);
+                self.enumerations -= 1;
+                list
+            }
+            Block::DefinitionList(items) => {
+                let mut result = Doc::empty();
+                for (term, definitions) in items {
+                    let term = self.inlines(term);
+                    let content = definitions.iter().fold(Doc::empty(), |content, blocks| {
+                        let rendered = self.blocks(blocks).chomp();
+                        content.above_blank(rendered)
+                    });
+                    result = result.above_blank(
+                        term.inside("\\startdescription{", "}")
+                            .above(content.nest(2))
+                            .above("\\stopdescription"),
+                    );
+                }
+                result.then(Doc::blank())
+            }
+            Block::HorizontalRule => Doc::from("\\thinrule").then(Doc::blank()),
+            Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
+            Block::Table(table) => self.table(table),
+        }
+    }
+
+    fn list(&mut self, open: &str, name: &str, items: &[Vec<Block>]) -> Doc {
+        let mut result = Doc::from(open);
+        for item in items {
+            let content = self.blocks(item).chomp();
+            result = result.above("\\item").above(content.nest(2));
+        }
+        result.above(format!("\\stop{name}")).then(Doc::blank())
+    }
+
+    fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
+        let is_numbered = has_class(attr, "numberLines") || has_class(attr, "number-lines");
+        let tokens = self.tokens(attr, text);
+        if self.options.syntax_highlighting == SyntaxHighlighting::None
+            || tokens.is_none() && !is_numbered
+        {
+            return Doc::from("\\starttyping")
+                .then(Doc::cr())
+                .then(Doc::text(text))
+                .then(Doc::cr())
+                .then("\\stoptyping")
+                .flush()
+                .then(Doc::blank());
+        }
+        let options = if is_numbered { "[numbering=line]" } else { "" };
+        let mut body = format!("\\starthighlighting{options}\n");
+        for line in token_lines(tokens, text) {
+            body.push_str(&highlighted_line(&line));
+            body.push('\n');
+        }
+        body.push_str("\\stophighlighting");
+        Doc::text(&body).flush().then(Doc::blank())
+    }
+
+    fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
+        let language = attr
+            .classes
+            .iter()
+            .find(|class| crate::highlight::reference_language(class).is_some())?;
+        match crate::highlight::tokenize(language, text) {
+            Ok(tokens) => tokens,
+            Err(message) => {
+                self.error
+                    .get_or_insert_with(|| FormatError::new("context", message));
+                None
+            }
+        }
+    }
+
+    fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
+        let has_parts = content
+            .iter()
+            .any(|block| matches!(block, Block::Figure(..)));
+        let mut body = self.blocks(content);
+        if has_parts {
+            body = Doc::from("\\startfloatcombination")
+                .above(body)
+                .above("\\stopfloatcombination");
+        }
+        let mut arguments = Vec::new();
+        if !attr.identifier.is_empty() {
+            arguments.push(format!("reference={}", label(&attr.identifier)).into());
+        }
+        if !caption.long.is_empty() {
+            let title = self.inlines(&caption_inlines(caption));
+            arguments.push(title.inside("title={", "}"));
+        }
+        if let Some(short) = &caption.short {
+            arguments.push(self.inlines(short).inside("list={", "}"));
+        }
+        joined(arguments)
+            .inside("\\startplacefigure[", "]")
+            .above(body)
+            .above("\\stopplacefigure")
+            .then(Doc::blank())
+    }
+
+    fn table(&mut self, table: &Table) -> Doc {
+        let mut arguments = Vec::new();
+        if table.caption.long.is_empty() {
+            arguments.push("location=none".into());
+        } else {
+            let title = self.blocks(&table.caption.long);
+            arguments.push(title.inside("title={", "}"));
+        }
+        if !table.attr.identifier.is_empty() {
+            arguments.push(format!("reference={{{}}}", label(&table.attr.identifier)).into());
+        }
+        let head = self.row_group(&table.head.rows, table);
+        let mut body = Doc::empty();
+        for section in &table.bodies {
+            let intermediate = self.row_group(&section.intermediate_head, table);
+            let rows = self.row_group(&section.body_rows, table);
+            body = body.above(intermediate.then(rows));
+        }
+        let foot = self.row_group(&table.foot.rows, table);
+        let section = |name: &str, content: Doc| {
+            Doc::from(format!("\\startxtable{name}[{name}]"))
+                .above(content)
+                .above(format!("\\stopxtable{name}"))
+        };
+        joined(arguments)
+            .inside("\\startplacetable[", "]")
+            .above("\\startxtable")
+            .above(section("head", head))
+            .above(section("body", body))
+            .above(section("foot", foot))
+            .above("\\stopxtable")
+            .above("\\stopplacetable")
+            .then(Doc::blank())
+    }
+
+    /// The last row is grouped to keep it with the rule below.
+    fn row_group(&mut self, rows: &[Row], table: &Table) -> Doc {
+        let positions = cell_columns(rows);
+        let mut result = Doc::empty();
+        for (index, (row, positions)) in rows.iter().zip(positions).enumerate() {
+            let mut content = Doc::from("\\startxrow");
+            for (cell, column) in row.cells.iter().zip(positions) {
+                let cell = self.cell(cell, column, table);
+                content = content.above(cell);
+            }
+            content = content.above("\\stopxrow");
+            if index + 1 == rows.len() {
+                content = Doc::from("\\startxrowgroup[lastrow]")
+                    .above(content)
+                    .above("\\stopxrowgroup");
+            }
+            result = result.above(content);
+        }
+        result
+    }
+
+    fn cell(&mut self, cell: &Cell, column: usize, table: &Table) -> Doc {
+        let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+        let alignment = match cell.alignment {
+            Alignment::Default => table
+                .columns
+                .get(column)
+                .map_or(Alignment::Default, |column| column.alignment),
+            alignment => alignment,
+        };
+        let mut options = Vec::new();
+        match alignment {
+            Alignment::Left => options.push("align=right".to_owned()),
+            Alignment::Right => options.push("align=left".into()),
+            Alignment::Center => options.push("align=middle".into()),
+            Alignment::Default => {}
+        }
+        let width: f64 = table
+            .columns
+            .iter()
+            .skip(column)
+            .take(span)
+            .filter_map(|column| column.width)
+            .sum();
+        if width > 0.0 {
+            options.push(format!("width={{{width:.2}\\textwidth}}"));
+        }
+        if span > 1 {
+            options.push(format!("nc={span}"));
+        }
+        if cell.row_span > 1 {
+            options.push(format!("nr={}", cell.row_span));
+        }
+        let mut result = Doc::from("\\startxcell");
+        if !options.is_empty() {
+            result.push(format!("[{}]", options.join(",")));
+        }
+        let content = self.blocks(&cell.blocks);
+        if content.is_empty() {
+            result.push(" ");
+        } else {
+            result.push(Doc::space());
+        }
+        result.then(content).then(" \\stopxcell")
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        concat(
+            inlines
+                .iter()
+                .map(|inline| self.inline(inline))
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    fn switch(&mut self, command: &str, children: &[Inline]) -> Doc {
+        Doc::from(format!("{{\\{command}"))
+            .then(Doc::space())
+            .then(self.inlines(children))
+            .then("}")
+    }
+
+    fn command(&mut self, command: &str, children: &[Inline]) -> Doc {
+        self.inlines(children).inside(format!("\\{command}{{"), "}")
+    }
+
+    fn inline(&mut self, inline: &Inline) -> Doc {
+        match inline {
+            Inline::Str(text) => Doc::text(&escape(text)),
+            Inline::Space => Doc::space(),
+            Inline::SoftBreak => match self.options.wrap {
+                WrapMode::Preserve => Doc::cr(),
+                WrapMode::Auto | WrapMode::None => Doc::space(),
+            },
+            Inline::LineBreak => Doc::from("\\crlf").then(Doc::cr()),
+            Inline::Emph(children) => self.switch("em", children),
+            Inline::Strong(children) => self.switch("bf", children),
+            Inline::SmallCaps(children) => self.switch("setsmallcaps", children),
+            Inline::Underline(children) => self.command("underbar", children),
+            Inline::Strikeout(children) => self.command("overstrikes", children),
+            Inline::Superscript(children) => self.command("high", children),
+            Inline::Subscript(children) => self.command("low", children),
+            Inline::Quoted(QuoteType::SingleQuote, children) => self.command("quote", children),
+            Inline::Quoted(QuoteType::DoubleQuote, children) => self.command("quotation", children),
+            Inline::Cite(_, children) => self.inlines(children),
+            Inline::Code(attr, text) => {
+                if self.options.syntax_highlighting != SyntaxHighlighting::None
+                    && let Some(tokens) = self.tokens(attr, text)
+                {
+                    return Doc::text(&format!("\\highlight{{{}}}", highlighted_line(&tokens)));
+                }
+                Doc::text(&typed(text))
+            }
+            Inline::Math(MathType::InlineMath, source) => Doc::text(&format!("${source}$")),
+            Inline::Math(MathType::DisplayMath, source) => {
+                Doc::text(&format!("\\startformula {} \\stopformula", source.trim()))
+            }
+            Inline::RawInline(format, text) if matches!(format.as_str(), "context" | "tex") => {
+                Doc::text(text)
+            }
+            Inline::RawInline(..) => Doc::empty(),
+            Inline::Link(_, children, target) => self.link(children, &target.url),
+            Inline::Image(attr, _, target) => Doc::text(&image(attr, &target.url)),
+            Inline::Note(content) => {
+                let body = self.blocks(content).chomp().nest(2);
+                // Verbatim text cannot be the argument of a command.
+                if content.iter().any(contains_code) {
+                    body.inside("\\startbuffer ", "\\stopbuffer\\footnote{\\getbuffer}")
+                } else {
+                    body.inside("\\footnote{", "}")
+                }
+            }
+            Inline::Span(attr, children) => {
+                let mut content = self.inlines(children);
+                if let Some(direction) = direction(attr) {
+                    content = content.inside(format!("{{\\{direction} "), "}");
+                }
+                if let Some(language) = attribute(attr, "lang").and_then(language) {
+                    content = content.inside(format!("{{\\language[{language}]"), "}");
+                }
+                if !attr.identifier.is_empty() {
+                    content = Doc::from(format!("\\reference[{}]{{}}", label(&attr.identifier)))
+                        .then(content);
+                }
+                content
+            }
+        }
+    }
+
+    fn link(&mut self, children: &[Inline], target: &str) -> Doc {
+        if let Some(identifier) = target.strip_prefix('#') {
+            let content = self.inlines(children);
+            return content.inside("\\goto{", format!("}}[{}]", label(identifier)));
+        }
+        let address = target.replace('#', "\\#").replace('%', "\\%");
+        if let [Inline::Str(text)] = children
+            && text == target
+        {
+            self.urls += 1;
+            let number = self.urls;
+            return Doc::text(&format!(
+                "\\useURL[url{number}][{address}]\\from[url{number}]"
+            ));
+        }
+        self.inlines(children)
+            .inside("\\goto{", format!("}}[url({address})]"))
+    }
+}
+
+fn joined(arguments: Vec<Doc>) -> Doc {
+    crate::tex_layout::join(arguments, &",".into())
+}
+
+fn is_unlisted(attr: &Attr) -> bool {
+    has_class(attr, "unnumbered") && has_class(attr, "unlisted")
+}
+
+fn section_name(division: Option<TopLevelDivision>, level: i64, attr: &Attr) -> String {
+    let division = division.unwrap_or(TopLevelDivision::Default);
+    let depth = division.depth(level);
+    let unlisted = is_unlisted(attr);
+    match depth {
+        ..=-1 => "part".into(),
+        0 if unlisted => "title".into(),
+        0 => "chapter".into(),
+        _ => {
+            let prefix = "sub".repeat(usize::try_from(depth - 1).unwrap_or(0).min(64));
+            match division {
+                _ if unlisted => format!("{prefix}subject"),
+                TopLevelDivision::Default => "sectionlevel".into(),
+                _ => format!("{prefix}section"),
+            }
+        }
+    }
+}
+
+fn direction(attr: &Attr) -> Option<&'static str> {
+    match attribute(attr, "dir")? {
+        "rtl" => Some("righttoleft"),
+        "ltr" => Some("lefttoright"),
+        _ => None,
+    }
+}
+
+/// ConTeXt's name for a language tag.
+fn language(tag: &str) -> Option<String> {
+    let is_tag = !tag.is_empty()
+        && tag
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-');
+    if !is_tag {
+        return None;
+    }
+    let mut parts = tag.split('-');
+    let primary = parts.next()?;
+    let rest: Vec<&str> = parts.collect();
+    let has = |part: &str| rest.iter().any(|found| found.eq_ignore_ascii_case(part));
+    let with_region = |region: &str| format!("{primary}-{}", region.to_ascii_lowercase());
+    Some(match primary {
+        "de" if has("1901") => "deo".into(),
+        "de" => ["AT", "DE", "CH"]
+            .into_iter()
+            .find(|region| has(region))
+            .map_or_else(|| "de".into(), with_region),
+        "en" => ["US", "GB"]
+            .into_iter()
+            .find(|region| has(region))
+            .map_or_else(|| "en".into(), with_region),
+        "ar" => ["DZ", "MA", "SY", "IQ", "JO", "LB"]
+            .into_iter()
+            .find(|region| has(region))
+            .map_or_else(|| "ar".into(), with_region),
+        "el" => "gr".into(),
+        "eu" => "ba".into(),
+        "grc" => "agr".into(),
+        "he" => "il".into(),
+        "uk" => "ua".into(),
+        "vi" => "vn".into(),
+        "zh" => "cn".into(),
+        _ => primary.to_ascii_lowercase(),
+    })
+}
+
+fn wrap_div(attr: &Attr, content: Doc) -> Doc {
+    if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
+        return Doc::from("\\startcslreferences")
+            .above(content)
+            .above("\\stopcslreferences")
+            .then(Doc::cr());
+    }
+    let mut content = content;
+    if !attr.identifier.is_empty() {
+        content =
+            Doc::from(format!("\\reference[{}]{{}}%", label(&attr.identifier))).above(content);
+    }
+    if let Some(direction) = direction(attr) {
+        content = Doc::from(format!("\\startalignment[{direction}]"))
+            .above(content)
+            .above("\\stopalignment");
+    }
+    if let Some(language) = attribute(attr, "lang").and_then(language) {
+        content = Doc::from(format!("\\start\\language[{language}]"))
+            .above(content)
+            .above("\\stop");
+    }
+    Doc::blank().then(content).then(Doc::blank())
+}
+
+fn numbering(attributes: ListAttributes, tight: bool, depth: usize) -> String {
+    let style = match attributes.style {
+        ListNumberStyle::LowerRoman => "r",
+        ListNumberStyle::UpperRoman => "R",
+        ListNumberStyle::LowerAlpha => "a",
+        ListNumberStyle::UpperAlpha => "A",
+        ListNumberStyle::DefaultStyle => ["n", "a", "r", "g"][depth % 4],
+        ListNumberStyle::Example | ListNumberStyle::Decimal => "n",
+    };
+    let mut options = Vec::new();
+    if attributes.start != 1 {
+        options.push(format!("start={}", attributes.start));
+    }
+    match attributes.delimiter {
+        ListNumberDelimiter::DefaultDelim => {}
+        ListNumberDelimiter::Period => options.push("stopper=.".into()),
+        ListNumberDelimiter::OneParen => options.push("stopper=)".into()),
+        ListNumberDelimiter::TwoParens => options.push("left=(,stopper=)".into()),
+    }
+    let packed = if tight { ",packed" } else { "" };
+    let options = if options.is_empty() {
+        String::new()
+    } else {
+        format!("[{}]", options.join(","))
+    };
+    format!("[{style}{packed}]{options}")
+}
+
+fn is_tight(item: &[Block]) -> bool {
+    match item.first() {
+        None | Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+            items.iter().all(|item| is_tight(item))
+        }
+        Some(_) => false,
+    }
+}
+
+fn contains_code(block: &Block) -> bool {
+    match block {
+        Block::CodeBlock(..) => true,
+        Block::Plain(inlines) | Block::Para(inlines) => inlines.iter().any(
+            |inline| matches!(inline, Inline::Note(content) if content.iter().any(contains_code)),
+        ),
+        Block::BlockQuote(children) | Block::Div(_, children) | Block::Figure(_, _, children) => {
+            children.iter().any(contains_code)
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().flatten().any(contains_code)
+        }
+        Block::DefinitionList(items) => items
+            .iter()
+            .flat_map(|(_, definitions)| definitions.iter().flatten())
+            .any(contains_code),
+        Block::Table(table) => table
+            .head
+            .rows
+            .iter()
+            .chain(
+                table
+                    .bodies
+                    .iter()
+                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+            )
+            .chain(&table.foot.rows)
+            .flat_map(|row| &row.cells)
+            .flat_map(|cell| &cell.blocks)
+            .any(contains_code),
+        _ => false,
+    }
+}
+
+fn caption_inlines(caption: &Caption) -> Vec<Inline> {
+    let mut joined = Vec::new();
+    for block in &caption.long {
+        let mut inlines = match block {
+            Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
+            Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
+            _ => continue,
+        };
+        if !joined.is_empty() {
+            joined.push(Inline::LineBreak);
+        }
+        joined.append(&mut inlines);
+    }
+    joined
+}
+
+/// Column at which each cell starts, given the spans above and before it.
+pub(crate) fn cell_columns(rows: &[Row]) -> Vec<Vec<usize>> {
+    let mut covered: std::collections::BTreeMap<usize, i64> = std::collections::BTreeMap::new();
+    let mut result = Vec::new();
+    for row in rows {
+        let mut columns = Vec::new();
+        let mut column = 0;
+        for cell in &row.cells {
+            while covered.contains_key(&column) {
+                column += 1;
+            }
+            columns.push(column);
+            let span = usize::try_from(cell.column_span)
+                .unwrap_or(1)
+                .clamp(1, 10_000);
+            if cell.row_span > 1 {
+                for column in column..column + span {
+                    covered.insert(column, cell.row_span);
+                }
+            }
+            column += span;
+        }
+        covered.retain(|_, rows| {
+            *rows -= 1;
+            *rows > 0
+        });
+        result.push(columns);
+    }
+    result
+}
+
+fn highlighted_line(tokens: &[Token]) -> String {
     let mut out = String::new();
-    for c in s.chars() {
-        out.push_str(match c {
-            '\\' => "\\backslash{}",
+    let mut rest = tokens;
+    if let Some((first, others)) = tokens.split_first()
+        && first.kind == TokenKind::Normal
+        && first.text.chars().all(|ch| ch == ' ')
+    {
+        out.push_str(&first.text);
+        rest = others;
+    }
+    if rest.is_empty() {
+        return out;
+    }
+    out.push_str("/BTEX");
+    for token in rest {
+        if token.kind == TokenKind::Normal && token.text.chars().all(char::is_whitespace) {
+            out.push_str(&token.text);
+            continue;
+        }
+        out.push('\\');
+        out.push_str(token.kind.latex_macro());
+        out.push('{');
+        let mut previous = ' ';
+        for (index, ch) in token.text.chars().enumerate() {
+            match ch {
+                '\\' => out.push_str("\\letterbackslash{}"),
+                '#' => out.push_str("\\letterhash{}"),
+                '%' => out.push_str("\\letterpercent{}"),
+                '{' => out.push_str("\\letteropenbrace{}"),
+                '}' => out.push_str("\\letterclosebrace{}"),
+                '|' => out.push_str("\\letterbar{}"),
+                '/' => out.push_str("\\letterslash{}"),
+                '~' => out.push_str("\\lettertilde{}"),
+                // Keep runs of spaces from merging.
+                ' ' if index > 0 && previous == ' ' => out.push_str("{ }"),
+                _ => out.push(ch),
+            }
+            previous = ch;
+        }
+        out.push('}');
+    }
+    out.push_str("/ETEX");
+    out
+}
+
+/// Inline code between delimiters that it does not contain.
+fn typed(text: &str) -> String {
+    if !text.contains(['{', '}']) {
+        return format!("\\type{{{text}}}");
+    }
+    match "\"'`()[]!*+-/|;:,.=?@"
+        .chars()
+        .find(|ch| !text.contains(*ch))
+    {
+        Some(delimiter) => format!("\\type{delimiter}{text}{delimiter}"),
+        None => format!("\\mono{{{}}}", escape(text)),
+    }
+}
+
+fn image(attr: &Attr, target: &str) -> String {
+    let source = if target.contains(':') {
+        target.to_owned()
+    } else {
+        crate::latex::escape::percent_decode(target)
+    }
+    .replace('\\', "/");
+    let mut out = format!("{{\\externalfigure[{source}]");
+    if !attr.classes.is_empty() {
+        let classes: Vec<String> = attr.classes.iter().map(|class| label(class)).collect();
+        out.push_str(&format!("[{}]", classes.join(",")));
+    }
+    let sizes: Vec<String> = ["width", "height"]
+        .into_iter()
+        .filter_map(|name| {
+            let value = attribute(attr, name).and_then(length)?;
+            Some(format!("{name}={value}"))
+        })
+        .collect();
+    if !sizes.is_empty() {
+        out.push_str(&format!("[{}]", sizes.join(",")));
+    }
+    out.push('}');
+    out
+}
+
+fn length(value: &str) -> Option<String> {
+    let split = value
+        .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+        .unwrap_or(value.len());
+    let (number, unit) = value.split_at(split);
+    let number: f64 = number.parse().ok().filter(|number: &f64| *number < 1e6)?;
+    match unit.trim() {
+        "%" => Some(format!("{}\\textwidth", short_decimal(number / 100.0, 5))),
+        "" | "px" => Some(format!("{}in", short_decimal(number / 96.0, 5))),
+        "inch" => Some(format!("{}in", short_decimal(number, 5))),
+        unit @ ("in" | "cm" | "mm" | "pt" | "pc" | "em") => {
+            Some(format!("{}{unit}", short_decimal(number, 5)))
+        }
+        _ => None,
+    }
+}
+
+/// A reference name: characters with a meaning in arguments become `ux` and
+/// their code point.
+fn label(identifier: &str) -> String {
+    let mut out = String::with_capacity(identifier.len());
+    for ch in escape(identifier).chars() {
+        if "\\#[]\",{}%()|=".contains(ch) {
+            out.push_str(&format!("ux{:x}", u32::from(ch)));
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        out.push_str(match ch {
             '{' => "\\{",
             '}' => "\\}",
-            '#' => "\\#",
+            '\\' => "\\letterbackslash{}",
             '$' => "\\$",
+            '|' => "\\letterbar{}",
             '%' => "\\letterpercent{}",
+            '~' => "\\lettertilde{}",
+            '#' => "\\#",
+            '[' => "{[}",
+            ']' => "{]}",
+            '\u{a0}' => "~",
+            '\u{2013}' => "--",
+            '\u{2014}' => "---",
+            '\u{2019}' => "'",
+            '\u{2026}' => "\\ldots{}",
             _ => {
-                out.push(c);
+                out.push(ch);
                 continue;
             }
         });
     }
     out
-}
-fn attr_ref(attr: &folio_core::model::Attr) -> String {
-    if !attr.identifier.is_empty() {
-        format!(",reference={{{}}}", escape(&attr.identifier))
-    } else {
-        String::new()
-    }
-}
-/// How headings are written in the current container.
-#[derive(Clone, Copy)]
-struct Headings {
-    division: Option<TopLevelDivision>,
-    /// Sections open only at document level; elsewhere headings are commands.
-    sections: bool,
-}
-
-impl Headings {
-    const IN_NOTE: Self = Self {
-        division: None,
-        sections: false,
-    };
-
-    fn nested(self) -> Self {
-        Self {
-            sections: false,
-            ..self
-        }
-    }
-
-    fn command(self, level: i64, attr: &folio_core::model::Attr) -> String {
-        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
-        let depth = self
-            .division
-            .unwrap_or(TopLevelDivision::Default)
-            .depth(level);
-        let unlisted = has_class("unnumbered") && has_class("unlisted");
-        match depth {
-            ..=-1 => "part".into(),
-            0 if unlisted => "title".into(),
-            0 => "chapter".into(),
-            _ => {
-                let prefix = "sub".repeat(usize::try_from(depth - 1).unwrap_or(0).min(64));
-                match self.division {
-                    _ if unlisted => format!("{prefix}subject"),
-                    None | Some(TopLevelDivision::Default) if self.sections => {
-                        "sectionlevel".into()
-                    }
-                    None | Some(TopLevelDivision::Default) => String::new(),
-                    _ => format!("{prefix}section"),
-                }
-            }
-        }
-    }
-}
-
-fn write_blocks(blocks: &[Block], headings: Headings, out: &mut String) {
-    let mut sections: Vec<(i64, String)> = Vec::new();
-    for block in blocks {
-        if !out.is_empty() && !out.ends_with('\n') {
-            out.push_str("\n\n");
-        }
-        match block {
-            Block::Plain(xs) | Block::Para(xs) => write_inlines(xs, out),
-            Block::Header(level, attr, xs) => {
-                while sections
-                    .last()
-                    .is_some_and(|(open_level, _)| open_level >= level)
-                {
-                    let (_, name) = sections.pop().expect("section exists");
-                    out.push_str(&format!("\\stop{name}\n\n"));
-                }
-                let command = headings.command(*level, attr);
-                let number_options = if attr.classes.iter().any(|class| class == "unnumbered") {
-                    ",number=no,incrementnumber=no"
-                } else {
-                    ""
-                };
-                if command.is_empty() {
-                    // Pandoc's default has no command for a heading that
-                    // cannot open a section.
-                    out.push('\\');
-                    continue;
-                }
-                let start = if headings.sections { "start" } else { "" };
-                out.push_str(&format!("\\{start}{command}[title={{"));
-                write_inlines(xs, out);
-                out.push_str(&format!("}}{}{number_options}]", attr_ref(attr)));
-                if headings.sections {
-                    out.push_str("\n\n");
-                    sections.push((*level, command));
-                }
-            }
-            Block::CodeBlock(_, code) => {
-                out.push_str("\\starttyping\n");
-                out.push_str(code);
-                if !code.ends_with('\n') {
-                    out.push('\n');
-                }
-                out.push_str("\\stoptyping");
-            }
-            Block::BlockQuote(bs) => {
-                out.push_str("\\startblockquote\n");
-                write_blocks(bs, headings.nested(), out);
-                out.push_str("\n\\stopblockquote");
-            }
-            Block::BulletList(items) => write_list(items, false, None, headings.nested(), out),
-            Block::OrderedList(attrs, items) => {
-                write_list(items, true, Some(attrs), headings.nested(), out)
-            }
-            Block::LineBlock(lines) => {
-                for (i, line) in lines.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str("\\\\\n");
-                    }
-                    write_inlines(line, out);
-                }
-            }
-            Block::HorizontalRule => out.push_str("\\blackrule"),
-            Block::Div(attr, bs) => {
-                if attr.classes.iter().any(|c| c == "center") {
-                    out.push_str("\\startalignment[center]\n");
-                    write_blocks(bs, headings.nested(), out);
-                    out.push_str("\n\\stopalignment");
-                } else {
-                    write_blocks(bs, headings, out);
-                }
-            }
-            Block::RawBlock(format, text) if format == "context" => out.push_str(text),
-            Block::RawBlock(_, _) => {}
-            Block::DefinitionList(items) => {
-                for (term, defs) in items {
-                    out.push_str("\\startdescription{ ");
-                    write_inlines(term, out);
-                    out.push_str(" }\n");
-                    for d in defs {
-                        write_blocks(d, headings.nested(), out);
-                    }
-                    out.push_str("\n\\stopdescription");
-                }
-            }
-            Block::Table(table) => write_table(table, headings.nested(), out),
-            Block::Figure(_, caption, content) => {
-                write_blocks(content, headings.nested(), out);
-                if !caption.long.is_empty() {
-                    out.push_str("\n\\startcaption\n");
-                    write_blocks(&caption.long, headings.nested(), out);
-                    out.push_str("\n\\stopcaption");
-                }
-            }
-        }
-    }
-    while let Some((_, name)) = sections.pop() {
-        if !out.ends_with("\n\n") {
-            out.push_str(if out.ends_with('\n') { "\n" } else { "\n\n" });
-        }
-        out.push_str(&format!("\\stop{name}"));
-    }
-}
-fn write_list(
-    items: &[Vec<Block>],
-    numbered: bool,
-    attrs: Option<&folio_core::model::ListAttributes>,
-    headings: Headings,
-    out: &mut String,
-) {
-    let env = if numbered { "enumerate" } else { "itemize" };
-    out.push_str(&format!("\\start{env}"));
-    if let Some(a) = attrs {
-        let style = match a.style {
-            ListNumberStyle::LowerRoman => "r",
-            ListNumberStyle::UpperRoman => "R",
-            ListNumberStyle::LowerAlpha => "a",
-            ListNumberStyle::UpperAlpha => "A",
-            ListNumberStyle::Example => "n",
-            _ => "n",
-        };
-        let stopper = match a.delimiter {
-            ListNumberDelimiter::OneParen => ")",
-            ListNumberDelimiter::TwoParens => "))",
-            _ => ".",
-        };
-        out.push_str(&format!("[{style},packed]"));
-        out.push_str(&format!("[stopper={stopper}]"));
-    }
-    out.push('\n');
-    for item in items {
-        let mut content = String::new();
-        write_blocks(item, headings, &mut content);
-        out.push_str("\\item\n  ");
-        out.push_str(content.trim());
-        out.push('\n');
-    }
-    out.push_str(&format!("\\stop{env}"));
-}
-fn write_table(table: &folio_core::model::Table, headings: Headings, out: &mut String) {
-    out.push_str("\\startplacetable[location=none]\n\\startxtable\n\\startxtablehead[head]\n");
-    write_row_group(&table.head.rows, headings, out);
-    out.push_str("\\stopxtablehead\n\\startxtablebody[body]\n");
-    for body in &table.bodies {
-        write_row_group(&body.intermediate_head, headings, out);
-        write_row_group(&body.body_rows, headings, out);
-    }
-    out.push_str("\\stopxtablebody\n\\startxtablefoot[foot]\n");
-    write_row_group(&table.foot.rows, headings, out);
-    out.push_str("\\stopxtablefoot\n\\stopxtable\n\\stopplacetable");
-}
-fn write_row_group(rows: &[folio_core::model::Row], headings: Headings, out: &mut String) {
-    if rows.is_empty() {
-        return;
-    }
-    out.push_str("\\startxrowgroup[lastrow]\n");
-    for row in rows {
-        write_row(row, headings, out);
-    }
-    out.push_str("\\stopxrowgroup\n");
-}
-fn write_row(row: &folio_core::model::Row, headings: Headings, out: &mut String) {
-    out.push_str("\\startxrow\n");
-    for cell in &row.cells {
-        out.push_str("\\startxcell ");
-        let mut content = String::new();
-        write_blocks(&cell.blocks, headings, &mut content);
-        out.push_str(content.trim());
-        out.push_str(" \\stopxcell\n");
-    }
-    out.push_str("\\stopxrow\n");
-}
-fn write_inlines(xs: &[Inline], out: &mut String) {
-    for x in xs {
-        match x {
-            Inline::Str(s) => out.push_str(&escape(s)),
-            Inline::Space => out.push(' '),
-            Inline::SoftBreak => out.push('\n'),
-            Inline::LineBreak => out.push_str("\\\\\n"),
-            Inline::Emph(v) => wrap("em", v, out),
-            Inline::Strong(v) => wrap("bold", v, out),
-            Inline::Underline(v) => wrap("underbar", v, out),
-            Inline::Strikeout(v) => wrap("strike", v, out),
-            Inline::Superscript(v) => wrap("high", v, out),
-            Inline::Subscript(v) => wrap("low", v, out),
-            Inline::SmallCaps(v) => wrap("sc", v, out),
-            Inline::Quoted(_, v) => {
-                out.push('“');
-                write_inlines(v, out);
-                out.push('”');
-            }
-            Inline::Code(_, s) => {
-                out.push_str("\\type{");
-                out.push_str(&s.replace('}', "\\}").replace('{', "\\{"));
-                out.push('}');
-            }
-            Inline::Math(MathType::DisplayMath, s) => {
-                out.push_str(&format!("\\startformula {} \\stopformula", s))
-            }
-            Inline::Math(_, s) => out.push_str(&format!("\\math{{{s}}}")),
-            Inline::RawInline(format, s) if format == "context" => out.push_str(s),
-            Inline::RawInline(_, _) => {}
-            Inline::Link(_, label, target) => {
-                out.push_str("\\goto{");
-                write_inlines(label, out);
-                out.push_str("}[url(");
-                out.push_str(&target.url.replace('#', "\\#"));
-                out.push_str(")]");
-            }
-            Inline::Image(_, label, _) => write_inlines(label, out),
-            Inline::Span(_, v) | Inline::Cite(_, v) => write_inlines(v, out),
-            Inline::Note(bs) => {
-                out.push_str("\\footnote{");
-                write_blocks(bs, Headings::IN_NOTE, out);
-                out.push('}');
-            }
-        }
-    }
-}
-fn wrap(name: &str, children: &[Inline], out: &mut String) {
-    out.push_str(&format!("\\{name}{{"));
-    write_inlines(children, out);
-    out.push('}');
 }

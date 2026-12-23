@@ -1,10 +1,13 @@
-//! Native, non-evaluating Typst readers and writers for the modeled document tree.
+//! Native Typst readers and writers for the modeled document tree.
 mod reader;
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::tex_layout::{Doc, concat, join, stack};
+use crate::texmath::typst::string;
+use crate::writer::WrapMode;
 use folio_core::model::{
-    Block, Caption, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    MathType, Table,
+    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, Document, Inline,
+    ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType, QuoteType, Row, Table,
 };
 use folio_core::resource::ConversionContext;
 pub use reader::TypstReader;
@@ -19,554 +22,789 @@ impl Writer for TypstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        if options.standalone {
+        let has_template = options.template != crate::template::TemplateOptions::default();
+        if options.standalone && !has_template {
             return Err(FormatError::new(
                 "typst",
-                "standalone output is unsupported",
+                "standalone output is unsupported without a template",
             ));
         }
-        let mut output = String::new();
-        blocks(&document.blocks, &mut output);
-        if output.contains(NOTE_UNSUPPORTED) {
-            return Err(FormatError::new(
-                "typst",
-                "notes must contain exactly one plain-text paragraph",
-            ));
+        let writer = Renderer { wrap: options.wrap };
+        let width = (options.wrap == WrapMode::Auto).then_some(options.columns);
+        let mut output = writer.blocks(&document.blocks).render(width);
+        output.truncate(output.trim_end_matches('\n').len());
+        if has_template {
+            output = options
+                .template
+                .render(document, &output, "typst", options.standalone, |text| {
+                    escape(text, Position::Inside)
+                })
+                .map_err(|error| FormatError::new("typst", error.to_string()))?;
+            output.truncate(output.trim_end_matches('\n').len());
         }
-        if output.contains(TABLE_UNSUPPORTED) {
-            return Err(FormatError::new(
-                "typst",
-                "table shape requires unsupported attributes, widths, row spans, cell alignments, or multiple footer rows",
-            ));
-        }
-        if !output.ends_with('\n') {
-            output.push('\n');
-        }
+        output.push('\n');
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
     }
 }
 
-fn blocks(items: &[Block], out: &mut String) {
-    let mut emitted = false;
-    let mut previous_was_header = false;
-    for block in items {
-        if matches!(block, Block::RawBlock(_, _)) {
-            continue;
-        }
-        if emitted && !out.ends_with("\n\n") {
-            out.push_str(if previous_was_header { "\n" } else { "\n\n" });
-        }
-        let before = out.len();
+struct Renderer {
+    wrap: WrapMode,
+}
+
+/// Where a string stands, which decides whether its first character could be
+/// read as markup.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Position {
+    /// First thing in a content block of a text function.
+    ContentStart,
+    /// After a space.
+    AfterSpace,
+    Inside,
+    /// Inside the term of a definition, where a colon ends the term.
+    Term,
+}
+
+impl Renderer {
+    fn blocks(&self, blocks: &[Block]) -> Doc {
+        stack(blocks.iter().map(|block| self.block(block)))
+    }
+
+    fn block(&self, block: &Block) -> Doc {
         match block {
-            Block::Plain(inlines) | Block::Para(inlines) => inlines_write(inlines, out),
-            Block::Header(level, attr, inlines) => {
-                out.push_str(&"=".repeat((*level).clamp(1, 6) as usize));
-                out.push(' ');
-                inlines_write(inlines, out);
-                if !attr.identifier.is_empty() {
-                    out.push_str(" <");
-                    label_escape(&attr.identifier, out);
-                    out.push('>');
-                }
+            Block::Plain(inlines) => self.paragraph(inlines),
+            Block::Para(inlines) => self.paragraph(inlines).then(Doc::blank()),
+            Block::LineBlock(lines) => self
+                .paragraph(&lines.join(&Inline::LineBreak))
+                .then(Doc::blank()),
+            Block::Header(level, attr, title) => self.heading(*level, attr, title),
+            Block::CodeBlock(attr, text) => {
+                let fence = "`".repeat(longest_backtick_run(text).max(2) + 1);
+                let language = attr.classes.first().map_or("", String::as_str);
+                Doc::from(format!("{fence}{language}"))
+                    .above(Doc::text(text))
+                    .above(fence)
+                    .then(Doc::blank())
             }
-            Block::CodeBlock(_, text) => {
-                let fence = code_fence(text, 3);
-                out.push_str(&fence);
-                out.push('\n');
-                out.push_str(text);
-                if !text.ends_with('\n') {
-                    out.push('\n');
-                }
-                out.push_str(&fence);
-            }
-            // Raw source is not forwarded: it could introduce file or network reads
-            // when the resulting document is later compiled.
-            Block::RawBlock(_, _) => {}
-            Block::HorizontalRule => out.push_str("#divider()"),
-            Block::BlockQuote(children) => {
-                out.push_str("#quote(block: true)[\n");
-                blocks(children, out);
-                out.push_str("\n]");
-            }
-            Block::Div(_, children) => blocks(children, out),
-            Block::BulletList(items) => list(items, None, out),
-            Block::OrderedList(attributes, items) => list(items, Some(*attributes), out),
-            Block::LineBlock(lines) => {
-                for (index, line) in lines.iter().enumerate() {
-                    if index > 0 {
-                        out.push_str(" \\ ");
-                    }
-                    inlines_write(line, out);
-                }
-            }
-            Block::DefinitionList(items) => {
-                for (index, (term, definitions)) in items.iter().enumerate() {
-                    if index > 0 {
-                        out.push_str("\n\n");
-                    }
-                    out.push_str("/ ");
-                    inlines_write(term, out);
-                    out.push_str(": ");
-                    if let [definition] = definitions.as_slice()
-                        && matches!(definition.as_slice(), [Block::Plain(_) | Block::Para(_)])
-                    {
-                        blocks(definition, out);
-                    } else {
-                        out.push_str("#block[\n");
-                        for (definition_index, definition) in definitions.iter().enumerate() {
-                            if definition_index > 0 {
-                                out.push_str("\n\n");
-                            }
-                            blocks(definition, out);
-                        }
-                        out.push_str("\n]");
-                    }
-                }
-            }
-            Block::Figure(attr, figure_caption, content) => {
-                out.push_str("#figure([");
-                blocks(content, out);
-                out.push_str("\n\n  ],\n  caption: [\n    ");
-                caption(figure_caption, out);
-                out.push_str("\n  ]\n)");
-                if !attr.identifier.is_empty() {
-                    out.push('\n');
-                    out.push('<');
-                    label_escape(&attr.identifier, out);
-                    out.push('>');
-                }
-            }
-            Block::Table(table) => table_write(table, out),
-        }
-        if out.len() > before {
-            emitted = true;
-            previous_was_header = matches!(block, Block::Header(..));
+            Block::RawBlock(format, text) if format == "typst" => Doc::text(text),
+            Block::RawBlock(..) => Doc::empty(),
+            Block::HorizontalRule => Doc::blank().then("#divider()").then(Doc::blank()),
+            Block::BlockQuote(children) => Doc::from("#quote(block: true)[")
+                .above(self.blocks(children).chomp())
+                .above("]")
+                .then(Doc::blank()),
+            Block::Div(attr, children) => self.div(attr, children),
+            Block::BulletList(items) => self.items(items, "- ").then(Doc::blank()),
+            Block::OrderedList(attributes, items) => self.ordered_list(*attributes, items),
+            Block::DefinitionList(items) => self.definition_list(items),
+            Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
+            Block::Table(table) => self.table(table),
         }
     }
-}
 
-fn code_fence(text: &str, minimum: usize) -> String {
-    let longest_run = text
-        .split(|character| character != '`')
-        .map(str::len)
-        .max()
-        .unwrap_or(0);
-    "`".repeat(minimum.max(longest_run + 1))
-}
+    fn paragraph(&self, inlines: &[Inline]) -> Doc {
+        // A label must have something before it to attach to.
+        let anchor = match inlines.first() {
+            Some(Inline::Span(attr, _)) if !attr.identifier.is_empty() => "\u{200b}",
+            _ => "",
+        };
+        Doc::from(anchor).then(self.inlines(inlines, Position::Inside))
+    }
 
-fn list(items: &[Vec<Block>], ordered: Option<ListAttributes>, out: &mut String) {
-    let simple_items = items
-        .iter()
-        .map(|item| match item.as_slice() {
-            [Block::Plain(inlines)] | [Block::Para(inlines)] => Some(inlines.as_slice()),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>();
-    if let Some(simple_items) = simple_items.filter(|_| !items.is_empty()) {
-        if let Some(attributes) = ordered {
-            let numbering = list_numbering(attributes);
-            let default_numbering = attributes.start == 1
-                && attributes.style != ListNumberStyle::Example
-                && numbering == "1.";
-            if !default_numbering {
-                out.push_str("#block[\n#set enum(numbering: \"");
-                string_escape(&numbering, out);
-                out.push_str("\", start: ");
-                out.push_str(&attributes.start.to_string());
-                out.push_str(")\n");
+    fn heading(&self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
+        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+        let unnumbered = has_class("unnumbered");
+        let unlisted = has_class("unlisted");
+        let title = self.paragraph(title);
+        let heading = if unnumbered || unlisted {
+            let mut options = format!("level: {level}");
+            if unlisted {
+                options.push_str(", outlined: false");
             }
-            for (index, inlines) in simple_items.iter().enumerate() {
-                if index > 0 {
-                    out.push('\n');
-                }
-                out.push_str("+ ");
-                inlines_write(inlines, out);
+            if unnumbered {
+                options.push_str(", numbering: none");
             }
-            if !default_numbering {
-                out.push_str("\n]");
-            }
+            title.inside(format!("#heading({options})["), "]")
         } else {
-            for (index, inlines) in simple_items.iter().enumerate() {
-                if index > 0 {
-                    out.push('\n');
+            let marks = "=".repeat(usize::try_from(level).unwrap_or(1).clamp(1, 512));
+            Doc::from(format!("{marks} ")).then(title)
+        };
+        heading.above(label(&attr.identifier))
+    }
+
+    fn div(&self, attr: &Attr, children: &[Block]) -> Doc {
+        // A section wrapper dissolves into the heading it starts with.
+        if !attr.identifier.is_empty()
+            && let [Block::Header(level, heading, title), rest @ ..] = children
+            && heading.identifier.is_empty()
+        {
+            let heading = Attr {
+                identifier: attr.identifier.clone(),
+                ..heading.clone()
+            };
+            return self
+                .heading(*level, &heading, title)
+                .above(self.blocks(rest));
+        }
+        let (block_options, text_options) = typst_attributes(attr);
+        let options = if block_options.is_empty() {
+            String::new()
+        } else {
+            format!("({})", block_options.join(", "))
+        };
+        let mut content = Doc::from(format!("#block{options}["));
+        if let Some(language) = language(attr) {
+            content = content.above(format!("#set text(lang: {});", string(language)));
+        }
+        if !text_options.is_empty() {
+            content = content.above(format!("#set text({});", text_options.join(" , ")));
+        }
+        let mut close = Doc::from("]");
+        if !attr.identifier.is_empty() {
+            close.push(" ");
+            close.push(label(&attr.identifier));
+        }
+        content.above(self.blocks(children)).above(close)
+    }
+
+    fn items(&self, items: &[Vec<Block>], marker: &str) -> Doc {
+        let separator = if items.iter().all(|item| is_tight(item)) {
+            Doc::cr()
+        } else {
+            Doc::blank()
+        };
+        join(
+            items.iter().map(|item| {
+                let content = self.blocks(item).chomp();
+                if content.is_empty() {
+                    marker.trim_end().into()
+                } else {
+                    content.hang(marker.len(), marker)
                 }
-                out.push_str("- ");
-                inlines_write(inlines, out);
+            }),
+            &separator,
+        )
+    }
+
+    fn ordered_list(&self, attributes: ListAttributes, items: &[Vec<Block>]) -> Doc {
+        let list = self.items(items, "+ ");
+        let is_default = attributes.start == 1
+            && matches!(
+                (attributes.style, attributes.delimiter),
+                (
+                    ListNumberStyle::DefaultStyle,
+                    ListNumberDelimiter::DefaultDelim
+                ) | (ListNumberStyle::Decimal, ListNumberDelimiter::Period)
+            );
+        if is_default {
+            return list.then(Doc::blank());
+        }
+        let number = match attributes.style {
+            ListNumberStyle::LowerRoman => "i",
+            ListNumberStyle::UpperRoman => "I",
+            ListNumberStyle::LowerAlpha => "a",
+            ListNumberStyle::UpperAlpha => "A",
+            ListNumberStyle::DefaultStyle | ListNumberStyle::Example | ListNumberStyle::Decimal => {
+                "1"
             }
-        }
-        return;
-    }
-
-    if let Some(attributes) = ordered {
-        out.push_str("#enum(start: ");
-        out.push_str(&attributes.start.to_string());
-        out.push_str(", numbering: \"");
-        string_escape(&list_numbering(attributes), out);
-        out.push_str("\",\n");
-    } else {
-        out.push_str("#list(\n");
-    }
-    for (index, item) in items.iter().enumerate() {
-        if index > 0 {
-            out.push_str(",\n");
-        }
-        out.push('[');
-        blocks(item, out);
-        out.push(']');
-    }
-    out.push_str("\n)");
-}
-
-fn list_numbering(attributes: ListAttributes) -> String {
-    let marker = match attributes.style {
-        ListNumberStyle::DefaultStyle | ListNumberStyle::Example | ListNumberStyle::Decimal => "1",
-        ListNumberStyle::LowerRoman => "i",
-        ListNumberStyle::UpperRoman => "I",
-        ListNumberStyle::LowerAlpha => "a",
-        ListNumberStyle::UpperAlpha => "A",
-    };
-    match attributes.delimiter {
-        ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period => format!("{marker}."),
-        ListNumberDelimiter::OneParen => format!("{marker})"),
-        ListNumberDelimiter::TwoParens => format!("({marker})"),
-    }
-}
-
-fn caption(value: &Caption, out: &mut String) {
-    if let Some(short) = &value.short {
-        inlines_write(short, out);
-    } else {
-        blocks(&value.long, out);
-    }
-}
-
-fn table_write(table: &Table, out: &mut String) {
-    if !table_shape_is_supported(table) {
-        out.push_str(TABLE_UNSUPPORTED);
-        return;
-    }
-    out.push_str("#figure(\n  align(center)[#table(\n");
-    out.push_str("    columns: ");
-    if table.columns.iter().all(|column| column.width.is_some()) && !table.columns.is_empty() {
-        out.push('(');
-        for (index, column) in table.columns.iter().enumerate() {
-            if index > 0 {
-                out.push_str(", ");
+        };
+        let numbering = match attributes.delimiter {
+            ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period => {
+                format!("{number}.")
             }
-            let percent = width_percent(column.width.expect("checked as present"))
-                .expect("supported table width was validated");
-            out.push_str(&format!("{percent}%"));
-        }
-        out.push_str("),\n");
-    } else {
-        out.push_str(&format!("{},\n", table.columns.len().max(1)));
+            ListNumberDelimiter::OneParen => format!("{number})"),
+            ListNumberDelimiter::TwoParens => format!("({number})"),
+        };
+        Doc::from("#block[")
+            .above(format!(
+                "#set enum(numbering: \"{numbering}\", start: {})",
+                attributes.start
+            ))
+            .above(list)
+            .above("]")
+            .then(Doc::blank())
     }
-    out.push_str("    align: (");
-    for index in 0..table.columns.len().max(1) {
-        if index > 0 {
-            out.push(',');
-        }
-        let alignment = table
+
+    fn definition_list(&self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
+        let tight = items
+            .iter()
+            .all(|(_, definitions)| definitions.iter().all(|blocks| is_tight(blocks)));
+        let separator = if tight { Doc::cr() } else { Doc::blank() };
+        join(
+            items.iter().map(|(term, definitions)| {
+                let term = self.inlines(term, Position::Term).inside("/ ", ": ");
+                if let [definition] = definitions.as_slice()
+                    && let [Block::Plain(inlines)] = definition.as_slice()
+                {
+                    return term.then(self.inlines(inlines, Position::AfterSpace));
+                }
+                let content = definitions
+                    .iter()
+                    .map(|blocks| self.blocks(blocks).chomp())
+                    .fold(Doc::empty(), Doc::above_blank);
+                term.then(Doc::from("#block[").above(content).above("]"))
+            }),
+            &separator,
+        )
+        .then(Doc::blank())
+    }
+
+    fn figure(&self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
+        let body = match content {
+            [Block::Plain(inlines) | Block::Para(inlines)]
+                if matches!(inlines.as_slice(), [Inline::Image(..)]) =>
+            {
+                match inlines.first() {
+                    Some(Inline::Image(attr, alt, target)) => image(attr, alt, &target.url).into(),
+                    _ => Doc::empty(),
+                }
+            }
+            [Block::Plain(inlines)] => self.inlines(inlines, Position::Inside).inside("[", "]"),
+            _ => self.blocks(content).inside("[", "]"),
+        };
+        let caption = Doc::from("caption: [")
+            .above(self.blocks(&caption.long).chomp().nest(2))
+            .above("]");
+        Doc::from("#figure(")
+            .then(body.then(",").above(caption).nest(2))
+            .above(")")
+            .above(label(&attr.identifier))
+            .then(Doc::blank())
+    }
+
+    fn table(&self, table: &Table) -> Doc {
+        let (options, text_options) = typst_attributes(&table.attr);
+        let widths: Vec<_> = table.columns.iter().map(|column| column.width).collect();
+        let columns = if widths.iter().all(Option::is_none) {
+            widths.len().to_string()
+        } else {
+            let widths: Vec<String> = widths
+                .iter()
+                .map(|width| match width {
+                    Some(width) => {
+                        format!("{}%", crate::latex::engine::short_decimal(width * 100.0, 2))
+                    }
+                    None => "auto".into(),
+                })
+                .collect();
+            format!("({})", widths.join(", "))
+        };
+        let aligns: String = table
             .columns
-            .get(index)
-            .map(|column| column.alignment)
-            .unwrap_or(folio_core::model::Alignment::Default);
-        out.push_str(match alignment {
-            folio_core::model::Alignment::Default => "auto",
-            folio_core::model::Alignment::Left => "left",
-            folio_core::model::Alignment::Center => "center",
-            folio_core::model::Alignment::Right => "right",
-        });
+            .iter()
+            .map(|column| format!("{},", alignment(column.alignment)))
+            .collect();
+        let mut content =
+            Doc::from(format!("columns: {columns},")).above(format!("align: ({aligns}),"));
+        for option in options {
+            content = content.above(format!("{option},"));
+        }
+        if !table.head.rows.is_empty() {
+            content = content
+                .above(self.section("header", &table.head.rows))
+                .above("table.hline(),");
+        }
+        for body in &table.bodies {
+            if !body.intermediate_head.is_empty() {
+                content = content
+                    .above(self.rows(&body.intermediate_head))
+                    .above("table.hline(),");
+            }
+            content = content.above(self.rows(&body.body_rows));
+        }
+        if !table.foot.rows.is_empty() {
+            content = content
+                .above("table.hline(),")
+                .above(self.section("footer", &table.foot.rows));
+        }
+        let mut settings = String::new();
+        if !text_options.is_empty() {
+            settings = format!("set text({});", text_options.join(" , "));
+        }
+        let in_figure = !table
+            .attr
+            .classes
+            .iter()
+            .any(|class| class == "typst:no-figure");
+        if !in_figure {
+            let open = if settings.is_empty() {
+                "#table(".to_owned()
+            } else {
+                format!("#{{{settings}table(")
+            };
+            let close = if settings.is_empty() { ")" } else { ")}" };
+            return Doc::from(open)
+                .above(content.nest(2))
+                .above(close)
+                .then(Doc::blank());
+        }
+        let open = if settings.is_empty() {
+            "align(center)[#table(".to_owned()
+        } else {
+            format!("align(center)[#{settings}#table(")
+        };
+        let mut figure = Doc::from(open).above(content.nest(2)).above(")]");
+        if !table.caption.long.is_empty() {
+            figure = figure.above(
+                self.blocks_inline(&table.caption.long)
+                    .inside(", caption: [", "]"),
+            );
+        }
+        Doc::from("#figure(")
+            .above(figure.above(", kind: table").above(")").nest(2))
+            .above(label(&table.attr.identifier))
+            .then(Doc::blank())
     }
-    out.push_str(",),\n");
 
-    for row in &table.head.rows {
-        out.push_str("    table.header(");
-        write_table_cells(&row.cells, out);
-        out.push_str("),\n    table.hline(),\n");
-    }
-    for body in &table.bodies {
-        for row in &body.intermediate_head {
-            out.push_str("    ");
-            write_table_cells(&row.cells, out);
-            out.push('\n');
-        }
-        if !body.intermediate_head.is_empty() {
-            out.push_str("    table.hline(),\n");
-        }
-        for row in &body.body_rows {
-            out.push_str("    ");
-            write_table_cells(&row.cells, out);
-            out.push('\n');
+    /// Content between brackets: a lone line stays on the line of its
+    /// brackets.
+    fn blocks_inline(&self, blocks: &[Block]) -> Doc {
+        match blocks {
+            [Block::Plain(inlines)] => self.inlines(inlines, Position::Inside),
+            _ => self.blocks(blocks),
         }
     }
-    if let Some(row) = table.foot.rows.first() {
-        out.push_str("    table.hline(),\n    table.footer(");
-        write_table_cells(&row.cells, out);
-        out.push_str("),\n");
-    }
-    out.push_str("  )]");
-    if !table.caption.long.is_empty() || table.caption.short.is_some() {
-        out.push_str("\n  , caption: [");
-        caption(&table.caption, out);
-        if table.caption.short.is_none() && !table.caption.long.is_empty() {
-            out.push_str("\n\n  ");
-        }
-        out.push(']');
-    }
-    out.push_str("\n  , kind: table\n  )");
-}
 
-fn write_table_cells(cells: &[folio_core::model::Cell], out: &mut String) {
-    for (index, cell) in cells.iter().enumerate() {
-        if index > 0 {
-            out.push_str(", ");
+    fn section(&self, name: &str, rows: &[Row]) -> Doc {
+        self.rows(rows)
+            .nest(2)
+            .inside(format!("table.{name}("), "),")
+    }
+
+    fn rows(&self, rows: &[Row]) -> Doc {
+        join(
+            rows.iter().map(|row| {
+                join(row.cells.iter().map(|cell| self.cell(cell)), &", ".into()).then(",")
+            }),
+            &Doc::cr(),
+        )
+    }
+
+    fn cell(&self, cell: &Cell) -> Doc {
+        let (options, text_options) = typst_attributes(&cell.attr);
+        let mut arguments = Vec::new();
+        if cell.alignment != Alignment::Default {
+            arguments.push(format!("align: {}", alignment(cell.alignment)));
+        }
+        if cell.row_span > 1 {
+            arguments.push(format!("rowspan: {}", cell.row_span));
         }
         if cell.column_span > 1 {
-            out.push_str(&format!("table.cell(colspan: {})[", cell.column_span));
+            arguments.push(format!("colspan: {}", cell.column_span));
+        }
+        arguments.extend(options);
+        let mut content = self.blocks_inline(&cell.blocks);
+        if !text_options.is_empty() {
+            content = Doc::from(format!("#set text({}); ", text_options.join(" , "))).then(content);
+        }
+        let open = if arguments.is_empty() {
+            "[".to_owned()
         } else {
-            out.push('[');
-        }
-        blocks(&cell.blocks, out);
-        if cell
-            .blocks
-            .iter()
-            .any(|block| matches!(block, Block::Para(_)))
-        {
-            out.push_str("\n\n    ");
-        }
-        out.push(']');
+            format!("table.cell({})[", arguments.join(", "))
+        };
+        content.inside(open, "]")
     }
-    if !cells.is_empty() {
-        out.push(',');
-    }
-}
 
-fn table_shape_is_supported(table: &Table) -> bool {
-    let empty_attr = |attr: &folio_core::model::Attr| {
-        attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
-    };
-    let columns = table.columns.len();
-    let column_alignments = column_alignments(table);
-    !(!empty_attr(&table.attr)
-        || !empty_attr(&table.head.attr)
-        || !empty_attr(&table.foot.attr)
-        || table.foot.rows.len() > 1
-        || !widths_are_supported(table)
-        || table.head.rows.iter().any(|row| {
-            !empty_attr(&row.attr) || !cells_fit_columns(&row.cells, &column_alignments, columns)
-        })
-        || table.bodies.iter().any(|body| {
-            !empty_attr(&body.attr)
-                || body
-                    .intermediate_head
+    fn inlines(&self, inlines: &[Inline], start: Position) -> Doc {
+        let mut result = Doc::empty();
+        let mut position = start;
+        for inline in inlines {
+            result.push(self.inline(inline, position));
+            position = match (inline, start) {
+                (_, Position::Term) => Position::Term,
+                (Inline::Space | Inline::SoftBreak | Inline::LineBreak, _) => Position::AfterSpace,
+                _ => Position::Inside,
+            };
+        }
+        result
+    }
+
+    fn inline(&self, inline: &Inline, position: Position) -> Doc {
+        match inline {
+            Inline::Str(text) => string_text(text, position),
+            Inline::Space => Doc::space(),
+            Inline::SoftBreak => match self.wrap {
+                WrapMode::Preserve => Doc::cr(),
+                WrapMode::Auto | WrapMode::None => Doc::space(),
+            },
+            Inline::LineBreak => Doc::space().then("\\").then(Doc::space()),
+            Inline::Emph(children) => self.function("emph", children),
+            Inline::Strong(children) => self.function("strong", children),
+            Inline::Underline(children) => self.function("underline", children),
+            Inline::Strikeout(children) => self.function("strike", children),
+            Inline::Superscript(children) => self.function("super", children),
+            Inline::Subscript(children) => self.function("sub", children),
+            Inline::SmallCaps(children) => self.function("smallcaps", children),
+            Inline::Quoted(kind, children) => {
+                let mark = match kind {
+                    QuoteType::DoubleQuote => "\"",
+                    QuoteType::SingleQuote => "'",
+                };
+                self.inlines(children, Position::Inside).inside(mark, mark)
+            }
+            Inline::Cite(citations, _) => {
+                concat(citations.iter().map(|citation| self.citation(citation)))
+            }
+            Inline::Code(attr, text) => Doc::text(&match attr.classes.first() {
+                Some(language) => format!("#raw(lang:{}, {})", string(language), string(text)),
+                None if text.contains('`') => format!("#raw({})", string(text)),
+                None => format!("`{text}`"),
+            }),
+            Inline::Math(kind, source) => math(*kind, source),
+            Inline::RawInline(format, text) if format == "typst" => Doc::text(text),
+            Inline::RawInline(..) => Doc::empty(),
+            Inline::Link(attr, children, target) => {
+                let is_reference = attr
+                    .key_values
                     .iter()
-                    .chain(&body.body_rows)
-                    .any(|row| {
-                        !empty_attr(&row.attr)
-                            || !cells_fit_columns(&row.cells, &column_alignments, columns)
-                    })
-        })
-        || table.foot.rows.iter().any(|row| {
-            !empty_attr(&row.attr) || !cells_fit_columns(&row.cells, &column_alignments, columns)
-        }))
+                    .any(|(key, value)| key == "reference-type" && value == "ref");
+                let link = match target.url.strip_prefix('#') {
+                    Some(identifier) if is_reference && is_plain_label(identifier) => {
+                        format!("@{identifier}").into()
+                    }
+                    Some(identifier) if is_reference => {
+                        format!("#ref(label({}))", string(identifier)).into()
+                    }
+                    _ => self.link(children, &target.url),
+                };
+                link.then(label(&attr.identifier))
+            }
+            Inline::Image(attr, alt, target) => {
+                Doc::text(&format!("#box({})", image(attr, alt, &target.url)))
+            }
+            Inline::Note(content) => self.blocks(content).chomp().inside("#footnote[", "]"),
+            Inline::Span(attr, children) => self.span(attr, children, position),
+        }
+    }
+
+    fn function(&self, name: &str, children: &[Inline]) -> Doc {
+        self.inlines(children, Position::ContentStart)
+            .inside(format!("#{name}["), "]")
+    }
+
+    fn span(&self, attr: &Attr, children: &[Inline], position: Position) -> Doc {
+        let mut text_options: Vec<String> = Vec::new();
+        if let Some(language) = language(attr) {
+            text_options.push(format!("lang: {}", string(language)));
+        }
+        text_options.extend(typst_attributes(attr).1);
+        let has_mark = attr.classes.iter().any(|class| class == "mark");
+        let content = if has_mark {
+            self.function("highlight", children)
+        } else if text_options.is_empty() {
+            self.inlines(children, position)
+        } else {
+            self.inlines(children, Position::ContentStart)
+                .inside(format!("#text({})[", text_options.join(", ")), "]")
+        };
+        content.then(label(&attr.identifier))
+    }
+
+    fn link(&self, children: &[Inline], target: &str) -> Doc {
+        if let Some(identifier) = target.strip_prefix('#') {
+            let destination = if is_plain_label(identifier) {
+                format!("<{identifier}>")
+            } else {
+                format!("label({})", string(identifier))
+            };
+            return self
+                .inlines(children, Position::Inside)
+                .nowrap()
+                .inside(format!("#link({destination})["), "]");
+        }
+        let open = format!("#link({})", string(target));
+        if let [Inline::Str(text)] = children
+            && text == target
+        {
+            return open.into();
+        }
+        self.inlines(children, Position::Inside)
+            .nowrap()
+            .inside(format!("{open}["), "]")
+    }
+
+    fn citation(&self, citation: &Citation) -> Doc {
+        let suffix = trim_leading_comma(&citation.suffix);
+        let supplement = self.inlines(&suffix, Position::Inside);
+        let key = if is_plain_label(&citation.id) {
+            format!("<{}>", citation.id)
+        } else {
+            format!("label({})", string(&citation.id))
+        };
+        let form = match citation.mode {
+            CitationMode::NormalCitation => None,
+            CitationMode::AuthorInText => Some("prose"),
+            CitationMode::SuppressAuthor => Some("year"),
+        };
+        if form.is_none() && is_plain_label(&citation.id) {
+            let cite = Doc::from(format!("@{}", citation.id));
+            return if supplement.is_empty() {
+                cite
+            } else {
+                cite.then(supplement.inside("[", "]"))
+            };
+        }
+        let mut call = Doc::from(format!("#cite({key}"));
+        if let Some(form) = form {
+            call.push(format!(", form: \"{form}\""));
+        }
+        if !supplement.is_empty() {
+            call.push(supplement.inside(", supplement: [", "]"));
+        }
+        call.push(")");
+        if citation.mode == CitationMode::SuppressAuthor {
+            call.inside("(", ")")
+        } else {
+            call
+        }
+    }
 }
 
-fn widths_are_supported(table: &Table) -> bool {
-    let has_width = table.columns.iter().any(|column| column.width.is_some());
-    if !has_width {
-        return true;
+fn trim_leading_comma(suffix: &[Inline]) -> Vec<Inline> {
+    let mut suffix = suffix.to_vec();
+    if let Some(Inline::Str(text)) = suffix.first_mut()
+        && let Some(rest) = text.strip_prefix(',')
+    {
+        *text = rest.to_owned();
+        if text.is_empty() {
+            suffix.remove(0);
+        }
     }
-    if table.columns.is_empty() || table.columns.iter().any(|column| column.width.is_none()) {
-        return false;
+    while matches!(suffix.first(), Some(Inline::Space)) {
+        suffix.remove(0);
     }
-    let Some(widths) = table
-        .columns
+    suffix
+}
+
+fn math(kind: MathType, source: &str) -> Doc {
+    let is_display = kind == MathType::DisplayMath;
+    match crate::texmath::typst::from_tex(source) {
+        Ok(formula) => {
+            let formula = if is_display {
+                format!("$ {formula} $")
+            } else {
+                format!("${formula}$")
+            };
+            Doc::text(&formula)
+        }
+        Err(_) => {
+            let mark = if is_display { "$$" } else { "$" };
+            Doc::text(&escape(&format!("{mark}{source}{mark}"), Position::Inside))
+        }
+    }
+}
+
+/// Whether list items of this shape need no blank lines between them.
+fn is_tight(item: &[Block]) -> bool {
+    match item.first() {
+        None | Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+            items.iter().all(|item| is_tight(item))
+        }
+        Some(_) => false,
+    }
+}
+
+fn longest_backtick_run(text: &str) -> usize {
+    text.split(|ch| ch != '`').map(str::len).max().unwrap_or(0)
+}
+
+fn alignment(alignment: Alignment) -> &'static str {
+    match alignment {
+        Alignment::Default => "auto",
+        Alignment::Left => "left",
+        Alignment::Right => "right",
+        Alignment::Center => "center",
+    }
+}
+
+fn language(attr: &Attr) -> Option<&str> {
+    attr.key_values
         .iter()
-        .map(|column| column.width.and_then(width_percent))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return false;
+        .find(|(key, _)| key == "lang")
+        .and_then(|(_, tag)| tag.split('-').next())
+        .filter(|tag| !tag.is_empty())
+}
+
+/// Arguments given as `typst:` attributes: those for the element itself and
+/// those for the text in it.
+fn typst_attributes(attr: &Attr) -> (Vec<String>, Vec<String>) {
+    let mut element = Vec::new();
+    let mut text = Vec::new();
+    for (key, value) in &attr.key_values {
+        if !is_literal_argument(key, value) {
+            continue;
+        }
+        if let Some(name) = key.strip_prefix("typst:text:") {
+            text.push(format!("{name}: {value}"));
+        } else if let Some(name) = key.strip_prefix("typst:") {
+            element.push(format!("{name}: {value}"));
+        }
+    }
+    (element, text)
+}
+
+/// Whether an attribute is only a literal or a color. Anything else could run
+/// code, such as reading a file, when the output is compiled.
+fn is_literal_argument(key: &str, value: &str) -> bool {
+    const CONSTRUCTORS: &[&str] = &["rgb", "luma", "cmyk", "oklab", "oklch"];
+    let is_name = key
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || "-_:".contains(ch));
+    let is_plain = value
+        .chars()
+        .all(|ch| ch.is_alphanumeric() || " .,%+-_:()\"#".contains(ch));
+    let calls_are_known = value.match_indices('(').all(|(index, _)| {
+        let name = value[..index]
+            .rsplit(|ch: char| !(ch.is_alphanumeric() || ch == '-' || ch == '_'))
+            .next()
+            .unwrap_or_default();
+        name.is_empty() && !value[..index].ends_with(char::is_whitespace)
+            || CONSTRUCTORS.contains(&name)
+    });
+    is_name && is_plain && calls_are_known
+}
+
+fn is_plain_label(identifier: &str) -> bool {
+    !identifier.is_empty()
+        && identifier
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || "_-:.".contains(ch))
+}
+
+fn label(identifier: &str) -> Doc {
+    if identifier.is_empty() {
+        Doc::empty()
+    } else if is_plain_label(identifier) {
+        format!("<{identifier}>").into()
+    } else {
+        format!("#label({})", string(identifier)).into()
+    }
+}
+
+fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
+    let target = if target.contains(':') {
+        target.to_owned()
+    } else {
+        crate::latex::escape::percent_decode(target)
     };
-    widths.iter().sum::<u32>() == 100
-}
-
-fn width_percent(width: f64) -> Option<u32> {
-    if !width.is_finite() {
-        return None;
+    let mut arguments = vec![string(&target)];
+    for name in ["height", "width"] {
+        let value = attr
+            .key_values
+            .iter()
+            .find(|(key, _)| key == name)
+            .and_then(|(_, value)| dimension(value));
+        if let Some(value) = value {
+            arguments.push(format!("{name}: {value}"));
+        }
     }
-    let percent = width * 100.0;
-    let rounded = percent.round();
-    (rounded > 0.0 && rounded <= 100.0 && (percent - rounded).abs() < 1e-9)
-        .then_some(rounded as u32)
-}
-
-fn column_alignments(table: &Table) -> Vec<folio_core::model::Alignment> {
-    table
-        .columns
+    let alt = attr
+        .key_values
         .iter()
-        .map(|column| column.alignment)
-        .collect()
-}
-
-fn cells_fit_columns(
-    cells: &[folio_core::model::Cell],
-    column_alignments: &[folio_core::model::Alignment],
-    columns: usize,
-) -> bool {
-    let mut column = 0usize;
-    for cell in cells {
-        if !cell.attr.identifier.is_empty()
-            || !cell.attr.classes.is_empty()
-            || !cell.attr.key_values.is_empty()
-            || cell.row_span != 1
-            || cell.column_span < 1
-        {
-            return false;
-        }
-        let end = column.saturating_add(cell.column_span as usize);
-        if end > columns {
-            return false;
-        }
-        let covered = &column_alignments[column..end];
-        if covered.iter().any(|alignment| *alignment != covered[0])
-            || (cell.alignment != folio_core::model::Alignment::Default
-                && covered.iter().any(|alignment| *alignment != cell.alignment))
-        {
-            return false;
-        }
-        column = end;
+        .find(|(key, _)| key == "alt")
+        .map_or_else(
+            || crate::passes::plain_text(alt),
+            |(_, value)| value.clone(),
+        );
+    if !alt.is_empty() {
+        arguments.push(format!("alt: {}", string(&alt)));
     }
-    column == columns
+    format!("image({})", arguments.join(", "))
 }
 
-const NOTE_UNSUPPORTED: &str = "\u{0}unsupported-typst-note\u{0}";
-const TABLE_UNSUPPORTED: &str = "\u{0}unsupported-typst-table\u{0}";
+fn dimension(value: &str) -> Option<String> {
+    let split = value
+        .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+        .unwrap_or(value.len());
+    let (number, unit) = value.split_at(split);
+    let number: f64 = number.parse().ok().filter(|number: &f64| *number < 1e6)?;
+    let decimal = |number: f64| crate::latex::engine::short_decimal(number, 5);
+    match unit.trim() {
+        "%" => {
+            let percent = decimal(number);
+            Some(if percent.contains('.') {
+                format!("{percent}%")
+            } else {
+                format!("{percent}.0%")
+            })
+        }
+        "" | "px" => Some(format!("{}in", decimal(number / 96.0))),
+        unit @ ("in" | "cm" | "mm" | "pt" | "em") => Some(format!("{}{unit}", decimal(number))),
+        "inch" => Some(format!("{}in", decimal(number))),
+        "pc" => Some(format!("{}pt", decimal(number * 12.0))),
+        _ => None,
+    }
+}
 
-fn inlines_write(items: &[Inline], out: &mut String) {
-    for item in items {
-        match item {
-            Inline::Str(text) => text_escape(text, out),
-            Inline::Space => out.push(' '),
-            Inline::SoftBreak => out.push('\n'),
-            Inline::LineBreak => out.push_str(" \\\\ "),
-            Inline::Emph(xs) => wrapped("_", xs, out),
-            Inline::Strong(xs) => wrapped("*", xs, out),
-            Inline::Strikeout(xs) => {
-                out.push_str("#strike[");
-                inlines_write(xs, out);
-                out.push(']');
+/// Text that must not turn into markup where the line happens to break.
+fn string_text(text: &str, position: Position) -> Doc {
+    let escaped = escape(text, position);
+    let starts_markup = text.starts_with(['-', '+', '=', '/']);
+    let starts_number = text
+        .strip_suffix('.')
+        .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()));
+    if escaped.starts_with('\\') || !(starts_markup || starts_number) {
+        return Doc::text(&escaped);
+    }
+    if position == Position::ContentStart {
+        return Doc::text(&format!("\\{escaped}"));
+    }
+    Doc::after_break("\\").then(Doc::text(&escaped))
+}
+
+fn escape(text: &str, position: Position) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut previous = None;
+    let is_single = text.chars().nth(1).is_none();
+    for ch in text.chars() {
+        let is_first = previous.is_none();
+        let needs_escape = match ch {
+            '#' | '$' | '\\' | '`' | '_' | '*' | '~' | '@' | '<' | '>' | '[' | ']' | '"' | '\'' => {
+                true
             }
-            Inline::Underline(xs) => {
-                out.push_str("#underline[");
-                inlines_write(xs, out);
-                out.push(']');
-            }
-            Inline::Superscript(xs) => {
-                out.push_str("#super[");
-                inlines_write(xs, out);
-                out.push(']');
-            }
-            Inline::Subscript(xs) => {
-                out.push_str("#sub[");
-                inlines_write(xs, out);
-                out.push(']');
-            }
-            Inline::SmallCaps(xs) => {
-                out.push_str("#smallcaps[");
-                inlines_write(xs, out);
-                out.push(']');
-            }
-            Inline::Quoted(_, xs) | Inline::Span(_, xs) | Inline::Cite(_, xs) => {
-                inlines_write(xs, out)
-            }
-            Inline::Code(_, text) => {
-                let fence = code_fence(text, 1);
-                out.push_str(&fence);
-                out.push_str(text);
-                out.push_str(&fence);
-            }
-            Inline::Math(kind, text) => {
-                if *kind == MathType::DisplayMath {
-                    out.push_str("$ ");
-                } else {
-                    out.push('$');
+            '(' | ';' => is_first && position != Position::AfterSpace || is_first && ch == ';',
+            '.' => is_first && !is_single || previous == Some('.'),
+            '-' | '?' => previous == Some('-'),
+            '/' => previous == Some('/'),
+            ':' => position == Position::Term,
+            _ => false,
+        };
+        match ch {
+            '\u{a0}' => out.push('~'),
+            '\u{2013}' => out.push_str("--"),
+            '\u{2014}' => out.push_str("---"),
+            '\u{2019}' => out.push('\''),
+            _ => {
+                if needs_escape {
+                    out.push('\\');
                 }
-                out.push_str(text);
-                if *kind == MathType::DisplayMath {
-                    out.push(' ');
-                }
-                out.push('$');
+                out.push(ch);
             }
-            // Raw source can contain resource-reading Typst directives; omit it.
-            Inline::Link(_, label, target) => {
-                out.push_str("#link(\"");
-                string_escape(&target.url, out);
-                out.push_str("\")[");
-                inlines_write(label, out);
-                out.push(']');
-            }
-            Inline::Image(_, alt, _) => {
-                // Do not emit #image: Typst would read a local/network resource at compile time.
-                out.push_str("#text[");
-                inlines_write(alt, out);
-                out.push(']');
-            }
-            Inline::Note(blocks) => {
-                if let [Block::Para(note)] = blocks.as_slice()
-                    && note
-                        .iter()
-                        .all(|inline| matches!(inline, Inline::Str(_) | Inline::Space))
-                {
-                    out.push_str("#footnote[");
-                    inlines_write(note, out);
-                    out.push(']');
-                } else {
-                    out.push_str(NOTE_UNSUPPORTED);
-                }
-            }
-            Inline::RawInline(_, _) => {}
         }
+        previous = Some(ch);
     }
+    out
 }
 
-fn wrapped(mark: &str, items: &[Inline], out: &mut String) {
-    out.push_str(mark);
-    inlines_write(items, out);
-    out.push_str(mark);
-}
+#[cfg(test)]
+mod tests {
+    use super::is_literal_argument;
 
-fn text_escape(text: &str, out: &mut String) {
-    for character in text.chars() {
-        if matches!(
-            character,
-            '#' | '$' | '*' | '_' | '[' | ']' | '@' | '<' | '>' | '\\'
-        ) {
-            out.push('\\');
+    #[test]
+    fn attributes_cannot_carry_code() {
+        for value in ["red", "8pt", "rgb(\"#ff0000\")", "(1pt, 2pt)", "50%"] {
+            assert!(is_literal_argument("typst:fill", value), "{value}");
         }
-        out.push(character);
-    }
-}
-
-fn label_escape(text: &str, out: &mut String) {
-    for character in text.chars() {
-        if matches!(character, '<' | '>' | '\\') {
-            out.push('\\');
+        for value in [
+            "read(\"/etc/passwd\")",
+            "read (\"/etc/passwd\")",
+            "rgb(read(\"x\"))",
+            "none)[#include \"x\"]",
+            "{1}",
+        ] {
+            assert!(!is_literal_argument("typst:fill", value), "{value}");
         }
-        out.push(character);
-    }
-}
-
-fn string_escape(text: &str, out: &mut String) {
-    for character in text.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            character => out.push(character),
-        }
+        assert!(!is_literal_argument("typst:a(b", "1"));
     }
 }

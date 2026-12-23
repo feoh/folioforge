@@ -3,6 +3,7 @@
 //!
 //! Every converter returns an error for input it cannot represent, so callers
 //! can fall back to showing the TeX source.
+mod eqn;
 mod inlines;
 mod mathml;
 mod mathml_reader;
@@ -10,7 +11,10 @@ mod starmath;
 mod symbols;
 mod tex;
 mod tex_writer;
+pub(crate) mod typst;
+mod typst_names;
 
+pub(crate) use eqn::tex_to_eqn;
 pub use mathml_reader::{MathmlNode, mathml_to_tex};
 
 use folio_core::model::{Inline, MathType};

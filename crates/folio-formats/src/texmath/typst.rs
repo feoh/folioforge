@@ -1,0 +1,367 @@
+//! Typst math from the expression tree.
+
+use super::typst_names::TYPST_NAMES;
+use super::{Array, Class, Expr, FractionKind, Strike, Style, tex};
+
+/// Typst source for a TeX formula, without the dollar signs.
+pub(crate) fn from_tex(source: &str) -> Result<String, String> {
+    Ok(glued(tex::parse(source)?.sequence()))
+}
+
+/// Join expressions the way they read at the top level: a space separates
+/// them unless an escaped character already does.
+fn glued(expressions: &[Expr]) -> String {
+    let mut out = String::new();
+    let mut after_escape = true;
+    for expression in expressions {
+        let piece = render(expression);
+        if piece.is_empty() {
+            continue;
+        }
+        let is_escape = piece.starts_with('\\');
+        let is_prime = piece.chars().all(|ch| ch == '\'');
+        if !(after_escape || is_escape || is_prime) {
+            out.push(' ');
+        }
+        after_escape = is_escape && piece.chars().count() == 2;
+        out.push_str(&piece);
+    }
+    out
+}
+
+fn spaced(expressions: &[Expr]) -> String {
+    expressions
+        .iter()
+        .map(render)
+        .filter(|piece| !piece.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn contents(expression: &Expr) -> String {
+    match expression {
+        Expr::Group(inner) => glued(inner),
+        other => render(other),
+    }
+}
+
+fn script(expression: &Expr) -> String {
+    let content = contents(expression);
+    let is_word = !content.is_empty()
+        && !matches!(expression, Expr::Group(inner) if inner.len() != 1)
+        && content.chars().all(|ch| ch.is_alphanumeric() || ch == '.');
+    if is_word {
+        content
+    } else {
+        format!("({content})")
+    }
+}
+
+fn render(expression: &Expr) -> String {
+    match expression {
+        Expr::Number(text) => text.clone(),
+        Expr::Identifier(text) if text.is_empty() => "\"\"".into(),
+        Expr::Identifier(text) => text.chars().map(word).collect(),
+        Expr::Function(name) => {
+            if KNOWN_OPERATORS.contains(&name.as_str()) {
+                name.clone()
+            } else {
+                string(name)
+            }
+        }
+        Expr::Symbol(_, text) => {
+            let mut characters = text.chars();
+            match (characters.next(), characters.next()) {
+                (Some(ch), None) => word(ch),
+                _ => match text.as_str() {
+                    "⁗" => "''''".into(),
+                    _ => text.replace('′', "'"),
+                },
+            }
+        }
+        Expr::Space(width) => match width {
+            167 => "thin".into(),
+            222 => "med".into(),
+            278 => "thick".into(),
+            1000 => "quad".into(),
+            2000 => "wide".into(),
+            _ => format!("#h({:.3}em)", f64::from(*width) / 1000.0),
+        },
+        Expr::Group(inner) if inner.is_empty() => "zws".into(),
+        Expr::Group(inner) => glued(inner),
+        Expr::Fraction(FractionKind::NoLine, above, below) => {
+            format!(
+                "mat(delim: #none, {}; {})",
+                contents(above),
+                contents(below)
+            )
+        }
+        Expr::Fraction(_, above, below) => {
+            let is_simple = |part: &Expr| !matches!(part, Expr::Group(inner) if inner.len() != 1);
+            if is_simple(above) && is_simple(below) {
+                format!("{} / {}", render(above), render(below))
+            } else {
+                format!("frac({}, {})", contents(above), contents(below))
+            }
+        }
+        Expr::Root(None, radicand) => format!("sqrt({})", contents(radicand)),
+        Expr::Root(Some(index), radicand) => {
+            format!("root({}, {})", contents(index), contents(radicand))
+        }
+        Expr::Script { base, sub, sup } => scripts(base, sub.as_deref(), sup.as_deref()),
+        Expr::Stacked {
+            base, under, over, ..
+        } => stacked(base, under.as_deref(), over.as_deref()),
+        Expr::Accent { base, mark, .. } => accent(base, mark),
+        Expr::Delimited(open, content, close) => delimited(open, close, content),
+        Expr::Middle(text) => {
+            let symbol = match text.as_str() {
+                "|" => "bar.v".into(),
+                other => other.chars().map(word).collect::<String>(),
+            };
+            format!("mid({symbol})")
+        }
+        Expr::Scaled(scale, content) => {
+            let percent = scale;
+            format!(
+                "#scale(x: {percent}%, y: {percent}%)[${}$]",
+                render(content)
+            )
+        }
+        Expr::Phantom(content) => format!("#hide[${}$]", contents(content)),
+        Expr::Boxed(content) => format!(
+            "#box(stroke: black, inset: 3pt, [$ {} $])",
+            contents(content)
+        ),
+        Expr::Struck(strike, content) => {
+            let option = match strike {
+                Strike::Up => "",
+                Strike::Down => ", inverted: #true",
+                Strike::Cross => ", cross: #true",
+            };
+            format!("cancel({}{option})", contents(content))
+        }
+        Expr::Array(Array { rows, .. }) => rows
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|cell| glued(cell))
+                    .collect::<Vec<_>>()
+                    .join(" & ")
+            })
+            .collect::<Vec<_>>()
+            .join("\\\n"),
+        Expr::Text(style, text) => styled(*style, string(text)),
+        Expr::Styled(style, content) => styled(*style, glued(content)),
+    }
+}
+
+fn stacked(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
+    if let Expr::Accent {
+        base: inner, mark, ..
+    } = base
+    {
+        let note = match (mark.as_str(), below, above) {
+            ("⏞" | "⎴", None, Some(note)) | ("⏟" | "⎵", Some(note), None) => Some(note),
+            _ => None,
+        };
+        if let Some(note) = note
+            && let Some(name) = accent_function(mark)
+        {
+            return format!("{name}({}, {})", contents(inner), contents(note));
+        }
+    }
+    scripts(base, below, above)
+}
+
+fn scripts(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
+    let mut out = render(base);
+    if let Some(Expr::Symbol(Class::Ordinary | Class::Operator, marks)) = above
+        && below.is_none()
+        && let Some(count) = prime_count(marks)
+    {
+        out.push_str(&"'".repeat(count));
+        return out;
+    }
+    if let Some(below) = below {
+        out.push('_');
+        out.push_str(&script(below));
+    }
+    if let Some(above) = above {
+        out.push('^');
+        out.push_str(&script(above));
+    }
+    out
+}
+
+fn prime_count(marks: &str) -> Option<usize> {
+    marks
+        .chars()
+        .map(|mark| match mark {
+            '′' => Some(1),
+            '″' => Some(2),
+            '‴' => Some(3),
+            '⁗' => Some(4),
+            _ => None,
+        })
+        .sum()
+}
+
+fn accent_function(mark: &str) -> Option<&'static str> {
+    Some(match mark {
+        "\u{302}" => "hat",
+        "\u{303}" => "tilde",
+        "\u{203e}" => "macron",
+        "¯" => "overline",
+        "→" => "arrow",
+        "\u{307}" => "dot",
+        "\u{308}" => "dot.double",
+        "\u{301}" => "acute",
+        "\u{300}" => "grave",
+        "\u{306}" => "breve",
+        "\u{30c}" => "caron",
+        "\u{30a}" => "circle",
+        "⏞" => "overbrace",
+        "⏟" => "underbrace",
+        "⎴" => "overbracket",
+        "⎵" => "underbracket",
+        "_" => "underline",
+        _ => return None,
+    })
+}
+
+fn accent(base: &Expr, mark: &str) -> String {
+    let stretches = matches!(mark, "¯" | "_" | "⏞" | "⏟" | "⎴");
+    let is_group = matches!(base, Expr::Group(inner) if inner.len() != 1);
+    match mark {
+        "⎵" => return format!("{}_bracket.b", script_base(base)),
+        "⏜" => return format!("{}^paren.t", script_base(base)),
+        "⏝" => return format!("{}_paren.b", script_base(base)),
+        _ => {}
+    }
+    match accent_function(mark) {
+        Some(name) if stretches || !is_group => format!("{name}({})", contents(base)),
+        _ => {
+            let mark = if mark == "→" { "\u{20d7}" } else { mark };
+            format!("accent({}, {mark})", contents(base))
+        }
+    }
+}
+
+fn script_base(base: &Expr) -> String {
+    match base {
+        Expr::Group(_) => format!("({})", contents(base)),
+        _ => render(base),
+    }
+}
+
+fn delimited(open: &str, close: &str, content: &[Expr]) -> String {
+    if let [Expr::Fraction(FractionKind::NoLine, above, below)] = content
+        && (open, close) == ("(", ")")
+    {
+        return format!("binom({}, {})", contents(above), contents(below));
+    }
+    if let [Expr::Array(Array { rows, .. })] = content {
+        let cells = |separator: &str, row: &[Vec<Expr>], is_matrix: bool| {
+            row.iter()
+                .map(|cell| {
+                    if cell.is_empty() && is_matrix {
+                        "#none".into()
+                    } else {
+                        glued(cell)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(separator)
+        };
+        if open == "{" && close.is_empty() {
+            let rows: Vec<_> = rows.iter().map(|row| cells(" & ", row, false)).collect();
+            return format!("cases(delim: \"{{\", {})", rows.join(", "));
+        }
+        if open == "(" && close == ")" && rows.iter().all(|row| row.len() == 1) {
+            let rows: Vec<_> = rows.iter().map(|row| cells(", ", row, true)).collect();
+            return format!("vec({})", rows.join(", "));
+        }
+        let delimiter = match (open, close) {
+            ("(", ")") => Some("("),
+            ("[", "]") => Some("["),
+            ("{", "}") => Some("{"),
+            ("∣" | "∥", "∣" | "∥") => Some("||"),
+            ("|", "|") => Some("|"),
+            _ => None,
+        };
+        if let Some(delimiter) = delimiter {
+            let rows: Vec<_> = rows.iter().map(|row| cells(", ", row, true)).collect();
+            return format!("mat(delim: \"{delimiter}\", {})", rows.join("; "));
+        }
+    }
+    let inner = spaced(content);
+    let is_pair = matches!(
+        (open, close),
+        ("(", ")") | ("[", "]") | ("{", "}") | ("⟨", "⟩") | ("⌊", "⌋") | ("⌈", "⌉") | ("∥", "∥")
+    );
+    if is_pair {
+        return format!("{open}{inner}{close}");
+    }
+    if open.is_empty() || close.is_empty() {
+        let escaped = |delimiter: &str| delimiter.chars().map(word).collect::<String>();
+        return format!("{}{inner}{}", escaped(open), escaped(close));
+    }
+    format!("lr({open}{inner}{close})")
+}
+
+fn styled(style: Style, content: String) -> String {
+    match style {
+        Style::Normal => format!("upright({content})"),
+        Style::Bold => format!("bold({content})"),
+        Style::Italic => format!("italic({content})"),
+        Style::BoldItalic => format!("bold(italic({content}))"),
+        Style::Monospace => format!("mono({content})"),
+        Style::SansSerif => format!("sans({content})"),
+        Style::DoubleStruck => format!("bb({content})"),
+        Style::Script => format!("cal({content})"),
+        Style::Fraktur => format!("frak({content})"),
+    }
+}
+
+pub(crate) fn string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for ch in text.chars() {
+        if matches!(ch, '"' | '\\') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out.push('"');
+    out
+}
+
+/// A symbol by its Typst name, or itself.
+fn word(ch: char) -> String {
+    match ch {
+        '−' => "-".into(),
+        '′' => "'".into(),
+        '″' => "''".into(),
+        '‴' => "'''".into(),
+        '#' | '$' | '(' | ')' | ',' | '/' | ';' | '[' | ']' | '\\' | '_' | '|' | '"' => {
+            format!("\\{ch}")
+        }
+        _ if ch.is_ascii() => ch.to_string(),
+        _ => name_of(ch).map_or_else(|| ch.to_string(), str::to_owned),
+    }
+}
+
+/// Operators that Typst typesets upright on its own.
+const KNOWN_OPERATORS: &[&str] = &[
+    "Pr", "arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "csch", "ctg",
+    "deg", "det", "dim", "exp", "gcd", "hom", "id", "im", "inf", "ker", "lg", "lim", "liminf",
+    "limsup", "ln", "log", "max", "min", "mod", "sec", "sech", "sin", "sinc", "sinh", "sup", "tan",
+    "tanh", "tg", "tr",
+];
+
+fn name_of(ch: char) -> Option<&'static str> {
+    TYPST_NAMES
+        .binary_search_by_key(&ch, |(symbol, _)| *symbol)
+        .ok()
+        .map(|index| TYPST_NAMES[index].1)
+}

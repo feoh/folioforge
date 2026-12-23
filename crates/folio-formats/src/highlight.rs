@@ -1084,17 +1084,50 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Stri
     let repository = scope_repository()?;
     let mut tokens = Vec::new();
     for (scope_stack, text) in raw_tokens {
-        push_token(
-            &mut tokens,
-            kind_for(&scope_stack, &repository, &text, language),
-            &text,
-        );
+        let kind = kind_for(&scope_stack, &repository, &text, language);
+        // The space before an option is not part of it.
+        let start = if kind == TokenKind::Attribute {
+            text.len() - text.trim_start().len()
+        } else {
+            0
+        };
+        push_token(&mut tokens, TokenKind::Normal, &text[..start]);
+        push_token(&mut tokens, kind, &text[start..]);
+    }
+    for token in &mut tokens {
+        if token.kind == TokenKind::Number && token.text.contains('.') {
+            token.kind = TokenKind::Float;
+        }
+    }
+    if matches!(language.to_ascii_lowercase().as_str(), "haskell" | "hs") {
+        join_module_names(&mut tokens);
     }
     debug_assert_eq!(
         tokens.iter().map(|token| token.text.len()).sum::<usize>(),
         source.len()
     );
     Ok(Some(tokens))
+}
+
+/// Haskell constructors and types look alike, and a dotted name is one token.
+fn join_module_names(tokens: &mut Vec<Token>) {
+    let mut joined: Vec<Token> = Vec::with_capacity(tokens.len());
+    for mut token in tokens.drain(..) {
+        if token.kind == TokenKind::Constant {
+            token.kind = TokenKind::Type;
+            if let [.., name, dot] = joined.as_mut_slice()
+                && name.kind == TokenKind::Type
+                && dot.text == "."
+            {
+                name.text.push('.');
+                name.text.push_str(&token.text);
+                joined.pop();
+                continue;
+            }
+        }
+        joined.push(token);
+    }
+    *tokens = joined;
 }
 
 fn push_scoped_token(tokens: &mut Vec<(Vec<Scope>, String)>, scopes: &[Scope], text: &str) {
@@ -1150,6 +1183,43 @@ fn kind_for(
         && text.chars().any(char::is_alphabetic)
     {
         return TokenKind::Preprocessor;
+    }
+    let is_python = matches!(
+        language.to_ascii_lowercase().as_str(),
+        "python" | "py" | "python3"
+    );
+    if is_python && text.chars().all(|ch| "()[]{},".contains(ch)) {
+        return TokenKind::Normal;
+    }
+    if is_python {
+        if contains("constant.character.escape") {
+            return TokenKind::Character;
+        }
+        if contains("support.function.builtin") {
+            return TokenKind::BuiltIn;
+        }
+    }
+    if matches!(
+        language.to_ascii_lowercase().as_str(),
+        "bash" | "sh" | "zsh" | "shell"
+    ) {
+        if contains("variable.parameter.option") {
+            return TokenKind::Attribute;
+        }
+        if contains("support.function") {
+            return TokenKind::BuiltIn;
+        }
+        if contains("variable.function") {
+            return TokenKind::Extension;
+        }
+    }
+
+    if matches!(
+        language.to_ascii_lowercase().as_str(),
+        "c" | "h" | "cpp" | "c++" | "java"
+    ) && contains("storage.type")
+    {
+        return TokenKind::Type;
     }
 
     if contains("comment") {

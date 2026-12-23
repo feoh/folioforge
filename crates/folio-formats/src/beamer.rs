@@ -1,8 +1,10 @@
-//! Native Beamer slide writer built on the shared slide outline.
-use crate::latex::LatexWriter;
-use crate::passes::{SlideKind, effective_slide_level, split_into_slides};
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Document};
+//! Native Beamer slide writer built on the LaTeX engine.
+use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
+use crate::latex::escape::label;
+use crate::passes::effective_slide_level;
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::tex_layout::Doc;
+use folio_core::model::{Attr, Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 
 pub struct BeamerWriter;
@@ -12,15 +14,29 @@ impl Writer for BeamerWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        context: &mut ConversionContext,
+        _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         validate_options(options)?;
-        let level = effective_slide_level(document, options.slide_level);
-        let slides = split_into_slides(document, level);
+        let level = i64::from(effective_slide_level(document, options.slide_level));
+        let mut engine = Engine::new(
+            options,
+            Some(Slides {
+                level,
+                incremental: options.incremental.unwrap_or(false),
+            }),
+        );
+        let body = engine
+            .slide_show(&document.blocks)
+            .render(crate::latex::render_width(options));
+        engine.finish()?;
+        let body = crate::latex::finish_body(document, options, "beamer", body)?;
         let mut output = String::new();
-        if options.standalone {
-            output.push_str("\\documentclass{beamer}\n\\usepackage{graphicx}\n\\begin{document}\n");
+        let bundled = options.standalone && !crate::latex::uses_template(options);
+        if bundled {
+            output.push_str("\\documentclass{beamer}\n\\usepackage{longtable,booktabs,array,calc,multirow,graphicx,soul}\n");
+            output.push_str(crate::latex::SUPPORT_COMMANDS);
+            output.push_str("\\begin{document}\n");
             if options.list_of_figures {
                 output.push_str("\\listoffigures\n");
             }
@@ -28,50 +44,8 @@ impl Writer for BeamerWriter {
                 output.push_str("\\listoftables\n");
             }
         }
-        for (index, slide) in slides.iter().enumerate() {
-            if index > 0 {
-                output.push('\n');
-            }
-            if matches!(slide.kind, SlideKind::Title | SlideKind::Section) {
-                if let Some(title) = &slide.title {
-                    output.push_str(&render_latex(
-                        &document_with_blocks(std::slice::from_ref(title)),
-                        options,
-                        context,
-                    )?);
-                    if !slide.blocks.is_empty() || !slide.notes.is_empty() {
-                        output.push('\n');
-                    }
-                }
-                if slide.blocks.is_empty() && slide.notes.is_empty() {
-                    continue;
-                }
-            }
-            output.push_str("\\begin{frame}");
-            if let Some(title) = &slide.title {
-                let title_doc = document_with_blocks(&[header_as_plain(title)]);
-                let title_text = render_latex(&title_doc, options, context)?;
-                output.push('{');
-                output.push_str(title_text.trim());
-                output.push('}');
-            }
-            output.push('\n');
-            if slide.kind == SlideKind::Content
-                && let Some(Block::Header(_, attr, _)) = &slide.title
-            {
-                write_target(&attr.identifier, &mut output)?;
-            }
-            write_body(&slide.blocks, &mut output, options, context)?;
-            for notes in &slide.notes {
-                output.push('\n');
-                output.push_str("\\note{");
-                output
-                    .push_str(render_latex(&document_with_blocks(notes), options, context)?.trim());
-                output.push_str("}\n");
-            }
-            output.push_str("\\end{frame}\n");
-        }
-        if options.standalone {
+        output.push_str(&body);
+        if bundled {
             output.push_str("\\end{document}\n");
         }
         sink.write_main(output.as_bytes())
@@ -79,133 +53,337 @@ impl Writer for BeamerWriter {
     }
 }
 
-/// Write a slide's content. Headings below the slide level open titled boxes
-/// that nest by heading level.
-fn write_body(
-    blocks: &[Block],
-    output: &mut String,
-    options: &FormatOptions,
-    context: &mut ConversionContext,
-) -> Result<(), FormatError> {
-    let mut open: Vec<(i64, &'static str)> = Vec::new();
-    // A box follows a title directly but is set apart from anything else.
-    let mut after_title = true;
-    let mut rest = blocks;
-    while let Some(block) = rest.first() {
-        let Block::Header(level, attr, _) = block else {
-            let count = rest
-                .iter()
-                .position(|block| matches!(block, Block::Header(..)))
-                .unwrap_or(rest.len());
-            output.push_str(&render_latex(
-                &document_with_blocks(&rest[..count]),
-                options,
-                context,
-            )?);
-            rest = &rest[count..];
-            after_title = false;
-            continue;
-        };
-        while let Some((_, environment)) = open.last().filter(|(outer, _)| outer >= level) {
-            output.push_str(&format!("\\end{{{environment}}}\n"));
-            open.pop();
-            after_title = false;
-        }
-        if !after_title {
-            output.push('\n');
-        }
-        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
-        let environment = if has_class("alert") {
-            "alertblock"
-        } else if has_class("example") {
-            "exampleblock"
-        } else {
-            "block"
-        };
-        let title = render_latex(
-            &document_with_blocks(&[header_as_plain(block)]),
-            options,
-            context,
-        )?;
-        output.push_str(&format!("\\begin{{{environment}}}{{{}}}\n", title.trim()));
-        write_target(&attr.identifier, output)?;
-        open.push((*level, environment));
-        rest = &rest[1..];
-        after_title = true;
-    }
-    for (_, environment) in open.iter().rev() {
-        output.push_str(&format!("\\end{{{environment}}}\n"));
-    }
-    Ok(())
-}
-
-fn write_target(identifier: &str, output: &mut String) -> Result<(), FormatError> {
-    validate_label(identifier)?;
-    if !identifier.is_empty() {
-        output.push_str(&format!(
-            "\\protect\\phantomsection\\label{{{identifier}}}\n"
-        ));
-    }
-    Ok(())
-}
-
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
-    let supported = FormatOptions {
-        standalone: options.standalone,
-        slide_level: options.slide_level,
-        incremental: options.incremental,
-        top_level_division: options.top_level_division,
-        list_of_figures: options.list_of_figures,
-        list_of_tables: options.list_of_tables,
-        ..FormatOptions::default()
-    };
-    if options != &supported {
+    if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting
+        && !crate::highlight::is_supported_style(style)
+    {
         return Err(FormatError::new(
             "beamer",
-            "only standalone output, slide-level, top-level-division, incremental and list-of-figures/tables options are supported",
+            format!("unsupported syntax-highlighting style {style:?}"),
+        ));
+    }
+    if options.pdf_engine.is_some() || !options.extensions.is_empty() {
+        return Err(FormatError::new(
+            "beamer",
+            "PDF engine options and extension overrides are unsupported",
         ));
     }
     Ok(())
 }
 
-fn document_with_blocks(blocks: &[Block]) -> Document {
-    let mut document = Document::empty();
-    document.blocks = blocks.to_vec();
-    document
+/// Options that `\begin{frame}` accepts as classes of the slide heading.
+const FRAME_OPTIONS: &[&str] = &[
+    "allowdisplaybreaks",
+    "allowframebreaks",
+    "fragile",
+    "b",
+    "c",
+    "t",
+    "s",
+    "environment",
+    "label",
+    "plain",
+    "shrink",
+    "standout",
+    "noframenumbering",
+    "squeeze",
+];
+
+struct Frame<'b> {
+    /// Attributes and text of the frame's own heading.
+    title: Option<(&'b Attr, &'b [Inline])>,
+    /// A heading above the slide level names the frame without labelling it.
+    is_section: bool,
+    content: &'b [Block],
 }
 
-fn validate_label(label: &str) -> Result<(), FormatError> {
-    if label.is_empty()
-        || label.chars().all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, ':' | '.' | '_' | '-')
-        })
-    {
-        Ok(())
-    } else {
-        Err(FormatError::new(
-            "beamer",
-            "header identifiers may contain only ASCII letters, digits, colon, period, underscore, or hyphen",
-        ))
+impl Engine<'_> {
+    fn slide_show(&mut self, blocks: &[Block]) -> Doc {
+        let level = self.slides.map_or(1, |slides| slides.level);
+        let starts_itself = blocks
+            .first()
+            .is_some_and(|block| starts_slide(block, level) || wraps_slide(block, level));
+        self.slides_from(blocks, None, !starts_itself, blocks.is_empty())
+    }
+
+    /// `is_framed` says whether loose content belongs in a frame, `is_open`
+    /// whether a frame has started even if no content follows.
+    fn slides_from<'b>(
+        &mut self,
+        blocks: &'b [Block],
+        mut section: Option<(&'b Attr, &'b [Inline])>,
+        mut is_framed: bool,
+        mut is_open: bool,
+    ) -> Doc {
+        let level = self.slides.map_or(1, |slides| slides.level);
+        let mut result = Doc::empty();
+        let mut rest = blocks;
+        let mut title = None;
+        loop {
+            let count = rest
+                .iter()
+                .position(|block| starts_slide(block, level) || wraps_slide(block, level))
+                .unwrap_or(rest.len());
+            let (content, following) = rest.split_at(count);
+            let rendered = if is_open || is_framed && !content.is_empty() {
+                self.frame(&Frame {
+                    title: title.or(section),
+                    is_section: title.is_none(),
+                    content,
+                })
+            } else {
+                self.slide_body(content)
+            };
+            result = result.above_blank(rendered);
+            let Some((boundary, after)) = following.split_first() else {
+                return result;
+            };
+            rest = after;
+            title = None;
+            section = None;
+            is_framed = true;
+            is_open = true;
+            match boundary {
+                Block::Header(found, attr, heading) if *found < level => {
+                    let rendered = self.heading(*found, attr, heading);
+                    result = result.above_blank(rendered);
+                    section = Some((attr, heading));
+                    is_open = false;
+                }
+                Block::Header(_, attr, heading) => title = Some((attr, heading)),
+                Block::Div(attr, children) => {
+                    if let Some(section) = Section::of_div(attr, children) {
+                        let attr = merged(attr, section.heading);
+                        let rendered = if section.level < level {
+                            let heading = self.heading(section.level, &attr, section.title);
+                            let slides = self.slides_from(
+                                section.content,
+                                Some((&attr, section.title)),
+                                true,
+                                false,
+                            );
+                            heading.above_blank(slides)
+                        } else {
+                            self.frame(&Frame {
+                                title: Some((&attr, section.title)),
+                                is_section: false,
+                                content: section.content,
+                            })
+                        };
+                        result = result.above_blank(rendered);
+                    } else {
+                        let rendered = self.block(boundary);
+                        result = result.above_blank(rendered);
+                    }
+                    is_framed = false;
+                    is_open = false;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn frame(&mut self, frame: &Frame<'_>) -> Doc {
+        let mut options: Vec<String> = Vec::new();
+        let is_fragile = frame.content.iter().any(block_has_code);
+        if is_fragile
+            || frame
+                .title
+                .is_some_and(|(attr, _)| has_class(attr, "fragile"))
+        {
+            options.push("fragile".into());
+        }
+        if let Some((attr, _)) = frame.title {
+            options.extend(
+                attr.classes
+                    .iter()
+                    .filter(|class| *class != "fragile" && FRAME_OPTIONS.contains(&class.as_str()))
+                    .cloned(),
+            );
+            for (key, value) in &attr.key_values {
+                if FRAME_OPTIONS.contains(&key.as_str()) {
+                    options.push(format!("{key}={value}"));
+                }
+            }
+            if let Some(extra) = attribute(attr, "frameoptions") {
+                options.push(extra.to_owned());
+            }
+        }
+        let mut start = Doc::from("\\begin{frame}");
+        if !options.is_empty() {
+            start.push(format!("[{}]", options.join(",")));
+        }
+        if let Some((attr, title)) = frame.title {
+            let title = self.inlines(title);
+            start.push(title.inside("{", "}"));
+            if !frame.is_section {
+                start = start.above(target(attr));
+            }
+        }
+        let body = self.slide_body(frame.content);
+        start.above(body.chomp()).above("\\end{frame}")
+    }
+
+    /// Slide content. Headings open titled boxes that nest by level.
+    pub(crate) fn slide_body(&mut self, blocks: &[Block]) -> Doc {
+        let Some(slides) = self.slides else {
+            return self.blocks(blocks);
+        };
+        let mut result = Doc::empty();
+        let mut rest = blocks;
+        while let Some((block, after)) = rest.split_first() {
+            rest = after;
+            let (level, attr, title, content) = match block {
+                Block::Header(level, attr, title) => {
+                    let count = rest
+                        .iter()
+                        .position(
+                            |next| matches!(next, Block::Header(inner, _, _) if inner <= level),
+                        )
+                        .unwrap_or(rest.len());
+                    let (content, following) = rest.split_at(count);
+                    rest = following;
+                    (*level, attr.clone(), title.as_slice(), content)
+                }
+                Block::Div(attr, children)
+                    if let Some(section) = Section::of_div(attr, children) =>
+                {
+                    let attr = merged(attr, section.heading);
+                    (section.level, attr, section.title, section.content)
+                }
+                _ => {
+                    let rendered = self.block(block);
+                    result = result.above_blank(rendered);
+                    continue;
+                }
+            };
+            let attr = &attr;
+            let rendered = if level <= slides.level && slides.level > 0 {
+                self.frame(&Frame {
+                    title: Some((attr, title)),
+                    is_section: false,
+                    content,
+                })
+            } else {
+                let name = if has_class(attr, "alert") {
+                    "alertblock"
+                } else if has_class(attr, "example") {
+                    "exampleblock"
+                } else {
+                    "block"
+                };
+                let title = self.inlines(title);
+                let content = self.slide_body(content);
+                title
+                    .inside(format!("\\begin{{{name}}}{{"), "}")
+                    .above(target(attr))
+                    .above(content.chomp())
+                    .above(format!("\\end{{{name}}}"))
+            };
+            result = result.above_blank(rendered);
+        }
+        result
     }
 }
 
-fn header_as_plain(block: &Block) -> Block {
+/// The wrapper's identifier wins, and the classes of both apply.
+fn merged(wrapper: &Attr, heading: &Attr) -> Attr {
+    let mut attr = wrapper.clone();
+    if attr.identifier.is_empty() {
+        attr.identifier.clone_from(&heading.identifier);
+    }
+    attr.classes.extend(heading.classes.iter().cloned());
+    attr.key_values.extend(heading.key_values.iter().cloned());
+    attr
+}
+
+fn starts_slide(block: &Block, slide_level: i64) -> bool {
     match block {
-        Block::Header(_, _, title) => Block::Plain(title.clone()),
-        other => other.clone(),
+        Block::Header(level, _, _) => *level <= slide_level,
+        Block::HorizontalRule => true,
+        _ => false,
     }
 }
 
-fn render_latex(
-    document: &Document,
-    options: &FormatOptions,
-    context: &mut ConversionContext,
-) -> Result<String, FormatError> {
-    let mut output = crate::registry::BufferedOutput::default();
-    let mut fragment_options = options.clone();
-    fragment_options.standalone = false;
-    fragment_options.incremental = Some(options.incremental.unwrap_or(false));
-    LatexWriter.write(document, &fragment_options, context, &mut output)?;
-    String::from_utf8(output.main)
-        .map_err(|_| FormatError::new("beamer", "LaTeX writer produced invalid UTF-8"))
+/// Whether the block is a `Div` that starts with a slide heading.
+fn wraps_slide(block: &Block, slide_level: i64) -> bool {
+    let mut block = block;
+    while let Block::Div(_, children) = block {
+        match children.first() {
+            Some(Block::Header(level, _, _)) => return *level <= slide_level,
+            Some(first) => block = first,
+            None => return false,
+        }
+    }
+    false
+}
+
+fn target(attr: &Attr) -> Doc {
+    if attr.identifier.is_empty() {
+        return Doc::empty();
+    }
+    format!(
+        "\\protect\\phantomsection\\label{{{}}}",
+        label(&attr.identifier)
+    )
+    .into()
+}
+
+fn block_has_code(block: &Block) -> bool {
+    match block {
+        Block::CodeBlock(..) => true,
+        Block::Plain(inlines) | Block::Para(inlines) => has_code(inlines),
+        Block::Header(_, _, inlines) => has_code(inlines),
+        Block::LineBlock(lines) => lines.iter().any(|line| has_code(line)),
+        Block::BlockQuote(children) | Block::Div(_, children) => {
+            children.iter().any(block_has_code)
+        }
+        Block::Figure(_, caption, children) => {
+            children.iter().chain(&caption.long).any(block_has_code)
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().flatten().any(block_has_code)
+        }
+        Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
+            has_code(term) || definitions.iter().flatten().any(block_has_code)
+        }),
+        Block::Table(table) => {
+            table.caption.long.iter().any(block_has_code)
+                || table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(&table.foot.rows)
+                    .flat_map(|row| &row.cells)
+                    .flat_map(|cell| &cell.blocks)
+                    .any(block_has_code)
+        }
+        Block::RawBlock(..) | Block::HorizontalRule => false,
+    }
+}
+
+fn has_code(inlines: &[Inline]) -> bool {
+    inlines.iter().any(|inline| match inline {
+        Inline::Code(..) => true,
+        Inline::Note(blocks) => blocks.iter().any(block_has_code),
+        Inline::Emph(children)
+        | Inline::Underline(children)
+        | Inline::Strong(children)
+        | Inline::Strikeout(children)
+        | Inline::Superscript(children)
+        | Inline::Subscript(children)
+        | Inline::SmallCaps(children)
+        | Inline::Quoted(_, children)
+        | Inline::Cite(_, children)
+        | Inline::Link(_, children, _)
+        | Inline::Image(_, children, _)
+        | Inline::Span(_, children) => has_code(children),
+        _ => false,
+    })
 }

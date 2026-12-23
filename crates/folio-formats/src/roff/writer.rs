@@ -1,0 +1,1035 @@
+//! Rendering shared by the man and ms writers.
+//!
+//! Text is escaped so that it cannot act as a request: a leading control
+//! character is guarded wherever a line may break, and backslashes and quotes
+//! become glyph names.
+
+use crate::highlight::TokenKind;
+use crate::latex::engine::{attribute, has_class, token_lines};
+use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
+use crate::tex_layout::{Doc, join, stack};
+use crate::writer::{OrderedListCounter, WrapMode};
+use folio_core::model::{
+    Alignment, Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
+    Row, Table,
+};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Dialect {
+    Man,
+    Ms,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Font {
+    bold: bool,
+    italic: bool,
+    monospace: bool,
+}
+
+impl Font {
+    fn request(self) -> Doc {
+        let mut name = String::new();
+        if self.monospace {
+            name.push('C');
+        }
+        if self.bold {
+            name.push('B');
+        }
+        if self.italic {
+            name.push('I');
+        }
+        if !self.bold && !self.italic {
+            name.push('R');
+        }
+        format!("\\f[{name}]").into()
+    }
+}
+
+pub(crate) struct Roff<'a> {
+    options: &'a FormatOptions,
+    dialect: Dialect,
+    font: Font,
+    small_caps: bool,
+    /// The next paragraph starts a run and takes no indent.
+    first_paragraph: bool,
+    /// Man notes in order of appearance, written at the end.
+    end_notes: Vec<Vec<Block>>,
+    end_note_count: usize,
+    /// Ms notes waiting for the end of the current word.
+    pending_notes: Vec<Vec<Block>>,
+    heading_number: usize,
+    error: Option<FormatError>,
+}
+
+/// Width that relative column widths refer to, in ens.
+const LINE_LENGTH: f64 = 70.0;
+
+impl<'a> Roff<'a> {
+    pub fn new(options: &'a FormatOptions, dialect: Dialect) -> Self {
+        Self {
+            options,
+            dialect,
+            font: Font::default(),
+            small_caps: false,
+            first_paragraph: true,
+            end_notes: Vec::new(),
+            end_note_count: 0,
+            pending_notes: Vec::new(),
+            heading_number: 0,
+            error: None,
+        }
+    }
+
+    pub fn render(mut self, blocks: &[Block]) -> Result<String, FormatError> {
+        let mut document = self.blocks(blocks);
+        let notes = std::mem::take(&mut self.end_notes);
+        if !notes.is_empty() {
+            document = document.above(".SH NOTES");
+        }
+        // Like the reference, leave out the text of notes within notes.
+        for (index, note) in notes.iter().enumerate() {
+            let content = self.blocks(note);
+            document = document
+                .above(format!(".SS [{}]", index + 1))
+                .above(content);
+        }
+        let width = (self.options.wrap == WrapMode::Auto).then_some(self.options.columns);
+        match self.error {
+            Some(error) => Err(error),
+            None => Ok(document.render(width)),
+        }
+    }
+
+    fn is_man(&self) -> bool {
+        self.dialect == Dialect::Man
+    }
+
+    fn has_pdf_links(&self) -> bool {
+        self.options.pdf_engine.is_some()
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Doc {
+        let mut result = Doc::empty();
+        let mut after_heading = false;
+        for block in blocks {
+            let rendered = match block {
+                Block::Para(inlines) if self.is_man() && after_heading => self.sentences(inlines),
+                _ => self.block(block),
+            };
+            after_heading = matches!(block, Block::Header(..));
+            result = result.above(rendered);
+        }
+        result
+    }
+
+    fn block(&mut self, block: &Block) -> Doc {
+        match block {
+            Block::Plain(inlines) => self.sentences(inlines),
+            Block::Para(inlines) => self.paragraph(inlines),
+            Block::LineBlock(lines) => {
+                self.first_paragraph = true;
+                self.paragraph(&lines.join(&Inline::LineBreak))
+            }
+            Block::Header(level, attr, title) => self.heading(*level, attr, title),
+            Block::CodeBlock(attr, text) => self.code_block(attr, text),
+            Block::RawBlock(format, text) => {
+                let name = if self.is_man() { "man" } else { "ms" };
+                if format == name {
+                    Doc::text(text)
+                } else {
+                    Doc::empty()
+                }
+            }
+            Block::HorizontalRule => {
+                self.first_paragraph = false;
+                if self.is_man() {
+                    Doc::from(".PP").above("   *   *   *   *   *")
+                } else {
+                    ".HLINE".into()
+                }
+            }
+            Block::BlockQuote(children) => {
+                self.first_paragraph = true;
+                let content = self.blocks(children);
+                self.first_paragraph = true;
+                let (open, close) = if self.is_man() {
+                    (".RS", ".RE")
+                } else {
+                    (".QS", ".QE")
+                };
+                Doc::from(open).above(content).above(close)
+            }
+            Block::Div(attr, children) => {
+                self.first_paragraph = true;
+                let anchor = self.anchor(&attr.identifier);
+                let content = self.blocks(children);
+                self.first_paragraph = true;
+                anchor.above(content)
+            }
+            Block::BulletList(items) => {
+                let result = stack(
+                    items
+                        .iter()
+                        .filter(|item| !item.is_empty())
+                        .map(|item| self.bullet_item(item))
+                        .collect::<Vec<_>>(),
+                );
+                self.first_paragraph = true;
+                result
+            }
+            Block::OrderedList(attributes, items) => self.ordered_list(*attributes, items),
+            Block::DefinitionList(items) => {
+                let result = stack(
+                    items
+                        .iter()
+                        .map(|(term, definitions)| self.definition(term, definitions))
+                        .collect::<Vec<_>>(),
+                );
+                self.first_paragraph = true;
+                result
+            }
+            Block::Figure(_, caption, content) => self.figure(caption, content),
+            Block::Table(table) => self.table(table),
+        }
+    }
+
+    fn paragraph(&mut self, inlines: &[Inline]) -> Doc {
+        let request = if !self.is_man() && self.first_paragraph {
+            ".LP"
+        } else {
+            ".PP"
+        };
+        self.first_paragraph = false;
+        Doc::from(request).above(self.sentences(inlines))
+    }
+
+    fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
+        self.first_paragraph = true;
+        if self.is_man() {
+            let request = if level <= 1 { ".SH " } else { ".SS " };
+            return Doc::from(request).then(self.line(title));
+        }
+        let is_numbered = self.options.number_sections && !has_class(attr, "unnumbered");
+        let request = if is_numbered { ".NH" } else { ".SH" };
+        let outer = self.font;
+        self.font.bold = true;
+        let content = self.line(title);
+        self.font = outer;
+        let mut heading = Doc::from(format!("{request} {level}")).above(content);
+        if self.has_pdf_links() {
+            self.heading_number += 1;
+            heading = heading
+                .above(format!(
+                    ".pdfhref O {} \"{}\"",
+                    self.heading_number,
+                    self.escape(&crate::passes::plain_text(title))
+                ))
+                .above(self.anchor(&attr.identifier));
+        }
+        heading
+    }
+
+    fn anchor(&self, identifier: &str) -> Doc {
+        if self.is_man() || !self.has_pdf_links() || identifier.is_empty() {
+            return Doc::empty();
+        }
+        format!(".pdfhref M \"{}\"", self.escape(identifier)).into()
+    }
+
+    fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
+        self.first_paragraph = true;
+        let tokens = self.tokens(attr, text);
+        let is_highlighted = tokens.is_some();
+        let mut lines = Vec::new();
+        for line in token_lines(tokens, text) {
+            let mut out = String::new();
+            for token in &line {
+                let mut content = self.escape(&token.text);
+                if out.is_empty() && content.starts_with('.') && (self.is_man() || !is_highlighted)
+                {
+                    content.insert_str(0, "\\&");
+                }
+                if !is_highlighted {
+                    out.push_str(&content);
+                } else if self.is_man() {
+                    match man_font(token.kind) {
+                        Some(font) => out.push_str(&format!("\\f[{font}]{content}\\f[R]")),
+                        None => out.push_str(&content),
+                    }
+                } else {
+                    out.push_str(&ms_token(token.kind, &content));
+                }
+            }
+            lines.push(out);
+        }
+        let content = Doc::text(&lines.join("\n"));
+        if self.is_man() {
+            return Doc::from(".IP").above(".EX").above(content).above(".EE");
+        }
+        Doc::from(".IP")
+            .above(".nf")
+            .above("\\f[C]")
+            .above(content)
+            .above("\\f[]")
+            .above(".fi")
+    }
+
+    fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<crate::highlight::Token>> {
+        if self.options.syntax_highlighting == SyntaxHighlighting::None {
+            return None;
+        }
+        let language = attr
+            .classes
+            .iter()
+            .find(|class| crate::highlight::reference_language(class).is_some())?;
+        match crate::highlight::tokenize(language, text) {
+            Ok(tokens) => tokens,
+            Err(message) => {
+                let format = if self.is_man() { "man" } else { "ms" };
+                self.error
+                    .get_or_insert_with(|| FormatError::new(format, message));
+                None
+            }
+        }
+    }
+
+    fn indented(&mut self, columns: usize, blocks: &[Block]) -> Doc {
+        if blocks.is_empty() {
+            return Doc::empty();
+        }
+        let content = self.blocks(blocks);
+        Doc::from(format!(".RS {columns}"))
+            .above(content)
+            .above(".RE")
+    }
+
+    fn bullet_item(&mut self, item: &[Block]) -> Doc {
+        let columns = if self.is_man() { 2 } else { 3 };
+        if let [Block::Plain(first) | Block::Para(first), rest @ ..] = item {
+            let first = self.sentences(first);
+            let rest = self.indented(columns, rest);
+            return Doc::from(format!(".IP \\(bu {columns}"))
+                .above(first)
+                .above(rest);
+        }
+        let content = self.blocks(item);
+        Doc::from(format!("\\(bu .RS {columns}"))
+            .above(content)
+            .above(".RE")
+    }
+
+    fn ordered_list(&mut self, attributes: ListAttributes, items: &[Vec<Block>]) -> Doc {
+        // Numbered examples count like any other list.
+        let style = match attributes.style {
+            ListNumberStyle::Example => ListNumberStyle::Decimal,
+            style => style,
+        };
+        let mut counter = OrderedListCounter::new(ListAttributes {
+            style,
+            ..attributes
+        });
+        let is_roman = matches!(
+            style,
+            ListNumberStyle::LowerRoman | ListNumberStyle::UpperRoman
+        );
+        let mut number = attributes.start;
+        let markers: Vec<String> = items
+            .iter()
+            .map(|_| {
+                let marker = counter.next_marker();
+                let is_blank = is_roman && number <= 0;
+                number = number.saturating_add(1);
+                if is_blank {
+                    // There is no Roman zero.
+                    marker.replace(|ch: char| ch.is_ascii_digit() || ch == '-', "")
+                } else {
+                    marker
+                }
+            })
+            .collect();
+        let widest = markers
+            .iter()
+            .map(|marker| marker.chars().count())
+            .max()
+            .unwrap_or(0);
+        let (pad, columns, rest_columns) = if self.is_man() {
+            (widest, widest + 1, widest + 2)
+        } else {
+            (widest + 1, widest + 2, widest + 2)
+        };
+        let mut result = Doc::empty();
+        for (item, marker) in items.iter().zip(markers) {
+            if item.is_empty() {
+                continue;
+            }
+            let label = format!(".IP \"{marker:>pad$}\" {columns}");
+            let (first, rest) = item.split_at(1);
+            let content = match first {
+                [Block::Plain(inlines) | Block::Para(inlines)] => self.sentences(inlines),
+                _ => self.blocks(first),
+            };
+            let rest = self.indented(rest_columns, rest);
+            result = result.above(label).above(content).above(rest);
+        }
+        self.first_paragraph = true;
+        result
+    }
+
+    fn definition(&mut self, term: &[Inline], definitions: &[Vec<Block>]) -> Doc {
+        if self.is_man() {
+            let term = self.line(term);
+            let blocks: Vec<Block> = definitions.iter().flatten().cloned().collect();
+            let mut result = Doc::from(".TP").above(term);
+            if let Some((first, rest)) = blocks.split_first() {
+                let first = match first {
+                    Block::Plain(inlines) | Block::Para(inlines) => self.sentences(inlines),
+                    other => self.block(other),
+                };
+                result = result.above(first);
+                if !rest.is_empty() {
+                    let rest = self.blocks(rest);
+                    result = result.above(Doc::from(".RS").above(rest).above(".RE"));
+                }
+            }
+            return result;
+        }
+        self.font.bold = !self.font.bold;
+        let start = self.font.request();
+        let label = self.line(term);
+        self.font.bold = !self.font.bold;
+        let label = start.then(label).then(self.font.request());
+        let mut result = label.inside(".IP \"", "\" 3");
+        for blocks in definitions {
+            let mut rest: &[Block] = &[];
+            if let Some((first, others)) = blocks.split_first() {
+                rest = others;
+                let first = match first {
+                    Block::Plain(inlines) | Block::Para(inlines) => self.sentences(inlines),
+                    other => self.block(other),
+                };
+                result = result.above(first);
+            }
+            self.first_paragraph = true;
+            let rest = self.blocks(rest);
+            result = result.above(".RS 3").above(rest).above(".RE");
+        }
+        result
+    }
+
+    fn figure(&mut self, caption: &Caption, content: &[Block]) -> Doc {
+        if !self.is_man()
+            && let [Block::Plain(inlines)] = content
+            && let [Inline::Image(attr, _, target)] = inlines.as_slice()
+        {
+            let caption: Vec<Inline> = caption
+                .long
+                .iter()
+                .flat_map(|block| match block {
+                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
+                    _ => Vec::new(),
+                })
+                .collect();
+            let caption = self.line(&caption);
+            let height = caption.render(None).split('\n').count();
+            self.first_paragraph = true;
+            return self
+                .graphic(attr, &target.url)
+                .unwrap_or_else(|| {
+                    format!(
+                        "\\\" .IMAGE \"{}\"{}",
+                        self.escape_url(&target.url),
+                        points(attr)
+                    )
+                    .into()
+                })
+                .above(format!(".ce {height}"))
+                .above(caption)
+                .above(".sp 1");
+        }
+        self.first_paragraph = true;
+        let content = self.blocks(content);
+        self.first_paragraph = true;
+        if self.is_man() {
+            content.above(self.blocks(&caption.long))
+        } else {
+            content
+        }
+    }
+
+    /// Images groff can include itself.
+    fn graphic(&self, attr: &Attr, target: &str) -> Option<Doc> {
+        let lower = target.to_ascii_lowercase();
+        let request = if lower.ends_with(".ps") || lower.ends_with(".eps") {
+            ".PSPIC"
+        } else if lower.ends_with(".pdf") {
+            ".PDFPIC"
+        } else {
+            return None;
+        };
+        Some(format!("{request} \"{}\"{}", self.escape(target), points(attr)).into())
+    }
+
+    fn table(&mut self, table: &Table) -> Doc {
+        let caption: Vec<Inline> = {
+            let mut joined = Vec::new();
+            for block in &table.caption.long {
+                let mut inlines = match block {
+                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
+                    Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
+                    _ => continue,
+                };
+                if !joined.is_empty() {
+                    joined.push(Inline::LineBreak);
+                }
+                joined.append(&mut inlines);
+            }
+            joined
+        };
+        let caption = self.line(&caption);
+        let has_widths = table.columns.iter().any(|column| column.width.is_some());
+        let widths: Vec<Option<String>> = table
+            .columns
+            .iter()
+            .map(|column| {
+                has_widths.then(|| format!("{:.1}n", column.width.unwrap_or(0.0) * LINE_LENGTH))
+            })
+            .collect();
+        let spec: Vec<String> = table
+            .columns
+            .iter()
+            .zip(&widths)
+            .map(|(column, width)| {
+                let letter = match column.alignment {
+                    Alignment::Right => "r",
+                    Alignment::Center => "c",
+                    Alignment::Left | Alignment::Default => "l",
+                };
+                match width {
+                    Some(width) if self.is_man() || column.width.is_some() => {
+                        format!("{letter}w({width})")
+                    }
+                    _ => letter.to_owned(),
+                }
+            })
+            .collect();
+        let ruled = !self.is_man() && has_widths;
+        let mut content = Doc::from(format!("{}.", spec.join(" ")));
+        let body: Vec<Row> = table
+            .bodies
+            .iter()
+            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
+            .chain(&table.foot.rows)
+            .cloned()
+            .collect();
+        let head_widths = vec![None; widths.len()];
+        let mut head = expand_spans(&table.head.rows, table.columns.len());
+        if !head.is_empty() {
+            let rest = head.split_off(1);
+            content = content
+                .above(self.rows(&head, &head_widths))
+                .above("_")
+                .above(self.rows(&rest, if ruled { &widths } else { &head_widths }));
+        }
+        let body = expand_spans(&body, table.columns.len());
+        content = content.above(self.rows(&body, if ruled { &widths } else { &head_widths }));
+        self.first_paragraph = true;
+        let start = Doc::from(".PP").above(caption);
+        if self.is_man() {
+            return start
+                .above(".TS")
+                .above("tab(@);")
+                .above(content)
+                .above(".TE");
+        }
+        let mut result = start.above(".na");
+        if ruled {
+            result = result.above(".nr LLold \\n[LL]");
+        }
+        result = result
+            .above(".TS")
+            .above("delim(@@) tab(\t);")
+            .above(content)
+            .above(".TE");
+        if ruled {
+            result = result.above(".nr LL \\n[LLold]");
+        }
+        result.above(".ad")
+    }
+
+    fn rows(&mut self, rows: &[Vec<&[Block]>], widths: &[Option<String>]) -> Doc {
+        let separator = if self.is_man() { "T}@T{" } else { "T}\tT{" };
+        let mut result = Doc::empty();
+        for row in rows {
+            result = result.above("T{");
+            for (index, blocks) in row.iter().enumerate() {
+                if index > 0 {
+                    result = result.above(separator);
+                }
+                if let Some(Some(width)) = widths.get(index) {
+                    result = result.above(format!(".nr LL {width}"));
+                }
+                let cell = self.blocks(blocks);
+                result = result.above(cell);
+            }
+            result = result.above("T}");
+        }
+        result
+    }
+
+    /// Text with each sentence on its own line, as roff expects.
+    fn sentences(&mut self, inlines: &[Inline]) -> Doc {
+        let mut content = self.line(inlines);
+        content.break_after(ends_sentence);
+        content
+    }
+
+    /// Inlines that end their line, with the notes they refer to.
+    fn line(&mut self, inlines: &[Inline]) -> Doc {
+        let is_invisible =
+            |inline: &Inline| matches!(inline, Inline::Span(_, children) if children.is_empty());
+        let lead = inlines
+            .iter()
+            .take_while(|inline| is_invisible(inline))
+            .count();
+        let content = match &inlines[lead..] {
+            [Inline::Space | Inline::SoftBreak, rest @ ..] if self.is_man() => {
+                Doc::from("\\ ").then(self.inlines(rest))
+            }
+            rest => self.inlines(rest),
+        };
+        content.then(self.flush_notes(Doc::empty()))
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let mut result = Doc::empty();
+        let mut after_link = false;
+        let mut after_space = false;
+        for inline in inlines {
+            let is_space = matches!(inline, Inline::Space | Inline::SoftBreak);
+            if is_space && after_link {
+                result.push("\\ ");
+            } else {
+                let rendered = self.inline(inline);
+                if (rendered.is_empty() || is_space && after_space) && self.is_man() {
+                    // Spaces around something invisible do not merge.
+                    result.push(Doc::control(""));
+                }
+                result.push(rendered);
+            }
+            after_space = is_space;
+            after_link = self.is_man()
+                && matches!(inline, Inline::Link(_, _, target) if link_scheme(&target.url).is_some());
+        }
+        result
+    }
+
+    /// Notes collected since the last space, or `otherwise` without any.
+    fn flush_notes(&mut self, otherwise: Doc) -> Doc {
+        let notes = std::mem::take(&mut self.pending_notes);
+        if notes.is_empty() {
+            return otherwise;
+        }
+        let mut result = Doc::cr();
+        for note in notes {
+            let content = match note.split_first() {
+                Some((Block::Para(first), rest)) => {
+                    let first = self.sentences(first);
+                    first.above(self.blocks(rest))
+                }
+                _ => self.blocks(&note),
+            };
+            result.push(Doc::from(".FS").above(content).above(".FE"));
+            result.push(Doc::cr());
+        }
+        result
+    }
+
+    fn styled(&mut self, children: &[Inline], change: impl FnOnce(&mut Font)) -> Doc {
+        let outer = self.font;
+        change(&mut self.font);
+        let start = self.font.request();
+        let content = self.inlines(children);
+        self.font = outer;
+        start.then(content).then(outer.request())
+    }
+
+    fn inline(&mut self, inline: &Inline) -> Doc {
+        match inline {
+            Inline::Str(text) => self.string(text),
+            Inline::Space => self.flush_notes(Doc::space()),
+            Inline::SoftBreak => {
+                let space = match self.options.wrap {
+                    WrapMode::Preserve => Doc::cr(),
+                    WrapMode::Auto | WrapMode::None => Doc::space(),
+                };
+                self.flush_notes(space)
+            }
+            Inline::LineBreak if self.is_man() => Doc::cr().then(".PD 0\n.P\n.PD").then(Doc::cr()),
+            Inline::LineBreak => Doc::cr().then(".br").then(Doc::cr()),
+            Inline::Emph(children) | Inline::Underline(children) => {
+                self.styled(children, |font| font.italic = !font.italic)
+            }
+            Inline::Strong(children) => self.styled(children, |font| font.bold = !font.bold),
+            Inline::Strikeout(children) => {
+                let content = self.inlines(children);
+                if self.is_man() {
+                    content.inside("[STRIKEOUT:", "]")
+                } else {
+                    content.inside("\\m[strikecolor]", "\\m[]")
+                }
+            }
+            Inline::Superscript(children) => {
+                let content = self.inlines(children);
+                if self.is_man() {
+                    content.inside("^", "^")
+                } else {
+                    content.inside("\\*{", "\\*}")
+                }
+            }
+            Inline::Subscript(children) => {
+                let content = self.inlines(children);
+                if self.is_man() {
+                    content.inside("~", "~")
+                } else {
+                    content.inside("\\*<", "\\*>")
+                }
+            }
+            Inline::SmallCaps(children) => {
+                let is_small = !self.is_man();
+                let outer = std::mem::replace(&mut self.small_caps, is_small);
+                let content = self.inlines(children);
+                self.small_caps = outer;
+                content
+            }
+            Inline::Quoted(kind, children) => {
+                let content = self.inlines(children);
+                match kind {
+                    QuoteType::SingleQuote => content.inside("`", "'"),
+                    QuoteType::DoubleQuote => content.inside("\\(lq", "\\(rq"),
+                }
+            }
+            Inline::Cite(_, children) | Inline::Span(_, children) => self.inlines(children),
+            Inline::Code(attr, text) => self.inline_code(attr, text),
+            Inline::Math(kind, source) => self.math(*kind, source),
+            Inline::RawInline(format, text) => {
+                let name = if self.is_man() { "man" } else { "ms" };
+                if format == name {
+                    Doc::text(text)
+                } else {
+                    Doc::empty()
+                }
+            }
+            Inline::Link(_, children, target) => self.link(children, &target.url),
+            Inline::Image(_, alt, target) if self.is_man() => {
+                let default = [Inline::Str("image".into())];
+                let alt = if alt.is_empty() {
+                    &default
+                } else {
+                    alt.as_slice()
+                };
+                self.link(alt, &target.url).inside("[IMAGE: ", "]")
+            }
+            Inline::Image(attr, alt, target) => match self.graphic(attr, &target.url) {
+                Some(graphic) => Doc::cr().then(graphic).then(Doc::cr()),
+                None => Doc::text(&format!(
+                    "[IMAGE: {}] \\\" \"{}\"{}",
+                    self.escape(&crate::passes::plain_text(alt)),
+                    self.escape(&target.url),
+                    points(attr)
+                ))
+                .then(Doc::cr()),
+            },
+            Inline::Note(content) => {
+                if self.is_man() {
+                    self.end_notes.push(content.clone());
+                    self.end_note_count += 1;
+                    format!("[{}]", self.end_note_count).into()
+                } else {
+                    self.pending_notes.push(content.clone());
+                    "\\**".into()
+                }
+            }
+        }
+    }
+
+    fn string(&self, text: &str) -> Doc {
+        let content = if self.small_caps {
+            small_caps(&self.escape(text))
+        } else {
+            self.escape(text)
+        };
+        let content = Doc::text(&content);
+        if text.starts_with('.') {
+            Doc::after_break("\\&").then(content)
+        } else {
+            content
+        }
+    }
+
+    fn inline_code(&mut self, attr: &Attr, text: &str) -> Doc {
+        let content = match self.tokens(attr, text) {
+            Some(tokens) if !self.is_man() => tokens
+                .iter()
+                .map(|token| ms_token(token.kind, &self.escape(&token.text)))
+                .collect(),
+            _ => self.escape(text),
+        };
+        let outer = self.font;
+        self.font.monospace = true;
+        let start = self.font.request();
+        self.font = outer;
+        start.then(Doc::text(&content)).then(outer.request())
+    }
+
+    fn math(&mut self, kind: MathType, source: &str) -> Doc {
+        let is_display = kind == MathType::DisplayMath;
+        let fallback =
+            |mark: &str| Doc::text(&self.escape(&format!("{mark}{}{mark}", source.trim())));
+        if !self.is_man() {
+            return match crate::texmath::tex_to_eqn(source) {
+                Ok(formula) if is_display => Doc::cr()
+                    .then(".EQ")
+                    .above(Doc::text(&formula))
+                    .above(".EN")
+                    .then(Doc::cr()),
+                Ok(formula) => Doc::text(&format!("@{formula}@")),
+                Err(_) if is_display => Doc::cr()
+                    .then(".RS 3")
+                    .above(fallback("$$"))
+                    .above(".RE")
+                    .then(Doc::cr()),
+                Err(_) => fallback("$"),
+            };
+        }
+        let content = match crate::texmath::tex_to_inlines(source) {
+            Ok(inlines) => self.inlines(&inlines),
+            Err(_) => fallback(if is_display { "$$" } else { "$" }),
+        };
+        if is_display {
+            Doc::cr().then(".RS").above(content).above(".RE")
+        } else {
+            content
+        }
+    }
+
+    fn link(&mut self, children: &[Inline], target: &str) -> Doc {
+        if self.is_man() {
+            let Some(scheme) = link_scheme(target) else {
+                return self.inlines(children);
+            };
+            let (open, close, address) = if scheme == "mailto" {
+                (".MT", ".ME", &target["mailto:".len()..])
+            } else {
+                (".UR", ".UE", target)
+            };
+            let is_bare = matches!(children, [Inline::Str(text)] if text == address);
+            let content = if is_bare {
+                Doc::empty()
+            } else {
+                self.inlines(children)
+            };
+            return Doc::from("\\c")
+                .above(format!("{open} {}", self.escape_url(address)))
+                .above(content)
+                .above(format!("{close} \\c"))
+                .then(Doc::cr());
+        }
+        let content = self.inlines(children);
+        if !self.has_pdf_links() {
+            return content;
+        }
+        let (kind, destination) = match target.strip_prefix('#') {
+            Some(identifier) => ("L", self.escape(identifier)),
+            None => ("W", self.escape_url(target)),
+        };
+        Doc::from("\\c")
+            .above(format!(
+                ".pdfhref {kind} -D \"{destination}\" -A \"\\c\" \\"
+            ))
+            .above(content.nowrap().inside(" -- \"", "\""))
+            .then(Doc::cr())
+            .then("\\&")
+    }
+
+    fn escape_url(&self, url: &str) -> String {
+        let mut encoded = String::with_capacity(url.len());
+        for ch in url.chars() {
+            if ch.is_whitespace() || ch.is_control() || "\"\\<>|{}[]^`".contains(ch) {
+                let mut buffer = [0; 4];
+                for byte in ch.encode_utf8(&mut buffer).bytes() {
+                    encoded.push_str(&format!("%{byte:02X}"));
+                }
+            } else {
+                encoded.push(ch);
+            }
+        }
+        encoded
+    }
+
+    fn escape(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        for ch in text.chars() {
+            out.push_str(match ch {
+                '"' => "\\(dq",
+                '\'' => "\\(aq",
+                '-' if self.is_man() => "\\-",
+                '@' => "\\(at",
+                '\\' => "\\(rs",
+                '^' => "\\(ha",
+                '`' => "\\(ga",
+                '~' => "\\(ti",
+                '\u{a0}' => "\\ ",
+                '\u{2013}' => "\\(en",
+                '\u{2014}' => "\\(em",
+                '\u{2018}' => "\\(oq",
+                '\u{2019}' => "\\(cq",
+                '\u{201c}' => "\\(lq",
+                '\u{201d}' => "\\(rq",
+                '\u{2026}' => "\\&...",
+                _ => {
+                    out.push(ch);
+                    continue;
+                }
+            });
+        }
+        out
+    }
+}
+
+fn ends_sentence(text: &str) -> bool {
+    let mut characters = text.chars();
+    if let (Some(initial), Some('.'), None) =
+        (characters.next(), characters.next(), characters.next())
+        && initial.is_uppercase()
+    {
+        return false;
+    }
+    let text = text.strip_suffix(')').unwrap_or(text);
+    text.ends_with(['.', '?', '!', '\u{2026}'])
+}
+
+/// The scheme of an absolute link that is valid as it stands.
+fn link_scheme(target: &str) -> Option<&str> {
+    let (scheme, rest) = target.split_once(':')?;
+    let is_scheme = scheme.starts_with(|ch: char| ch.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch));
+    let is_valid = !rest
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control() || "\"\\<>|{}^`".contains(ch));
+    (is_scheme && is_valid).then_some(scheme)
+}
+
+/// Width and height arguments in points.
+fn points(attr: &Attr) -> String {
+    let mut out = String::new();
+    let width = attribute(attr, "width");
+    let height = attribute(attr, "height");
+    let value = |length: &str| -> u64 {
+        let split = length
+            .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+            .unwrap_or(length.len());
+        let (number, unit) = length.split_at(split);
+        let number: f64 = number.parse().unwrap_or(0.0);
+        let scale = match unit.trim() {
+            "" | "px" => 0.75,
+            "in" | "inch" => 72.0,
+            "cm" => 72.0 / 2.54,
+            "mm" => 72.0 / 25.4,
+            "pt" => 1.0,
+            "pc" => 12.0,
+            "em" => 11.0,
+            _ => 0.0,
+        };
+        // Saturates for absurd sizes.
+        (number * scale) as u64
+    };
+    if let Some(width) = width {
+        out.push_str(&format!(" \"{}p\"", value(width)));
+        if let Some(height) = height {
+            out.push_str(&format!(" \"{}p\"", value(height)));
+        }
+    }
+    out
+}
+
+fn man_font(kind: TokenKind) -> Option<&'static str> {
+    match kind {
+        TokenKind::Keyword | TokenKind::ControlFlow => Some("B"),
+        TokenKind::Comment => Some("I"),
+        _ => None,
+    }
+}
+
+fn ms_token(kind: TokenKind, content: &str) -> String {
+    format!("\\*[{} \"{content}\"]", kind.latex_macro())
+}
+
+/// Lower-case runs become smaller capitals.
+fn small_caps(escaped: &str) -> String {
+    let mut out = String::new();
+    let mut rest = escaped;
+    while let Some(start) = rest.find(char::is_lowercase) {
+        // Leave glyph names such as `\(lq` alone.
+        if let Some(name) = rest.find("\\(").filter(|name| *name < start) {
+            let end = rest.len().min(name + 4);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        let end = rest[start..]
+            .find(|ch: char| !ch.is_lowercase())
+            .map_or(rest.len(), |length| start + length);
+        out.push_str(&rest[..start]);
+        out.push_str("\\s-2");
+        out.push_str(&rest[start..end].to_uppercase());
+        out.push_str("\\s0");
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Rows with an entry for every column; covered positions are empty.
+pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
+    let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
+    let mut result = Vec::new();
+    for row in rows {
+        let mut cells: Vec<&[Block]> = Vec::new();
+        for cell in &row.cells {
+            while covered.contains_key(&cells.len()) {
+                cells.push(&[]);
+            }
+            let span = usize::try_from(cell.column_span)
+                .unwrap_or(1)
+                .clamp(1, columns.max(1));
+            for column in cells.len()..cells.len() + span {
+                if cell.row_span > 1 {
+                    covered.insert(column, cell.row_span);
+                }
+            }
+            cells.push(&cell.blocks);
+            cells.extend(std::iter::repeat_n(&[][..], span - 1));
+        }
+        while cells.len() < columns {
+            cells.push(&[]);
+        }
+        covered.retain(|_, rows| {
+            *rows -= 1;
+            *rows > 0
+        });
+        result.push(cells);
+    }
+    result
+}
+
+/// Lines of a title page.
+pub(crate) fn inline_line(options: &FormatOptions, inlines: &[Inline]) -> Doc {
+    join(
+        [Roff::new(options, Dialect::Ms).inlines(inlines)],
+        &Doc::empty(),
+    )
+}
