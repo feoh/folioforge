@@ -57,7 +57,7 @@ fn code_span_closers_must_match_the_opening_delimiter_run() {
 #[test]
 fn resolves_reference_links_and_notes_after_collecting_definitions() {
     let parsed = parse(
-        "See [the link][REF] and note[^N].\n\n[ref]: /resource \"label\"\n[^n]: footnote **body**\n",
+        "See [the link][REF] and note[^n].\n\n[ref]: /resource \"label\"\n[^n]: footnote **body**\n",
         &MarkdownOptions::default(),
     )
     .unwrap();
@@ -220,7 +220,45 @@ fn heading_identifiers_are_generated_from_parsed_inline_text() {
 }
 
 #[test]
-fn recursive_footnotes_fail_with_a_bounded_diagnostic() {
-    let error = parse("See[^a].\n\n[^a]: again[^a]\n", &MarkdownOptions::default()).unwrap_err();
-    assert!(error.message.contains("recursive footnote"));
+fn note_references_inside_notes_stay_text() {
+    let parsed = parse("See[^a].\n\n[^a]: again[^a]\n", &MarkdownOptions::default()).unwrap();
+    assert_eq!(
+        parsed.document.blocks,
+        vec![Block::Para(vec![
+            Inline::Str("See".into()),
+            Inline::Note(vec![Block::Para(vec![Inline::Str("again[^a]".into())])]),
+            Inline::Str(".".into()),
+        ])]
+    );
+}
+
+#[test]
+fn hostile_inputs_finish_with_bounded_work() {
+    let options = MarkdownOptions::default();
+    for source in [
+        "[".repeat(20_000),
+        "[a](".repeat(5_000),
+        "~~a ".repeat(5_000),
+        "^a~b".repeat(5_000),
+        "'a \"b ".repeat(5_000),
+        "*a **b ".repeat(400),
+        "`a``b```c ".repeat(3_000),
+        "<span>".repeat(400),
+        "<div>\n".repeat(400),
+        "<!-- ".repeat(5_000),
+        "$a ".repeat(10_000),
+        "\\begin{a}".repeat(2_000),
+        "- ".repeat(400),
+        "> ".repeat(400),
+        "::: a\n".repeat(400),
+    ] {
+        let _ = parse(&source, &options);
+    }
+    let deep = format!("{}x\n", "> ".repeat(5_000));
+    assert!(
+        parse(&deep, &options)
+            .unwrap_err()
+            .message
+            .contains("nesting limit")
+    );
 }

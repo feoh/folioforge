@@ -1,7 +1,7 @@
 //! CommonMark-family input and output adapters.
 mod attributes;
 mod blocks;
-mod east_asian;
+pub(crate) mod east_asian;
 pub(crate) mod emoji;
 mod entities;
 mod inlines;

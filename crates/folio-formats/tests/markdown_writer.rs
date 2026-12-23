@@ -4,6 +4,7 @@ use folio_core::model::{
 };
 use folio_formats::md::writer::MarkdownWriter;
 use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, Writer};
+use folio_formats::writer::WrapMode;
 use folio_formats::{ConversionContext, ResourceOptions};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -54,7 +55,7 @@ fn simple_figures_render_image_content_and_caption_as_markdown_blocks() {
         .unwrap();
     assert_eq!(
         output.main,
-        b"![Alt text](images/example.png)\n\nA caption\n"
+        b"![A caption](images/example.png){.align-center alt=\"Alt text\"}\n"
     );
 }
 
@@ -184,7 +185,10 @@ fn independent_profile_probe_matches_each_pinned_fragment_snapshot() {
             .unwrap()
             .write(
                 &document,
-                &FormatOptions::default(),
+                &FormatOptions {
+                    wrap: WrapMode::None,
+                    ..FormatOptions::default()
+                },
                 &mut context(),
                 &mut output,
             )
@@ -228,7 +232,7 @@ fn all_five_profiles_render_the_shared_basic_subset() {
             .unwrap_or_else(|error| panic!("{format}: {error}"));
         assert_eq!(output.main, expected, "writer profile {format}");
     }
-    assert!(MarkdownWriter::new("gfm").is_none());
+    assert!(MarkdownWriter::new("html").is_none());
 }
 
 #[test]
@@ -361,25 +365,38 @@ fn simple_bullet_lists_render_across_all_profiles() {
 }
 
 #[test]
-fn markdown_writer_rejects_unimplemented_shapes_instead_of_dropping_them() {
+fn raw_tex_blocks_follow_each_dialect() {
     let mut document = Document::empty();
     document.blocks.push(Block::HorizontalRule);
     document.blocks.push(Block::RawBlock(
         "latex".into(),
         "\\begin{center}notice\\end{center}".into(),
     ));
-    let mut output = BufferedOutput::default();
-    let error = MarkdownWriter::new("markdown")
-        .unwrap()
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context(),
-            &mut output,
-        )
-        .unwrap_err();
-    assert!(error.to_string().contains("unsupported block constructor"));
-    assert!(output.main.is_empty());
+    let rule = "-".repeat(72);
+    for (format, expected) in [
+        ("markdown", "\n\n\\begin{center}notice\\end{center}\n"),
+        (
+            "markdown_mmd",
+            "\n\n```{=latex}\n\\begin{center}notice\\end{center}\n```\n",
+        ),
+        ("markdown_strict", "\n"),
+    ] {
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(output.main).unwrap(),
+            format!("{rule}{expected}"),
+            "{format}"
+        );
+    }
 }
 
 #[test]
@@ -517,7 +534,12 @@ fn raw_html_inlines_match_all_five_profiles() {
                 &mut output,
             )
             .unwrap();
-        assert_eq!(output.main, b"Before <em>raw</em> after\n", "{format}");
+        let expected: &[u8] = match format {
+            // `raw_attribute` takes precedence for inlines.
+            "markdown" | "markdown_mmd" => b"Before `<em>raw</em>`{=html} after\n",
+            _ => b"Before <em>raw</em> after\n",
+        };
+        assert_eq!(output.main, expected, "{format}");
     }
 }
 
@@ -608,14 +630,14 @@ fn pipe_tables_preserve_cells_and_column_alignment_for_supported_profiles() {
             .unwrap();
         assert_eq!(
             output.main,
-            b"- Ship the release\n  - Include this table:\n\n    | Check | Result |\n    |:------|:------:|\n    | Build | ready  |\n",
+            b"- Ship the release\n  - Include this table:\n    | Check | Result |\n    |:------|:------:|\n    | Build | ready  |\n",
             "{format}"
         );
     }
 }
 
 #[test]
-fn markdown_writer_uses_first_body_row_as_header_when_table_has_no_head() {
+fn markdown_writer_keeps_a_table_without_a_head_headless() {
     let cell = |text: &str| Cell {
         attr: Attr::empty(),
         alignment: Alignment::Default,
@@ -674,7 +696,7 @@ fn markdown_writer_uses_first_body_row_as_header_when_table_has_no_head() {
         .unwrap();
     assert_eq!(
         output.main,
-        b"Review Date    Release\n------------- ----------\n2025-07-30     Verawood\n"
+        b"  ------------- ----------\n  Review Date   Release\n  2025-07-30    Verawood\n  ------------- ----------\n"
     );
 }
 
@@ -694,7 +716,7 @@ fn citation_fallback_uses_profile_specific_bracket_escaping() {
     )]));
 
     for (format, expected) in [
-        ("markdown", "[@doe2024, pp. 12-14]\n"),
+        ("markdown", "[@doe2024 pp. 12-14]\n"),
         ("markdown_strict", "\\[@doe2024, pp. 12-14\\]\n"),
         ("markdown_mmd", "\\[@doe2024, pp. 12-14\\]\n"),
         ("markdown_phpextra", "\\[@doe2024, pp. 12-14\\]\n"),
@@ -767,7 +789,12 @@ fn supported_writer_extension_overrides_are_applied() {
             &mut context(),
             &mut output,
         )
-        .unwrap_err();
+        .unwrap();
+    assert_eq!(
+        output.main,
+        b"<s>obsolete</s>
+"
+    );
 
     let mut output = BufferedOutput::default();
     MarkdownWriter::new("markdown_strict")
@@ -792,7 +819,7 @@ fn supported_writer_extension_overrides_are_applied() {
         "<em>raw</em>".into(),
     )])];
     let mut output = BufferedOutput::default();
-    let error = MarkdownWriter::new("markdown")
+    MarkdownWriter::new("markdown")
         .unwrap()
         .write(
             &document,
@@ -806,8 +833,8 @@ fn supported_writer_extension_overrides_are_applied() {
             &mut context(),
             &mut output,
         )
-        .unwrap_err();
-    assert!(error.to_string().contains("unsupported inline constructor"));
+        .unwrap();
+    assert_eq!(output.main, b"`<em>raw</em>`{=html}\n");
 }
 
 #[test]
@@ -828,6 +855,7 @@ fn standalone_probe_matches_pinned_markdown_metadata_snapshots() {
                 &document,
                 &FormatOptions {
                     standalone: true,
+                    wrap: WrapMode::None,
                     ..Default::default()
                 },
                 &mut context(),

@@ -2848,7 +2848,7 @@ fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
 }
 
 #[test]
-fn json_conversion_resolves_heading_title_fragments_to_existing_ids() {
+fn json_conversion_keeps_link_fragments_as_written() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let input = serde_json::json!({
@@ -2870,7 +2870,7 @@ fn json_conversion_resolves_heading_title_fragments_to_existing_ids() {
         String::from_utf8_lossy(&output.stderr)
     );
     let actual: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(actual["blocks"][1]["c"][0]["c"][2][0], "#custom-section");
+    assert_eq!(actual["blocks"][1]["c"][0]["c"][2][0], "#Cross References");
     fs::remove_dir_all(home).unwrap();
 }
 

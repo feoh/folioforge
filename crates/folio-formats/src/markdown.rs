@@ -128,8 +128,10 @@ impl MarkdownOptions {
         })
     }
 
+    /// Whether the format has the extension and this implementation honors it.
     pub fn supports_extension(&self, name: &str) -> bool {
-        self.extensions.contains_key(name)
+        const NOT_IMPLEMENTED: &[&str] = &["gutenberg", "rebase_relative_paths", "sourcepos"];
+        self.extensions.contains_key(name) && !NOT_IMPLEMENTED.contains(&name)
     }
 
     /// Apply Pandoc-style ordered `+extension` / `-extension` overrides.
