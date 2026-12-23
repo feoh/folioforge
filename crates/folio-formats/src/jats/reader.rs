@@ -125,14 +125,18 @@ fn code_attr(element: &Element) -> Attr {
     }
 }
 
-/// Every element with this name below `element`, without looking inside
-/// those that were found.
-fn descendants<'a>(element: &'a Element, name: &str, found: &mut Vec<&'a Element>) {
+/// Every element below `element` that is wanted, without looking inside those
+/// that were found.
+fn descendants<'a>(
+    element: &'a Element,
+    is_wanted: fn(&Element) -> bool,
+    found: &mut Vec<&'a Element>,
+) {
     for child in element.elements() {
-        if child.name == name {
+        if is_wanted(child) {
             found.push(child);
         } else {
-            descendants(child, name, found);
+            descendants(child, is_wanted, found);
         }
     }
 }
@@ -473,7 +477,7 @@ impl<'a> Jats<'a> {
 
     fn image(&mut self, element: &Element) -> Inline {
         let description = element
-            .child("alt-text")
+            .descendant("alt-text")
             .map(|text| self.content_inlines(text))
             .unwrap_or_default();
         Inline::Image(
@@ -914,10 +918,13 @@ impl<'a> Jats<'a> {
 
     fn authors(&mut self, element: &Element) {
         let mut contributors = Vec::new();
-        descendants(element, "contrib", &mut contributors);
+        descendants(
+            element,
+            |child| child.name == "contrib" && child.value("contrib-type") == "author",
+            &mut contributors,
+        );
         let mut authors: Vec<Inlines> = contributors
             .into_iter()
-            .filter(|contributor| contributor.value("contrib-type") == "author")
             .map(|contributor| {
                 let mut name = Inlines::default();
                 for part in ["given-names", "surname"] {
@@ -937,7 +944,7 @@ impl<'a> Jats<'a> {
             return;
         };
         let mut notes = Vec::new();
-        descendants(element, "author-notes", &mut notes);
+        descendants(element, |child| child.name == "author-notes", &mut notes);
         for note in notes {
             last.extend(trimmed(self.content_inlines(note)));
         }

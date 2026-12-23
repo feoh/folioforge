@@ -50,6 +50,8 @@ impl Reader for DocBookReader {
         let mut reader = DocBook {
             identified,
             metadata: BTreeMap::new(),
+            at_root: true,
+            verbatim: false,
             is_book: false,
             level: 0,
             quote: QuoteType::DoubleQuote,
@@ -65,7 +67,7 @@ impl Reader for DocBookReader {
         // Parts are above level one, so everything moves down below them.
         let shallowest = shallowest_heading(&blocks);
         if shallowest < 1 {
-            shift_headings(&mut blocks, 1 - shallowest);
+            visit_headings(&mut blocks, &mut |level| *level += 1 - shallowest);
         }
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
@@ -81,38 +83,87 @@ fn error(message: impl Into<String>) -> FormatError {
 }
 
 fn index_identifiers<'a>(element: &'a Element, identified: &mut HashMap<&'a str, &'a Element>) {
-    if let Some(identifier) = element.attribute("id") {
-        identified.entry(identifier).or_insert(element);
-    }
+    // Elements without an identifier answer to an empty one.
+    identified.entry(element.value("id")).or_insert(element);
     for child in element.elements() {
         index_identifiers(child, identified);
     }
 }
 
 fn shallowest_heading(blocks: &[Block]) -> i64 {
-    blocks
-        .iter()
-        .map(|block| match block {
-            Block::Header(level, _, _) => *level,
-            Block::Div(_, children) | Block::BlockQuote(children) => shallowest_heading(children),
-            _ => 1,
-        })
-        .min()
-        .unwrap_or(1)
+    let mut shallowest = 1;
+    let mut blocks = blocks.to_vec();
+    visit_headings(&mut blocks, &mut |level| {
+        shallowest = shallowest.min(*level)
+    });
+    shallowest
 }
 
-fn shift_headings(blocks: &mut [Block], by: i64) {
+/// Visit the level of every heading, wherever it is.
+fn visit_headings(blocks: &mut [Block], visit: &mut impl FnMut(&mut i64)) {
     for block in blocks {
         match block {
-            Block::Header(level, _, _) => *level += by,
-            Block::Div(_, children) | Block::BlockQuote(children) => shift_headings(children, by),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                items.iter_mut().for_each(|item| shift_headings(item, by));
+            Block::Header(level, _, inlines) => {
+                visit(level);
+                visit_note_headings(inlines, visit);
             }
-            Block::DefinitionList(items) => items
-                .iter_mut()
-                .flat_map(|(_, definitions)| definitions)
-                .for_each(|definition| shift_headings(definition, by)),
+            Block::Plain(inlines) | Block::Para(inlines) => visit_note_headings(inlines, visit),
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    visit_note_headings(line, visit);
+                }
+            }
+            Block::Div(_, children) | Block::BlockQuote(children) => {
+                visit_headings(children, visit);
+            }
+            Block::Figure(_, caption, children) => {
+                visit_headings(&mut caption.long, visit);
+                visit_headings(children, visit);
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    visit_headings(item, visit);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    visit_note_headings(term, visit);
+                    for definition in definitions {
+                        visit_headings(definition, visit);
+                    }
+                }
+            }
+            Block::Table(table) => {
+                visit_headings(&mut table.caption.long, visit);
+                let rows = table.head.rows.iter_mut().chain(
+                    table
+                        .bodies
+                        .iter_mut()
+                        .flat_map(|body| body.body_rows.iter_mut()),
+                );
+                for cell in rows.flat_map(|row| &mut row.cells) {
+                    visit_headings(&mut cell.blocks, visit);
+                }
+            }
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+        }
+    }
+}
+
+fn visit_note_headings(inlines: &mut [Inline], visit: &mut impl FnMut(&mut i64)) {
+    for inline in inlines {
+        match inline {
+            Inline::Note(blocks) => visit_headings(blocks, visit),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::Quoted(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => visit_note_headings(children, visit),
             _ => {}
         }
     }
@@ -121,6 +172,10 @@ fn shift_headings(blocks: &mut [Block], by: i64) {
 struct DocBook<'a> {
     identified: HashMap<&'a str, &'a Element>,
     metadata: BTreeMap<String, MetaValue>,
+    /// Whether no element has been read yet.
+    at_root: bool,
+    /// Whether spaces and line ends in text are kept.
+    verbatim: bool,
     is_book: bool,
     /// Level of the enclosing section.
     level: i64,
@@ -142,45 +197,144 @@ fn class_attr(element: &Element, class: &str) -> Attr {
     }
 }
 
-/// The element's title, which may be in its metadata.
+/// The title of a section, which may be in its `info` element.
 fn title_element(element: &Element) -> Option<&Element> {
     element.child("title").or_else(|| {
         element
-            .elements()
-            .find(|child| is_metadata(&child.name))
-            .and_then(|info| info.child("title"))
+            .child("info")
+            .and_then(|information| information.child("title"))
     })
 }
 
-fn is_metadata(name: &str) -> bool {
-    name == "info" || name.ends_with("info")
+/// Elements with information about the document they are directly inside.
+fn is_document_information(name: &str) -> bool {
+    matches!(name, "info" | "articleinfo" | "bookinfo")
+}
+
+/// Elements that show nothing in the text.
+fn is_hidden(name: &str) -> bool {
+    is_document_information(name)
+        || matches!(
+            name,
+            "toc"
+                | "index"
+                | "area"
+                | "areaset"
+                | "areaspec"
+                | "title"
+                | "subtitle"
+                | "titleabbrev"
+                | "caption"
+                | "attribution"
+                | "authorinitials"
+                | "bibliodiv"
+                | "chapterinfo"
+                | "appendixinfo"
+                | "partinfo"
+                | "glossaryinfo"
+                | "sectioninfo"
+                | "sect1info"
+                | "sect2info"
+                | "sect3info"
+                | "sect4info"
+                | "sect5info"
+                | "refsect1info"
+                | "refsect2info"
+                | "refsect3info"
+        )
 }
 
 /// Elements that interrupt a paragraph they appear in.
 fn is_block(name: &str) -> bool {
+    is_hidden(name)
+        || matches!(
+            name,
+            "article"
+                | "book"
+                | "bibliomisc"
+                | "substeps"
+                | "para"
+                | "formalpara"
+                | "simpara"
+                | "ackno"
+                | "epigraph"
+                | "blockquote"
+                | "bibliography"
+                | "biblioentry"
+                | "bibliomixed"
+                | "glosssee"
+                | "glossseealso"
+                | "glossary"
+                | "glossdiv"
+                | "glosslist"
+                | "chapter"
+                | "appendix"
+                | "preface"
+                | "bridgehead"
+                | "sect1"
+                | "sect2"
+                | "sect3"
+                | "sect4"
+                | "sect5"
+                | "section"
+                | "simplesect"
+                | "refsect1"
+                | "refsect2"
+                | "refsect3"
+                | "refsection"
+                | "important"
+                | "caution"
+                | "note"
+                | "tip"
+                | "warning"
+                | "danger"
+                | "qandadiv"
+                | "question"
+                | "answer"
+                | "abstract"
+                | "calloutlist"
+                | "itemizedlist"
+                | "orderedlist"
+                | "variablelist"
+                | "procedure"
+                | "mediaobject"
+                | "figure"
+                | "informalfigure"
+                | "informaltable"
+                | "table"
+                | "informalexample"
+                | "example"
+                | "linegroup"
+                | "literallayout"
+                | "programlisting"
+                | "screen"
+                | "part"
+        )
+}
+
+/// Keep a role, unless something further inside already has one.
+fn add_role(attr: &mut Attr, role: &str) {
+    if attr.key_values.iter().all(|(name, _)| name != "role") {
+        attr.key_values.push(("role".into(), role.to_owned()));
+    }
+}
+
+fn wrapper(role: &str) -> Attr {
+    Attr {
+        key_values: vec![
+            ("wrapper".into(), "1".into()),
+            ("role".into(), role.to_owned()),
+        ],
+        ..Attr::empty()
+    }
+}
+
+/// Elements whose role only their heading keeps.
+fn is_section(name: &str) -> bool {
     matches!(
         name,
-        "toc"
-            | "index"
-            | "para"
-            | "formalpara"
-            | "simpara"
-            | "ackno"
-            | "epigraph"
-            | "blockquote"
-            | "bibliography"
+        "bibliography"
             | "bibliodiv"
-            | "biblioentry"
-            | "bibliomixed"
-            | "glosssee"
-            | "glossseealso"
-            | "glossary"
-            | "glossdiv"
-            | "glosslist"
-            | "chapter"
-            | "appendix"
-            | "preface"
-            | "bridgehead"
             | "sect1"
             | "sect2"
             | "sect3"
@@ -192,63 +346,8 @@ fn is_block(name: &str) -> bool {
             | "refsect2"
             | "refsect3"
             | "refsection"
-            | "important"
-            | "caution"
-            | "note"
-            | "tip"
-            | "warning"
-            | "danger"
-            | "area"
-            | "areaset"
-            | "areaspec"
             | "qandadiv"
-            | "question"
-            | "answer"
-            | "abstract"
-            | "calloutlist"
-            | "itemizedlist"
-            | "orderedlist"
-            | "variablelist"
-            | "procedure"
-            | "mediaobject"
-            | "figure"
-            | "informalfigure"
-            | "informaltable"
-            | "table"
-            | "informalexample"
-            | "example"
-            | "linegroup"
-            | "literallayout"
-            | "programlisting"
-            | "screen"
-            | "info"
-            | "title"
-            | "subtitle"
-            | "part"
     )
-}
-
-/// Attributes that are kept on whatever the element becomes.
-fn kept_attributes(element: &Element) -> Vec<(String, String)> {
-    let mut kept: Vec<(String, String)> = element
-        .attributes
-        .iter()
-        .filter(|(name, _)| name == "role")
-        .cloned()
-        .collect();
-    if let Some(short) = element.child("titleabbrev") {
-        kept.push(("titleabbrev".into(), short.text()));
-    }
-    kept
-}
-
-fn wrapper(kept: &[(String, String)]) -> Attr {
-    let mut key_values = vec![("wrapper".to_owned(), "1".to_owned())];
-    key_values.extend_from_slice(kept);
-    Attr {
-        key_values,
-        ..Attr::empty()
-    }
 }
 
 impl DocBook<'_> {
@@ -273,22 +372,28 @@ impl DocBook<'_> {
             Content::Element(element) => element,
         };
         let mut blocks = self.element_blocks(element);
-        let kept = kept_attributes(element);
-        if !kept.is_empty() {
-            let is_section = matches!(blocks.first(), Some(Block::Header(..)));
-            for (index, block) in blocks.iter_mut().enumerate() {
-                if is_section && index > 0 {
-                    break;
+        if let Some(Block::Header(_, attr, _)) = blocks.first_mut()
+            && let Some(short) = element.child("titleabbrev")
+        {
+            attr.key_values.push(("titleabbrev".into(), short.text()));
+        }
+        let Some(role) = element.attribute("role") else {
+            return blocks;
+        };
+        let shown = if is_section(&element.name) {
+            1
+        } else {
+            blocks.len()
+        };
+        for block in blocks.iter_mut().take(shown) {
+            match block {
+                Block::Div(attr, _) | Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
+                    add_role(attr, role);
                 }
-                match block {
-                    Block::Div(attr, _) | Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
-                        attr.key_values.extend_from_slice(&kept);
-                    }
-                    Block::Table(table) => table.attr.key_values.extend_from_slice(&kept),
-                    other => {
-                        let inner = std::mem::replace(other, Block::HorizontalRule);
-                        *other = Block::Div(wrapper(&kept), vec![inner]);
-                    }
+                Block::Table(table) => add_role(&mut table.attr, role),
+                other => {
+                    let inner = std::mem::replace(other, Block::HorizontalRule);
+                    *other = Block::Div(wrapper(role), vec![inner]);
                 }
             }
         }
@@ -297,25 +402,30 @@ impl DocBook<'_> {
 
     fn element_blocks(&mut self, element: &Element) -> Vec<Block> {
         let name = element.name.as_str();
+        if !matches!(name, "article" | "book") {
+            self.at_root = false;
+        }
         match name {
-            "toc" | "index" | "area" | "areaset" | "areaspec" | "title" | "subtitle"
-            | "titleabbrev" | "caption" | "attribution" | "authorinitials" | "graphic" => {
-                Vec::new()
-            }
-            "para" | "simpara" | "ackno" | "biblioentry" | "bibliomixed" => {
+            "bibliodiv" if element.child("title").is_some() => self.section(element, 1),
+            _ if is_hidden(name) => Vec::new(),
+            "para" | "simpara" | "ackno" | "biblioentry" | "bibliomisc" | "bibliomixed" => {
                 self.mixed(element, Block::Para)
             }
             "formalpara" => self.titled_division(element, "formalpara", false),
             "important" | "caution" | "note" | "tip" | "warning" | "danger" => {
                 self.titled_division(element, name, true)
             }
-            "sidebar" | "example" | "informalexample" => self.titled_division(element, name, false),
+            "sidebar" | "example" => self.titled_division(element, name, false),
+            "informalexample" => {
+                let attr = Attr {
+                    classes: vec![name.to_owned()],
+                    ..Attr::empty()
+                };
+                vec![Block::Div(attr, self.content_blocks(element))]
+            }
             "blockquote" | "epigraph" => self.quotation(element),
             "abstract" => {
-                let content = self.content_blocks(element);
-                self.metadata
-                    .insert("abstract".into(), MetaValue::Blocks(content.clone()));
-                vec![Block::BlockQuote(content)]
+                vec![Block::BlockQuote(self.content_blocks(element))]
             }
             "bibliography" | "glossary" | "appendix" | "preface" => self.section(element, 0),
             "chapter" => {
@@ -326,12 +436,12 @@ impl DocBook<'_> {
                 self.is_book = true;
                 self.section(element, -1)
             }
-            "sect1" | "refsect1" | "bibliodiv" | "qandadiv" => self.section(element, 1),
+            "sect1" | "refsect1" => self.section(element, 1),
             "sect2" | "refsect2" => self.section(element, 2),
             "sect3" | "refsect3" => self.section(element, 3),
             "sect4" => self.section(element, 4),
             "sect5" => self.section(element, 5),
-            "section" | "refsection" => self.nested_section(element, false),
+            "section" | "refsection" | "qandadiv" => self.nested_section(element, false),
             "simplesect" => self.nested_section(element, true),
             "bridgehead" => {
                 let title = trimmed(self.content_inlines(element));
@@ -343,7 +453,7 @@ impl DocBook<'_> {
                 } else {
                     "See also "
                 }));
-                inlines.extend(self.content_inlines(element));
+                inlines.extend(trimmed(self.content_inlines(element)));
                 inlines.push(Inline::Str(".".into()));
                 vec![Block::Para(inlines.0)]
             }
@@ -351,10 +461,7 @@ impl DocBook<'_> {
                 let entries = element
                     .named("glossentry")
                     .map(|entry| {
-                        let term = entry
-                            .child("glossterm")
-                            .map(|term| trimmed(self.content_inlines(term)))
-                            .unwrap_or_default();
+                        let term = self.terms(entry, "glossterm");
                         let definitions = entry
                             .named("glossdef")
                             .map(|definition| self.content_blocks(definition))
@@ -429,19 +536,24 @@ impl DocBook<'_> {
                     .collect();
                 vec![Block::LineBlock(lines)]
             }
-            "article" | "book" | "set" => {
+            "article" | "book" => {
                 self.is_book |= name == "book";
-                // Fields inside an info element take precedence.
-                for info in [false, true] {
+                if std::mem::replace(&mut self.at_root, false) {
                     for child in element.elements() {
-                        if is_metadata(&child.name) == info {
-                            self.metadata_field(child);
-                        }
+                        self.metadata_field(child);
+                    }
+                }
+                // Fields inside an information element take precedence.
+                for information in element
+                    .elements()
+                    .filter(|child| is_document_information(&child.name))
+                {
+                    for child in information.elements() {
+                        self.metadata_field(child);
                     }
                 }
                 self.content_blocks(element)
             }
-            _ if is_metadata(name) => Vec::new(),
             _ => self.content_blocks(element),
         }
     }
@@ -474,7 +586,7 @@ impl DocBook<'_> {
 
     fn title_division(&mut self, title: Option<&Element>) -> Block {
         let content = title
-            .map(|title| self.content_inlines(title))
+            .map(|title| trimmed(self.content_inlines(title)))
             .filter(|title| !title.is_empty())
             .map(|title| vec![Block::Plain(title)])
             .unwrap_or_default();
@@ -492,7 +604,7 @@ impl DocBook<'_> {
         always_titled: bool,
     ) -> Vec<Block> {
         let mut blocks = Vec::new();
-        let title = title_element(element);
+        let title = element.child("title");
         if title.is_some() || always_titled {
             blocks.push(self.title_division(title));
         }
@@ -505,7 +617,7 @@ impl DocBook<'_> {
         match element.child("title") {
             Some(title) => {
                 let title = self.title_division(Some(title));
-                vec![Block::Div(Attr::empty(), vec![title, block])]
+                vec![Block::Div(identifier_attr(element), vec![title, block])]
             }
             None => vec![block],
         }
@@ -513,9 +625,7 @@ impl DocBook<'_> {
 
     fn quotation(&mut self, element: &Element) -> Vec<Block> {
         let mut blocks = self.content_blocks(element);
-        if element.name == "blockquote"
-            && let Some(attribution) = element.child("attribution")
-        {
+        if let Some(attribution) = element.child("attribution") {
             let mut inlines = Inlines::from(vec![Inline::Str("— ".into())]);
             inlines.extend(self.content_inlines(attribution));
             blocks.push(Block::Para(inlines.0));
@@ -528,24 +638,15 @@ impl DocBook<'_> {
         }
     }
 
-    fn section(&mut self, element: &Element, position: i64) -> Vec<Block> {
-        let level = if self.is_book { position + 1 } else { position };
-        let shown = if position == 0 { 1 } else { level };
-        self.section_at(element, level, shown, false)
-    }
-
     fn nested_section(&mut self, element: &Element, unnumbered: bool) -> Vec<Block> {
-        let level = self.level + 1;
-        self.section_at(element, level, level, unnumbered)
+        self.section_at(element, self.level + 1, unnumbered)
     }
 
-    fn section_at(
-        &mut self,
-        element: &Element,
-        level: i64,
-        shown: i64,
-        unnumbered: bool,
-    ) -> Vec<Block> {
+    fn section(&mut self, element: &Element, level: i64) -> Vec<Block> {
+        self.section_at(element, level, false)
+    }
+
+    fn section_at(&mut self, element: &Element, level: i64, unnumbered: bool) -> Vec<Block> {
         let title = title_element(element)
             .map(|title| trimmed(self.content_inlines(title)))
             .unwrap_or_default();
@@ -553,10 +654,16 @@ impl DocBook<'_> {
         if unnumbered {
             attr.classes.push("unnumbered".into());
         }
-        let outer = std::mem::replace(&mut self.level, level);
+        let shown = if level == 0 {
+            1
+        } else {
+            level + i64::from(self.is_book)
+        };
+        self.level = level;
         let mut blocks = vec![Block::Header(shown, attr, title)];
         blocks.extend(self.content_blocks(element));
-        self.level = outer;
+        // As in Pandoc, not the level before when a section skips levels.
+        self.level = level - 1;
         blocks
     }
 
@@ -579,7 +686,7 @@ impl DocBook<'_> {
     }
 
     fn items(&mut self, element: &Element, name: &str) -> Vec<Vec<Block>> {
-        let compact = element.value("spacing") == "compact";
+        let compact = name == "listitem" && element.value("spacing") == "compact";
         element
             .named(name)
             .map(|item| {
@@ -596,25 +703,32 @@ impl DocBook<'_> {
             .collect()
     }
 
-    fn definition(&mut self, entry: &Element) -> (Vec<Inline>, Vec<Vec<Block>>) {
-        let mut term = Inlines::default();
-        for (index, element) in entry.named("term").enumerate() {
+    fn terms(&mut self, entry: &Element, name: &str) -> Vec<Inline> {
+        let mut terms = Inlines::default();
+        for (index, term) in entry.named(name).enumerate() {
             if index > 0 {
-                term.push(Inline::Str("; ".into()));
+                terms.push(Inline::Str("; ".into()));
             }
-            term.extend(trimmed(self.content_inlines(element)));
+            terms.extend(trimmed(self.content_inlines(term)));
         }
+        terms.0
+    }
+
+    fn definition(&mut self, entry: &Element) -> (Vec<Inline>, Vec<Vec<Block>>) {
+        let term = self.terms(entry, "term");
         let definitions = entry
             .named("listitem")
             .map(|item| self.content_blocks(item))
             .collect();
-        (term.0, definitions)
+        (term, definitions)
     }
 
     fn figure(&mut self, element: &Element) -> Block {
         let caption = element
             .child("title")
-            .map(|title| vec![Block::Plain(trimmed(self.content_inlines(title)))])
+            .map(|title| trimmed(self.content_inlines(title)))
+            .filter(|title| !title.is_empty())
+            .map(|title| vec![Block::Plain(title)])
             .unwrap_or_default();
         let mut content = self.content_blocks(element);
         if let [Block::Para(inlines)] = content.as_mut_slice()
@@ -633,11 +747,11 @@ impl DocBook<'_> {
     }
 
     fn image(&mut self, element: &Element) -> Inline {
-        let object = element.child("imageobject");
+        let object = element.descendant("imageobject");
         let data = object.and_then(|object| object.descendant("imagedata"));
         let title = object
-            .and_then(|object| object.child("objectinfo").or_else(|| object.child("info")))
-            .and_then(|info| info.child("title"))
+            .and_then(|object| object.child("objectinfo"))
+            .and_then(|information| information.child("title"))
             .map(Element::text)
             .unwrap_or_default();
         let mut attr = Attr::empty();
@@ -656,53 +770,37 @@ impl DocBook<'_> {
             }
             url = data.value("fileref").to_owned();
         }
-        let description = element.child("alt").or_else(|| {
-            let text = element.child("textobject")?;
-            text.child("phrase").or(Some(text))
-        });
-        let alternate = match description {
-            Some(text) if text.name == "textobject" => {
-                let blocks = self.content_blocks(text);
-                crate::xml_doc::blocks_to_inlines(&blocks)
-            }
-            Some(text) => trimmed(self.content_inlines(text)),
-            None => Vec::new(),
-        };
+        let alternate = element
+            .elements()
+            .find(|child| matches!(child.name.as_str(), "alt" | "textobject" | "caption"))
+            .map(|description| trimmed(self.content_inlines(description)))
+            .unwrap_or_default();
         Inline::Image(attr, alternate, Target { url, title })
     }
 
+    /// Lines of text. Line ends inside formatted text stay line breaks.
     fn lines(&mut self, element: &Element) -> Vec<Vec<Inline>> {
-        let mut lines: Vec<Vec<Inline>> = Vec::new();
-        for child in &element.children {
-            match child {
-                Content::Text(text) => {
-                    for (index, piece) in text.split('\n').enumerate() {
-                        if index > 0 || lines.is_empty() {
-                            lines.push(Vec::new());
-                        }
-                        if let Some(line) = lines.last_mut() {
-                            line.push(Inline::Str(piece.replace(' ', "\u{a0}")));
-                        }
-                    }
-                }
-                Content::Element(_) => {
-                    let inlines = self.inline(child);
-                    if lines.is_empty() {
-                        lines.push(Vec::new());
-                    }
-                    if let Some(line) = lines.last_mut() {
-                        line.extend(inlines);
-                    }
-                }
+        let outer = std::mem::replace(&mut self.verbatim, true);
+        let inlines = self.content_inlines(element);
+        self.verbatim = outer;
+        let mut lines = vec![Vec::new()];
+        for inline in inlines {
+            match (inline, lines.last_mut()) {
+                (Inline::LineBreak, _) => lines.push(Vec::new()),
+                (inline, Some(line)) => line.push(inline),
+                (_, None) => {}
             }
         }
         lines
     }
 
     fn table(&mut self, element: &Element) -> Vec<Block> {
-        let caption = title_element(element)
-            .or_else(|| element.child("caption"))
-            .map(|title| vec![Block::Plain(trimmed(self.content_inlines(title)))])
+        let caption = element
+            .elements()
+            .find(|child| matches!(child.name.as_str(), "title" | "caption"))
+            .map(|title| trimmed(self.content_inlines(title)))
+            .filter(|title| !title.is_empty())
+            .map(|title| vec![Block::Plain(title)])
             .unwrap_or_default();
         let group = element.child("tgroup").unwrap_or(element);
         let column_elements: Vec<&Element> = if group.name == "tgroup" {
@@ -721,24 +819,25 @@ impl DocBook<'_> {
             .unwrap_or_default();
         let body = group.child("tbody").unwrap_or(group);
         let body_rows = self.rows(body, &names);
-        let columns = if column_elements.is_empty() {
-            head_rows
-                .iter()
-                .chain(&body_rows)
-                .map(|row| row.cells.len())
-                .max()
-                .unwrap_or(0)
-        } else {
-            column_elements.len()
+        let widest_row = head_rows
+            .iter()
+            .chain(&body_rows)
+            .map(|row| row.cells.len())
+            .max()
+            .unwrap_or(0);
+        let widths: Option<Vec<f64>> = column_elements
+            .iter()
+            .map(|column| leading_number(column.attribute("colwidth")?))
+            .collect();
+        let columns = match &widths {
+            Some(widths) if !widths.is_empty() => widths.len(),
+            _ if column_elements.is_empty() => widest_row,
+            _ => widest_row.min(column_elements.len()),
         };
         if columns.saturating_mul(head_rows.len() + body_rows.len()) > MAX_TABLE_CELLS {
             self.error = Some(format!("table grid exceeds {MAX_TABLE_CELLS} cells"));
             return Vec::new();
         }
-        let widths: Option<Vec<f64>> = column_elements
-            .iter()
-            .map(|column| leading_number(column.attribute("colwidth")?))
-            .collect();
         let total: f64 = widths.iter().flatten().sum();
         let specs = (0..columns)
             .map(|index| ColumnSpec {
@@ -752,8 +851,20 @@ impl DocBook<'_> {
                     .map(|width| width / total),
             })
             .collect();
+        let mut attr = Attr {
+            classes: element
+                .value("class")
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+            ..identifier_attr(element)
+        };
+        if let Some(style) = element.attribute("tabstyle") {
+            attr.key_values
+                .push(("custom-style".into(), style.to_owned()));
+        }
         vec![Block::Table(Box::new(Table {
-            attr: identifier_attr(element),
+            attr,
             caption: Caption {
                 short: None,
                 long: caption,
@@ -833,25 +944,26 @@ impl DocBook<'_> {
 
     fn inline(&mut self, content: &Content) -> Vec<Inline> {
         let element = match content {
+            Content::Text(text) if self.verbatim => return verbatim_words(text),
             Content::Text(text) => return words(text),
             Content::Element(element) => element,
         };
         let mut inlines = self.element_inlines(element);
-        let kept: Vec<_> = kept_attributes(element)
-            .into_iter()
-            .filter(|_| element.name != "emphasis")
-            .collect();
-        if !kept.is_empty() {
-            for inline in &mut inlines {
-                match inline {
-                    Inline::Code(attr, _)
-                    | Inline::Link(attr, _, _)
-                    | Inline::Image(attr, _, _)
-                    | Inline::Span(attr, _) => attr.key_values.extend_from_slice(&kept),
-                    other => {
-                        let inner = std::mem::replace(other, Inline::Space);
-                        *other = Inline::Span(wrapper(&kept), vec![inner]);
-                    }
+        if element.name == "emphasis" {
+            return inlines;
+        }
+        let Some(role) = element.attribute("role") else {
+            return inlines;
+        };
+        for inline in &mut inlines {
+            match inline {
+                Inline::Code(attr, _)
+                | Inline::Link(attr, _, _)
+                | Inline::Image(attr, _, _)
+                | Inline::Span(attr, _) => add_role(attr, role),
+                other => {
+                    let inner = std::mem::replace(other, Inline::Space);
+                    *other = Inline::Span(wrapper(role), vec![inner]);
                 }
             }
         }
@@ -886,13 +998,12 @@ impl DocBook<'_> {
                 }
             }
             "indexterm" => {
-                let mut attr = Attr {
-                    classes: vec!["indexterm".into()],
-                    ..identifier_attr(element)
-                };
-                for name in ["see", "seealso"] {
-                    if let Some(value) = element.child(name) {
-                        attr.key_values.push((name.into(), value.text()));
+                let mut attr = class_attr(element, "indexterm");
+                attr.classes
+                    .extend(element.value("role").split_whitespace().map(str::to_owned));
+                for name in ["role", "significance", "startref", "scope", "class"] {
+                    if let Some(value) = element.attribute(name) {
+                        attr.key_values.push((name.into(), value.to_owned()));
                     }
                 }
                 vec![Inline::Span(attr, Vec::new())]
@@ -901,7 +1012,7 @@ impl DocBook<'_> {
             "inlineequation" => self.equations(element, MathType::InlineMath),
             "subscript" => vec![Inline::Subscript(self.content_inlines(element))],
             "superscript" => vec![Inline::Superscript(self.content_inlines(element))],
-            "inlinemediaobject" | "mediaobject" => vec![self.image(element)],
+            "inlinemediaobject" => vec![self.image(element)],
             "quote" => {
                 let kind = self.quote;
                 self.quote = match kind {
@@ -925,9 +1036,8 @@ impl DocBook<'_> {
             "segmentedlist" => self.segmented_list(element),
             "classname" | "code" | "command" | "computeroutput" | "constant" | "envar"
             | "filename" | "function" | "literal" | "markup" | "option" | "parameter"
-            | "prompt" | "symbol" | "systemitem" | "type" | "userinput" | "varname"
-            | "cmdsynopsis" => {
-                let mut attr = Attr::empty();
+            | "prompt" | "symbol" | "systemitem" | "type" | "userinput" | "varname" => {
+                let mut attr = identifier_attr(element);
                 if let Some(language) = element.attribute("language") {
                     attr.classes.push(language.to_owned());
                 }
@@ -935,20 +1045,44 @@ impl DocBook<'_> {
                 let words: Vec<&str> = text.split_whitespace().collect();
                 vec![Inline::Code(attr, words.join(" "))]
             }
-            "keycombo" => class_span("keycombo", self.joined(element, &words("+"))),
-            "menuchoice" => class_span("menuchoice", self.joined(element, &words(" > "))),
+            "keycombo" => class_span("keycombo", self.joined(&element.children, &words("+"))),
+            "menuchoice" => {
+                let choices = element.children.iter().filter(|child| {
+                    matches!(child, Content::Element(choice) if matches!(
+                        choice.name.as_str(),
+                        "guimenu" | "guisubmenu" | "guimenuitem"
+                    ))
+                });
+                class_span("menuchoice", self.joined(choices, &words(" > ")))
+            }
+            "keycap" => vec![Inline::Str(element.own_text())],
+            "varargs" => vec![Inline::Code(Attr::empty(), "(...)".into())],
+            "affiliation" => Vec::new(),
+            "citerefentry" => {
+                let part = |name: &str| element.child(name).map(Element::own_text);
+                let mut text = part("refentrytitle").unwrap_or_default();
+                if let Some(volume) = part("manvolnum") {
+                    text.push_str(&format!("({volume})"));
+                }
+                let attr = Attr {
+                    classes: vec!["citerefentry".into()],
+                    ..Attr::empty()
+                };
+                vec![Inline::Code(attr, text)]
+            }
             "xref" => vec![self.cross_reference(element)],
             "email" => {
-                let address = element.text();
+                let address = element.own_text();
                 vec![link(
                     Attr::empty(),
-                    words(&address),
+                    vec![Inline::Str(address.clone())],
                     format!("mailto:{address}"),
                 )]
             }
             "uri" => {
-                let address = element.text();
-                vec![link(Attr::empty(), words(&address), address)]
+                let address = element.own_text();
+                let content = vec![Inline::Str(address.clone())];
+                vec![link(Attr::empty(), content, address)]
             }
             "ulink" => {
                 let content = self.content_inlines(element);
@@ -973,7 +1107,7 @@ impl DocBook<'_> {
                         .split_whitespace()
                         .map(str::to_owned)
                         .collect(),
-                    ..Attr::empty()
+                    ..identifier_attr(element)
                 };
                 vec![link(attr, content, url)]
             }
@@ -990,9 +1124,7 @@ impl DocBook<'_> {
                 }]
             }
             "footnote" => vec![Inline::Note(self.content_blocks(element))],
-            "title" | "titleabbrev" | "footnoteref" | "co" | "coref" | "graphic" | "info" => {
-                Vec::new()
-            }
+            "title" => Vec::new(),
             "replaceable" => self.bracketed(element, "<", ">"),
             "optional" => self.bracketed(element, "[", "]"),
             _ => self.content_inlines(element),
@@ -1001,25 +1133,22 @@ impl DocBook<'_> {
 
     fn bracketed(&mut self, element: &Element, open: &str, close: &str) -> Vec<Inline> {
         let mut inlines = Inlines::from(vec![Inline::Str(open.into())]);
-        inlines.extend(self.content_inlines(element));
+        inlines.extend(trimmed(self.content_inlines(element)));
         inlines.push(Inline::Str(close.into()));
         inlines.0
     }
 
-    /// The child elements with a separator between them.
-    fn joined(&mut self, element: &Element, separator: &[Inline]) -> Vec<Inline> {
+    fn joined<'c>(
+        &mut self,
+        parts: impl IntoIterator<Item = &'c Content>,
+        separator: &[Inline],
+    ) -> Vec<Inline> {
         let mut inlines = Inlines::default();
-        for (index, child) in element.children.iter().enumerate() {
-            if let Content::Text(text) = child
-                && text.trim().is_empty()
-            {
-                continue;
-            }
-            if index > 0 && !inlines.0.is_empty() {
+        for (index, part) in parts.into_iter().enumerate() {
+            if index > 0 {
                 inlines.extend(separator.to_vec());
             }
-            let content = self.inline(child);
-            inlines.extend(content);
+            inlines.extend(self.inline(part));
         }
         inlines.0
     }
@@ -1027,19 +1156,24 @@ impl DocBook<'_> {
     fn segmented_list(&mut self, element: &Element) -> Vec<Inline> {
         let mut inlines = Inlines::from(vec![Inline::LineBreak]);
         if let Some(title) = element.child("title") {
-            inlines.push(Inline::Strong(self.content_inlines(title)));
-            inlines.push(Inline::LineBreak);
+            let title = trimmed(self.content_inlines(title));
+            if !title.is_empty() {
+                inlines.push(Inline::Strong(title));
+                inlines.push(Inline::LineBreak);
+            }
         }
         let titles: Vec<Vec<Inline>> = element
             .named("segtitle")
-            .map(|title| self.content_inlines(title))
+            .map(|title| {
+                let mut title = Inlines::from(trimmed(self.content_inlines(title)));
+                title.push(Inline::Str(":".into()));
+                title.0
+            })
             .collect();
         for item in element.named("seglistitem") {
-            for (index, segment) in item.named("seg").enumerate() {
-                if let Some(title) = titles.get(index) {
-                    inlines.push(Inline::Strong(title.clone()));
-                    inlines.extend(words(": "));
-                }
+            for (title, segment) in titles.iter().zip(item.named("seg")) {
+                inlines.push(Inline::Strong(title.clone()));
+                inlines.push(Inline::Space);
                 inlines.extend(self.content_inlines(segment));
                 inlines.push(Inline::LineBreak);
             }
@@ -1062,30 +1196,27 @@ impl DocBook<'_> {
     }
 
     fn metadata_field(&mut self, element: &Element) {
-        let value = match element.name.as_str() {
-            "title" | "subtitle" | "date" | "releaseinfo" | "address" => {
-                MetaValue::Inlines(trimmed(self.content_inlines(element)))
+        let field = element.name.as_str();
+        let (field, value) = match field {
+            "title" | "subtitle" | "date" | "releaseinfo" | "address" | "copyright"
+            | "abstract" => {
+                let has_blocks = element.elements().any(|child| is_block(&child.name));
+                let value = if has_blocks {
+                    MetaValue::Blocks(self.content_blocks(element))
+                } else {
+                    MetaValue::Inlines(trimmed(self.content_inlines(element)))
+                };
+                (field, value)
             }
-            "copyright" => MetaValue::Inlines(trimmed(self.content_inlines(element))),
-            "author" => MetaValue::Inlines(self.author(element)),
-            "authorgroup" => MetaValue::List(
-                element
+            "author" => (field, MetaValue::Inlines(self.author(element))),
+            "authorgroup" => {
+                let authors = element
                     .named("author")
                     .map(|author| MetaValue::Inlines(self.author(author)))
-                    .collect(),
-            ),
-            "abstract" => MetaValue::Blocks(self.content_blocks(element)),
-            name if is_metadata(name) => {
-                for child in element.elements() {
-                    self.metadata_field(child);
-                }
-                return;
+                    .collect();
+                ("author", MetaValue::List(authors))
             }
             _ => return,
-        };
-        let field = match element.name.as_str() {
-            "authorgroup" => "author",
-            name => name,
         };
         self.metadata.insert(field.to_owned(), value);
     }
@@ -1099,8 +1230,20 @@ impl DocBook<'_> {
             }
             inlines.extend(trimmed(self.content_inlines(element)));
         }
-        inlines.0
+        trimmed(inlines.0)
     }
+}
+
+/// Text whose spaces do not break and whose line ends do.
+fn verbatim_words(text: &str) -> Vec<Inline> {
+    let mut inlines = Vec::new();
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            inlines.push(Inline::LineBreak);
+        }
+        inlines.push(Inline::Str(line.replace(' ', "\u{a0}")));
+    }
+    inlines
 }
 
 /// Text that stands for an element in references to it.

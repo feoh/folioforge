@@ -237,7 +237,7 @@ fn docbook_table_columns_come_from_cells_not_the_declared_count() {
 fn docbook_bounds_the_filled_table_grid() {
     let xml = format!(
         "<article><informaltable><tgroup>{}<tbody>{}</tbody></tgroup></informaltable></article>",
-        "<colspec/>".repeat(3_000),
+        "<colspec colwidth=\"1*\"/>".repeat(3_000),
         "<row/>".repeat(3_000)
     );
     let error = read_xml(xml.as_bytes()).unwrap_err();

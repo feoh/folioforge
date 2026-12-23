@@ -116,30 +116,38 @@ impl Element {
             .collect()
     }
 
-    /// The element's children as markup.
+    /// The element's own text as it is and its child elements as markup.
     pub(crate) fn inner_markup(&self) -> String {
         let mut markup = String::new();
-        self.write_children(&mut markup);
+        for child in &self.children {
+            match child {
+                Content::Text(text) => markup.push_str(text),
+                Content::Element(element) => element.write_markup(&mut markup),
+            }
+        }
         markup
     }
 
-    fn write_children(&self, markup: &mut String) {
+    fn write_markup(&self, markup: &mut String) {
+        let name = self.qualified_name();
+        markup.push('<');
+        markup.push_str(&name);
+        for (name, value) in &self.attributes {
+            let name = name.rsplit(':').next().unwrap_or(name);
+            markup.push_str(&format!(" {name}=\"{}\"", crate::xml_doc::escape(value)));
+        }
+        if self.children.is_empty() {
+            markup.push_str(" />");
+            return;
+        }
+        markup.push('>');
         for child in &self.children {
             match child {
                 Content::Text(text) => markup.push_str(&crate::xml_doc::escape(text)),
-                Content::Element(element) => {
-                    let name = element.qualified_name();
-                    markup.push('<');
-                    markup.push_str(&name);
-                    for (name, value) in &element.attributes {
-                        markup.push_str(&format!(" {name}=\"{}\"", crate::xml_doc::escape(value)));
-                    }
-                    markup.push('>');
-                    element.write_children(markup);
-                    markup.push_str(&format!("</{name}>"));
-                }
+                Content::Element(element) => element.write_markup(markup),
             }
         }
+        markup.push_str(&format!("</{name}>"));
     }
 
     pub(crate) fn qualified_name(&self) -> String {
