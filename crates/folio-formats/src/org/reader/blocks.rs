@@ -283,6 +283,14 @@ impl State {
                 }
                 ends.pop()
             });
+            // Nor does a line that a line break runs into.
+            let is_text = !interrupts(lines[at]) || item_start(lines[at]).is_some();
+            if is_text
+                && lines[at].trim_end().ends_with("\\\\")
+                && let Some(next) = lines.get(at + 1)
+            {
+                self.shielded.insert(next.as_ptr() as usize);
+            }
             if let Some(end) = end {
                 for line in &lines[at + 1..end] {
                     self.shielded.insert(line.as_ptr() as usize);

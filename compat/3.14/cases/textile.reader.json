@@ -6,12 +6,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/attributed-heading.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/attributed-heading.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "attributed-heading",
-      "auto-identifiers",
-      "block-attributes"
-    ],
+    "feature_ids": ["textile-reader", "attributed-heading", "auto-identifiers", "block-attributes"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -23,12 +18,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/literal-asterisks.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/literal-asterisks.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "literal-asterisks",
-      "inline-delimiters",
-      "escapes"
-    ],
+    "feature_ids": ["textile-reader", "literal-asterisks", "inline-delimiters", "escapes"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -40,12 +30,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/nested-list.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/nested-list.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "nested-list",
-      "numbered-list-start",
-      "definition-list"
-    ],
+    "feature_ids": ["textile-reader", "nested-list", "numbered-list-start", "definition-list"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -57,12 +42,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/image-link.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/image-link.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "image-link",
-      "image-attributes",
-      "reference-links"
-    ],
+    "feature_ids": ["textile-reader", "image-link", "image-attributes", "reference-links"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -74,12 +54,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/escaped-table.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/escaped-table.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "escaped-table-text",
-      "table-caption",
-      "table-alignment"
-    ],
+    "feature_ids": ["textile-reader", "escaped-table-text", "table-caption", "table-alignment"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -91,10 +66,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/empty.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/empty.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "empty-input"
-    ],
+    "feature_ids": ["textile-reader", "empty-input"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -106,10 +78,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/minimal.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/minimal.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "minimal-document"
-    ],
+    "feature_ids": ["textile-reader", "minimal-document"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -121,11 +90,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/truncated.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/truncated.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "truncated-markup",
-      "ambiguous-recovery"
-    ],
+    "feature_ids": ["textile-reader", "truncated-markup", "ambiguous-recovery"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -137,16 +102,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/community-garden.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/community-garden.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "headings",
-      "tables",
-      "lists",
-      "notes",
-      "links",
-      "images",
-      "smart-punctuation"
-    ],
+    "feature_ids": ["textile-reader", "headings", "tables", "lists", "notes", "links", "images", "smart-punctuation"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -158,12 +114,7 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/extensions.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/extensions.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "smart",
-      "old_dashes",
-      "auto_identifiers"
-    ],
+    "feature_ids": ["textile-reader", "smart", "old_dashes", "auto_identifiers"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -175,14 +126,9 @@
     "input": "crates/folio-formats/tests/compat/textile/reader/unclosed-tt.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/empty.expected.json",
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "unclosed-inline-code"
-    ],
+    "feature_ids": ["textile-reader", "unclosed-inline-code"],
     "expected_exit": 64,
-    "expected_errors": [
-      "unexpected"
-    ],
+    "expected_errors": ["unexpected"],
     "expected_warnings": []
   },
   {
@@ -191,16 +137,9 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/textile/reader/tabs.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/tabs-stop-2.expected.json",
-    "writer_options": [
-      "--tab-stop=2"
-    ],
+    "writer_options": ["--tab-stop=2"],
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "conversion-options",
-      "tab-stop",
-      "narrow-width"
-    ],
+    "feature_ids": ["textile-reader", "conversion-options", "tab-stop", "narrow-width"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -211,16 +150,9 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/textile/reader/tabs.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/tabs-stop-8.expected.json",
-    "writer_options": [
-      "--tab-stop=8"
-    ],
+    "writer_options": ["--tab-stop=8"],
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "conversion-options",
-      "tab-stop",
-      "wide-width"
-    ],
+    "feature_ids": ["textile-reader", "conversion-options", "tab-stop", "wide-width"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -231,15 +163,9 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/textile/reader/tabs.textile",
     "json_document": "crates/folio-formats/tests/compat/textile/reader/tabs-preserve.expected.json",
-    "writer_options": [
-      "--preserve-tabs"
-    ],
+    "writer_options": ["--preserve-tabs"],
     "compare_as": "json",
-    "feature_ids": [
-      "textile-reader",
-      "conversion-options",
-      "preserve-tabs"
-    ],
+    "feature_ids": ["textile-reader", "conversion-options", "preserve-tabs"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
