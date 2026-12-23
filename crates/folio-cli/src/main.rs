@@ -1813,7 +1813,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         }
     };
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
-    from.1.standalone = cli.standalone;
+    // A package is always a whole document, so its metadata is read too.
+    let is_package = matches!(
+        to.0.as_str(),
+        "docx" | "odt" | "pptx" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+    );
+    from.1.standalone = cli.standalone || is_package;
     from.1.preserve_tabs = cli.preserve_tabs.unwrap_or(false);
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
