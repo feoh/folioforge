@@ -528,7 +528,11 @@ impl Placer<'_> {
             drop_final_period(&mut body);
         }
         let mut content = author;
-        if !content.is_empty() && !body.is_empty() {
+        if body.is_empty() {
+            content.push(Inline::Span(Attr::empty(), Vec::new()));
+            return content;
+        }
+        if !content.is_empty() {
             if output::first_character(&body) != Some('(') {
                 content.push(Inline::Str(",".into()));
             }
@@ -576,10 +580,8 @@ impl Visitor for Placer<'_> {
             Place::Text => {
                 let RenderedCitation { author, mut body } = rendered;
                 let mut content = author;
-                if !body.is_empty() || !content.is_empty() {
-                    text_case::capitalize_first(&mut body);
-                    content.push(Inline::Note(vec![Block::Para(body)]));
-                }
+                text_case::capitalize_first(&mut body);
+                content.push(Inline::Note(vec![Block::Para(body)]));
                 content
             }
         };

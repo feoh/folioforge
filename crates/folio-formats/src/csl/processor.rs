@@ -78,7 +78,10 @@ struct Piece<'i> {
     year: String,
     /// The people that the citation names, and whether it leaves some out.
     people: (Vec<usize>, bool),
+    /// The citation number, if the citation shows it.
     number: Option<usize>,
+    /// Whether the style shows nothing at all for the item.
+    unprinted: bool,
 }
 
 impl Piece<'_> {
@@ -263,7 +266,9 @@ impl<'a> Processor<'a> {
                     self.warnings.extend(named.warnings);
                     let ids = named.people.iter().map(|person| person.identity.id);
                     people = (ids.collect(), named.truncated);
-                    (node, Some(self.entries[entry].number))
+                    let number = node.find(Tag::CitationNumber);
+                    let number = number.map(|_| self.entries[entry].number);
+                    (node, number)
                 }
                 None => {
                     keys.push(vec![None; self.style.citation.sort.len()].into());
@@ -276,6 +281,7 @@ impl<'a> Processor<'a> {
                 names: node.find(Tag::Names).map(plain),
                 year: String::new(),
                 people,
+                unprinted: node.is_empty(),
                 node,
                 number,
             });
@@ -294,9 +300,12 @@ impl<'a> Processor<'a> {
                         // "Ibid." names nobody, but the text still does.
                         Some(entry) if names.is_empty() => {
                             piece.node = whole.clone();
-                            let first = Cite::default();
-                            let mut first = self.evaluate_citation(entry, &first, None)?.0;
-                            first.take(Tag::Names).unwrap_or_default()
+                            let later = Cite {
+                                position: Position::Subsequent,
+                                ..piece.item.cite.clone()
+                            };
+                            let mut later = self.evaluate_citation(entry, &later, None)?.0;
+                            later.take(Tag::Names).unwrap_or_default()
                         }
                         _ => names,
                     };
@@ -329,6 +338,7 @@ impl<'a> Processor<'a> {
                 year: String::new(),
                 people: pieces[0].people.clone(),
                 number: None,
+                unprinted: false,
             };
             let mut name_keys = keys[0].to_vec();
             name_keys
@@ -349,26 +359,26 @@ impl<'a> Processor<'a> {
                 author.clear();
             }
         }
-        for chunk in &mut chunks {
-            chunk.retain(|piece| self.link_citations || !piece.is_blank());
-        }
-        chunks.retain(|chunk| !chunk.is_empty());
-        if author.is_empty() && chunks.iter().flatten().all(|piece| piece.node.is_empty()) {
+        if author.is_empty() && chunks.iter().flatten().all(|piece| piece.unprinted) {
             let ids = items
                 .iter()
                 .map(|item| item.id.as_str())
                 .collect::<Vec<_>>();
             self.warnings
                 .push(format!("Citation with no printed form: {}", ids.join(",")));
-            return Ok(RenderedCitation {
-                author,
-                body: Vec::new(),
-            });
         }
+        for chunk in &mut chunks {
+            chunk.retain(|piece| !piece.is_blank() || (self.link_citations && !piece.unprinted));
+        }
+        chunks.retain(|chunk| !chunk.is_empty());
         let mut body = Vec::new();
+        // The author is an item of its own to collapsed citation numbers.
+        let mut apart = !author.is_empty()
+            && self.style.citation_options.collapse == Some(Collapse::CitationNumber);
         for chunk in chunks {
             let chunk = self.join_pieces(chunk);
-            if !body.is_empty() && !chunk.is_empty() {
+            if (apart || !body.is_empty()) && !chunk.is_empty() {
+                apart = false;
                 append(
                     &mut body,
                     output::style_text(&self.style.citation.format.delimiter),
@@ -575,8 +585,8 @@ impl<'a> Processor<'a> {
     }
 
     fn linked(&self, piece: &Piece<'_>, inlines: Vec<Inline>) -> Vec<Inline> {
-        // A citation without output still links to its reference.
-        if self.link_citations {
+        // A citation whose names are left out still links to its reference.
+        if self.link_citations && !piece.unprinted {
             vec![link(&format!("#ref-{}", piece.item.id), inlines)]
         } else {
             inlines
@@ -592,7 +602,7 @@ impl<'a> Processor<'a> {
         }
         let core = self.linked(piece, core);
         let mut output = piece.item.prefix.clone();
-        if !output.is_empty() && !core.is_empty() {
+        if !output.is_empty() {
             append(&mut output, vec![Inline::Space]);
         }
         append(&mut output, core);
@@ -759,9 +769,13 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
 /// The end of a run of consecutive citation numbers.
 fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
     let mut end = start;
+    let in_range = |piece: &Piece<'_>| {
+        let more = [Tag::Names, Tag::Year, Tag::Locator];
+        !piece.is_affixed() && more.iter().all(|tag| piece.node.find(*tag).is_none())
+    };
     while end + 1 < pieces.len()
-        && pieces[end].is_plain()
-        && pieces[end + 1].is_plain()
+        && in_range(&pieces[end])
+        && in_range(&pieces[end + 1])
         && pieces[end]
             .number
             .zip(pieces[end + 1].number)
