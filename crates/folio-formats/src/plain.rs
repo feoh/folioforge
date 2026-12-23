@@ -137,6 +137,9 @@ fn title_block(variables: &TemplateContext) -> Doc {
 }
 
 impl template::FragmentWriter for Renderer<'_> {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         Ok(Renderer::inlines(self, inlines))
     }

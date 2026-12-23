@@ -359,6 +359,7 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
+        let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
         let mut head = self.rows(table, &table.head.rows);
         if table
             .head
@@ -406,9 +407,9 @@ impl State<'_> {
         }
         lines.extend(body.iter().map(row_line));
         let mut whole = vcat(lines);
-        if !table.caption.long.is_empty() {
+        if let Some(caption) = caption {
             whole.push(cr());
-            whole.push(self.caption(&table.caption.long));
+            whole.push(caption);
         }
         cat![whole, blankline()]
     }

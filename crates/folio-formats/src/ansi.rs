@@ -115,6 +115,9 @@ fn without_markers(json: &str) -> String {
 
 /// Metadata laid out with its style markers still in place.
 impl template::FragmentWriter for Renderer<'_> {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
     fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
         Ok(Renderer::inlines(self, inlines).into())
     }

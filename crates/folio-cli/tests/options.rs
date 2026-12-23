@@ -318,3 +318,26 @@ fn templates_come_from_the_data_directory_of_the_user() {
     assert_eq!(run(&["-s", "-t", "html", "--data-dir=own"]), "own\n");
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn table_columns_are_measured_against_the_line_width() {
+    let home = temp_path("line-width");
+    fs::create_dir_all(&home).unwrap();
+    let table = "+---+-----+\n| a | b   |\n+---+-----+\n";
+    for name in ["in.md", "in.rst"] {
+        fs::write(home.join(name), table).unwrap();
+        for (columns, width) in [("20", "50%"), ("50", "20%")] {
+            let output = isolated_command(&home)
+                .current_dir(&home)
+                .args(["-t", "html", "--columns", columns, name])
+                .output()
+                .unwrap();
+            let html = String::from_utf8(output.stdout).unwrap();
+            assert!(
+                html.contains(&format!("style=\"width:{width};\"")),
+                "{html}"
+            );
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}

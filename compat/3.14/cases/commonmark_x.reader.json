@@ -264,5 +264,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-reader-even-dashes",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/even-dashes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/even-dashes.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "commonmark_x-reader-even-dashes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

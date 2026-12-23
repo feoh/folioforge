@@ -11,3 +11,5 @@ Nothing here comes from Pandoc's tests.
 `line-ends-of-the-source.json`, `lists-in-definitions.json`, `notes-before-headings.json`, `fragile-captions.json` and `wrapped-block-attributes.json` were made the same way.
 
 `computed-variables.json`, `control-characters.json` and `computed.template` were written for Folioforge. They cover variables that writers set and control characters in metadata.
+
+`repeated-citeproc.json`, `table-caption-notes.json` and `space-before-dropped-markup.json` were made the same way.

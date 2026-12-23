@@ -1,6 +1,6 @@
 //! Values that templates are filled in with.
 
-use crate::layout::{self, Doc};
+use crate::layout::{self, Doc, Node};
 use crate::registry::FormatError;
 use folio_core::model::{Block, Inline, MetaValue};
 use std::collections::BTreeMap;
@@ -76,6 +76,11 @@ impl TemplateValue {
 
 /// Renders pieces of a document's metadata in the markup of a writer.
 pub trait FragmentWriter {
+    /// Whether a space before markup that is left out stays at the end of a
+    /// metadata field.
+    fn keeps_last_space(&self) -> bool {
+        false
+    }
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError>;
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError>;
 }
@@ -205,6 +210,14 @@ impl TemplateContext {
     }
 }
 
+/// Markup that a writer leaves out can have a space before it.
+fn without_last_space(mut text: Doc) -> Doc {
+    while matches!(text.nodes().last(), Some(Node::Space)) {
+        text.nodes_mut().pop();
+    }
+    text
+}
+
 fn metadata_value(
     value: &MetaValue,
     writer: &mut dyn FragmentWriter,
@@ -231,7 +244,14 @@ fn metadata_value(
         ),
         MetaValue::Bool(value) => TemplateValue::Bool(*value),
         MetaValue::String(source) => writer.inlines(&words(source))?.into(),
-        MetaValue::Inlines(inlines) => writer.inlines(inlines)?.into(),
+        MetaValue::Inlines(inlines) => {
+            let text = writer.inlines(inlines)?;
+            if writer.keeps_last_space() {
+                text.into()
+            } else {
+                without_last_space(text).into()
+            }
+        }
         MetaValue::Blocks(blocks) => writer.blocks(blocks)?.into(),
     })
 }

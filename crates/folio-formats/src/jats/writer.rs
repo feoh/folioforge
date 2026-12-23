@@ -553,6 +553,11 @@ impl Jats<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Result<(), FormatError> {
+        // The notes of the caption are numbered after those of the cells.
+        let nested = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, nested);
+        self.table_grid(table)?;
+        let grid = std::mem::replace(&mut self.doc, outer);
         self.doc.open_block("table-wrap", &[]);
         if !table.caption.long.is_empty() {
             self.doc.open_block("caption", &[]);
@@ -562,6 +567,12 @@ impl Jats<'_> {
             self.doc.close_block("caption");
             self.doc.fresh_line();
         }
+        self.doc.append(grid);
+        self.doc.close_block("table-wrap");
+        Ok(())
+    }
+
+    fn table_grid(&mut self, table: &Table) -> Result<(), FormatError> {
         let mut attributes = id_attribute(self.identifier_prefix, &table.attr);
         attributes.extend(known_attributes(
             &table.attr,
@@ -620,7 +631,6 @@ impl Jats<'_> {
             )?;
         }
         self.doc.close_block("table");
-        self.doc.close_block("table-wrap");
         Ok(())
     }
 

@@ -40,7 +40,7 @@ impl Renderer<'_> {
             })
             .cloned()
             .collect();
-        let notes = self.notes.len();
+        // An HTML table has the notes of its caption, which are listed below too.
         let mut caption = self.inlines(&caption_inlines)?;
         if !is_empty_attr(&table.attr) && !caption.is_empty() {
             caption.push(cat![
@@ -100,8 +100,6 @@ impl Renderer<'_> {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
         if !markua && self.on("raw_html") {
-            // The HTML table carries the caption and its notes itself.
-            self.notes.truncate(notes);
             let block = Block::Table(Box::new(table.clone()));
             let html = html::block(&block, self.options, self.context)?;
             return Ok(cat![text(&html.replace("\n\n", "\n&#10;")), blankline()]);

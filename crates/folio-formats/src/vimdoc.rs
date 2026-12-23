@@ -71,7 +71,17 @@ impl Writer for VimdocWriter {
 /// Vim hides the marks around a tag, which may therefore end further right.
 const HIDDEN_MARKS: usize = 2;
 
-template::fragment_writer!(Renderer);
+impl template::FragmentWriter for Renderer {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines).into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::blocks(self, blocks).into())
+    }
+}
 
 struct Renderer {
     wrap: WrapMode,
