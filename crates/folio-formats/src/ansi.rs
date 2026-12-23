@@ -42,6 +42,8 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         changes: Vec::new(),
         notes: Vec::new(),
         capitals: false,
+        in_figure: false,
+        in_cell: false,
         error: None,
     };
     let mut body = renderer.blocks(&document.blocks);
@@ -61,11 +63,14 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         marked.push('\n');
     }
     let mut output = apply(&marked, &renderer.changes);
-    // Highlighted code ends with a reset of its own.
-    if marked.ends_with(RAW_END) || !output.ends_with(RESET) {
-        output.push_str(RESET);
+    // A link at the end has reset everything already.
+    if !output.ends_with(&format!("{RESET}{LINK_END}")) {
+        // Highlighted code ends with a reset of its own.
+        if marked.ends_with(RAW_END) || !output.ends_with(RESET) {
+            output.push_str(RESET);
+        }
+        output.push_str(LINK_END);
     }
-    output.push_str(LINK_END);
     output.push('\n');
     Ok(output)
 }
@@ -331,6 +336,8 @@ struct Renderer<'a> {
     changes: Vec<Change>,
     notes: Vec<Vec<Block>>,
     capitals: bool,
+    in_figure: bool,
+    in_cell: bool,
     error: Option<FormatError>,
 }
 
@@ -465,7 +472,9 @@ impl Renderer<'_> {
     }
 
     fn figure(&mut self, caption: &Caption, content: &[Block]) -> Doc {
+        let outer = std::mem::replace(&mut self.in_figure, true);
         let body = match content {
+            // An image alone is not followed by the reset that ends a paragraph.
             [Block::Plain(inlines) | Block::Para(inlines)]
                 if matches!(inlines.as_slice(), [Inline::Image(..)]) =>
             {
@@ -474,19 +483,13 @@ impl Renderer<'_> {
             _ => {
                 let mut result = Doc::empty();
                 for block in content {
-                    let rendered = match block {
-                        Block::Plain(inlines) | Block::Para(inlines)
-                            if matches!(inlines.as_slice(), [Inline::Image(..)]) =>
-                        {
-                            "[image]".into()
-                        }
-                        _ => self.block(block),
-                    };
+                    let rendered = self.block(block);
                     result = result.above_blank(rendered);
                 }
                 result
             }
         };
+        self.in_figure = outer;
         let caption = self.blocks(&caption.long).chomp_blank().nest(2);
         body.above_blank(caption)
     }
@@ -526,6 +529,7 @@ impl Renderer<'_> {
             .iter()
             .find(|class| crate::highlight::reference_language(class).is_some());
         if self.options.syntax_highlighting != SyntaxHighlighting::None
+            && !self.in_cell
             && (language.is_some() || is_numbered)
         {
             let tokens = match language.map(|name| crate::highlight::tokenize(name, text)) {
@@ -544,25 +548,36 @@ impl Renderer<'_> {
             None => (text, Doc::empty()),
         };
         let content = Doc::text(&sanitize_terminal_text(text));
-        self.styled(Change::CodeBlock, content).then(ending).nest(4)
+        let content = self.styled(Change::CodeBlock, content).then(ending);
+        // Code in a table cell is not indented.
+        if self.in_cell {
+            content
+        } else {
+            content.nest(4)
+        }
     }
 
     fn table(&mut self, table: &Table) -> Doc {
         let count = table.columns.len();
         let gaps = count.saturating_sub(1);
         let available = self.columns.saturating_sub(gaps);
-        let declared: Vec<Option<usize>> = table
+        let share = |width: f64| (width.clamp(0.0, 1.0) * available as f64) as usize;
+        let given: usize = table
             .columns
             .iter()
-            .map(|column| Some((column.width?.clamp(0.0, 1.0) * available as f64) as usize))
-            .collect();
-        // Columns without a width share what the others leave.
-        let taken: usize = declared.iter().flatten().sum();
-        let undeclared = declared.iter().filter(|width| width.is_none()).count();
-        let share = available.saturating_sub(taken) / undeclared.max(1);
-        let widths: Vec<usize> = declared
+            .filter_map(|column| column.width.map(share))
+            .sum();
+        let open = table
+            .columns
             .iter()
-            .map(|width| width.unwrap_or(share).max(1))
+            .filter(|column| column.width.is_none())
+            .count();
+        // Columns without a width divide what the others leave.
+        let rest = available.saturating_sub(given) / open.max(1);
+        let widths: Vec<usize> = table
+            .columns
+            .iter()
+            .map(|column| column.width.map_or(rest, share).max(1))
             .collect();
         let rule = || {
             join(
@@ -609,22 +624,21 @@ impl Renderer<'_> {
     }
 
     fn row(&mut self, row: &[Option<&Cell>], widths: &[usize]) -> Doc {
-        let outer = self.columns;
         let mut cells = Vec::new();
         for (cell, width) in row.iter().zip(widths) {
             let Some(cell) = cell else {
                 cells.push((Alignment::Default, Vec::new()));
                 continue;
             };
-            self.columns = *width;
+            let outer = std::mem::replace(&mut self.in_cell, true);
             let content = self.blocks(&cell.blocks).chomp();
+            self.in_cell = outer;
             let lines: Vec<String> = balanced_lines(&content.render(Some(*width)))
                 .iter()
                 .flat_map(|line| cut(line, *width))
                 .collect();
             cells.push((cell.alignment, lines));
         }
-        self.columns = outer;
         let height = cells
             .iter()
             .map(|(_, lines)| lines.len())
@@ -639,6 +653,7 @@ impl Renderer<'_> {
                 }
                 let gap = width.saturating_sub(text_width(&visible(text)));
                 let lead = match alignment {
+                    _ if text.is_empty() => 0,
                     Alignment::Right => gap,
                     Alignment::Center => gap / 2,
                     Alignment::Left | Alignment::Default => 0,
@@ -718,6 +733,7 @@ impl Renderer<'_> {
                 let address: String = target.url.chars().filter(|ch| !ch.is_control()).collect();
                 self.wrapped(Change::Link(address), children)
             }
+            Inline::Image(..) if self.in_figure => "[image]".into(),
             Inline::Image(_, alt, _) => {
                 let open = self.text("[image: ");
                 self.inlines(alt).inside(open, "]")
@@ -794,7 +810,12 @@ fn token_settings(kind: TokenKind) -> Option<&'static str> {
         | TokenKind::String
         | TokenKind::VerbatimString => "36;22;23;24",
         TokenKind::Operator | TokenKind::SpecialString => "90;22;23;24",
-        TokenKind::Comment => "90;22;3;24",
+        TokenKind::Comment
+        | TokenKind::Annotation
+        | TokenKind::CommentVariable
+        | TokenKind::Documentation
+        | TokenKind::Information
+        | TokenKind::Warning => "90;22;3;24",
         TokenKind::Preprocessor | TokenKind::Attribute => "33;22;23;24",
         TokenKind::Type | TokenKind::Constant => "31;22;23;24",
         TokenKind::Function | TokenKind::Variable => "34;22;23;24",

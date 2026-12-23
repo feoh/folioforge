@@ -1,0 +1,590 @@
+[
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "article",
+    "number": "5",
+    "title": "T",
+    "type": "article"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "article-ed",
+    "number": "5",
+    "title": "T",
+    "type": "article"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "article-journal",
+    "number": "5",
+    "title": "T",
+    "type": "article-journal"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "article-journal-ed",
+    "number": "5",
+    "title": "T",
+    "type": "article-journal"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "article-magazine",
+    "number": "5",
+    "title": "T",
+    "type": "article-magazine"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "article-magazine-ed",
+    "number": "5",
+    "title": "T",
+    "type": "article-magazine"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "article-newspaper",
+    "number": "5",
+    "title": "T",
+    "type": "article-newspaper"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "article-newspaper-ed",
+    "number": "5",
+    "title": "T",
+    "type": "article-newspaper"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "bill",
+    "number": "5",
+    "title": "T",
+    "type": "bill"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "bill-ed",
+    "number": "5",
+    "title": "T",
+    "type": "bill"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "book",
+    "number": "5",
+    "title": "T",
+    "type": "book"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "book-ed",
+    "number": "5",
+    "title": "T",
+    "type": "book"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "broadcast",
+    "number": "5",
+    "title": "T",
+    "type": "broadcast"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "broadcast-ed",
+    "number": "5",
+    "title": "T",
+    "type": "broadcast"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "chapter",
+    "number": "5",
+    "title": "T",
+    "type": "chapter"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "chapter-ed",
+    "number": "5",
+    "title": "T",
+    "type": "chapter"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "dataset",
+    "number": "5",
+    "title": "T",
+    "type": "dataset"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "dataset-ed",
+    "number": "5",
+    "title": "T",
+    "type": "dataset"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "entry-encyclopedia",
+    "number": "5",
+    "title": "T",
+    "type": "entry-encyclopedia"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "entry-encyclopedia-ed",
+    "number": "5",
+    "title": "T",
+    "type": "entry-encyclopedia"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "graphic",
+    "number": "5",
+    "title": "T",
+    "type": "graphic"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "graphic-ed",
+    "number": "5",
+    "title": "T",
+    "type": "graphic"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "legal_case",
+    "number": "5",
+    "title": "T",
+    "type": "legal_case"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "legal_case-ed",
+    "number": "5",
+    "title": "T",
+    "type": "legal_case"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "legislation",
+    "number": "5",
+    "title": "T",
+    "type": "legislation"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "legislation-ed",
+    "number": "5",
+    "title": "T",
+    "type": "legislation"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "manuscript",
+    "number": "5",
+    "title": "T",
+    "type": "manuscript"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "manuscript-ed",
+    "number": "5",
+    "title": "T",
+    "type": "manuscript"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "motion_picture",
+    "number": "5",
+    "title": "T",
+    "type": "motion_picture"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "motion_picture-ed",
+    "number": "5",
+    "title": "T",
+    "type": "motion_picture"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "pamphlet",
+    "number": "5",
+    "title": "T",
+    "type": "pamphlet"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "pamphlet-ed",
+    "number": "5",
+    "title": "T",
+    "type": "pamphlet"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "paper-conference",
+    "number": "5",
+    "title": "T",
+    "type": "paper-conference"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "paper-conference-ed",
+    "number": "5",
+    "title": "T",
+    "type": "paper-conference"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "patent",
+    "number": "5",
+    "title": "T",
+    "type": "patent"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "patent-ed",
+    "number": "5",
+    "title": "T",
+    "type": "patent"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "personal_communication",
+    "number": "5",
+    "title": "T",
+    "type": "personal_communication"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "personal_communication-ed",
+    "number": "5",
+    "title": "T",
+    "type": "personal_communication"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "report",
+    "number": "5",
+    "title": "T",
+    "type": "report"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "report-ed",
+    "number": "5",
+    "title": "T",
+    "type": "report"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "review",
+    "number": "5",
+    "title": "T",
+    "type": "review"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "review-ed",
+    "number": "5",
+    "title": "T",
+    "type": "review"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "software",
+    "number": "5",
+    "title": "T",
+    "type": "software"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "software-ed",
+    "number": "5",
+    "title": "T",
+    "type": "software"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "song",
+    "number": "5",
+    "title": "T",
+    "type": "song"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "song-ed",
+    "number": "5",
+    "title": "T",
+    "type": "song"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "speech",
+    "number": "5",
+    "title": "T",
+    "type": "speech"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "speech-ed",
+    "number": "5",
+    "title": "T",
+    "type": "speech"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "thesis",
+    "number": "5",
+    "title": "T",
+    "type": "thesis"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "thesis-ed",
+    "number": "5",
+    "title": "T",
+    "type": "thesis"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "treaty",
+    "number": "5",
+    "title": "T",
+    "type": "treaty"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "treaty-ed",
+    "number": "5",
+    "title": "T",
+    "type": "treaty"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "webpage",
+    "number": "5",
+    "title": "T",
+    "type": "webpage"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "webpage-ed",
+    "number": "5",
+    "title": "T",
+    "type": "webpage"
+  },
+  {
+    "container-title": "Ct",
+    "genre": "mathesis",
+    "id": "zork",
+    "number": "5",
+    "title": "T",
+    "type": "zork"
+  },
+  {
+    "container-title": "Ct",
+    "editor": [
+      {
+        "family": "E"
+      }
+    ],
+    "genre": "mathesis",
+    "id": "zork-ed",
+    "number": "5",
+    "title": "T",
+    "type": "zork"
+  }
+]

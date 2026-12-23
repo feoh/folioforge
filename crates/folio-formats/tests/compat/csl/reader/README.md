@@ -30,3 +30,5 @@ pandoc -f csljson -t json NAME.csljson > NAME.expected.json
 | `ordinary.csljson` | An ordinary seven-item reading list for a stream-ecology project: a journal article, a book, a chapter, an organizational report, a thesis with a `PMID` note field, software, and a blog post | Exact match |
 
 The error cases use `empty-list.expected.json` only as a placeholder `json_document`, because the runner needs a path. No output is compared when the exit status is non-zero. Folioforge exits 64 for those cases and its stderr contains the reference's message.
+
+`string-names.csljson` is Folioforge-authored: names given as plain strings, whose lowercase words at the start become a particle, quoted name parts, and dates with unspecified digits.

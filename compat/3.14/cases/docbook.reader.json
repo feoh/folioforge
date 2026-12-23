@@ -290,5 +290,7 @@
     "expected_errors": [],
     "expected_warnings": [],
     "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-dtd.expected.json"
-  }
+  },
+  {"id": "docbook-reader-synopses-roles-and-metadata", "reader": "docbook", "writer": "json", "input": "tests/compat/docbook/reader/synopses-roles-and-metadata.xml", "json_document": "tests/compat/docbook/reader/synopses-roles-and-metadata.expected.json", "compare_as": "json", "feature_ids": ["docbook-reader", "metadata-blocks", "roles", "synopses", "menus", "literal-layout", "references"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "docbook-reader-book-parts-and-levels", "reader": "docbook", "writer": "json", "input": "tests/compat/docbook/reader/book-parts-and-levels.xml", "json_document": "tests/compat/docbook/reader/book-parts-and-levels.expected.json", "compare_as": "json", "feature_ids": ["docbook-reader", "book-parts", "section-levels"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

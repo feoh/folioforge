@@ -1,0 +1,42 @@
+[
+ {
+  "id": "names",
+  "type": "book",
+  "author": [
+   "van der Berg Smith",
+   "van  der\tBerg",
+   "'t Hooft x",
+   "d'Arc x",
+   "al-Said X",
+   "Van berg",
+   "b. C",
+   "\"van Berg\"",
+   "van der",
+   "(van) B",
+   "van B, c",
+   "",
+   " Oak ",
+   "de l'Isle X",
+   "The Tide Club",
+   {
+    "family": "\"van Berg\"",
+    "given": "\"Jan van\""
+   },
+   {
+    "family": "\"a",
+    "suffix": "\"c\""
+   }
+  ]
+ },
+ {
+  "id": "dates",
+  "type": "book",
+  "issued": {
+   "raw": "199u"
+  },
+  "accessed": "19uu-05",
+  "submitted": {
+   "raw": "2019/20u1"
+  }
+ }
+]

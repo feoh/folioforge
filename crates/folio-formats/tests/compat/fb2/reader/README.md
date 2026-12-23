@@ -20,3 +20,5 @@ binary SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899
 The registered case is `fb2-reader-field-survey` in
 `compat/3.14/cases/`; it compares the complete JSON AST and
 metadata with the differential compatibility runner. `tab-options.fb2` probes an inline `<code>` tab at the default width, widths 2/8, preserve mode, and explicit-false width-8; its complete expected ASTs come from the same pinned binary. The direct-reader integration test also injects BOM/CRLF and rejects a zero tab stop.
+
+`structure.fb2` was written for Folioforge; nothing in it comes from Pandoc's tests or another project. The expected JSON was produced by the checksum-pinned Pandoc 3.14 with `-f fb2 -t json`.

@@ -121,5 +121,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "tsv-reader-cells", "reader": "tsv", "writer": "json", "input": "crates/folio-formats/tests/compat/delim/reader/cells.tsv", "json_document": "crates/folio-formats/tests/compat/delim/reader/cells.tsv.expected.json", "compare_as": "json", "feature_ids": ["tsv-reader", "quoted-cells", "blank-cells", "line-breaks-in-cells", "uneven-records"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

@@ -1,8 +1,8 @@
 //! XML parsed into a tree for the readers of XML vocabularies.
 //!
 //! External entities and DTDs are never loaded. Entities declared inside the
-//! document are expanded within limits, and the HTML entity names are known,
-//! as in Pandoc.
+//! document are expanded within limits. DocBook input may also use the HTML
+//! entity names, as in Pandoc.
 
 use crate::texmath::MathmlNode;
 use folio_core::model::{
@@ -18,6 +18,7 @@ pub(crate) const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ENTITY_DEPTH: usize = 16;
 
 pub(crate) const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+pub(crate) const XLINK: &str = "http://www.w3.org/1999/xlink";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Content {
@@ -33,6 +34,8 @@ pub(crate) struct Element {
     pub(crate) namespace: String,
     /// Attributes with their names as written.
     pub(crate) attributes: Vec<(String, String)>,
+    /// Positions and namespaces of the attributes that have a declared prefix.
+    pub(crate) attribute_namespaces: Vec<(usize, String)>,
     pub(crate) children: Vec<Content>,
 }
 
@@ -41,6 +44,16 @@ impl Element {
     pub(crate) fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
+            .find(|(key, _)| key.rsplit(':').next() == Some(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Value of an attribute that belongs to a namespace.
+    pub(crate) fn attribute_in(&self, namespace: &str, name: &str) -> Option<&str> {
+        self.attribute_namespaces
+            .iter()
+            .filter(|(_, declared)| declared == namespace)
+            .filter_map(|(index, _)| self.attributes.get(*index))
             .find(|(key, _)| key.rsplit(':').next() == Some(name))
             .map(|(_, value)| value.as_str())
     }
@@ -76,6 +89,18 @@ impl Element {
         })
     }
 
+    /// Number of elements and pieces of text, with this element.
+    pub(crate) fn node_count(&self) -> usize {
+        1 + self
+            .children
+            .iter()
+            .map(|child| match child {
+                Content::Element(element) => element.node_count(),
+                Content::Text(_) => 1,
+            })
+            .sum::<usize>()
+    }
+
     /// All character data below this element.
     pub(crate) fn text(&self) -> String {
         let mut text = String::new();
@@ -103,30 +128,38 @@ impl Element {
             .collect()
     }
 
-    /// The element's children as markup.
+    /// The element's own text as it is and its child elements as markup.
     pub(crate) fn inner_markup(&self) -> String {
         let mut markup = String::new();
-        self.write_children(&mut markup);
+        for child in &self.children {
+            match child {
+                Content::Text(text) => markup.push_str(text),
+                Content::Element(element) => element.write_markup(&mut markup),
+            }
+        }
         markup
     }
 
-    fn write_children(&self, markup: &mut String) {
+    fn write_markup(&self, markup: &mut String) {
+        let name = self.qualified_name();
+        markup.push('<');
+        markup.push_str(&name);
+        for (name, value) in &self.attributes {
+            let name = name.rsplit(':').next().unwrap_or(name);
+            markup.push_str(&format!(" {name}=\"{}\"", crate::xml_doc::escape(value)));
+        }
+        if self.children.is_empty() {
+            markup.push_str(" />");
+            return;
+        }
+        markup.push('>');
         for child in &self.children {
             match child {
                 Content::Text(text) => markup.push_str(&crate::xml_doc::escape(text)),
-                Content::Element(element) => {
-                    let name = element.qualified_name();
-                    markup.push('<');
-                    markup.push_str(&name);
-                    for (name, value) in &element.attributes {
-                        markup.push_str(&format!(" {name}=\"{}\"", crate::xml_doc::escape(value)));
-                    }
-                    markup.push('>');
-                    element.write_children(markup);
-                    markup.push_str(&format!("</{name}>"));
-                }
+                Content::Element(element) => element.write_markup(markup),
             }
         }
+        markup.push_str(&format!("</{name}>"));
     }
 
     pub(crate) fn qualified_name(&self) -> String {
@@ -154,6 +187,22 @@ impl Element {
 
 /// Parse a document or a sequence of elements.
 pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Content>, String> {
+    parse_with(source, limits, false)
+}
+
+/// Like [`parse`], for input that may use the HTML entity names undeclared.
+pub(crate) fn parse_with_html_entities(
+    source: &str,
+    limits: ValidationLimits,
+) -> Result<Vec<Content>, String> {
+    parse_with(source, limits, true)
+}
+
+fn parse_with(
+    source: &str,
+    limits: ValidationLimits,
+    html_entities: bool,
+) -> Result<Vec<Content>, String> {
     if source.len() > MAX_XML_BYTES {
         return Err(format!(
             "input exceeds the {} MiB limit",
@@ -162,6 +211,7 @@ pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Conten
     }
     let mut parser = Parser {
         limits,
+        html_entities,
         nodes: 0,
         expanded: 0,
         entities: HashMap::new(),
@@ -176,6 +226,7 @@ pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Conten
 
 struct Parser {
     limits: ValidationLimits,
+    html_entities: bool,
     nodes: usize,
     /// Bytes that came from entity values.
     expanded: usize,
@@ -218,7 +269,7 @@ impl Parser {
                 }
                 Event::GeneralRef(reference) => {
                     let name = reference.decode().map_err(|e| failure(e.to_string()))?;
-                    if let Some(text) = character(&name) {
+                    if let Some(text) = self.character(&name) {
                         self.text(&text).map_err(failure)?;
                     } else if let Some(value) = self.entities.get(name.as_ref()).cloned() {
                         self.charge_expansion(&value, entity_depth)
@@ -240,6 +291,28 @@ impl Parser {
             Ok(())
         } else {
             Err("missing end tag".into())
+        }
+    }
+
+    /// Text for a character reference or an entity that needs no declaration.
+    fn character(&self, name: &str) -> Option<String> {
+        if let Some(number) = name.strip_prefix('#') {
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(digits) => u32::from_str_radix(digits, 16).ok()?,
+                None => number.parse().ok()?,
+            };
+            return char::from_u32(code)
+                .filter(|ch| *ch != '\0')
+                .map(String::from);
+        }
+        match name {
+            "amp" => Some("&".into()),
+            "lt" => Some("<".into()),
+            "gt" => Some(">".into()),
+            "quot" => Some("\"".into()),
+            "apos" => Some("'".into()),
+            _ if self.html_entities => crate::textile::entities::lookup(name).map(String::from),
+            _ => None,
         }
     }
 
@@ -297,7 +370,7 @@ impl Parser {
         let (prefix, name) = qualified.split_once(':').unwrap_or(("", &qualified));
         let mut attributes: Vec<(String, String)> = Vec::new();
         let mut namespaces = Vec::new();
-        for attribute in event.attributes() {
+        for attribute in event.attributes().with_checks(false) {
             let attribute = attribute.map_err(|e| e.to_string())?;
             let key = std::str::from_utf8(attribute.key.into_inner())
                 .map_err(|e| e.to_string())?
@@ -312,34 +385,42 @@ impl Parser {
                 attributes.push((key, value));
             }
         }
-        let namespace = namespaces
+        let resolve = |prefix: &str| {
+            namespaces
+                .iter()
+                .chain(self.stack.iter().rev().flat_map(|(_, declared)| declared))
+                .find(|(declared, _)| declared == prefix)
+                .map(|(_, uri)| uri.clone())
+        };
+        let namespace = resolve(prefix).unwrap_or_default();
+        let attribute_namespaces = attributes
             .iter()
-            .chain(self.stack.iter().rev().flat_map(|(_, declared)| declared))
-            .find(|(declared, _)| declared == prefix)
-            .map(|(_, uri)| uri.clone())
-            .unwrap_or_default();
+            .enumerate()
+            .filter_map(|(index, (key, _))| Some((index, resolve(key.split_once(':')?.0)?)))
+            .collect();
         Ok((
             Element {
                 name: name.to_owned(),
                 prefix: prefix.to_owned(),
                 namespace,
                 attributes,
+                attribute_namespaces,
                 children: Vec::new(),
             },
             namespaces,
         ))
     }
 
-    /// White space in attribute values is normalized to spaces.
+    /// White space in attribute values is kept, as in Pandoc.
     fn attribute_value(&mut self, raw: &str, depth: usize) -> Result<String, String> {
         let mut value = String::with_capacity(raw.len());
         let mut rest = raw;
         while let Some(start) = rest.find('&') {
-            value.push_str(&rest[..start].replace(['\t', '\n', '\r'], " "));
+            value.push_str(&rest[..start]);
             let reference = &rest[start + 1..];
             let end = reference.find(';').ok_or("incomplete entity reference")?;
             let name = &reference[..end];
-            if let Some(text) = character(name) {
+            if let Some(text) = self.character(name) {
                 value.push_str(&text);
             } else if let Some(entity) = self.entities.get(name).cloned() {
                 self.charge_expansion(&entity, depth)?;
@@ -349,7 +430,7 @@ impl Parser {
             }
             rest = &reference[end + 1..];
         }
-        value.push_str(&rest.replace(['\t', '\n', '\r'], " "));
+        value.push_str(rest);
         Ok(value)
     }
 
@@ -387,24 +468,35 @@ impl Parser {
     }
 }
 
-/// Text for a character reference or an entity that needs no declaration.
-fn character(name: &str) -> Option<String> {
-    if let Some(number) = name.strip_prefix('#') {
-        let code = match number.strip_prefix(['x', 'X']) {
-            Some(digits) => u32::from_str_radix(digits, 16).ok()?,
-            None => number.parse().ok()?,
-        };
-        return char::from_u32(code).map(String::from);
+/// Bounds the text and nodes that a reader copies from one place of a
+/// document to others. Content that is used once never reaches the limits.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CopyBudget {
+    max_nodes: usize,
+    nodes: usize,
+    bytes: usize,
+}
+
+impl CopyBudget {
+    pub(crate) fn new(max_nodes: usize) -> Self {
+        Self {
+            max_nodes,
+            nodes: 0,
+            bytes: 0,
+        }
     }
-    match name {
-        "amp" => return Some("&".into()),
-        "lt" => return Some("<".into()),
-        "gt" => return Some(">".into()),
-        "quot" => return Some("\"".into()),
-        "apos" => return Some("'".into()),
-        _ => {}
+
+    pub(crate) fn charge(&mut self, nodes: usize, bytes: usize) -> Result<(), String> {
+        self.nodes = self.nodes.saturating_add(nodes);
+        self.bytes = self.bytes.saturating_add(bytes);
+        if self.nodes > self.max_nodes {
+            return Err(format!("exceeds the {} node limit", self.max_nodes));
+        }
+        if self.bytes > MAX_XML_BYTES {
+            return Err(format!("exceeds the {MAX_XML_BYTES} byte limit"));
+        }
+        Ok(())
     }
-    crate::textile::entities::lookup(name).map(String::from)
 }
 
 /// Inlines in which neighbours of the same kind are joined, as in Pandoc.
@@ -473,14 +565,9 @@ pub(crate) fn words(text: &str) -> Vec<Inline> {
     inlines
 }
 
-/// Remove white space at both ends.
+/// Remove white space at both ends. Hard line breaks stay, as in Pandoc.
 pub(crate) fn trimmed(mut inlines: Vec<Inline>) -> Vec<Inline> {
-    let is_space = |inline: &Inline| {
-        matches!(
-            inline,
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak
-        )
-    };
+    let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
     while inlines.last().is_some_and(is_space) {
         inlines.pop();
     }

@@ -3,6 +3,7 @@ use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
     Doc, Justify, blankline, blocks as shared, cat, cr, hang, nest, rect, space, text, vcat, vsep,
 };
+use crate::md::writer::reads_as_marker;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::writer::sanitize_terminal_text;
 use folio_core::model::{
@@ -43,7 +44,8 @@ impl Writer for PlainWriter {
     }
 }
 
-fn render(document: &Document, options: &FormatOptions) -> String {
+/// The document body as plain text, without a template.
+pub(crate) fn render(document: &Document, options: &FormatOptions) -> String {
     let mut renderer = Renderer {
         options,
         in_list: false,
@@ -85,8 +87,15 @@ struct Renderer<'a> {
 impl Renderer<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::default();
-        for block in blocks {
-            let rendered = self.block(block);
+        for (index, block) in blocks.iter().enumerate() {
+            let rendered = match block {
+                // Blank lines at the start of code merge with the gap before it.
+                Block::CodeBlock(attributes, code) if index > 0 && code.starts_with('\n') => {
+                    let code = code.trim_start_matches('\n').to_owned();
+                    self.block(&Block::CodeBlock(attributes.clone(), code))
+                }
+                block => self.block(block),
+            };
             result = vcat([result, rendered]);
         }
         result
@@ -142,20 +151,33 @@ impl Renderer<'_> {
             }
             Block::BlockQuote(children) => cat![nest(2, self.blocks(children)), blankline()],
             Block::Div(_, children) => self.blocks(children),
-            Block::Figure(_, caption, children) => {
-                if let [Block::Plain(inlines)] = children.as_slice()
-                    && let [Inline::Image(_, alt, _)] = inlines.as_slice()
-                    && !alt.is_empty()
-                    && !caption.long.is_empty()
-                {
-                    let content = self.blocks(&caption.long).chomp();
-                    self.inlines(alt);
-                    return cat!["[", content, "]", blankline()];
+            Block::Figure(attributes, caption, children) => {
+                let [Block::Plain(inlines)] = children.as_slice() else {
+                    return self.blocks(children);
+                };
+                let [Inline::Image(image, ..)] = inlines.as_slice() else {
+                    return self.blocks(children);
+                };
+                // An image without attributes is written as Markdown's implicit
+                // figure, whose description is the caption. Notes in the
+                // description count twice.
+                if *attributes != Attr::empty() || *image != Attr::empty() {
+                    let content = self.blocks(children);
+                    self.blocks(children);
+                    return content;
                 }
-                let content = self.blocks(children);
-                // The caption is not shown, but its notes are.
-                self.blocks(&caption.long);
-                content
+                let mut description = Vec::new();
+                for block in &caption.long {
+                    if let Block::Plain(inlines) | Block::Para(inlines) = block {
+                        if !description.is_empty() {
+                            description.push(Inline::LineBreak);
+                        }
+                        description.extend(inlines.iter().cloned());
+                    }
+                }
+                let content = self.inlines(&description);
+                self.inlines(&description);
+                cat!["[", content, "]", blankline()]
             }
             Block::BulletList(items) => {
                 let markers = vec!["- ".to_owned(); items.len()];
@@ -243,11 +265,11 @@ impl Renderer<'_> {
                 matches!(block, Block::Plain(inlines) | Block::Para(inlines)
                     if shared::contains_line_break(inlines))
             });
-        let head: Vec<Doc> = table
-            .head
-            .rows
-            .iter()
-            .flat_map(|row| &row.cells)
+        // A header without content is not shown.
+        let head_cells = || table.head.rows.iter().flat_map(|row| &row.cells);
+        let is_headed = head_cells().any(|cell| !cell.blocks.is_empty());
+        let head: Vec<Doc> = head_cells()
+            .filter(|_| is_headed)
             .map(|cell| self.blocks(&cell.blocks).chomp())
             .collect();
         let rows: Vec<Vec<Doc>> = shared::body_rows(table)
@@ -295,7 +317,18 @@ impl Renderer<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut result = Doc::default();
-        for inline in inlines {
+        for (index, inline) in inlines.iter().enumerate() {
+            if let [
+                Inline::Space | Inline::SoftBreak,
+                marker,
+                Inline::Space | Inline::SoftBreak,
+                ..,
+            ] = &inlines[index..]
+                && reads_as_marker(marker, true)
+            {
+                result.push(" ");
+                continue;
+            }
             result.push(self.inline(inline));
         }
         result
@@ -350,6 +383,9 @@ impl Renderer<'_> {
             }
             Inline::RawInline(format, source) if format == "plain" => text(&self.text(source)),
             Inline::RawInline(..) => Doc::default(),
+            Inline::Image(_, alt, target) if matches!(alt.as_slice(), [Inline::Str(text)] if *text == target.url) => {
+                "[]".into()
+            }
             Inline::Image(_, alt, _) => cat!["[", self.inlines(alt), "]"],
             Inline::Note(content) => {
                 self.notes.push(content.clone());

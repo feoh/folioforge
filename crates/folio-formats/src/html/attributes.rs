@@ -94,7 +94,7 @@ pub(super) fn identifier_and_classes(attr: &Attr, html5: bool) -> Attributes {
 }
 
 /// HTML 4 identifiers have to start with a letter.
-pub(super) fn output_identifier(identifier: &str, html5: bool) -> String {
+pub(crate) fn output_identifier(identifier: &str, html5: bool) -> String {
     let needs_prefix = !html5
         && identifier
             .chars()
@@ -113,11 +113,17 @@ pub(super) fn push_identifier(output: &mut Attributes, html5: bool, identifier: 
     }
 }
 
+/// Add a class attribute that names each class once.
 pub(super) fn push_classes<'a>(
     output: &mut Attributes,
     classes: impl IntoIterator<Item = &'a str>,
 ) {
-    let classes = classes.into_iter().collect::<Vec<_>>().join(" ");
+    let mut seen = std::collections::HashSet::new();
+    let classes = classes
+        .into_iter()
+        .filter(|class| seen.insert(*class))
+        .collect::<Vec<_>>()
+        .join(" ");
     if !classes.is_empty() {
         output.push(("class".into(), classes));
     }

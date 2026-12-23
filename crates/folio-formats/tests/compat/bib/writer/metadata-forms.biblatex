@@ -1,0 +1,53 @@
+@article{a,
+  author = {{Ida Vane} and {} and and , G and {L q}},
+  editor = {{Single Name}},
+  translator = {F, G},
+  title = {A \emph{b} \textbf{c} \st{d} x\textsuperscript{2}
+    {H}\textsubscript{2} \textsc{sc} {nc} \texttt{code} \(x^2\)
+    \href{u}{l} “q” – c\footnote{note} {z} \ul{u} r {p}},
+  volume = {3},
+  number = {true},
+  date = {2019-05-03},
+  eventdate = {2019-05/2020},
+  urldate = {2019-05-11},
+  url = {http://a.b/c},
+  doi = {10.1/x_y},
+  isbn = {12},
+  note = {para \emph{one}\\ para two},
+  abstract = {x\\ y}
+}
+@book{i d,
+}
+@misc{5,
+  pages = {11–19},
+  date = {2019/2020}
+}
+@misc{g,
+  author = {},
+  date = {00},
+  eventdate = {2010-21},
+  urldate = {abc}
+}
+@misc{a,
+  title = {Dup}
+}
+@book{lit-a,
+  date = {abc d \& e}
+}
+@book{lit-b,
+  date = {abc},
+  urldate = {x}
+}
+@book{lit-c,
+  date = {2019-23}
+}
+@book{lit-d,
+  title = {x \emph{Y} z},
+  date = {2019\textasciitilde{}},
+  langid = {de}
+}
+@inbook{lit-e,
+  booktitle = {q Z},
+  series = {s Q},
+  langid = {de}
+}

@@ -24,11 +24,12 @@ fn code_span(code: &str) -> String {
 }
 
 /// Text that could start a list or quote if a line break came before it.
-fn reads_as_marker(inline: &Inline, markua: bool) -> bool {
+/// `unescaped` is for writers that print `*` and `>` as they are.
+pub(crate) fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
     match inline {
         Inline::Str(text) => {
             matches!(text.as_str(), "-" | "+" | "1." | "1)")
-                || (markua && (text == "*" || text.starts_with('>')))
+                || (unescaped && (text == "*" || text.starts_with('>')))
         }
         _ => false,
     }
@@ -103,7 +104,7 @@ impl Renderer<'_> {
                 }
             }
             Inline::LineBreak => {
-                let mark = if markua {
+                let mark = if markua || self.on("hard_line_breaks") {
                     ""
                 } else if self.variant == Variant::CommonMark || self.on("escaped_line_breaks") {
                     "\\"
@@ -358,7 +359,7 @@ impl Renderer<'_> {
                 Doc::default()
             };
         }
-        if is_markdown(format) {
+        if is_markdown(format, self.variant) {
             return text(raw);
         }
         if self.on("raw_attribute") {
@@ -546,7 +547,11 @@ impl Renderer<'_> {
             return Ok(cat!["[", contents, "]", escape::breakable_attributes(attr)]);
         }
         if self.on("raw_html") || self.on("native_spans") {
-            return Ok(cat![html::open_tag_doc("span", attr), contents, "</span>"]);
+            return Ok(cat![
+                html::open_tag_doc("span", attr, false),
+                contents,
+                "</span>"
+            ]);
         }
         Ok(contents)
     }

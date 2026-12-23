@@ -71,5 +71,10 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "csljson-writer-entry-types", "reader": "csljson", "writer": "csljson", "input": "crates/folio-formats/tests/compat/bib/writer/entry-types.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/entry-types.csl.json", "compare_as": "json", "feature_ids": ["csljson-writer", "entry-types"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "csljson-writer-titles", "reader": "csljson", "writer": "csljson", "input": "crates/folio-formats/tests/compat/bib/writer/titles.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/titles.csl.json", "compare_as": "json", "feature_ids": ["csljson-writer", "titles"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "csljson-writer-dates-names-text", "reader": "csljson", "writer": "csljson", "input": "crates/folio-formats/tests/compat/bib/writer/dates-names-text.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/dates-names-text.csl.json", "compare_as": "json", "feature_ids": ["csljson-writer", "dates-names-text"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "csljson-writer-all-fields", "reader": "markdown", "writer": "csljson", "input": "crates/folio-formats/tests/compat/bib/writer/all-fields.md", "json_document": "crates/folio-formats/tests/compat/bib/writer/all-fields.md", "compare_as": "json", "feature_ids": ["csljson-writer", "all-fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "csljson-writer-metadata-forms", "reader": "markdown", "writer": "csljson", "input": "crates/folio-formats/tests/compat/bib/writer/metadata-forms.md", "json_document": "crates/folio-formats/tests/compat/bib/writer/metadata-forms.md", "compare_as": "json", "feature_ids": ["csljson-writer", "metadata-forms"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

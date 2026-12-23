@@ -2,6 +2,7 @@
 
 use super::escape::{self, Context, babel_language, breakable, label};
 use crate::highlight::{Token, TokenKind};
+use crate::layout::blocks::extension;
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision};
 use crate::tex_layout::{Doc, join};
 use crate::writer::WrapMode;
@@ -20,6 +21,8 @@ pub(crate) struct Slides {
 pub(crate) struct Engine<'a> {
     pub options: &'a FormatOptions,
     pub slides: Option<Slides>,
+    /// How text is escaped, by the `smart` extension.
+    text: Context,
     error: Option<FormatError>,
     enumerate_depth: usize,
     in_quote: bool,
@@ -109,6 +112,11 @@ impl<'a> Engine<'a> {
         Self {
             options,
             slides,
+            text: if extension(options, "smart", true) {
+                Context::Text
+            } else {
+                Context::Unsmart
+            },
             error: None,
             enumerate_depth: 0,
             in_quote: false,
@@ -748,7 +756,7 @@ impl<'a> Engine<'a> {
 
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
-            Inline::Str(text) => Doc::text(&escape::escape(text, Context::Text)),
+            Inline::Str(text) => Doc::text(&escape::escape(text, self.text)),
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.options.wrap {
                 WrapMode::Preserve => Doc::cr(),
@@ -816,18 +824,23 @@ impl<'a> Engine<'a> {
     }
 
     fn quoted(&mut self, kind: QuoteType, children: &[Inline]) -> Doc {
-        let (open, close, first_marks, last_marks) = match kind {
-            QuoteType::DoubleQuote => ("``", "''", '`', '\''),
-            QuoteType::SingleQuote => ("`", "'", '`', '\''),
+        let smart = self.text == Context::Text;
+        let (open, close) = match (kind, smart) {
+            (QuoteType::DoubleQuote, true) => ("``", "''"),
+            (QuoteType::SingleQuote, true) => ("`", "'"),
+            (QuoteType::DoubleQuote, false) => ("“", "”"),
+            (QuoteType::SingleQuote, false) => ("‘", "’"),
         };
         let content = self.inlines(children);
         let text = content.render(None);
         let mut result = Doc::from(open);
-        if matches!(children.first(), Some(Inline::Quoted(..))) && text.starts_with(first_marks) {
+        if matches!(children.first(), Some(Inline::Quoted(..))) && text.starts_with(['`', '‘', '“'])
+        {
             result.push("\\,");
         }
         result.push(content);
-        if matches!(children.last(), Some(Inline::Quoted(..))) && text.ends_with(last_marks) {
+        if matches!(children.last(), Some(Inline::Quoted(..))) && text.ends_with(['\'', '’', '”'])
+        {
             result.push("\\,");
         }
         result.then(close)

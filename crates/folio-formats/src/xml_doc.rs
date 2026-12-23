@@ -5,6 +5,7 @@
 
 use crate::registry::{FormatOptions, TopLevelDivision};
 use crate::writer::WrapMode;
+use crate::xml_tree::Inlines;
 use folio_core::model::{
     Alignment, Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, MathType, QuoteType, Row, Table, TableBody, Target,
@@ -480,6 +481,11 @@ pub(crate) fn text_of(inlines: &[Inline]) -> String {
                 | Inline::Link(_, children, _)
                 | Inline::Image(_, children, _)
                 | Inline::Span(_, children) => collect(children, output),
+                Inline::RawInline(format, source)
+                    if format == "html" && source.starts_with("<br") =>
+                {
+                    output.push(' ');
+                }
                 Inline::Note(_) | Inline::RawInline(..) => {}
             }
         }
@@ -498,55 +504,54 @@ pub(crate) fn quotation_marks(kind: QuoteType) -> (char, char) {
 
 /// The inlines of several blocks with a line break between blocks.
 pub(crate) fn blocks_to_inlines(blocks: &[Block]) -> Vec<Inline> {
-    let mut output = Vec::new();
+    let mut output = Inlines::default();
+    collect_inlines(blocks, &mut output);
+    output.0
+}
+
+fn collect_inlines(blocks: &[Block], output: &mut Inlines) {
     for (index, block) in blocks.iter().enumerate() {
         if index > 0 {
             output.push(Inline::LineBreak);
         }
-        output.extend(block_to_inlines(block));
-    }
-    output
-}
-
-fn block_to_inlines(block: &Block) -> Vec<Inline> {
-    match block {
-        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-            inlines.clone()
-        }
-        Block::LineBlock(lines) => lines.join(&Inline::LineBreak),
-        Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-        Block::RawBlock(format, text) => vec![Inline::RawInline(format.clone(), text.clone())],
-        Block::BlockQuote(children) | Block::Div(_, children) | Block::Figure(_, _, children) => {
-            blocks_to_inlines(children)
-        }
-        Block::OrderedList(_, items) | Block::BulletList(items) => items
-            .iter()
-            .flat_map(|item| blocks_to_inlines(item))
-            .collect(),
-        Block::DefinitionList(items) => {
-            let mut output = Vec::new();
-            for (term, definitions) in items {
-                output.extend_from_slice(term);
-                output.extend([Inline::Str(":".into()), Inline::Space]);
-                for definition in definitions {
-                    output.extend(blocks_to_inlines(definition));
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                output.extend(inlines.clone());
+            }
+            Block::LineBlock(lines) => output.extend(lines.join(&Inline::LineBreak)),
+            Block::CodeBlock(attr, text) => output.push(Inline::Code(attr.clone(), text.clone())),
+            Block::RawBlock(format, text) => {
+                output.push(Inline::RawInline(format.clone(), text.clone()));
+            }
+            Block::BlockQuote(children)
+            | Block::Div(_, children)
+            | Block::Figure(_, _, children) => collect_inlines(children, output),
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    collect_inlines(item, output);
                 }
             }
-            output
-        }
-        Block::Table(table) => {
-            let mut output = Vec::new();
-            for (index, row) in table_rows(table).enumerate() {
-                if index > 0 {
-                    output.push(Inline::LineBreak);
-                }
-                for cell in &row.cells {
-                    output.extend(blocks_to_inlines(&cell.blocks));
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    output.extend(term.clone());
+                    output.extend(vec![Inline::Str(":".into()), Inline::Space]);
+                    for definition in definitions {
+                        collect_inlines(definition, output);
+                    }
                 }
             }
-            output
+            Block::Table(table) => {
+                for (index, row) in table_rows(table).enumerate() {
+                    if index > 0 {
+                        output.push(Inline::LineBreak);
+                    }
+                    for cell in &row.cells {
+                        collect_inlines(&cell.blocks, output);
+                    }
+                }
+            }
+            Block::HorizontalRule => {}
         }
-        Block::HorizontalRule => Vec::new(),
     }
 }
 
@@ -661,9 +666,11 @@ fn collect_sections(
         }
         match block {
             Block::Header(level, attr, title) => {
-                let section = Attr {
-                    identifier: attr.identifier.clone(),
-                    ..Attr::empty()
+                let mut section = attr.clone();
+                section.classes.insert(0, "section".into());
+                let attr = Attr {
+                    identifier: String::new(),
+                    ..attr
                 };
                 let mut content = vec![Block::Header(level, attr, title)];
                 content.append(&mut collect_sections(blocks, Some(level), depth + 1)?);
@@ -679,6 +686,12 @@ fn collect_sections(
                     if !attr.identifier.is_empty() {
                         section.identifier = attr.identifier;
                     }
+                    for class in attr.classes {
+                        if !section.classes.contains(&class) {
+                            section.classes.push(class);
+                        }
+                    }
+                    section.key_values.extend(attr.key_values);
                     output.append(&mut children);
                 } else {
                     output.push(Block::Div(attr, children));
@@ -746,7 +759,7 @@ pub(crate) fn visit_images<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Ta
     });
 }
 
-fn walk_blocks<'a>(
+pub(crate) fn walk_blocks<'a>(
     blocks: &'a [Block],
     on_block: &mut dyn FnMut(&'a Block),
     on_inline: &mut dyn FnMut(&'a Inline),

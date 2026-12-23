@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Pandoc api-version="1,23,1,2">
+  <meta>
+    <entry key="flags"><MetaList><MetaBool value="true" /><MetaString> two  words </MetaString></MetaList></entry>
+    <entry key="nested"><MetaMap><entry key="who"><MetaInlines>Lena <Emph>Voss</Emph></MetaInlines></entry></MetaMap></entry>
+    <entry key="empty"><MetaMap /></entry>
+  </meta>
+  <blocks>
+    <Para>a<Str content="b c" /><Space count="2" />d
+      <Strong>e</Strong><Strong>f</Strong><Span a_x0020_b="1" id="s">g</Span></Para>
+    <Para><Cite> <citations><Citation id="v1" mode="AuthorInText" note-num="2" hash="0"><prefix>see</prefix><suffix> p. 4</suffix></Citation><Citation id="v2" mode="SuppressAuthor" /></citations>text</Cite></Para>
+    <Table id="t" class="wide"><Caption><ShortCaption>brief</ShortCaption><Para>Long</Para></Caption><colspecs><ColSpec alignment="AlignLeft" col-width="0.25" /><ColSpec col-width="0" /></colspecs><TableHead><Row><Cell col-span="2" alignment="AlignCenter"><Plain>Head</Plain></Cell></Row></TableHead><TableBody row-head-columns="1"><header><Row><Cell /><Cell /></Row></header><body><Row class="r"><Cell row-span="2"><Plain>x</Plain></Cell><Cell><HorizontalRule /></Cell></Row></body></TableBody><TableFoot /></Table>
+    <OrderedList start="4" number-style="UpperRoman" number-delim="TwoParens"><item><Plain>iv</Plain></item></OrderedList>
+    <RawBlock format="html">&lt;hr /&gt;
+</RawBlock>
+  </blocks>
+</Pandoc>

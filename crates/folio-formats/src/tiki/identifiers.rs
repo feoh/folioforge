@@ -16,8 +16,8 @@ pub(crate) struct IdentifierOptions {
 #[derive(Debug, Default)]
 pub(crate) struct IdentifierRegistry {
     used: HashSet<String>,
-    /// The number each repeated name was last given; lower ones are taken.
-    numbers: HashMap<String, u32>,
+    /// Per base, the first suffix not yet known to be used.
+    next: HashMap<String, u32>,
 }
 
 impl IdentifierRegistry {
@@ -37,20 +37,12 @@ impl IdentifierRegistry {
             base = "section".to_owned();
         }
         let identifier = if self.used.contains(&base) {
-            let last = self.numbers.entry(base.clone()).or_insert(1);
-            match (*last..=60000)
+            let next = self.next.entry(base.clone()).or_insert(1);
+            let free = (*next..=60000)
                 .map(|number| (number, format!("{base}-{number}")))
-                .find(|(_, candidate)| !self.used.contains(candidate))
-            {
-                Some((number, candidate)) => {
-                    *last = number;
-                    candidate
-                }
-                None => {
-                    *last = 60001;
-                    base
-                }
-            }
+                .find(|(_, candidate)| !self.used.contains(candidate));
+            *next = free.as_ref().map_or(60001, |(number, _)| *number);
+            free.map_or(base, |(_, candidate)| candidate)
         } else {
             base
         };

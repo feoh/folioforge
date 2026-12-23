@@ -95,7 +95,7 @@ fn csv_fixture_is_independently_authored_and_variable_width_records_are_normaliz
 }
 
 #[test]
-fn csv_preserves_cell_whitespace_while_tsv_trims_leading_whitespace() {
+fn blanks_after_a_delimiter_do_not_belong_to_the_cell() {
     let csv = read(&DelimitedReader::csv(), b"header\n\"  alpha  \"\n").unwrap();
     let csv_table = table(&csv);
     assert_eq!(text(&csv_table.bodies[0].body_rows[0].cells[0]), " alpha ");
@@ -106,11 +106,26 @@ fn csv_preserves_cell_whitespace_while_tsv_trims_leading_whitespace() {
 
     let tsv = read(&DelimitedReader::tsv(), b"  \n").unwrap();
     let tsv_table = table(&tsv);
-    assert_eq!(text(&tsv_table.head.rows[0].cells[0]), "");
+    assert_eq!(text(&tsv_table.head.rows[0].cells[0]), " ");
 
     let tsv = read(&DelimitedReader::tsv(), b"header\n  alpha  \n").unwrap();
     let tsv_table = table(&tsv);
-    assert_eq!(text(&tsv_table.bodies[0].body_rows[0].cells[0]), "alpha ");
+    assert_eq!(text(&tsv_table.bodies[0].body_rows[0].cells[0]), " alpha ");
+
+    let csv = read(&DelimitedReader::csv(), b"a,  b ,\t\"c\"\n").unwrap();
+    let head = &table(&csv).head.rows[0];
+    assert_eq!(text(&head.cells[1]), "b ");
+    assert_eq!(text(&head.cells[2]), "c");
+}
+
+#[test]
+fn empty_lines_and_text_after_a_quoted_cell_are_rejected() {
+    for source in ["a,b\n\n1,2\n", "\"a\"b,c\n", "\na\n"] {
+        assert!(
+            read(&DelimitedReader::csv(), source.as_bytes()).is_err(),
+            "{source:?}"
+        );
+    }
 }
 
 #[test]

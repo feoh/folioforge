@@ -26,7 +26,7 @@ macro_rules! fixture {
 /// A fixture name, its source, and the pinned BibTeX and BibLaTeX outputs.
 type Fixture = (&'static str, &'static [u8], &'static [u8], &'static [u8]);
 
-fn fixtures() -> [Fixture; 13] {
+fn fixtures() -> [Fixture; 14] {
     [
         fixture!("two-entries"),
         fixture!("empty"),
@@ -36,6 +36,7 @@ fn fixtures() -> [Fixture; 13] {
         fixture!("dates"),
         fixture!("case"),
         fixture!("latex"),
+        fixture!("commands"),
         fixture!("fields"),
         fixture!("types"),
         fixture!("crossref"),

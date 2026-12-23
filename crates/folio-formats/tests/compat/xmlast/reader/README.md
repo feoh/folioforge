@@ -18,3 +18,5 @@ it to five spaces at width 8, and retains the literal tab with
 `--preserve-tabs`; `--preserve-tabs=false` restores width-8 expansion. The
 registered cases and direct-reader test capture these outcomes plus BOM, CRLF,
 and invalid-width handling.
+
+`whitespace-spans-and-citations.xml` was written for Folioforge; nothing in it comes from Pandoc's tests or another project. The expected JSON was produced by the checksum-pinned Pandoc 3.14 with `-f xml -t json`.

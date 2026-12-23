@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 mod archive;
+mod epub_identity;
 mod matrix_fixtures;
 mod parity;
 mod parity_results;
@@ -142,7 +143,7 @@ elif kind == 'zip':
         result={}
         for name in sorted(names):
             payload=archive.read(name)
-            if name.lower().endswith(('.xml','.rels','.xhtml','.opf','container.xml')):
+            if name.lower().endswith(('.xml','.rels','.xhtml','.opf','.ncx')):
                 try: result[name]=xml_events(payload)
                 except expat.ExpatError: result[name]={'invalid_xml_hex':payload.hex()}
             else: result[name]={'bytes_hex':payload.hex()}
@@ -941,20 +942,34 @@ fn compare_json(expected: &[u8], actual: &[u8]) -> Result<(), String> {
     json_difference(&expected, &actual, "").map_or(Ok(()), Err)
 }
 
+/// Cells without an identifier get a random version 4 UUID on every run.
+fn normalize_generated_cell_ids(notebook: &mut Value) {
+    for cell in notebook["cells"].as_array_mut().into_iter().flatten() {
+        if let Some(id) = cell.get_mut("id")
+            && id.as_str().is_some_and(is_random_uuid)
+        {
+            *id = Value::from("generated");
+        }
+    }
+}
+
+fn is_random_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            14 => byte == b'4',
+            19 => matches!(byte, b'8' | b'9' | b'a' | b'b'),
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
+        })
+}
+
 fn compare_ipynb(expected: &[u8], actual: &[u8]) -> Result<(), String> {
     let mut expected: Value = serde_json::from_slice(expected)
         .map_err(|error| format!("reference emitted invalid notebook JSON: {error}"))?;
     let mut actual: Value = serde_json::from_slice(actual)
         .map_err(|error| format!("Folioforge emitted invalid notebook JSON: {error}"))?;
-    for notebook in [&mut expected, &mut actual] {
-        if let Some(cells) = notebook.get_mut("cells").and_then(Value::as_array_mut) {
-            for cell in cells {
-                if let Some(object) = cell.as_object_mut() {
-                    object.remove("id");
-                }
-            }
-        }
-    }
+    normalize_generated_cell_ids(&mut expected);
+    normalize_generated_cell_ids(&mut actual);
     json_difference(&expected, &actual, "").map_or(Ok(()), Err)
 }
 
@@ -1027,7 +1042,9 @@ fn apply_normalization_exceptions(
 ) -> Result<Value, String> {
     for exception in exceptions {
         match exception.as_str() {
-            "docx-core-created-modified-timestamps" if kind == "zip" => {
+            "docx-core-created-modified-timestamps" | "pptx-core-created-modified-timestamps"
+                if kind == "zip" =>
+            {
                 let events = normalized
                     .get_mut("docProps/core.xml")
                     .and_then(Value::as_array_mut)
@@ -1063,6 +1080,7 @@ fn apply_normalization_exceptions(
                     .ok_or_else(|| "timestamp normalization requires meta.xml".to_owned())?;
                 mask_element_text(meta, &["dc:date", "meta:creation-date"])?;
             }
+            "epub-generated-identity" if kind == "zip" => epub_identity::mask(&mut normalized)?,
             _ => {
                 return Err(format!(
                     "unsupported normalization exception {exception:?} for {kind}"

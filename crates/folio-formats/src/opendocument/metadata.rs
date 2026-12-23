@@ -1,5 +1,6 @@
 //! Document properties (`meta.xml`).
 use super::content::{escape, split_language};
+use crate::docx::writer::package::keywords;
 use folio_core::model::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -79,6 +80,16 @@ fn plain(value: &MetaValue) -> String {
     text
 }
 
+/// Formatted text, also from inside lists and maps, but no strings or truth values.
+fn nested_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::List(values) => values.iter().map(nested_text).collect(),
+        MetaValue::Map(values) => values.values().map(nested_text).collect(),
+        MetaValue::Inlines(_) | MetaValue::Blocks(_) => plain(value),
+        MetaValue::String(_) | MetaValue::Bool(_) => String::new(),
+    }
+}
+
 fn plain_list(value: Option<&MetaValue>) -> Vec<String> {
     match value {
         Some(MetaValue::List(values)) => values.iter().map(plain).collect(),
@@ -94,12 +105,17 @@ pub(super) fn language(document: &Document) -> Option<(String, Option<String>)> 
     document
         .metadata
         .get("lang")
+        .filter(|value| !matches!(value, MetaValue::Bool(_)))
         .and_then(|value| split_language(&plain(value)))
 }
 
 /// The `office:meta` element, two spaces deep.
 pub(super) fn office_meta(document: &Document) -> String {
     let field = |name: &str| document.metadata.get(name).map(plain).unwrap_or_default();
+    let without_bool = |name: &str| match document.metadata.get(name) {
+        Some(MetaValue::Bool(_)) => String::new(),
+        _ => field(name),
+    };
     let timestamp = utc_timestamp(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -115,23 +131,28 @@ pub(super) fn office_meta(document: &Document) -> String {
             })
             .collect::<Vec<_>>()
             .join("\n    "),
-        _ => field("description"),
+        _ => without_bool("description"),
     };
-    let keywords = match document.metadata.get("keywords") {
-        Some(MetaValue::List(values)) => values
-            .iter()
-            .map(|value| match value {
-                MetaValue::String(_) => String::new(),
-                value => plain(value),
-            })
-            .collect::<Vec<_>>()
-            .join(", "),
-        _ => String::new(),
+    let keywords = document
+        .metadata
+        .get("keywords")
+        .map(|value| keywords(value, nested_text))
+        .unwrap_or_default();
+    let authors = match document.metadata.get("author") {
+        Some(MetaValue::Blocks(_)) | None => String::new(),
+        Some(MetaValue::List(values)) => plain_list(Some(&MetaValue::List(
+            values
+                .iter()
+                .filter(|value| !matches!(value, MetaValue::Bool(_)))
+                .cloned()
+                .collect(),
+        )))
+        .join("; "),
+        author => plain_list(author).join("; "),
     };
-    let authors = plain_list(document.metadata.get("author")).join("; ");
     let mut lines = vec![
         format!("<meta:generator>{GENERATOR}</meta:generator>"),
-        format!("<dc:title>{}</dc:title>", escape(&field("title"))),
+        format!("<dc:title>{}</dc:title>", escape(&without_bool("title"))),
         format!("<dc:description>{}</dc:description>", escape(&description)),
         format!("<dc:subject>{}</dc:subject>", escape(&field("subject"))),
         format!("<meta:keyword>{}</meta:keyword>", escape(&keywords)),
@@ -179,7 +200,7 @@ pub(super) fn document_meta(document: &Document) -> String {
     )
 }
 
-fn utc_timestamp(seconds: u64) -> String {
+pub(crate) fn utc_timestamp(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64;
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);

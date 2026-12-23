@@ -263,5 +263,35 @@
       "ansi-writer",
       "aligned-spans"
     ]
+  },
+  {
+    "id": "ansi-writer-figure-images",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/plain/writer/figure-images.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/figure-images.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "figures"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-rich-cells",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/plain/writer/rich-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/rich-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

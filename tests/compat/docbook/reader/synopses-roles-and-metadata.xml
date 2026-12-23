@@ -1,0 +1,17 @@
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+<title>Net <emphasis>mending</emphasis></title>
+<info><subtitle>By hand</subtitle><author><personname><firstname>Lena</firstname><surname>Voss</surname></personname></author><abstract><title>About</title><para>Short.</para></abstract><releaseinfo><para>First</para></releaseinfo></info>
+<section id="tools" role="gear"><title>Tools</title><titleabbrev>T</titleabbrev><para role="lead">Press <menuchoice><guimenu>File</guimenu><guimenuitem>Save</guimenuitem></menuchoice> or <keycombo><keycap>Ctrl</keycap><keycap>S</keycap></keycombo>, see <citerefentry><refentrytitle>net</refentrytitle><manvolnum>7</manvolnum></citerefentry> and <xref linkend="steps"/> or <xref linkend="none"/>.</para>
+<section><info><title>From info</title></info><para><quote>One <quote>two</quote></quote><indexterm class="startofrange" id="ix" significance="preferred"><primary>net</primary></indexterm></para></section>
+<cmdsynopsis><command>mend</command><arg choice="opt">-v</arg></cmdsynopsis>
+<para><funcsynopsis><funcprototype><funcdef>int <function>knot</function></funcdef><varargs/></funcprototype></funcsynopsis> <replaceable> size </replaceable></para></section>
+<sect2 id="steps"><title>Steps</title><qandaset><qandadiv><title>Asked</title><qandaentry><question><para>Why?</para></question><answer><para>Holes.</para></answer></qandaentry></qandadiv></qandaset></sect2>
+<itemizedlist id="kit"><title>Kit</title><listitem><para>Twine</para></listitem></itemizedlist>
+<literallayout>a  b
+ <emphasis>c d
+ e</emphasis></literallayout>
+<table class="plain" tabstyle="grid"><title>Sizes</title><tgroup cols="2"><colspec colname="a" colwidth="1*"/><colspec colname="b" colwidth="3*" align="right"/><thead><row><entry namest="a" nameend="b">All</entry></row></thead><tbody><row><entry morerows="1">S</entry><entry>1</entry></row><row><entry>2</entry></row></tbody></tgroup></table>
+<mediaobject><textobject><phrase>A <emphasis>net</emphasis></phrase></textobject><imageobject><imagedata fileref="net.png" width="50%"/></imageobject></mediaobject>
+<glosslist><glossentry><glossterm>Mesh</glossterm><glossterm>Hole</glossterm><glossdef><para>A gap.</para></glossdef></glossentry></glosslist>
+<epigraph><attribution>Pia</attribution><para>Mend early.</para></epigraph>
+</article>

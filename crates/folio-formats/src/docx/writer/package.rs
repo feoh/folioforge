@@ -113,15 +113,15 @@ const DEFAULT_SETTINGS: [(&str, &str); 17] = [
 const SETTINGS_ORDER: &str = "writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges bordersDoNotSurroundHeader bordersDoNotSurroundFooter gutterAtTop hideSpellingErrors hideGrammaticalErrors activeWritingStyle proofState formsDesign linkStyles stylePaneFormatFilter stylePaneSortMethod documentType revisionView trackRevisions doNotTrackMoves doNotTrackFormatting documentProtection autoFormatOverride styleLockTheme styleLockQFSet defaultTabStop autoHyphenation consecutiveHyphenLimit hyphenationZone doNotHyphenateCaps showEnvelope summaryLength clickAndTypeStyle defaultTableStyle evenAndOddHeaders bookFoldRevPrinting bookFoldPrinting bookFoldPrintingSheets drawingGridHorizontalSpacing drawingGridVerticalSpacing displayHorizontalDrawingGridEvery displayVerticalDrawingGridEvery doNotUseMarginsForDrawingGridOrigin drawingGridHorizontalOrigin drawingGridVerticalOrigin doNotShadeFormData noPunctuationKerning characterSpacingControl printTwoOnOne strictFirstAndLastChars noLineBreaksAfter noLineBreaksBefore savePreviewPicture doNotValidateAgainstSchema saveInvalidXml ignoreMixedContent alwaysShowPlaceholderText doNotDemarcateInvalidXml saveXmlDataOnly useXSLTWhenSaving showXMLTags alwaysMergeEmptyNamespace updateFields compat docVars rsids themeFontLang clrSchemeMapping doNotIncludeSubdocsInStats doNotAutoCompressPictures forceUpgrade captions readModeInkLockDown smartTagType schemaLibrary shapeDefaults doNotEmbedSmartTags decimalSymbol listSeparator";
 
 /// A direct child of a part's root element, as written there.
-struct Fragment {
+pub(crate) struct Fragment {
     /// Local name.
-    name: String,
+    pub(crate) name: String,
     attributes: Vec<(String, String)>,
-    source: String,
+    pub(crate) source: String,
 }
 
 impl Fragment {
-    fn attr(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
             .find_map(|(key, value)| (key == name).then_some(value.as_str()))
@@ -130,7 +130,7 @@ impl Fragment {
 
 /// The start tag of the root element at `depth` zero, and what the element at
 /// the given path directly contains.
-fn fragments(source: &str, path: &[&str]) -> Result<(String, Vec<Fragment>), String> {
+pub(crate) fn fragments(source: &str, path: &[&str]) -> Result<(String, Vec<Fragment>), String> {
     let mut reader = quick_xml::Reader::from_str(source);
     let mut root = String::new();
     let mut found = Vec::new();
@@ -352,7 +352,7 @@ const BASE_RELATIONSHIPS: [(&str, &str); 8] = [
     ("comments", "comments.xml"),
 ];
 
-fn metadata_inlines(value: &MetaValue) -> Vec<Inline> {
+pub(crate) fn metadata_inlines(value: &MetaValue) -> Vec<Inline> {
     match value {
         MetaValue::Inlines(content) => content.clone(),
         MetaValue::String(text) => vec![Inline::Str(text.clone())],
@@ -367,7 +367,7 @@ fn metadata_inlines(value: &MetaValue) -> Vec<Inline> {
     }
 }
 
-fn metadata_text(value: &MetaValue) -> String {
+pub(crate) fn metadata_text(value: &MetaValue) -> String {
     match value {
         MetaValue::Bool(true) => "True".to_owned(),
         MetaValue::Bool(false) => "False".to_owned(),
@@ -375,14 +375,49 @@ fn metadata_text(value: &MetaValue) -> String {
     }
 }
 
-fn metadata_list(value: &MetaValue) -> Vec<&MetaValue> {
+/// Metadata as the presentation and OpenDocument properties take it: formatted
+/// text, also from inside lists and maps, but no plain strings or truth values.
+pub(crate) fn formatted_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::List(values) => values.iter().map(formatted_text).collect(),
+        MetaValue::Map(values) => values.values().map(formatted_text).collect(),
+        MetaValue::Inlines(_) | MetaValue::Blocks(_) => metadata_text(value),
+        MetaValue::String(_) | MetaValue::Bool(_) => String::new(),
+    }
+}
+
+/// Keywords for the document properties, which only a list provides.
+pub(crate) fn keywords(value: &MetaValue, text: impl Fn(&MetaValue) -> String) -> String {
+    let MetaValue::List(values) = value else {
+        return String::new();
+    };
+    values.iter().map(text).collect::<Vec<_>>().join(", ")
+}
+
+/// Authors for the document properties. A truth value names nobody, and block
+/// content counts only inside a list.
+pub(crate) fn authors(value: &MetaValue) -> String {
+    let values = match value {
+        MetaValue::List(values) => values.as_slice(),
+        MetaValue::Blocks(_) => &[],
+        other => std::slice::from_ref(other),
+    };
+    values
+        .iter()
+        .filter(|value| !matches!(value, MetaValue::Bool(_)))
+        .map(metadata_text)
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+pub(crate) fn metadata_list(value: &MetaValue) -> Vec<&MetaValue> {
     match value {
         MetaValue::List(values) => values.iter().collect(),
         other => vec![other],
     }
 }
 
-fn utc_timestamp() -> String {
+pub(crate) fn utc_timestamp() -> String {
     let seconds = std::env::var("SOURCE_DATE_EPOCH")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
@@ -418,7 +453,7 @@ fn utc_timestamp() -> String {
 }
 
 /// Color and emphasis of each kind of code token in the default style.
-const TOKEN_STYLES: [(&str, &str, &str); 31] = [
+pub(crate) const TOKEN_STYLES: [(&str, &str, &str); 31] = [
     ("KeywordTok", "b", "007020"),
     ("DataTypeTok", "", "902000"),
     ("DecValTok", "", "40a070"),
@@ -552,12 +587,35 @@ impl DocumentWriter<'_> {
         elements.append(&mut self.contents_lists(&run));
         let blocks = self.document.blocks.clone();
         elements.append(&mut self.blocks(&blocks, &format, &run));
+        self.metadata_links(&run);
         if elements.is_empty() {
             elements.push(String::new());
         }
         lines.extend(elements.into_iter().map(|element| format!("    {element}")));
         lines.push(self.reference.section_properties());
         lines.join("\n")
+    }
+
+    /// Pandoc renders all metadata, which is where it relates to the links in
+    /// fields that the document does not show. Notes in them come to nothing.
+    fn metadata_links(&mut self, run: &super::RunFormat) {
+        let mut values: Vec<_> = self.document.metadata.values().collect();
+        values.reverse();
+        let (notes, comments) = (self.notes.clone(), self.comments.len());
+        while let Some(value) = values.pop() {
+            match value {
+                MetaValue::List(list) => values.extend(list.iter().rev()),
+                MetaValue::Map(map) => values.extend(map.values().rev()),
+                MetaValue::Blocks(blocks) => {
+                    self.blocks(blocks, &super::BlockFormat::default(), run);
+                }
+                value => {
+                    self.inlines(&metadata_inlines(value), run);
+                }
+            }
+        }
+        self.notes = notes;
+        self.comments.truncate(comments);
     }
 
     /// Fields that Word fills in: contents, figures and tables.
@@ -700,19 +758,15 @@ impl DocumentWriter<'_> {
 
     fn core_properties(&self) -> String {
         let text = |key: &str| self.metadata(key).map(metadata_text).unwrap_or_default();
-        let joined = |key: &str, separator: &str| {
-            self.metadata(key)
-                .map(metadata_list)
-                .unwrap_or_default()
-                .into_iter()
-                .map(metadata_text)
-                .collect::<Vec<_>>()
-                .join(separator)
+        let without_bool = |key: &str| match self.metadata(key) {
+            Some(MetaValue::Bool(_)) | None => String::new(),
+            Some(value) => metadata_text(value),
         };
+        let authors = self.metadata("author").map(authors).unwrap_or_default();
         let mut output = format!(
             "{DECLARATION}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>",
-            escape(&text("title")),
-            escape(&joined("author", "; ")),
+            escape(&without_bool("title")),
+            escape(&authors),
         );
         for (key, tag) in [
             ("category", "cp:category"),
@@ -721,13 +775,23 @@ impl DocumentWriter<'_> {
             ("subject", "dc:subject"),
         ] {
             if self.metadata(key).is_some() {
-                output.push_str(&format!("<{tag}>{}</{tag}>", escape(&text(key))));
+                let content = if key == "description" {
+                    without_bool(key)
+                } else {
+                    text(key)
+                };
+                output.push_str(&format!("<{tag}>{}</{tag}>", escape(&content)));
             }
         }
         let timestamp = utc_timestamp();
         output.push_str(&format!(
             "<cp:keywords>{}</cp:keywords><dcterms:created xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:created><dcterms:modified xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:modified></cp:coreProperties>",
-            escape(&joined("keywords", ", "))
+            escape(
+                &self
+                    .metadata("keywords")
+                    .map(|value| keywords(value, metadata_text))
+                    .unwrap_or_default()
+            )
         ));
         output
     }

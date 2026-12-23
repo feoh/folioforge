@@ -3,7 +3,7 @@
 use super::attributes::{attributes, borrow_pairs, identifier_and_classes, key_values};
 use super::markup::Markup;
 use super::render::{Renderer, attribute};
-use folio_core::model::{Alignment, Cell, ColumnSpec, Row, Table, TableBody};
+use folio_core::model::{Alignment, Attr, Cell, ColumnSpec, Row, Table, TableBody};
 
 /// A cell after its spans are cut to the space that is free on the grid.
 pub(super) struct PlacedCell<'a> {
@@ -99,7 +99,7 @@ impl Renderer<'_> {
         if !widths.is_empty() {
             self.column_group(&table.columns, out);
         }
-        if table.head.rows.iter().any(|row| !row.cells.is_empty()) {
+        if table.head.rows.iter().any(has_content) {
             out.open("thead", &attributes(&table.head.attr, self.html5));
             out.newline();
             self.rows(&table.head.rows, &table.columns, HeadCells::All, out);
@@ -224,4 +224,12 @@ impl Renderer<'_> {
 enum HeadCells {
     All,
     Leading(usize),
+}
+
+/// Whether a head row has cells other than bare empty ones.
+fn has_content(row: &Row) -> bool {
+    let is_bare = |attr: &Attr| *attr == Attr::empty();
+    row.cells
+        .iter()
+        .any(|cell| !(is_bare(&row.attr) && is_bare(&cell.attr) && cell.blocks.is_empty()))
 }

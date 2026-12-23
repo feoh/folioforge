@@ -48,5 +48,50 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rtf-writer-sail-mending",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/sail-mending.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/sail-mending.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rtf-writer",
+      "heading-sizes",
+      "list-numbering",
+      "default-style-nesting",
+      "list-continuation",
+      "lists-in-notes",
+      "definition-list",
+      "table-cell-blocks",
+      "quote-fallbacks",
+      "math-fallback",
+      "missing-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-writer-sail-mending-standalone",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/sail-mending.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/sail-mending.json",
+    "writer_options": [
+      "--standalone",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "rtf-writer",
+      "list-table",
+      "title-block",
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0"><head><title>Boat *jobs*</title><ownerName>Lena Voss</ownerName><dateModified>3 May 2021</dateModified></head>
+<body><outline text="Paint &lt;b&gt;hull&lt;/b&gt; *twice* -- &quot;soon&quot;, it&apos;s $x^2$" _note="Use *grey*.[^1]&#10;&#10;1. sand&#10;2. wash&#10;&#10;[^1]: Or blue.">
+<outline text="&lt;code&gt;ls  -l&lt;/code&gt; &amp;amp; more&lt;br/&gt;lines"><outline text="&lt;p&gt;a&lt;/p&gt;&lt;p&gt;b&lt;/p&gt;"><outline text="4"><outline text="5"><outline text="6"><outline text="7"/></outline></outline></outline></outline></outline>
+<outline _note="Only a note"/></outline>
+<outline type="link" text="The &lt;i&gt;club&lt;/i&gt;" url="https://example.org/?a=1&amp;b=2"/><outline type="rss" text="Feed" url="https://example.org/feed" _note="| a | b |&#10;|---|--:|&#10;| 1 | 2 |"/></body></opml>

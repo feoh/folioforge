@@ -13,16 +13,24 @@ pub(super) fn is_empty_attr(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
 }
 
-pub(super) fn is_markdown(format: &str) -> bool {
-    format.starts_with("markdown") || format.starts_with("commonmark") || format == "gfm"
+/// Raw content in the writer's own family passes through.
+pub(super) fn is_markdown(format: &str, variant: Variant) -> bool {
+    let format = format.to_ascii_lowercase();
+    format == "markdown"
+        || (variant != Variant::CommonMark && format.starts_with("markdown_"))
+        || (variant != Variant::Markdown && (format.starts_with("commonmark") || format == "gfm"))
 }
 
 pub(super) fn is_html(format: &str) -> bool {
-    matches!(format, "html" | "html4" | "html5")
+    ["html", "html4", "html5"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
 }
 
 pub(super) fn is_tex(format: &str) -> bool {
-    matches!(format, "tex" | "latex")
+    ["tex", "latex"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
 }
 
 fn longest_run(source: &str, mark: char) -> usize {
@@ -231,8 +239,10 @@ impl Renderer<'_> {
                 }
                 _ => self.block(block)?,
             };
+            let written = !part.is_empty();
             out.push(part);
-            if matches!(block, Block::RawBlock(format, _)
+            if written
+                && matches!(block, Block::RawBlock(format, _)
                 if !self.fences_raw(format) && self.variant != Variant::Markua)
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
@@ -457,58 +467,67 @@ impl Renderer<'_> {
                 _ => format!(" {}", escape::attributes(attr)),
             };
         }
-        match attr.classes.first() {
-            Some(class) if is_known_language(class) => {
-                format!(" {class}")
-            }
-            Some(class) => class.clone(),
-            None => String::new(),
+        match attr.classes.iter().find(|class| is_known_language(class)) {
+            Some(language) => format!(" {language}"),
+            None => attr.classes.first().cloned().unwrap_or_default(),
         }
     }
 
     /// Whether raw content is kept only through the `raw_attribute` syntax.
     fn fences_raw(&self, format: &str) -> bool {
         self.on("raw_attribute")
-            && !is_markdown(format)
+            && !is_markdown(format, self.variant)
             && !(is_html(format) && self.on("raw_html"))
             && !(is_tex(format) && self.on("raw_tex"))
     }
 
     fn raw_block(&mut self, format: &str, raw: &str) -> Doc {
-        let raw = raw.trim_end_matches('\n');
-        let after = if self.variant == Variant::CommonMark {
-            blankline()
-        } else {
-            Doc::default()
-        };
+        let content = raw.trim_end_matches('\n');
+        let newlines = raw.len() - content.len();
         if self.variant == Variant::Markua {
             return if format == "markua" {
-                cat![text(raw), cr()]
+                cat![text(content), cr()]
             } else {
                 Doc::default()
             };
         }
-        if is_markdown(format) {
-            return cat![text(raw), cr(), after];
+        let end = match newlines {
+            _ if self.variant == Variant::CommonMark => blankline(),
+            0 => cr(),
+            count => blanklines(count),
+        };
+        if is_markdown(format, self.variant) {
+            let end = if newlines > 0 { blankline() } else { end };
+            return cat![text(content), end];
         }
         if is_html(format) && self.on("raw_html") {
-            let raw = if self.on("markdown_attribute") {
-                html::with_markdown_attribute(raw)
-            } else {
+            // CommonMark writes a trailing blank line as a reference.
+            let raw = if self.variant == Variant::CommonMark && newlines > 1 {
                 raw.to_owned()
+            } else {
+                content.to_owned()
             };
-            return cat![self.html_block(&raw), cr(), after];
+            let raw = if self.on("markdown_attribute") {
+                html::with_markdown_attribute(&raw)
+            } else {
+                raw
+            };
+            return cat![self.html_block(&raw), end];
         }
         if is_tex(format) && self.on("raw_tex") {
-            return cat![text(raw), cr(), after];
+            return cat![text(content), end];
         }
         if self.on("raw_attribute") {
-            let fence = "`".repeat(3.max(longest_run(raw, '`') + 1));
+            let fence = "`".repeat(3.max(longest_run(content, '`') + 1));
             return cat![
                 format!("{fence}{{={format}}}"),
                 cr(),
-                text(raw),
-                cr(),
+                text(content),
+                if newlines > 1 {
+                    blanklines(newlines - 1)
+                } else {
+                    cr()
+                },
                 fence,
                 cr(),
             ];
@@ -686,7 +705,7 @@ impl Renderer<'_> {
             String::new()
         } else if self.on("header_attributes") || self.on("attributes") {
             format!(" {}", escape::attributes(attr))
-        } else if self.on("mmd_header_identifiers") && !attr.identifier.is_empty() {
+        } else if self.on("mmd_header_identifiers") {
             format!(" [{}]", attr.identifier)
         } else {
             String::new()
@@ -719,45 +738,36 @@ impl Renderer<'_> {
         caption: &Caption,
         content: &[Block],
     ) -> Result<Doc, FormatError> {
-        if let [Block::Plain(inlines) | Block::Para(inlines)] = content
+        let keeps_attributes = self.on("link_attributes") || self.on("attributes");
+        if let [Block::Plain(inlines)] = content
             && let [Inline::Image(image, alt, target)] = inlines.as_slice()
             && self.on("implicit_figures")
-            && matches!(
-                caption.long.as_slice(),
-                [] | [Block::Plain(_) | Block::Para(_)]
-            )
+            && image.identifier.is_empty()
+            && attr.classes.is_empty()
+            && attr.key_values.is_empty()
+            && (keeps_attributes || (attr.identifier.is_empty() && is_empty_attr(image)))
+            && let [] | [Block::Plain(_) | Block::Para(_)] = caption.long.as_slice()
         {
             let label: &[Inline] = match caption.long.first() {
                 Some(Block::Plain(inlines) | Block::Para(inlines)) => inlines,
                 _ => &[],
             };
             let mut combined = Attr {
-                identifier: if attr.identifier.is_empty() {
-                    image.identifier.clone()
-                } else {
-                    attr.identifier.clone()
-                },
-                classes: attr.classes.iter().chain(&image.classes).cloned().collect(),
-                key_values: attr
-                    .key_values
-                    .iter()
-                    .chain(&image.key_values)
-                    .cloned()
-                    .collect(),
+                identifier: attr.identifier.clone(),
+                ..image.clone()
             };
             let alt = shape::stringify(alt);
             if !alt.is_empty() && alt != shape::stringify(label) {
                 combined.key_values.insert(0, ("alt".into(), alt));
             }
-            if is_empty_attr(&combined) || self.on("link_attributes") || self.on("attributes") {
+            if is_empty_attr(&combined) || keeps_attributes || !self.on("raw_html") {
                 let image = self.image(&combined, label, target)?;
                 return Ok(cat![image, blankline()]);
             }
-            if caption.long.is_empty() && self.on("raw_html") {
-                let inline = Inline::Image(image.clone(), inlines_alt(inlines), target.clone());
-                let html = html::inline(&inline, self.options, self.context)?;
-                return Ok(cat![self.html_block(&html), blankline()]);
-            }
+            // The caption is lost where only the image itself can be written.
+            let inline = Inline::Image(image.clone(), inlines_alt(inlines), target.clone());
+            let html = html::inline(&inline, self.options, self.context)?;
+            return Ok(cat![self.html_block(&html), blankline()]);
         }
         if self.on("raw_html") && self.variant != Variant::Markua {
             let figure = Block::Figure(attr.clone(), caption.clone(), content.to_vec());
@@ -827,7 +837,7 @@ impl Renderer<'_> {
             || (self.on("raw_html")
                 && (self.variant == Variant::CommonMark || self.on("markdown_attribute")));
         if tagged && self.variant != Variant::Markua {
-            let open = html::open_tag("div", attr, self.on("markdown_attribute"));
+            let open = html::open_tag_doc("div", attr, self.on("markdown_attribute"));
             return Ok(cat![
                 open,
                 blankline(),

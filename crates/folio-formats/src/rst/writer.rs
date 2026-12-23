@@ -427,7 +427,8 @@ impl State<'_> {
         {
             let caption = self.blocks(&caption.long, false);
             let alternative = self.inlines(alt);
-            let mut lines = vec![text(&target.url)];
+            // A long address moves to a line of its own.
+            let mut lines = vec![cat![space(), text(&target.url)]];
             if !attr.identifier.is_empty() {
                 lines.push(text(&format!("name: {}", attr.identifier)));
             }
@@ -438,7 +439,7 @@ impl State<'_> {
             }
             lines.push(attribute_options(image_attr, "figclass"));
             return cat![
-                hang(3, ".. figure:: ", cat![vcat(lines), blankline(), caption]),
+                hang(3, ".. figure::", cat![vcat(lines), blankline(), caption]),
                 blankline(),
             ];
         }

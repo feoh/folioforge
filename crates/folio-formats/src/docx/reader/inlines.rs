@@ -5,7 +5,7 @@
 use folio_core::model::{Attr, Block, Inline, Target};
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Wrapper {
+pub(crate) enum Wrapper {
     Emph,
     Strong,
     SmallCaps,
@@ -18,7 +18,7 @@ pub(super) enum Wrapper {
 }
 
 impl Wrapper {
-    pub(super) fn wrap(self, content: Vec<Inline>) -> Inline {
+    pub(crate) fn wrap(self, content: Vec<Inline>) -> Inline {
         match self {
             Self::Emph => Inline::Emph(content),
             Self::Strong => Inline::Strong(content),
@@ -90,7 +90,7 @@ fn is_space(inline: &Inline) -> bool {
 }
 
 /// Append one inline, merging text, spaces and equal formatting.
-pub(super) fn push(output: &mut Vec<Inline>, next: Inline) {
+pub(crate) fn push(output: &mut Vec<Inline>, next: Inline) {
     let Some(last) = output.last_mut() else {
         output.push(next);
         return;
@@ -113,7 +113,7 @@ pub(super) fn push(output: &mut Vec<Inline>, next: Inline) {
     }
 }
 
-pub(super) fn extend(output: &mut Vec<Inline>, items: Vec<Inline>) {
+pub(crate) fn extend(output: &mut Vec<Inline>, items: Vec<Inline>) {
     for item in items {
         push(output, item);
     }
@@ -145,7 +145,7 @@ fn split_spaces(
 }
 
 /// Wrap content, leaving the spaces at its ends outside.
-fn space_out(wrappers: Vec<Wrapper>, content: Vec<Inline>) -> Vec<Inline> {
+pub(crate) fn space_out(wrappers: Vec<Wrapper>, content: Vec<Inline>) -> Vec<Inline> {
     let (mut output, middle, trailing) = split_spaces(&wrappers, content);
     extend(&mut output, stack(wrappers, middle));
     extend(&mut output, trailing);
@@ -222,7 +222,7 @@ pub(super) fn settle(content: &mut Vec<Inline>) {
 
 /// Text split into words. Only the ASCII blanks separate words; a no-break
 /// space belongs to its word.
-pub(super) fn text(source: &str) -> Vec<Inline> {
+pub(crate) fn text(source: &str) -> Vec<Inline> {
     let mut output = Vec::new();
     let mut word = String::new();
     for character in source.chars() {

@@ -1,6 +1,8 @@
 //! HTML 4/5 writers and the HTML5-tree-based reader.
 
 mod attributes;
+pub(crate) mod book;
+pub(crate) mod citations;
 mod code;
 pub(crate) mod flow;
 pub(crate) mod markup;
@@ -14,14 +16,16 @@ use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, MathMethod, SyntaxHighlighting, Writer,
 };
 use crate::slides::SlideFormat;
+pub(crate) use attributes::output_identifier;
 use flow::{FlowBuilder, Source};
 use folio_core::model::{Attr, DiagnosticCode, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use markup::{Markup, escape_attribute, escape_text};
 pub use reader::HtmlReader;
 use render::Renderer;
+pub(crate) use tags::decode_text;
 
-fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
+pub(crate) fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
     match method {
         Some(MathMethod::Katex { url }) => {
             let base = if url.is_empty() {
@@ -51,7 +55,7 @@ fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
 }
 
 /// Render outline entries as nested lists of links.
-fn toc_list(
+pub(crate) fn toc_list(
     renderer: &mut Renderer<'_>,
     entries: &[crate::passes::SectionEntry],
     out: &mut Markup,
@@ -70,7 +74,7 @@ fn toc_list(
             out.open(
                 "a",
                 &[
-                    ("href".into(), format!("#{}", entry.identifier)),
+                    ("href".into(), renderer.fragment_url(&entry.identifier)),
                     ("id".into(), format!("toc-{}", entry.identifier)),
                 ],
             );
@@ -96,27 +100,28 @@ fn toc_list(
     out.close("ul");
 }
 
-fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
+pub(crate) fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut output = Vec::new();
     for inline in inlines {
-        match inline {
-            Inline::Note(_) => {}
-            Inline::Link(_, children, _) => output.extend(without_links_and_notes(children)),
-            Inline::Emph(children) => output.push(Inline::Emph(without_links_and_notes(children))),
-            Inline::Strong(children) => {
-                output.push(Inline::Strong(without_links_and_notes(children)));
+        let nested = without_links_and_notes;
+        output.push(match inline {
+            Inline::Note(_) => continue,
+            Inline::Link(_, children, _) => {
+                output.extend(nested(children));
+                continue;
             }
-            Inline::Span(attr, children) => {
-                output.push(Inline::Span(
-                    Attr {
-                        identifier: String::new(),
-                        ..attr.clone()
-                    },
-                    without_links_and_notes(children),
-                ));
-            }
-            other => output.push(other.clone()),
-        }
+            Inline::Emph(children) => Inline::Emph(nested(children)),
+            Inline::Underline(children) => Inline::Underline(nested(children)),
+            Inline::Strong(children) => Inline::Strong(nested(children)),
+            Inline::Strikeout(children) => Inline::Strikeout(nested(children)),
+            Inline::Superscript(children) => Inline::Superscript(nested(children)),
+            Inline::Subscript(children) => Inline::Subscript(nested(children)),
+            Inline::SmallCaps(children) => Inline::SmallCaps(nested(children)),
+            Inline::Quoted(kind, children) => Inline::Quoted(*kind, nested(children)),
+            Inline::Cite(citations, children) => Inline::Cite(citations.clone(), nested(children)),
+            Inline::Span(attr, children) => Inline::Span(attr.clone(), nested(children)),
+            other => other.clone(),
+        });
     }
     output
 }
@@ -132,6 +137,40 @@ fn metadata_plain(value: &MetaValue) -> String {
             .join(", "),
         MetaValue::Bool(value) => value.to_string(),
         MetaValue::Map(_) | MetaValue::Blocks(_) => String::new(),
+    }
+}
+
+pub(crate) fn warn_about_math(
+    document: &Document,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) {
+    match options.math_method {
+        None | Some(MathMethod::MathML) => {
+            for (source, error) in
+                crate::math::conversion_warnings_with(document, |source, kind| {
+                    crate::texmath::tex_to_annotated_mathml(source, kind).map(|_| ())
+                })
+            {
+                context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source:?}; rendering as TeX"),
+                    Some(error),
+                );
+            }
+        }
+        Some(MathMethod::Plain) => {
+            for (source, error) in crate::math::conversion_warnings_with(document, |source, _| {
+                crate::texmath::tex_to_inlines(source).map(|_| ())
+            }) {
+                context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source}, rendering as TeX"),
+                    Some(error),
+                );
+            }
+        }
+        _ => {}
     }
 }
 
@@ -241,43 +280,6 @@ impl HtmlWriter {
         Ok(body)
     }
 
-    fn warn_about_math(
-        &self,
-        document: &Document,
-        options: &FormatOptions,
-        context: &mut ConversionContext,
-    ) {
-        match options.math_method {
-            None | Some(MathMethod::MathML) => {
-                for (source, error) in
-                    crate::math::conversion_warnings_with(document, |source, kind| {
-                        crate::texmath::tex_to_annotated_mathml(source, kind).map(|_| ())
-                    })
-                {
-                    context.warn(
-                        DiagnosticCode::MathConversionFallback,
-                        format!("Could not convert TeX math {source:?}; rendering as TeX"),
-                        Some(error),
-                    );
-                }
-            }
-            Some(MathMethod::Plain) => {
-                for (source, error) in
-                    crate::math::conversion_warnings_with(document, |source, _| {
-                        crate::texmath::tex_to_inlines(source).map(|_| ())
-                    })
-                {
-                    context.warn(
-                        DiagnosticCode::MathConversionFallback,
-                        format!("Could not convert TeX math {source}, rendering as TeX"),
-                        Some(error),
-                    );
-                }
-            }
-            _ => {}
-        }
-    }
-
     fn page_start(
         &self,
         document: &Document,
@@ -302,7 +304,7 @@ impl HtmlWriter {
                 _ => "pygments",
             };
             out.push_str("<style>");
-            out.push_str(crate::highlight::html_stylesheet(style));
+            out.push_str(&crate::highlight::css::stylesheet(style));
             out.push_str("</style>");
         }
         append_math_bootstrap(&mut out, options.math_method.as_ref());
@@ -327,7 +329,7 @@ impl Writer for HtmlWriter {
                 format!("unsupported syntax-highlighting style {style:?}"),
             ));
         }
-        self.warn_about_math(document, options, context);
+        warn_about_math(document, options, context);
         let mut renderer = Renderer::new(self.format, self.html5(), self.slides, options);
         let body = self.body(document, options, &mut renderer)?;
         let output = if options.standalone {

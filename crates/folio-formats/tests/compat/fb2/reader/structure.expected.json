@@ -1,0 +1,732 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "abstract": {
+   "t": "MetaBlocks",
+   "c": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "A"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "crossing."
+      }
+     ]
+    },
+    {
+     "t": "Header",
+     "c": [
+      1,
+      [
+       "",
+       [
+        "unnumbered"
+       ],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "Short"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Lena"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "K."
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Voss"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "https://example.org"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "pia"
+      }
+     ]
+    }
+   ]
+  },
+  "cover-image": {
+   "t": "MetaString",
+   "c": "deck.png"
+  },
+  "date": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "February"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "2020"
+    }
+   ]
+  },
+  "keywords": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaString",
+     "c": "ferry"
+    },
+    {
+     "t": "MetaString",
+     "c": "night"
+    },
+    {
+     "t": "MetaString",
+     "c": "fog"
+    }
+   ]
+  },
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Night"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "ferry"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Night"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "ferry"
+     },
+     {
+      "t": "LineBreak"
+     },
+     {
+      "t": "LineBreak"
+     },
+     {
+      "t": "Str",
+      "c": "A"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "crossing"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Div",
+   "c": [
+    [
+     "ep",
+     [
+      "epigraph"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "Para",
+      "c": [
+       {
+        "t": "Str",
+        "c": "Slow"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "water."
+       }
+      ]
+     },
+     {
+      "t": "Para",
+      "c": [
+       {
+        "t": "Str",
+        "c": "Anon"
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Div",
+   "c": [
+    [
+     "dep",
+     [
+      "section"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "Header",
+      "c": [
+       2,
+       [
+        "",
+        [],
+        []
+       ],
+       [
+        {
+         "t": "Str",
+         "c": "Departure"
+        }
+       ]
+      ]
+     },
+     {
+      "t": "Para",
+      "c": [
+       {
+        "t": "Image",
+        "c": [
+         [
+          "d1",
+          [],
+          []
+         ],
+         [
+          {
+           "t": "Str",
+           "c": "The deck"
+          }
+         ],
+         [
+          "deck.png",
+          "Deck"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "t": "Para",
+      "c": [
+       {
+        "t": "Str",
+        "c": "We"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "left"
+       },
+       {
+        "t": "Note",
+        "c": [
+         {
+          "t": "Para",
+          "c": [
+           {
+            "t": "Str",
+            "c": "By"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "the"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "old"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "clock,"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "see"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Link",
+            "c": [
+             [
+              "",
+              [],
+              []
+             ],
+             [
+              {
+               "t": "Str",
+               "c": "2"
+              }
+             ],
+             [
+              "#n2",
+              ""
+             ]
+            ]
+           },
+           {
+            "t": "Str",
+            "c": "."
+           }
+          ]
+         },
+         {
+          "t": "Para",
+          "c": [
+           {
+            "t": "Str",
+            "c": "It"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "was"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "slow."
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "at"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Span",
+        "c": [
+         [
+          "",
+          [
+           "time"
+          ],
+          []
+         ],
+         [
+          {
+           "t": "Str",
+           "c": "nine"
+          }
+         ]
+        ]
+       },
+       {
+        "t": "Str",
+        "c": ","
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Link",
+        "c": [
+         [
+          "",
+          [],
+          []
+         ],
+         [
+          {
+           "t": "Str",
+           "c": "again"
+          },
+          {
+           "t": "Space"
+          }
+         ],
+         [
+          "#dep",
+          ""
+         ]
+        ]
+       },
+       {
+        "t": "Str",
+        "c": "."
+       }
+      ]
+     },
+     {
+      "t": "Div",
+      "c": [
+       [
+        "",
+        [
+         "section"
+        ],
+        []
+       ],
+       [
+        {
+         "t": "Header",
+         "c": [
+          3,
+          [
+           "",
+           [],
+           []
+          ],
+          [
+           {
+            "t": "Str",
+            "c": "Fog"
+           }
+          ]
+         ]
+        },
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "Quiet."
+          }
+         ]
+        },
+        {
+         "t": "Header",
+         "c": [
+          3,
+          [
+           "",
+           [],
+           []
+          ],
+          [
+           {
+            "t": "Str",
+            "c": "Bell"
+           }
+          ]
+         ]
+        },
+        {
+         "t": "Header",
+         "c": [
+          3,
+          [
+           "",
+           [],
+           []
+          ],
+          [
+           {
+            "t": "Str",
+            "c": "First"
+           }
+          ]
+         ]
+        },
+        {
+         "t": "LineBlock",
+         "c": [
+          [
+           {
+            "t": "Str",
+            "c": "One"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Emph",
+            "c": [
+             {
+              "t": "Str",
+              "c": "stroke"
+             }
+            ]
+           },
+           {
+            "t": "Str",
+            "c": ","
+           }
+          ],
+          [
+           {
+            "t": "Str",
+            "c": "two."
+           }
+          ]
+         ]
+        },
+        {
+         "t": "LineBlock",
+         "c": [
+          [
+           {
+            "t": "Str",
+            "c": "Three."
+           }
+          ]
+         ]
+        },
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "Deckhand"
+          }
+         ]
+        },
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "1999"
+          }
+         ]
+        },
+        {
+         "t": "BlockQuote",
+         "c": [
+          {
+           "t": "Para",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Hold"
+            },
+            {
+             "t": "Space"
+            },
+            {
+             "t": "Str",
+             "c": "on."
+            }
+           ]
+          },
+          {
+           "t": "HorizontalRule"
+          },
+          {
+           "t": "Para",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Mate"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "t": "Header",
+         "c": [
+          3,
+          [
+           "",
+           [
+            "unnumbered"
+           ],
+           []
+          ],
+          [
+           {
+            "t": "Str",
+            "c": "*"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "*"
+           },
+           {
+            "t": "Space"
+           },
+           {
+            "t": "Str",
+            "c": "*"
+           }
+          ]
+         ]
+        },
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "Type"
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Code",
+           "c": [
+            [
+             "",
+             [],
+             []
+            ],
+            "go  now"
+           ]
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Str",
+           "c": "H"
+          },
+          {
+           "t": "Subscript",
+           "c": [
+            {
+             "t": "Str",
+             "c": "2"
+            }
+           ]
+          },
+          {
+           "t": "Str",
+           "c": "O"
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Str",
+           "c": "m"
+          },
+          {
+           "t": "Superscript",
+           "c": [
+            {
+             "t": "Str",
+             "c": "2"
+            }
+           ]
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Strikeout",
+           "c": [
+            {
+             "t": "Str",
+             "c": "no"
+            }
+           ]
+          },
+          {
+           "t": "Str",
+           "c": "."
+          }
+         ]
+        }
+       ]
+      ]
+     }
+    ]
+   ]
+  }
+ ]
+}

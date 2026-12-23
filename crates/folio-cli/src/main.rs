@@ -1,3 +1,4 @@
+mod book;
 mod defaults;
 
 use base64::Engine;
@@ -8,6 +9,7 @@ use folio_formats::registry::{
     PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -19,16 +21,20 @@ const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn read_reference_document(path: &Path) -> Result<Vec<u8>, String> {
+    read_local_file(path, "reference document")
+}
+
+fn read_local_file(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
     let mut file = File::open(path)
-        .map_err(|error| format!("cannot open reference document {}: {error}", path.display()))?;
+        .map_err(|error| format!("cannot open {kind} {}: {error}", path.display()))?;
     let mut bytes = Vec::new();
     Read::by_ref(&mut file)
         .take(MAX_INPUT_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("cannot read reference document {}: {error}", path.display()))?;
+        .map_err(|error| format!("cannot read {kind} {}: {error}", path.display()))?;
     if bytes.len() as u64 > MAX_INPUT_BYTES {
         return Err(format!(
-            "reference document {} exceeds the {MAX_INPUT_BYTES}-byte input limit",
+            "{kind} {} exceeds the {MAX_INPUT_BYTES}-byte input limit",
             path.display()
         ));
     }
@@ -96,6 +102,7 @@ struct Cli {
     embed_resources: bool,
     self_contained: bool,
     list: Option<Direction>,
+    book: book::BookArguments,
 }
 
 /// One entry per option line of `--help`, in display order. A new option adds a line here.
@@ -108,7 +115,7 @@ const OPTION_HELP: &[&str] = &[
     "      --toc-depth N        Heading depth for the table of contents (default: 3)",
     "      --slide-level N      Slide heading level for slide-capable writers (0-6)",
     "      --template FILE     Use a custom standalone template",
-    "      --reference-doc FILE Use a local reference document when writing ODT, FODT or DOCX",
+    "      --reference-doc FILE Use a local reference document when writing ODT, FODT, DOCX or PPTX",
     "      --track-changes MODE DOCX readers apply accept, reject, or all; ODT readers and writers accept a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
@@ -347,7 +354,7 @@ fn usage() -> String {
     format!(
         "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n{}",
         env!("CARGO_PKG_VERSION"),
-        OPTION_HELP.join("\n")
+        [OPTION_HELP, book::HELP].concat().join("\n")
     )
 }
 
@@ -412,6 +419,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         embed_resources: false,
         self_contained: false,
         list: None,
+        book: book::BookArguments::default(),
     };
     let mut index = 0;
     let mut positional_only = false;
@@ -734,6 +742,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             if cli.track_changes.replace(value).is_some() {
                 return Err("--track-changes may be specified only once".into());
             }
+        } else if !positional_only && cli.book.parse(&args, &mut index)? {
         } else if !positional_only && raw == "--reference-doc" {
             if cli
                 .reference_doc
@@ -1076,12 +1085,14 @@ fn supports_highlighting_options(writer: &str) -> bool {
             | "slideous"
             | "slidy"
             | "docx"
+            | "pptx"
             | "opendocument"
             | "odt"
             | "fodt"
             | "epub"
             | "epub2"
             | "epub3"
+            | "chunkedhtml"
     )
 }
 
@@ -1595,6 +1606,50 @@ impl Drop for StagedOutputSink {
     }
 }
 
+/// Keeps an archive that is unpacked instead of written.
+#[derive(Default)]
+struct ArchiveSink(Vec<u8>);
+
+impl ArtifactSink for ArchiveSink {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.0.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn write_named(&mut self, name: &str, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("named artifact {name:?} is not part of an archive"),
+        ))
+    }
+}
+
+fn is_zip(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+}
+
+/// Unpack an archive into a new directory that appears when it is complete.
+fn install_archive(archive: &[u8], path: &Path) -> Result<(), String> {
+    let unreadable = |error: zip::result::ZipError| format!("cannot unpack pages: {error}");
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(archive)).map_err(unreadable)?;
+    let mut sink = StagedOutputSink::new(path, "html")?;
+    for index in 0..archive.len() {
+        let mut member = archive.by_index(index).map_err(unreadable)?;
+        let name = member.name().to_owned();
+        let mut bytes = Vec::new();
+        member
+            .read_to_end(&mut bytes)
+            .and_then(|_| match name.as_str() {
+                "index.html" => sink.write_main(&bytes),
+                _ => sink.write_named(&name, &bytes),
+            })
+            .map_err(|error| format!("cannot write {name}: {error}"))?;
+    }
+    sink.commit()
+}
+
 struct StdoutSink<W>(W);
 
 impl<W: Write> ArtifactSink for StdoutSink<W> {
@@ -1784,12 +1839,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
                     .and_then(|path| path.extension().and_then(|extension| extension.to_str()))
             });
         if requested.is_some_and(|format| {
-            !["odt", "fodt", "docx"]
+            !["odt", "fodt", "docx", "pptx"]
                 .iter()
                 .any(|supported| format.eq_ignore_ascii_case(supported))
         }) {
             return Err(format!(
-                "--reference-doc is only supported when writing odt, fodt or docx (requested output {:?} is unavailable or unsupported)",
+                "--reference-doc is only supported when writing odt, fodt, docx or pptx (requested output {:?} is unavailable or unsupported)",
                 requested.unwrap()
             ));
         }
@@ -1812,7 +1867,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         }
     };
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
-    from.1.standalone = cli.standalone;
+    // Packages are complete documents, so readers treat the input as one too.
+    from.1.standalone = cli.standalone
+        || matches!(
+            to.0.as_str(),
+            "docx" | "odt" | "pptx" | "pdf" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+        );
     from.1.preserve_tabs = cli.preserve_tabs.unwrap_or(false);
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
@@ -1950,7 +2010,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3"
     ) && cli.template.is_none()
         && cli.data_dir.is_none()
-        && cli.variables.is_empty()
+        && (cli.variables.is_empty() || to.0.starts_with("epub"))
         && cli.language.is_none();
     if template_requested
         && !assembled_package
@@ -1965,6 +2025,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
                 | "asciidoc"
                 | "asciidoc_legacy"
                 | "asciidoctor"
+                | "chunkedhtml"
         )
         && !xwiki_standalone
         && !opml_standalone
@@ -2000,9 +2061,9 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
 
     // Project the CLI's shared format syntax onto direction-specific adapter
     // settings, while keeping template context in its own pass-owned type.
-    if cli.reference_doc.is_some() && !matches!(to.0.as_str(), "odt" | "fodt" | "docx") {
+    if cli.reference_doc.is_some() && !matches!(to.0.as_str(), "odt" | "fodt" | "docx" | "pptx") {
         return Err(format!(
-            "--reference-doc is only supported when writing odt, fodt or docx (requested output {:?} is unavailable or unsupported)",
+            "--reference-doc is only supported when writing odt, fodt, docx or pptx (requested output {:?} is unavailable or unsupported)",
             to.0
         ));
     }
@@ -2042,6 +2103,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         .map_err(|option| format!("{option} is not implemented for {} output yet", to.0))?;
     writer_adapter_options.template = pass_options.template;
     writer_adapter_options.reference_doc = reference_doc;
+    writer_adapter_options.book = cli.book.load(&to.0)?;
 
     if cli.embed_resources && cli.extract_media.is_some() {
         return Err(
@@ -2319,6 +2381,23 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
                 .write(&document, &writer_adapter_options, &mut context, &mut sink)
                 .map_err(|error| format!("failed writing stdout: {error}"))
         })?;
+    } else if let Some(path) = cli
+        .output
+        .as_deref()
+        .filter(|path| to.0 == "chunkedhtml" && !is_zip(path))
+    {
+        let mut archive = ArchiveSink::default();
+        writer
+            .write(
+                &document,
+                &writer_adapter_options,
+                &mut context,
+                &mut archive,
+            )
+            .map_err(|error| error.to_string())?;
+        with_extracted_media(cli.extract_media.as_deref(), &extracted_media, || {
+            install_archive(&archive.0, path)
+        })?;
     } else if let Some(path) = cli.output.as_deref() {
         let mut sink = StagedOutputSink::new(path, &to.0)?;
         writer
@@ -2339,12 +2418,28 @@ enum MediaMode<'a> {
     Extract(&'a Path),
 }
 
+struct MediaRewrite<'a> {
+    mode: MediaMode<'a>,
+    /// Media that the reader took out of the input, by the name images use.
+    bag: BTreeMap<String, folio_core::model::MediaAsset>,
+}
+
 fn rewrite_media(
     document: &mut folio_core::model::Document,
     context: &mut ConversionContext,
     mode: MediaMode<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
+    let bag = document
+        .media_references
+        .iter()
+        .filter_map(|reference| {
+            let mut asset = document.media.get(&reference.digest)?.clone();
+            asset.logical_paths = vec![reference.logical_path.clone()];
+            Some((reference.logical_path.clone(), asset))
+        })
+        .collect();
+    let mode = MediaRewrite { mode, bag };
     let mut blocks = std::mem::take(&mut document.blocks);
     rewrite_blocks(&mut blocks, context, &mode, extracted)?;
     document.blocks = blocks;
@@ -2357,7 +2452,7 @@ fn rewrite_media(
 fn rewrite_metadata(
     value: &mut MetaValue,
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     match value {
@@ -2381,7 +2476,7 @@ fn rewrite_metadata(
 fn rewrite_blocks(
     blocks: &mut [Block],
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     for block in blocks {
@@ -2441,7 +2536,7 @@ fn rewrite_blocks(
 fn rewrite_caption(
     caption: &mut folio_core::model::Caption,
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     if let Some(short) = &mut caption.short {
@@ -2453,18 +2548,25 @@ fn rewrite_caption(
 fn rewrite_inlines(
     inlines: &mut [Inline],
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     for inline in inlines {
         match inline {
             Inline::Image(_, children, target) => {
                 rewrite_inlines(children, context, mode, extracted)?;
-                let asset = match context.resolve(&target.url) {
+                let resolved = match mode.bag.get(&target.url) {
+                    Some(asset) => Ok(ResolvedResource::Embedded {
+                        asset: asset.clone(),
+                        fragment: None,
+                    }),
+                    None => context.resolve(&target.url),
+                };
+                let asset = match resolved {
                     Ok(ResolvedResource::Embedded { asset, .. }) => asset,
                     Ok(ResolvedResource::Remote(_)) => continue,
                     Err(error) if error.code == DiagnosticCode::ResourceNotFound => {
-                        let message = match mode {
+                        let message = match mode.mode {
                             MediaMode::Embed => format!("Could not fetch resource {}", target.url),
                             MediaMode::Extract(_) => format!(
                                 "Could not fetch resource {}: replacing image with description",
@@ -2472,14 +2574,14 @@ fn rewrite_inlines(
                             ),
                         };
                         context.warn(DiagnosticCode::ResourceNotFound, message, error.cause);
-                        if matches!(mode, MediaMode::Extract(_)) {
+                        if matches!(mode.mode, MediaMode::Extract(_)) {
                             *inline = Inline::Span(
                                 Attr {
                                     identifier: String::new(),
                                     classes: vec!["image".into(), "placeholder".into()],
                                     key_values: vec![
-                                        ("data-original-image-src".into(), target.url.clone()),
-                                        ("data-original-image-title".into(), target.title.clone()),
+                                        ("original-image-src".into(), target.url.clone()),
+                                        ("original-image-title".into(), target.title.clone()),
                                     ],
                                 },
                                 children.clone(),
@@ -2494,7 +2596,7 @@ fn rewrite_inlines(
                     .first()
                     .cloned()
                     .ok_or("resolved media has no logical path")?;
-                match mode {
+                match mode.mode {
                     MediaMode::Embed => {
                         let mime = asset
                             .media_type

@@ -974,7 +974,10 @@ fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
         String::from_utf8_lossy(&result.stderr)
     );
     let rendered = fs::read_to_string(&output).unwrap();
-    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    assert!(
+        rendered.contains("{\\pict\\pngblip 89504e470d0a1a0a"),
+        "{rendered}"
+    );
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(config).unwrap();
     fs::remove_dir_all(input_dir).unwrap();
@@ -1069,7 +1072,10 @@ fn resource_path_grants_offline_media_lookup_to_the_writer() {
         String::from_utf8_lossy(&result.stderr)
     );
     let rendered = fs::read_to_string(&output).unwrap();
-    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    assert!(
+        rendered.contains("{\\pict\\pngblip 89504e470d0a1a0a"),
+        "{rendered}"
+    );
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(input_dir).unwrap();
     fs::remove_dir_all(resources).unwrap();
@@ -2178,8 +2184,7 @@ fn reader_tab_defaults_and_cli_overrides_match_pandoc_314() {
             "fb2" => ("a  b", "a    b", "a\tb"),
             "xml" => ("a b", "a     b", "a\tb"),
             "native" => ("a b", "a   b", "a\tb"),
-            "docbook" => ("a b", "a       b", "a\tb"),
-            _ => ("\na b\n", "\na       b\n", "\na\tb\n"),
+            _ => ("a b", "a       b", "a\tb"),
         };
         for (extra_args, expected) in [
             (vec![], expected_width_2),
@@ -2633,12 +2638,8 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
             "Argument of --lof must be either true or false",
         ),
         (
-            ["epub", "--section-divs"],
-            "--section-divs is not implemented for epub output yet",
-        ),
-        (
-            ["epub", "--lot"],
-            "--list-of-figures/--list-of-tables is not implemented for epub output yet",
+            ["docx", "--top-level-division=part"],
+            "--top-level-division is not implemented for docx output yet",
         ),
     ] {
         let output = run(&arguments);
@@ -2682,10 +2683,10 @@ fn unsupported_conversion_options_fail_explicitly() {
     assert!(!unsupported_reference.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported_reference.stderr)
-            .contains("--reference-doc is only supported when writing odt, fodt or docx")
+            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx")
     );
     assert!(unsupported_reference.stdout.is_empty());
-    let target = "pptx";
+    let target = "epub";
     let unavailable_office_target = run_with_stdin(
         &[
             "-f",
@@ -2703,7 +2704,7 @@ fn unsupported_conversion_options_fail_explicitly() {
     );
     assert!(
         String::from_utf8_lossy(&unavailable_office_target.stderr)
-            .contains("--reference-doc is only supported when writing odt, fodt or docx"),
+            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx"),
         "{target}: {}",
         String::from_utf8_lossy(&unavailable_office_target.stderr)
     );

@@ -14,6 +14,10 @@ use folio_core::resource::ConversionContext;
 pub struct LatexWriter;
 
 impl Writer for LatexWriter {
+    fn supports_extension(&self, name: &str) -> bool {
+        name == "smart"
+    }
+
     fn write(
         &self,
         document: &Document,

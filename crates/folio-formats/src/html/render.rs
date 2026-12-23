@@ -24,7 +24,11 @@ pub(crate) struct Renderer<'a> {
     /// Whether the slides being rendered already share a reveal.js stack.
     pub in_slide_stack: bool,
     pub has_highlight: bool,
+    /// The entry spacing of the last bibliography, once there was one.
+    pub bibliography: Option<Option<i64>>,
     pub error: Option<FormatError>,
+    /// The book this page is part of.
+    pub book: Option<super::book::Book<'a>>,
     pub(super) code_blocks: usize,
     notes: Vec<Markup>,
     in_link: bool,
@@ -56,7 +60,9 @@ impl<'a> Renderer<'a> {
             incremental: options.incremental.unwrap_or(false),
             in_slide_stack: false,
             has_highlight: false,
+            bibliography: None,
             error: None,
+            book: None,
             code_blocks: 0,
             notes: Vec::new(),
             in_link: false,
@@ -136,7 +142,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    pub(super) fn blocks(&mut self, blocks: &[Block], out: &mut Markup) {
+    pub(crate) fn blocks(&mut self, blocks: &[Block], out: &mut Markup) {
         self.blocks_spaced(blocks, Spacing::Lines, out);
     }
 
@@ -296,6 +302,11 @@ impl<'a> Renderer<'a> {
                 number_pair(heading).chain(borrow_pairs(heading.attr)),
                 true,
             ));
+        } else {
+            attributes.extend(key_values(
+                borrow_pairs(heading.attr).filter(|(name, _)| is_html4_heading_attribute(name)),
+                false,
+            ));
         }
         attributes
     }
@@ -308,7 +319,8 @@ impl<'a> Renderer<'a> {
         out: &mut Markup,
     ) {
         out.open(tag, &attributes);
-        if let Some(number) = &heading.number {
+        let hides_number = self.book.is_some_and(|book| book.hides_section_numbers);
+        if let Some(number) = heading.number.as_ref().filter(|_| !hides_number) {
             out.open("span", &[("class".into(), "header-section-number".into())]);
             out.text(number);
             out.close("span");
@@ -329,7 +341,12 @@ impl<'a> Renderer<'a> {
         {
             push_identifier(&mut attributes, self.html5, heading_id);
         }
-        attributes.extend(self.heading_attributes(&section.heading));
+        // The role belongs to the section.
+        attributes.extend(
+            self.heading_attributes(&section.heading)
+                .into_iter()
+                .filter(|(name, _)| !is_role(name)),
+        );
         self.heading(&section.heading, tag, attributes, out);
     }
 
@@ -348,27 +365,35 @@ impl<'a> Renderer<'a> {
                 &div.identifier
             },
         );
-        push_classes(
-            &mut attributes,
-            kinds
-                .iter()
-                .copied()
-                .chain(heading.classes.iter().map(String::as_str))
-                .chain(
-                    div.classes
-                        .iter()
-                        .map(String::as_str)
-                        .filter(|class| *class != "section"),
-                ),
-        );
+        let classes = kinds
+            .iter()
+            .copied()
+            .chain(heading.classes.iter().map(String::as_str))
+            .chain(
+                div.classes
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|class| *class != "section"),
+            );
+        push_classes(&mut attributes, classes);
         attributes.extend(key_values(
             borrow_pairs(div)
                 .filter(|(name, _)| attribute(heading, name).is_none())
-                .chain(number_pair(&section.heading))
-                .chain(borrow_pairs(heading)),
+                .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
+                .chain(self.heading_pairs(heading)),
             self.html5,
         ));
         attributes
+    }
+
+    /// Attributes a section takes over from its heading. In EPUB 3 its role in
+    /// the book comes first.
+    fn heading_pairs<'h>(&self, heading: &'h Attr) -> Vec<(&'h str, &'h str)> {
+        let mut pairs = borrow_pairs(heading).collect::<Vec<_>>();
+        if self.is_epub3() {
+            pairs.sort_by_key(|(name, _)| !is_role(name));
+        }
+        pairs
     }
 
     pub(crate) fn section_tag(&self) -> &'static str {
@@ -439,6 +464,14 @@ impl<'a> Renderer<'a> {
         self.incremental = crate::writer::div_incremental(attr, outer);
         let outer_entry = self.in_bibliography_entry;
         self.in_bibliography_entry |= has_class("csl-entry");
+        if attr.identifier == "refs" || has_class("csl-bib-body") {
+            self.bibliography = Some(
+                attr.key_values
+                    .iter()
+                    .find(|(name, _)| name == "entry-spacing")
+                    .and_then(|(_, spacing)| spacing.parse().ok()),
+            );
+        }
         let is_section = self.html5 && has_class("section") && !has_class("notes");
         let classes = attr
             .classes
@@ -473,6 +506,11 @@ impl<'a> Renderer<'a> {
             .iter()
             .find(|(name, _)| has_class("column") && name == "width")
             .map(|(_, width)| format!("width:{width};"));
+        // Only the stylesheet of an EPUB 2 page uses the spacing.
+        let is_epub2 = self
+            .book
+            .as_ref()
+            .is_some_and(|book| matches!(book.notes, super::book::BookNotes::Epub2));
         let computed = [
             width.as_deref().map(|style| ("style", style)),
             (self.html5 && (attr.identifier == "refs" || has_class("csl-bib-body")))
@@ -483,6 +521,7 @@ impl<'a> Renderer<'a> {
         attributes.extend(key_values(
             borrow_pairs(attr)
                 .filter(|(name, _)| width.is_none() || *name != "width")
+                .filter(|(name, _)| !is_epub2 || *name != "entry-spacing")
                 .chain(computed.into_iter().flatten()),
             self.html5,
         ));
@@ -747,6 +786,7 @@ impl<'a> Renderer<'a> {
             return;
         }
         let url = match target.url.strip_prefix('#') {
+            Some(fragment) if self.book.is_some() => self.fragment_url(fragment),
             Some(fragment) => format!(
                 "#{}{}",
                 self.fragment_prefix(),
@@ -781,6 +821,9 @@ impl<'a> Renderer<'a> {
         }
         let mut escaped = String::with_capacity(url.len());
         for character in url.chars() {
+            if character.is_ascii_control() {
+                continue;
+            }
             if character.is_ascii_graphic()
                 && !matches!(
                     character,
@@ -832,7 +875,9 @@ impl<'a> Renderer<'a> {
         let text = plain_text(children);
         let (tag, fallback) = match media_kind(&target.url) {
             MediaKind::Image => {
-                if !text.is_empty() && attribute(attr, "alt").is_none() {
+                if (!text.is_empty() || self.needs_alternative_text())
+                    && attribute(attr, "alt").is_none()
+                {
                     image.push(("alt".into(), text));
                 }
                 out.void("img", &image);
@@ -924,6 +969,13 @@ impl<'a> Renderer<'a> {
         let index = self.notes.len();
         let number = index + 1;
         let prefix = self.fragment_prefix();
+        let outer_link = std::mem::replace(&mut self.in_link, false);
+        if let Some(content) = self.epub_note(number, blocks, out) {
+            self.in_link = outer_link;
+            self.notes.truncate(index);
+            self.notes.push(content);
+            return;
+        }
         let mut content = Markup::default();
         let mut backlink = vec![
             ("href".into(), format!("#{prefix}fnref{number}")),
@@ -936,7 +988,6 @@ impl<'a> Renderer<'a> {
         link.open("a", &backlink);
         link.text("↩\u{fe0e}");
         link.close("a");
-        let outer_link = std::mem::replace(&mut self.in_link, false);
         match blocks.split_last() {
             None => {}
             Some((last @ (Block::Para(inlines) | Block::Plain(inlines)), rest))
@@ -988,6 +1039,10 @@ impl<'a> Renderer<'a> {
         if self.notes.is_empty() {
             return;
         }
+        let mut notes = std::mem::take(&mut self.notes);
+        if self.epub_footnotes(&mut notes, out) {
+            return;
+        }
         let class = if self.slides.is_some() && !self.html5 {
             "footnotes slide"
         } else {
@@ -1007,7 +1062,7 @@ impl<'a> Renderer<'a> {
         out.void("hr", &[]);
         out.newline();
         out.open("ol", &[]);
-        for (index, note) in std::mem::take(&mut self.notes).into_iter().enumerate() {
+        for (index, note) in notes.into_iter().enumerate() {
             out.newline();
             out.open("li", &[("id".into(), format!("fn{}", index + 1))]);
             out.append(note);
@@ -1058,6 +1113,31 @@ impl<'a> Renderer<'a> {
         ));
         attributes
     }
+}
+
+fn is_html4_heading_attribute(name: &str) -> bool {
+    matches!(
+        name,
+        "lang"
+            | "dir"
+            | "title"
+            | "style"
+            | "align"
+            | "onclick"
+            | "ondblclick"
+            | "onmousedown"
+            | "onmouseup"
+            | "onmouseover"
+            | "onmousemove"
+            | "onmouseout"
+            | "onkeypress"
+            | "onkeydown"
+            | "onkeyup"
+    )
+}
+
+fn is_role(name: &str) -> bool {
+    matches!(name, "role" | "epub:type")
 }
 
 fn is_wrapper(attr: &Attr, children: usize) -> bool {

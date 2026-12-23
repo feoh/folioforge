@@ -441,5 +441,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "html-reader-smart-text", "reader": "html+smart+tex_math_dollars+raw_html", "writer": "json", "input": "crates/folio-formats/tests/compat/html/reader/smart-text.html", "json_document": "crates/folio-formats/tests/compat/html/reader/smart-text.expected.json", "compare_as": "json", "feature_ids": ["html-reader", "smart-extension", "dollar-math", "raw-tags"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

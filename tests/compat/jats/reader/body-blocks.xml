@@ -1,0 +1,18 @@
+<article xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:mml="http://www.w3.org/1998/Math/MathML"><body><sec><title>Gear</title>
+<table-wrap id="loads"><label>Table 1</label><caption><title>Loads</title><p>In kilograms.</p></caption>
+<table><col align="left" colwidth="1*"/><col align="right" colwidth="3*"/><thead><tr><th colspan="2" align="center">Rope</th></tr></thead><tbody><tr><td rowspan="2">Hemp</td><td align="right">40</td></tr><tr><td><p>45</p><p>wet</p></td></tr></tbody><tfoot><tr><td>Mean</td><td>42</td></tr></tfoot></table>
+<table-wrap-foot><fn><p>After rain.</p></fn></table-wrap-foot></table-wrap>
+<fig id="coil"><label>Figure 1</label><caption><title>A coil</title><p>Left to dry.</p></caption><alternatives><graphic xlink:href="coil.png" xlink:title="Coil"><alt-text>coiled rope</alt-text></graphic></alternatives></fig>
+<p>The strain <inline-formula><mml:math><mml:mfrac><mml:mi>d</mml:mi><mml:mi>l</mml:mi></mml:mfrac></mml:math></inline-formula> grows <disp-formula id="law"><label>(1)</label><tex-math>F = k x</tex-math></disp-formula> with load.<fn><p>Up to a point.</p><p>Then it snaps.</p></fn></p>
+<disp-formula><alternatives><graphic xlink:href="f.png"/><tex-math>a^2</tex-math></alternatives></disp-formula>
+<list list-type="roman-upper"><list-item><p>Coil</p><p>Hang</p></list-item><list-item><p>Dry</p><list list-type="alpha-lower"><list-item><p>indoors</p></list-item></list></list-item></list>
+<list list-type="simple"><title>Tools</title><list-item><p>Fid</p></list-item></list>
+<def-list><def-item><term>Fid</term><term>Spike</term><def><p>Opens strands.</p></def><def><p>Two</p><p>parts.</p></def></def-item></def-list>
+<disp-quote><p>Never cut a knot.</p><attrib>Old <bold>saying</bold></attrib></disp-quote>
+<code language="python">
+load = 40
+
+print(load)
+</code>
+<p>Write <email>quay@example.org</email>, <uri>https://example.org</uri>, <ext-link xlink:href="https://example.org/a?b=1&amp;c=2" xlink:title="More">more</ext-link> or <xref ref-type="fig" rid="coil">Figure 1</xref>.<break/><monospace>a  b</monospace> <sc>caps</sc> H<sub>2</sub>O x<sup>2</sup> <strike>old</strike> <underline>new</underline></p>
+</sec></body></article>

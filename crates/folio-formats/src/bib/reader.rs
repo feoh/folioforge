@@ -11,7 +11,7 @@ use super::Profile;
 use super::parse::{self, Item};
 use super::reference::reference;
 use crate::registry::{FormatError, FormatOptions, Reader};
-use folio_core::model::{Citation, CitationMode, Document, Inline, MetaValue};
+use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 
@@ -89,26 +89,7 @@ fn read(source: &str, profile: Profile) -> Result<Document, FormatError> {
         .iter()
         .filter_map(|item| reference(item, profile))
         .collect();
-    let mut document = Document::empty();
-    document.api_version = vec![1, 23, 1, 2];
-    document.metadata.insert(
-        "nocite".into(),
-        MetaValue::Inlines(vec![Inline::Cite(
-            vec![Citation {
-                id: "*".into(),
-                mode: CitationMode::NormalCitation,
-                prefix: Vec::new(),
-                suffix: Vec::new(),
-                note_number: 0,
-                hash: 0,
-            }],
-            vec![Inline::Str("[@*]".into())],
-        )]),
-    );
-    document
-        .metadata
-        .insert("references".into(), MetaValue::List(references));
-    Ok(document)
+    Ok(crate::csl::references_document(references))
 }
 
 /// Drop a byte-order mark and carriage returns and expand tabs to
@@ -285,6 +266,7 @@ fn inherited_names(parent_type: &str, child_type: &str, field: &str) -> Vec<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use folio_core::model::MetaValue;
 
     #[test]
     fn biblatex_renames_inherited_titles_by_entry_type() {

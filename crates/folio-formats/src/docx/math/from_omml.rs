@@ -8,7 +8,7 @@ const FUNCTIONS: [&str; 32] = [
     "min", "sec", "sin", "sinh", "sup", "tan", "tanh",
 ];
 
-pub(in super::super) fn omml_to_tex(formulas: &[&Element]) -> String {
+pub(crate) fn omml_to_tex(formulas: &[&Element]) -> String {
     let mut expressions = Vec::new();
     for formula in formulas {
         read_children(formula, &mut expressions);

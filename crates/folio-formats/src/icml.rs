@@ -1,4 +1,5 @@
 //! InDesign ICML writer.
+use crate::common::media::stored;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, blocks_to_inlines, haskell_double, key_value, parse_dimension,
@@ -28,6 +29,7 @@ impl Writer for IcmlWriter {
             hyperlinks: Vec::new(),
             paragraph_styles: BTreeSet::new(),
             character_styles: BTreeSet::new(),
+            document,
             image_sizes: HashMap::new(),
         };
         icml.blocks(&Vec::new(), &document.blocks)?;
@@ -72,6 +74,7 @@ struct Icml<'a> {
     hyperlinks: Vec<Hyperlink>,
     paragraph_styles: BTreeSet<String>,
     character_styles: BTreeSet<String>,
+    document: &'a Document,
     image_sizes: HashMap<String, (f64, f64)>,
 }
 
@@ -594,9 +597,12 @@ impl Icml<'_> {
         if let Some(size) = self.image_sizes.get(url) {
             return *size;
         }
-        let size = match self.context.resolve(url) {
-            Ok(ResolvedResource::Embedded { asset, .. }) => natural_size(&asset.bytes),
-            _ => None,
+        let size = match stored(self.document, url) {
+            Some(asset) => natural_size(&asset.bytes),
+            None => match self.context.resolve(url) {
+                Ok(ResolvedResource::Embedded { asset, .. }) => natural_size(&asset.bytes),
+                _ => None,
+            },
         }
         .filter(|(width, height)| *width > 0.0 && *height > 0.0)
         .unwrap_or((300.0, 200.0));

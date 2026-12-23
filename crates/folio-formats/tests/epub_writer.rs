@@ -1,113 +1,142 @@
-use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry, OutputKind};
 use folio_formats::{ConversionContext, ResourceOptions};
+use std::collections::BTreeMap;
 use std::io::Cursor;
 
-const FIXTURE: &[u8] = include_bytes!("compat/epub/writer/ordinary.json");
-const TWO_CHAPTER_FIXTURE: &[u8] =
-    include_bytes!("compat/epub/writer/two-chapters-cross-link.json");
+const ORDINARY: &str = include_str!("compat/epub/writer/ordinary.json");
+const TWO_CHAPTERS: &str = include_str!("compat/epub/writer/two-chapters-cross-link.json");
 
-#[test]
-fn epub_writer_emits_a_deterministic_epub3_package_for_an_ordinary_document() {
-    let registry = FormatRegistry::builtins();
-    assert!(registry.writer("epub").is_ok());
-    assert!(registry.writer("epub3").is_err());
-    assert_eq!(
-        registry.output_kind("epub").unwrap(),
-        folio_formats::registry::OutputKind::Binary
-    );
-    let document = folio_formats::json::decode(FIXTURE).unwrap();
-    let mut context = ConversionContext::new(ResourceOptions {
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
         input_base: std::path::PathBuf::from("."),
         allowed_roots: Vec::new(),
         search_paths: Vec::new(),
         quotas: Default::default(),
         source: None,
     })
-    .unwrap();
-    let mut first = BufferedOutput::default();
-    registry
-        .writer("epub")
-        .unwrap()
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut first,
-        )
-        .unwrap();
-    let mut second = BufferedOutput::default();
-    registry
-        .writer("epub")
-        .unwrap()
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut second,
-        )
-        .unwrap();
-    assert_eq!(first.main, second.main);
-    assert!(first.named.is_empty());
+    .unwrap()
+}
 
+fn package(json: &str, writer: &str, options: &FormatOptions) -> BTreeMap<String, String> {
+    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+    let mut output = BufferedOutput::default();
+    FormatRegistry::builtins()
+        .writer(writer)
+        .unwrap()
+        .write(&document, options, &mut context(), &mut output)
+        .unwrap();
+    assert!(output.named.is_empty());
     let mut package =
-        folio_formats::package::Package::open(Cursor::new(first.main), Default::default()).unwrap();
-    assert_eq!(package.read("mimetype").unwrap(), b"application/epub+zip");
-    assert_eq!(package.read("EPUB/text/chapter.xhtml").unwrap(), b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Chapter</title></head><body><p>EPUB writer fixture.</p>\n</body></html>");
-    let opf = String::from_utf8(package.read("EPUB/package.opf").unwrap()).unwrap();
-    assert!(opf.contains("version=\"3.0\""));
-    assert!(opf.contains("idref=\"chapter\""));
+        folio_formats::package::Package::open(Cursor::new(output.main), Default::default())
+            .unwrap();
+    let names = package.names().map(str::to_owned).collect::<Vec<_>>();
+    names
+        .into_iter()
+        .map(|name| {
+            let bytes = package.read(&name).unwrap();
+            (name, String::from_utf8_lossy(&bytes).into_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn book_formats_are_registered_as_packages() {
+    let registry = FormatRegistry::builtins();
+    for writer in ["epub", "epub2", "epub3", "chunkedhtml"] {
+        assert_eq!(registry.output_kind(writer).unwrap(), OutputKind::Binary);
+    }
+}
+
+#[test]
+fn text_without_a_heading_gets_an_untitled_chapter() {
+    let members = package(ORDINARY, "epub", &FormatOptions::default());
+    assert_eq!(members["mimetype"], "application/epub+zip");
+    let chapter = &members["EPUB/text/ch001.xhtml"];
+    assert!(chapter.contains(
+        "<section id=\"section\" class=\"level1 unnumbered\">\n<h1 class=\"unnumbered\"></h1>\n<p>"
+    ));
+    let opf = &members["EPUB/content.opf"];
+    assert!(opf.contains("<package version=\"3.0\""));
+    assert!(opf.contains("<itemref idref=\"title_page_xhtml\" linear=\"no\" />"));
     assert!(opf.contains("properties=\"nav\""));
 }
 
 #[test]
-fn epub_writer_splits_two_chapters_and_rebases_cross_chapter_links() {
-    let registry = FormatRegistry::builtins();
-    let document = folio_formats::json::decode(TWO_CHAPTER_FIXTURE).unwrap();
-    let mut context = ConversionContext::new(ResourceOptions {
-        input_base: std::path::PathBuf::from("."),
-        allowed_roots: Vec::new(),
-        search_paths: Vec::new(),
-        quotas: Default::default(),
-        source: None,
-    })
-    .unwrap();
-    let mut output = BufferedOutput::default();
-    registry
-        .writer("epub")
-        .unwrap()
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut output,
-        )
-        .unwrap();
-
-    let mut package =
-        folio_formats::package::Package::open(Cursor::new(output.main), Default::default())
-            .unwrap();
-    let chapter_one =
-        String::from_utf8(package.read("EPUB/text/chapter-001.xhtml").unwrap()).unwrap();
-    let chapter_two =
-        String::from_utf8(package.read("EPUB/text/chapter-002.xhtml").unwrap()).unwrap();
-    assert!(chapter_one.contains("<a href=\"chapter-002.xhtml#second\">the second chapter</a>"));
-    assert!(chapter_one.contains("<h1 id=\"first\">First</h1>"));
-    assert!(chapter_two.contains("<h1 id=\"second\"><em>Second</em></h1>"));
-    assert!(chapter_two.contains("<p>Target</p>"));
-    let opf = String::from_utf8(package.read("EPUB/package.opf").unwrap()).unwrap();
-    assert!(opf.contains("href=\"text/chapter-001.xhtml\""));
-    assert!(opf.contains("href=\"text/chapter-002.xhtml\""));
-    assert!(opf.contains("<itemref idref=\"chapter1\"/><itemref idref=\"chapter2\"/>"));
-    let nav = String::from_utf8(package.read("EPUB/nav.xhtml").unwrap()).unwrap();
-    assert!(nav.contains("href=\"text/chapter-001.xhtml#first\">First</a>"));
-    assert!(nav.contains("href=\"text/chapter-002.xhtml#second\"><em>Second</em></a>"));
+fn links_between_chapters_name_the_file_of_their_target() {
+    for writer in ["epub2", "epub3"] {
+        let members = package(TWO_CHAPTERS, writer, &FormatOptions::default());
+        assert!(members["EPUB/text/ch001.xhtml"].contains("href=\"ch002.xhtml#second\""));
+        assert!(members["EPUB/nav.xhtml"].contains("href=\"text/ch002.xhtml#second\""));
+        assert!(members["EPUB/toc.ncx"].contains("src=\"text/ch002.xhtml#second\""));
+    }
+    let pages = package(TWO_CHAPTERS, "chunkedhtml", &FormatOptions::default());
+    let linking = pages
+        .values()
+        .filter(|page| page.contains("#second\""))
+        .count();
+    assert_eq!(linking, 2, "the linking page and the site map");
 }
 
 #[test]
-fn epub_is_registered_as_a_writer_but_other_profiles_are_not_claimed() {
-    let registry = FormatRegistry::builtins();
-    assert!(registry.writer("epub").is_ok());
-    assert!(registry.writer("epub3").is_err());
-    assert!(registry.writer("epub2").is_err());
-    assert!(registry.reader("epub").is_ok());
+fn missing_media_and_raw_markup_keep_their_text() {
+    let json = r##"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[
+        {"t":"Header","c":[1,["_x",[],[]],[{"t":"Str","c":"A"}]]},
+        {"t":"Para","c":[
+            {"t":"Image","c":[["",[],[]],[],["no\"ne.png",""]]},
+            {"t":"RawInline","c":["html","<img src='gone.png' alt='&lt;'>"]},
+            {"t":"Link","c":[["",[],[]],[{"t":"Str","c":"l"}],["#_x",""]]}
+        ]}
+    ]}"##;
+    let members = package(json, "epub3", &FormatOptions::default());
+    let chapter = &members["EPUB/text/ch001.xhtml"];
+    assert!(chapter.contains("<img src=\"../no&quot;ne.png\" alt=\"\" />"));
+    assert!(chapter.contains("<img alt=\"&lt;\" src=\"../gone.png\">"));
+    assert!(chapter.contains("<a href=\"ch001.xhtml#id__x\">l</a>"));
+}
+
+#[test]
+fn page_names_stay_in_the_directory() {
+    let json = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[
+        {"t":"Header","c":[1,["../../x",[],[]],[{"t":"Str","c":"A"}]]}
+    ]}"#;
+    let mut options = FormatOptions::default();
+    options.book.chunk_template = Some("%i".into());
+    let members = package(json, "chunkedhtml", &options);
+    assert!(members.contains_key("....x"), "{:?}", members.keys());
+    options.book.chunk_template = Some("..".into());
+    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+    let result = FormatRegistry::builtins()
+        .writer("chunkedhtml")
+        .unwrap()
+        .write(
+            &document,
+            &options,
+            &mut context(),
+            &mut BufferedOutput::default(),
+        );
+    assert!(result.is_err());
+}
+
+#[test]
+fn deeply_nested_sections_are_refused_or_written() {
+    let mut blocks = String::new();
+    for level in 1..=600 {
+        blocks.push_str(&format!(
+            r#"{{"t":"Header","c":[{level},["",[],[]],[{{"t":"Str","c":"x"}}]]}},"#
+        ));
+    }
+    let json = format!(
+        r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{}]}}"#,
+        blocks.trim_end_matches(',')
+    );
+    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+    for writer in ["epub2", "epub3", "chunkedhtml"] {
+        let result = FormatRegistry::builtins().writer(writer).unwrap().write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut BufferedOutput::default(),
+        );
+        assert!(result.unwrap_err().to_string().contains("nesting exceeds"));
+    }
 }

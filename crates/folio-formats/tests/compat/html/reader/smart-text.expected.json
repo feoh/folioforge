@@ -1,0 +1,265 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "It’s"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Quoted",
+     "c": [
+      {
+       "t": "DoubleQuote"
+      },
+      [
+       {
+        "t": "Str",
+        "c": "a"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Quoted",
+        "c": [
+         {
+          "t": "SingleQuote"
+         },
+         [
+          {
+           "t": "Str",
+           "c": "nested"
+          }
+         ]
+        ]
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "one"
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "–"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "or"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "not—well…"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Quoted",
+     "c": [
+      {
+       "t": "SingleQuote"
+      },
+      [
+       {
+        "t": "Str",
+        "c": "tis"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "the"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "’90s,"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "rock"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "’n"
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "roll."
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "“open,"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Quoted",
+       "c": [
+        {
+         "t": "DoubleQuote"
+        },
+        [
+         {
+          "t": "Str",
+          "c": "b"
+         }
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "x”y,"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "5’"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "6”,"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "(”z”)"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "and"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "a\\$b"
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "costs"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "$5"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "or"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "RawInline",
+     "c": [
+      "html",
+      "<foo>"
+     ]
+    },
+    {
+     "t": "Str",
+     "c": "tag"
+    },
+    {
+     "t": "RawInline",
+     "c": [
+      "html",
+      "</foo>"
+     ]
+    },
+    {
+     "t": "Code",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      "“c” – d"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,55 +1,55 @@
 //! A bounded element tree for package parts, with prefixes normalized by
 //! namespace so that lookups do not depend on the names an author chose.
 use quick_xml::{
-    NsReader, XmlVersion,
+    NsReader,
     events::{BytesStart, Event},
-    name::ResolveResult,
+    name::{QName, ResolveResult},
 };
 
 #[derive(Debug, Default)]
-pub(super) struct Element {
+pub(crate) struct Element {
     /// `prefix:local` with the conventional prefix of the namespace.
-    pub(super) name: String,
-    pub(super) attributes: Vec<(String, String)>,
-    pub(super) children: Vec<Node>,
+    pub(crate) name: String,
+    pub(crate) attributes: Vec<(String, String)>,
+    pub(crate) children: Vec<Node>,
 }
 
 #[derive(Debug)]
-pub(super) enum Node {
+pub(crate) enum Node {
     Element(Element),
     Text(String),
 }
 
 impl Element {
-    pub(super) fn attr(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
             .find_map(|(key, value)| (key == name).then_some(value.as_str()))
     }
 
-    pub(super) fn elements(&self) -> impl DoubleEndedIterator<Item = &Element> {
+    pub(crate) fn elements(&self) -> impl DoubleEndedIterator<Item = &Element> {
         self.children.iter().filter_map(|child| match child {
             Node::Element(element) => Some(element),
             Node::Text(_) => None,
         })
     }
 
-    pub(super) fn child(&self, name: &str) -> Option<&Element> {
+    pub(crate) fn child(&self, name: &str) -> Option<&Element> {
         self.elements().find(|element| element.name == name)
     }
 
-    pub(super) fn path(&self, names: &[&str]) -> Option<&Element> {
+    pub(crate) fn path(&self, names: &[&str]) -> Option<&Element> {
         names
             .iter()
             .try_fold(self, |element, name| element.child(name))
     }
 
     /// The `w:val` of a direct child, the usual shape of a Word property.
-    pub(super) fn child_val(&self, name: &str) -> Option<&str> {
+    pub(crate) fn child_val(&self, name: &str) -> Option<&str> {
         self.child(name)?.attr("w:val")
     }
 
-    pub(super) fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         let mut text = String::new();
         for child in &self.children {
             match child {
@@ -61,7 +61,7 @@ impl Element {
     }
 
     /// The first element with this name in document order, itself included.
-    pub(super) fn descendant(&self, name: &str) -> Option<&Element> {
+    pub(crate) fn descendant(&self, name: &str) -> Option<&Element> {
         if self.name == name {
             return Some(self);
         }
@@ -79,6 +79,9 @@ fn canonical_prefix(namespace: &[u8]) -> Option<&'static str> {
         | b"http://purl.oclc.org/ooxml/officeDocument/math" => "m",
         b"http://schemas.openxmlformats.org/drawingml/2006/main"
         | b"http://purl.oclc.org/ooxml/drawingml/main" => "a",
+        b"http://schemas.openxmlformats.org/presentationml/2006/main"
+        | b"http://purl.oclc.org/ooxml/presentationml/main" => "p",
+        b"http://schemas.microsoft.com/office/drawing/2010/main" => "a14",
         b"http://schemas.openxmlformats.org/drawingml/2006/picture"
         | b"http://purl.oclc.org/ooxml/drawingml/picture" => "pic",
         b"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
@@ -109,6 +112,21 @@ fn qualified(namespace: &ResolveResult<'_>, name: &[u8], local: &[u8]) -> String
     }
 }
 
+/// The namespaces that a list of prefixes stands for, by conventional prefix.
+fn canonical_prefixes(reader: &NsReader<&[u8]>, prefixes: &str) -> String {
+    let names: Vec<_> = prefixes
+        .split_whitespace()
+        .map(|prefix| {
+            let name = format!("{prefix}:x");
+            match reader.resolver().resolve_element(QName(name.as_bytes())).0 {
+                ResolveResult::Bound(uri) => canonical_prefix(uri.as_ref()).unwrap_or("?"),
+                _ => "?",
+            }
+        })
+        .collect();
+    names.join(" ")
+}
+
 fn read_element(reader: &NsReader<&[u8]>, start: &BytesStart<'_>) -> Result<Element, String> {
     let (namespace, local) = reader.resolver().resolve_element(start.name());
     let mut element = Element {
@@ -121,10 +139,17 @@ fn read_element(reader: &NsReader<&[u8]>, start: &BytesStart<'_>) -> Result<Elem
             continue;
         }
         let (namespace, local) = reader.resolver().resolve_attribute(attribute.key);
-        let value = attribute
-            .decoded_and_normalized_value(XmlVersion::Implicit1_0, reader.decoder())
+        // Line breaks stay as written, which the XML rules would make spaces.
+        let decoded = reader
+            .decoder()
+            .decode(&attribute.value)
+            .map_err(|error| error.to_string())?;
+        let mut value = quick_xml::escape::unescape(&decoded.replace("\r\n", "\n"))
             .map_err(|error| error.to_string())?
             .into_owned();
+        if element.name == "mc:Choice" && local.as_ref() == b"Requires" {
+            value = canonical_prefixes(reader, &value);
+        }
         element.attributes.push((
             qualified(&namespace, attribute.key.as_ref(), local.as_ref()),
             value,
@@ -151,7 +176,7 @@ fn append_text(parent: Option<&mut Element>, text: &str) -> Result<(), String> {
 
 /// Parse a package part. Document type declarations are refused, so an entity
 /// can only be one that XML predefines.
-pub(super) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> {
+pub(crate) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> {
     let source = source.strip_prefix(b"\xef\xbb\xbf").unwrap_or(source);
     let mut reader = NsReader::from_reader(source);
     let mut stack: Vec<Element> = Vec::new();
@@ -222,7 +247,7 @@ pub(super) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> 
 }
 
 /// Escape character data or an attribute value, dropping what XML 1.0 forbids.
-pub(super) fn escape_into(text: &str, output: &mut String) {
+pub(crate) fn escape_into(text: &str, output: &mut String) {
     for character in text.chars() {
         match character {
             '&' => output.push_str("&amp;"),
@@ -240,7 +265,7 @@ pub(super) fn escape_into(text: &str, output: &mut String) {
     }
 }
 
-pub(super) fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     escape_into(text, &mut output);
     output

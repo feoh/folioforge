@@ -79,3 +79,38 @@ fn rtf_empty_fragment_and_standalone_match_reference() {
         assert_eq!(output.main, expected, "standalone={standalone}");
     }
 }
+
+#[test]
+fn lists_notes_and_tables_match_the_reference() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/rtf/writer/sail-mending.json")).unwrap();
+    for (standalone, expected) in [
+        (
+            false,
+            include_bytes!("compat/rtf/writer/sail-mending.rtf").as_slice(),
+        ),
+        (
+            true,
+            include_bytes!("compat/rtf/writer/sail-mending-standalone.rtf").as_slice(),
+        ),
+    ] {
+        let options = FormatOptions {
+            standalone,
+            table_of_contents: standalone,
+            ..FormatOptions::default()
+        };
+        let mut output = BufferedOutput::default();
+        let mut context = context();
+        FormatRegistry::builtins()
+            .writer("rtf")
+            .unwrap()
+            .write(&document, &options, &mut context, &mut output)
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.main),
+            String::from_utf8_lossy(expected),
+            "standalone={standalone}"
+        );
+        assert_eq!(context.take_warnings().len(), 2);
+    }
+}

@@ -1,0 +1,392 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Lena"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Voss"
+      }
+     ]
+    }
+   ]
+  },
+  "copyright": {
+   "t": "MetaMap",
+   "c": {
+    "year": {
+     "t": "MetaString",
+     "c": "2022"
+    }
+   }
+  },
+  "date": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "2022"
+    }
+   ]
+  },
+  "subtitle": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": ":"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "Ropes"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "and"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "nets"
+    }
+   ]
+  },
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Harbour"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "craft"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Foreword"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Welcome"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "aboard."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "For"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "Pia"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Always."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Preface"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "How"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "to"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "read"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "this."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Contents"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    3,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Nets"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Nets"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "sag."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "mesh",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Mesh"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Count"
+    },
+    {
+     "t": "Note",
+     "c": [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Twice."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "holes."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    3,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Gauge"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Use"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "one."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Knots"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Many."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Index"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Plain",
+   "c": [
+    {
+     "t": "Str",
+     "c": "net"
+    }
+   ]
+  }
+ ]
+}

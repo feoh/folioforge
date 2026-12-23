@@ -61,5 +61,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "endnotexml-reader-fields", "reader": "endnotexml", "writer": "json", "input": "crates/folio-formats/tests/compat/endnote/reader/fields.xml", "json_document": "crates/folio-formats/tests/compat/endnote/reader/fields.expected.json", "compare_as": "json", "feature_ids": ["endnotexml-reader", "field-mapping", "names", "dates"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

@@ -17,8 +17,11 @@ default and 2/8-column stops, literal preservation, explicit false, and a
 non-ASCII column boundary; the expected JSON is captured with the pinned
 Pandoc 3.14 binary (`c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`).
 
-`unresolved-input.tex` records a reference limitation: Pandoc 3.14 warns and
-drops a missing `\\input` file. Folioforge will report unresolved input rather
-than silently discarding it; this is deliberately not a passing AST differential.
+`unresolved-input.tex` pins a missing `\input` file, which both tools report as a
+warning and leave out.
 
-See `docs/latex-reader.md` for the bounded native subset and unsupported cases.
+`structure.tex`, `inlines.tex`, `macros.tex`, `tables.tex`, `lists.tex`,
+`floats.tex`, `code.tex`, `citations.tex` and `raw-tex.tex` (read with
+`latex+raw_tex`) are Folioforge-authored documents, one per area of the reader.
+
+See `docs/latex-reader.md` for what the reader covers and its limits.

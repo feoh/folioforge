@@ -1,9 +1,9 @@
 //! Text-level elements.
 
-use super::super::tags::{Open, Tag, render};
+use super::super::tags::{Open, Tag, render, render_separately};
 use super::builder::Inlines;
 use super::elements::{is_block_element, is_embedded_element};
-use super::parser::{Parser, attributes, matching_end, style_property};
+use super::parser::{Parser, attributes, epub_type, matching_end, style_property};
 use crate::texmath::MathmlNode;
 use base64::Engine as _;
 use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
@@ -64,7 +64,9 @@ impl<'a> Parser<'a> {
     }
 
     fn interrupts(&self, name: &str) -> bool {
-        is_block_element(name) || (self.position.loose && is_embedded_element(name))
+        is_block_element(name)
+            || (name == "svg" && self.has_extension("raw_html"))
+            || (self.position.loose && is_embedded_element(name))
     }
 
     /// Pass over the tag of an element that has no meaning in text.
@@ -84,15 +86,22 @@ impl<'a> Parser<'a> {
 
     fn raw_tag(&self, tag: &Tag, out: &mut Inlines) {
         if self.has_extension("raw_html") {
-            let html = render(std::slice::from_ref(tag));
-            out.push(Inline::RawInline("html".into(), html));
+            for html in render_separately(tag) {
+                out.push(Inline::RawInline("html".into(), html));
+            }
         }
     }
 
     fn text(&self, text: &str, out: &mut Inlines) {
         if self.position.in_code {
             if !text.is_empty() {
-                out.push(Inline::Code(self.code.clone(), collapse_spaces(text)));
+                let text = if self.has_extension("smart") {
+                    let content = super::smart::read(self, text).into_vec();
+                    crate::xml_doc::text_of(&content)
+                } else {
+                    collapse_spaces(text)
+                };
+                out.push(Inline::Code(self.code.clone(), text));
             }
         } else if self.position.preformatted {
             for (index, line) in text.split('\n').enumerate() {
@@ -103,6 +112,8 @@ impl<'a> Parser<'a> {
                     out.push(Inline::Str(line.replace(' ', "\u{a0}")));
                 }
             }
+        } else if self.has_extension("smart") {
+            out.append(super::smart::read(self, text).into_vec());
         } else {
             self.text_with_math(text, out);
         }
@@ -126,7 +137,7 @@ impl<'a> Parser<'a> {
     }
 
     /// TeX between delimiters that an extension enables.
-    fn math_at(&self, source: &str) -> Option<(Inline, usize)> {
+    pub fn math_at(&self, source: &str) -> Option<(Inline, usize)> {
         const DELIMITERS: [(&str, &str, &str, MathType); 6] = [
             ("tex_math_dollars", "$$", "$$", MathType::DisplayMath),
             ("tex_math_dollars", "$", "$", MathType::InlineMath),
@@ -162,7 +173,7 @@ impl<'a> Parser<'a> {
             if !self.has_extension(extension) {
                 continue;
             }
-            let Some((tex, after)) = body.split_once(close) else {
+            let Some((tex, after)) = split_at_delimiter(body, close) else {
                 continue;
             };
             let is_money = open == "$"
@@ -259,7 +270,7 @@ impl<'a> Parser<'a> {
                 self.skip_element();
                 Some(Vec::new())
             }
-            "svg" => {
+            "svg" if !self.has_extension("raw_html") => {
                 let start = self.index;
                 self.skip_element();
                 let source = render(&self.tags[start..self.index]);
@@ -343,10 +354,11 @@ impl<'a> Parser<'a> {
             }));
         };
         let children = self.anchor_text()?;
-        if open.has_role("doc-backlink") && self.in_note {
+        if open.has_role("doc-backlink") && self.drops_backlinks {
             return Some(Vec::new());
         }
-        if open.has_role("doc-noteref")
+        let is_epub_noteref = self.has_extension("epub_html_exts") && epub_type(open) == "noteref";
+        if (is_epub_noteref || open.has_role("doc-noteref"))
             && let Some(id) = href.strip_prefix('#')
         {
             if self.in_note {
@@ -431,6 +443,22 @@ impl<'a> Parser<'a> {
 }
 
 /// Elements with a meaning in text. One that has no end stops the text.
+/// Split at a delimiter. A backslash keeps a dollar sign from being one, and
+/// math does not go past a blank line.
+fn split_at_delimiter<'s>(body: &'s str, close: &str) -> Option<(&'s str, &'s str)> {
+    let mut start = 0;
+    loop {
+        let end = start + body[start..].find(close)?;
+        let backslashes = body[..end].bytes().rev().take_while(|byte| *byte == b'\\');
+        if close.starts_with('$') && backslashes.count() % 2 == 1 {
+            start = end + 1;
+            continue;
+        }
+        let is_split = close.starts_with('$') && body[..end].contains("\n\n");
+        return (!is_split).then(|| (&body[..end], &body[end + close.len()..]));
+    }
+}
+
 fn is_text_element(name: &str) -> bool {
     matches!(
         name,

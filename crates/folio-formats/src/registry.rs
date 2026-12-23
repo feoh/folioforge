@@ -219,14 +219,39 @@ pub struct FormatOptions {
     pub track_changes: Option<TrackChanges>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
+    /// Settings of the formats that divide a document into several pages.
+    pub book: BookOptions,
 }
+
+/// How the EPUB and chunked HTML writers build their packages.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BookOptions {
+    /// Deepest heading level that starts a new page; 1 unless set.
+    pub split_level: Option<i64>,
+    /// Contents of the stylesheets, after those the document names.
+    pub stylesheets: Vec<Vec<u8>>,
+    /// The stylesheets as they were named, for pages that only link to them.
+    pub stylesheet_names: Vec<String>,
+    /// File name pattern of the pages of chunked HTML.
+    pub chunk_template: Option<String>,
+    /// File name and content of the cover image.
+    pub cover_image: Option<(String, Vec<u8>)>,
+    /// Dublin Core elements to add to the metadata.
+    pub metadata: Option<String>,
+    pub omit_title_page: bool,
+    /// File names and contents of fonts to embed.
+    pub fonts: Vec<(String, Vec<u8>)>,
+    /// Directory of the package's content, `EPUB` unless set.
+    pub directory: Option<String>,
+}
+
 impl FormatOptions {
     /// Drop section and slide options that have no effect on `writer`, as
     /// Pandoc does, and name the first one that Pandoc honors for this writer
     /// but Folioforge does not implement yet.
     pub fn project_section_options(&mut self, writer: &str) -> Result<(), &'static str> {
         let standalone = self.standalone;
-        let html = matches!(writer, "html" | "html4" | "html5" | "json");
+        let html = matches!(writer, "html" | "html4" | "html5" | "chunkedhtml" | "json");
         let epub = matches!(writer, "epub" | "epub2" | "epub3");
         let slides = matches!(
             writer,
@@ -262,24 +287,21 @@ impl FormatOptions {
             self.number_offset.clear();
         }
         if self.section_divs {
-            if epub {
-                return Err("--section-divs");
-            }
             self.section_divs = html || slides;
         }
         if self.top_level_division.is_some() {
-            if docx || epub {
+            if docx {
                 return Err("--top-level-division");
             }
             if !(docbook || latex || beamer || matches!(writer, "context" | "tei")) {
                 self.top_level_division = None;
             }
         }
-        if !(html || epub || beamer || slides) {
+        if !(html || epub || beamer || slides || writer == "pptx") {
             self.incremental = None;
         }
         if self.list_of_figures || self.list_of_tables {
-            if epub || (standalone && writer == "context") {
+            if standalone && writer == "context" {
                 return Err("--list-of-figures/--list-of-tables");
             }
             if !(docx || (standalone && (latex || beamer))) {
@@ -395,6 +417,7 @@ impl Default for FormatOptions {
             toc_depth: 3,
             slide_level: None,
             template: crate::template::TemplateOptions::default(),
+            book: BookOptions::default(),
         }
     }
 }
@@ -491,6 +514,10 @@ pub trait Writer: Send + Sync {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError>;
+
+    fn supports_extension(&self, _name: &str) -> bool {
+        false
+    }
 
     fn output_kind(&self) -> OutputKind {
         OutputKind::Text
@@ -692,12 +719,18 @@ impl FormatRegistry {
     ) -> Result<(), FormatError> {
         let registration = self.registration(direction, format)?;
         for extension in &options.extensions {
-            let supported_by_reader = direction == Direction::Input
-                && registration
+            let name = extension.name.as_str();
+            let supported_by_adapter = match direction {
+                Direction::Input => registration
                     .reader
                     .as_ref()
-                    .is_some_and(|reader| reader.supports_extension(&extension.name));
-            if !registration.extensions.contains(&extension.name.as_str()) && !supported_by_reader {
+                    .is_some_and(|reader| reader.supports_extension(name)),
+                Direction::Output => registration
+                    .writer
+                    .as_ref()
+                    .is_some_and(|writer| writer.supports_extension(name)),
+            };
+            if !registration.extensions.contains(&name) && !supported_by_adapter {
                 return Err(FormatError::new(
                     registration.name,
                     format!("unknown extension {:?}", extension.name),

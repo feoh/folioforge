@@ -39,6 +39,12 @@ impl JsonValue {
     }
 }
 
+impl From<&str> for JsonValue {
+    fn from(text: &str) -> Self {
+        Self::String(text.to_owned())
+    }
+}
+
 /// A decimal number `±coefficient × 10^exponent` exactly as written.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct JsonNumber {
@@ -46,6 +52,16 @@ pub(super) struct JsonNumber {
     /// Decimal digits without leading zeros; `"0"` for zero.
     coefficient: String,
     exponent: i64,
+}
+
+impl From<i64> for JsonValue {
+    fn from(value: i64) -> Self {
+        Self::Number(JsonNumber {
+            negative: value < 0,
+            coefficient: value.unsigned_abs().to_string(),
+            exponent: 0,
+        })
+    }
 }
 
 impl JsonNumber {
@@ -466,6 +482,68 @@ fn encode_into(value: &JsonValue, output: &mut String) -> Result<(), String> {
             }
             output.push('}');
         }
+    }
+    Ok(())
+}
+
+/// Keys that come first in an object, in this order; the rest are sorted.
+const LEADING_KEYS: [&str; 12] = [
+    "cells",
+    "nbformat",
+    "nbformat_minor",
+    "cell_type",
+    "output_type",
+    "execution_count",
+    "metadata",
+    "outputs",
+    "source",
+    "data",
+    "name",
+    "text",
+];
+
+/// JSON indented by one space per level in the reference notebook key order.
+pub(super) fn encode_pretty(value: &JsonValue) -> Result<String, String> {
+    let mut output = String::new();
+    pretty_into(value, 1, &mut output)?;
+    output.push('\n');
+    Ok(output)
+}
+
+fn pretty_into(value: &JsonValue, indent: usize, output: &mut String) -> Result<(), String> {
+    let line = |output: &mut String, index: usize, indent: usize| {
+        output.push_str(if index > 0 { ",\n" } else { "\n" });
+        output.extend(std::iter::repeat_n(' ', indent));
+    };
+    match value {
+        JsonValue::Array(items) if !items.is_empty() => {
+            output.push('[');
+            for (index, item) in items.iter().enumerate() {
+                line(output, index, indent);
+                pretty_into(item, indent + 1, output)?;
+            }
+            line(output, 0, indent - 1);
+            output.push(']');
+        }
+        JsonValue::Object(members) if !members.is_empty() => {
+            let mut members = members.iter().collect::<Vec<_>>();
+            members.sort_by_key(|(key, _)| {
+                LEADING_KEYS
+                    .iter()
+                    .position(|leading| leading == key)
+                    .unwrap_or(LEADING_KEYS.len())
+            });
+            output.push('{');
+            for (index, (key, item)) in members.into_iter().enumerate() {
+                line(output, index, indent);
+                encode_string(key, output);
+                output.push_str(": ");
+                pretty_into(item, indent + 1, output)?;
+            }
+            line(output, 0, indent - 1);
+            output.push('}');
+        }
+        _ => encode_into(value, output)?,
     }
     Ok(())
 }

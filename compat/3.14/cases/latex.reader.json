@@ -6,7 +6,13 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/ordinary.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/ordinary.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-metadata", "latex-reader-inline-formatting", "latex-reader-links", "latex-reader-lists", "latex-reader-quote"],
+    "feature_ids": [
+      "latex-reader-metadata",
+      "latex-reader-inline-formatting",
+      "latex-reader-links",
+      "latex-reader-lists",
+      "latex-reader-quote"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +24,11 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/comments.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/comments.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-comments", "latex-reader-group-comments", "latex-reader-environment-comments"],
+    "feature_ids": [
+      "latex-reader-comments",
+      "latex-reader-group-comments",
+      "latex-reader-environment-comments"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +40,10 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/whitespace.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/whitespace.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-line-breaks", "latex-reader-inline-and-display-math"],
+    "feature_ids": [
+      "latex-reader-line-breaks",
+      "latex-reader-inline-and-display-math"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +55,14 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/required.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/required.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-nested-environments", "latex-reader-escaped-percent", "latex-reader-user-macro", "latex-reader-display-math", "latex-reader-captioned-table", "latex-reader-unknown-command"],
+    "feature_ids": [
+      "latex-reader-nested-environments",
+      "latex-reader-escaped-percent",
+      "latex-reader-user-macro",
+      "latex-reader-display-math",
+      "latex-reader-captioned-table",
+      "latex-reader-unknown-command"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +74,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/required.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/required.raw-on.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-raw-tex-on"],
+    "feature_ids": [
+      "latex-reader-raw-tex-on"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -66,7 +88,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/required.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/required.raw-off.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-raw-tex-off"],
+    "feature_ids": [
+      "latex-reader-raw-tex-off"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -78,7 +102,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/required.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/required.macros-on.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-macros-on"],
+    "feature_ids": [
+      "latex-reader-macros-on"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -90,7 +116,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/required.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/required.macros-off.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-macros-off"],
+    "feature_ids": [
+      "latex-reader-macros-off"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -102,7 +130,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/empty.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/empty.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-empty"],
+    "feature_ids": [
+      "latex-reader-empty"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -114,7 +144,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/minimal.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/minimal.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-minimal"],
+    "feature_ids": [
+      "latex-reader-minimal"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -126,9 +158,13 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/truncated.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/empty.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-truncated-group"],
+    "feature_ids": [
+      "latex-reader-truncated-group"
+    ],
     "expected_exit": 64,
-    "expected_errors": ["unexpected"],
+    "expected_errors": [
+      "unexpected"
+    ],
     "expected_warnings": []
   },
   {
@@ -138,7 +174,10 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/image.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/image.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-local-images", "granted-resource-roots"],
+    "feature_ids": [
+      "latex-reader-local-images",
+      "granted-resource-roots"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -150,7 +189,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/ordinary.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/ordinary.ids-off.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-auto-identifiers-off"],
+    "feature_ids": [
+      "latex-reader-auto-identifiers-off"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -162,7 +203,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/smart.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/smart.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-smart-dashes-quotes-apostrophes"],
+    "feature_ids": [
+      "latex-reader-smart-dashes-quotes-apostrophes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -174,7 +217,9 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/smart.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/smart.off.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-smart-disabled"],
+    "feature_ids": [
+      "latex-reader-smart-disabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -186,7 +231,10 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.default.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-verbatim-tab-expansion", "tab-stop-default-4"],
+    "feature_ids": [
+      "latex-reader-verbatim-tab-expansion",
+      "tab-stop-default-4"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -198,8 +246,13 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.stop-2.expected.json",
     "compare_as": "json",
-    "reader_options": ["--tab-stop=2"],
-    "feature_ids": ["latex-reader-verbatim-tab-expansion", "tab-stop-width-2"],
+    "reader_options": [
+      "--tab-stop=2"
+    ],
+    "feature_ids": [
+      "latex-reader-verbatim-tab-expansion",
+      "tab-stop-width-2"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -211,8 +264,13 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.stop-8.expected.json",
     "compare_as": "json",
-    "reader_options": ["--tab-stop=8"],
-    "feature_ids": ["latex-reader-verbatim-tab-expansion", "tab-stop-width-8"],
+    "reader_options": [
+      "--tab-stop=8"
+    ],
+    "feature_ids": [
+      "latex-reader-verbatim-tab-expansion",
+      "tab-stop-width-8"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -224,8 +282,12 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.preserve.expected.json",
     "compare_as": "json",
-    "reader_options": ["--preserve-tabs"],
-    "feature_ids": ["latex-reader-verbatim-literal-tabs"],
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "feature_ids": [
+      "latex-reader-verbatim-literal-tabs"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -237,8 +299,13 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.preserve-false-stop-2.expected.json",
     "compare_as": "json",
-    "reader_options": ["--preserve-tabs=false", "--tab-stop=2"],
-    "feature_ids": ["latex-reader-tab-option-explicit-false"],
+    "reader_options": [
+      "--preserve-tabs=false",
+      "--tab-stop=2"
+    ],
+    "feature_ids": [
+      "latex-reader-tab-option-explicit-false"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -250,7 +317,186 @@
     "input": "crates/folio-formats/tests/compat/latex/reader/textsf.tex",
     "json_document": "crates/folio-formats/tests/compat/latex/reader/textsf.expected.json",
     "compare_as": "json",
-    "feature_ids": ["latex-reader-textsf", "sans-serif-span", "nested-inline-formatting"],
+    "feature_ids": [
+      "latex-reader-textsf",
+      "sans-serif-span",
+      "nested-inline-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-structure",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/structure.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/structure.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-preamble",
+      "latex-reader-titles",
+      "latex-reader-abstract",
+      "latex-reader-part-chapter-section",
+      "latex-reader-numbered-references",
+      "latex-reader-unread-text-after-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-inlines",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/inlines.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/inlines.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-accents",
+      "latex-reader-quotes",
+      "latex-reader-fonts",
+      "latex-reader-code",
+      "latex-reader-links",
+      "latex-reader-colors",
+      "latex-reader-display-math",
+      "latex-reader-glossary",
+      "latex-reader-languages"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-macros",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/macros.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/macros.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-newcommand",
+      "latex-reader-def-delimiters",
+      "latex-reader-conditionals",
+      "latex-reader-environments",
+      "latex-reader-local-definitions",
+      "latex-reader-nested-definitions",
+      "latex-reader-document-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-tables",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/tables.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/tables.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-booktabs",
+      "latex-reader-multicolumn",
+      "latex-reader-multirow",
+      "latex-reader-longtable",
+      "latex-reader-repeated-columns",
+      "latex-reader-nested-table",
+      "latex-reader-unreadable-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-lists",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/lists.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/lists.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-item-labels",
+      "latex-reader-enumerate-labels",
+      "latex-reader-setcounter",
+      "latex-reader-descriptions",
+      "latex-reader-verse",
+      "latex-reader-center",
+      "latex-reader-unknown-environment",
+      "latex-reader-comment"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-floats",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/floats.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/floats.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-figures",
+      "latex-reader-subfigures",
+      "latex-reader-theorems",
+      "latex-reader-proofs",
+      "latex-reader-numbered-references"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-code",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/code.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/code.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-listings",
+      "latex-reader-minted",
+      "latex-reader-fancyvrb",
+      "latex-reader-verbatim",
+      "latex-reader-alltt",
+      "latex-reader-inline-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-citations",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/citations.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/citations.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-natbib",
+      "latex-reader-biblatex",
+      "latex-reader-nocite",
+      "latex-reader-citation-lists",
+      "latex-reader-siunitx",
+      "latex-reader-bibliography"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-raw-tex",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/raw-tex.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/raw-tex.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-raw-inlines",
+      "latex-reader-raw-blocks",
+      "latex-reader-raw-environments",
+      "latex-reader-expanded-raw-tex"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

@@ -299,7 +299,7 @@ fn html_code_blocks_highlight_number_and_preserve_plain_fallbacks() {
             ..FormatOptions::default()
         },
     );
-    assert!(standalone.contains(".sourceCode span{color:inherit}"));
+    assert!(standalone.contains("code span.kw { font-weight: bold; } /* Keyword */"));
 }
 
 #[test]

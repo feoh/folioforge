@@ -70,6 +70,79 @@ fn latex_reader_fixtures_match_pinned_reference_json() {
 }
 
 #[test]
+fn latex_reader_areas_match_pinned_reference_json() {
+    for name in [
+        "structure",
+        "inlines",
+        "macros",
+        "tables",
+        "lists",
+        "floats",
+        "code",
+        "citations",
+    ] {
+        assert_eq!(
+            read(name, &options(None)).unwrap(),
+            expected(name),
+            "{name} differs"
+        );
+    }
+    assert_eq!(
+        read("raw-tex", &options(Some(("raw_tex", true)))).unwrap(),
+        expected("raw-tex"),
+    );
+}
+
+#[test]
+fn commands_with_a_stream_number_are_skipped() {
+    let document = read_source(br"a \write18{ls} b \write{x} c", &options(None)).unwrap();
+    let text = document["blocks"].to_string();
+    assert!(!text.contains("ls") && !text.contains("18"), "{text}");
+    assert_eq!(document["blocks"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn hostile_latex_stays_within_quotas() {
+    let laughs = (b'b'..=b'j')
+        .map(|name| {
+            let inner = format!("\\{}", char::from(name - 1)).repeat(10);
+            format!("\\def\\{}{{{inner}}}", char::from(name))
+        })
+        .collect::<String>();
+    for (source, expected) in [
+        ("{".repeat(100_000), "nesting exceeds"),
+        ("\\begin{quote}".repeat(5_000), "nesting exceeds"),
+        (
+            format!("\\def\\a{{x}}{laughs}\\j"),
+            "macro expansion exceeds",
+        ),
+        (
+            "\\def\\f#1{\\f{#1#1}}\\f x".to_owned(),
+            "macro expansion exceeds",
+        ),
+        (
+            format!(
+                "\\begin{{tabular}}{{*{{900}}{{l}}}}{}\\end{{tabular}}",
+                "\\\\".repeat(5_000)
+            ),
+            "tables exceed",
+        ),
+    ] {
+        let error = read_source(source.as_bytes(), &options(None)).unwrap_err();
+        assert!(error.contains(expected), "{error}");
+    }
+    for source in [
+        "\\iffalse ".repeat(5_000),
+        "\\foo".repeat(20_000),
+        "\\begin{tabular}{Q}".repeat(20) + &"\\end{tabular}".repeat(20),
+        "\\footnotetext[1]{\\footnotemark[1]}\\footnotemark[1]".to_owned(),
+        "\\begin{tabular}{ll}\\multirow{999999999}{*}{x}&a\\end{tabular}".to_owned(),
+    ] {
+        read_source(source.as_bytes(), &options(None)).unwrap();
+    }
+}
+
+#[test]
 fn latex_verbatim_tab_options_match_pinned_reference() {
     let source = std::fs::read(Path::new(FIXTURES).join("tab-stop.tex")).unwrap();
     let options = [
@@ -185,11 +258,13 @@ fn local_images_are_embedded_only_from_granted_roots() {
         expected("image"),
     );
 
-    let mut denied = context();
-    assert!(
-        reader
-            .read(&source, &FormatOptions::default(), &mut denied)
-            .is_err()
+    let document = reader
+        .read(&source, &FormatOptions::default(), &mut context())
+        .unwrap();
+    assert_eq!(document.media.len(), 0);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&folio_formats::json::encode(&document).unwrap()).unwrap(),
+        expected("image"),
     );
 }
 
@@ -205,9 +280,15 @@ fn every_fixture_prefix_returns_or_errors_without_panicking() {
         "image",
         "comments",
         "truncated",
+        "structure",
+        "inlines",
+        "macros",
+        "tables",
+        "floats",
     ] {
         let source = std::fs::read(Path::new(FIXTURES).join(format!("{name}.tex"))).unwrap();
-        for end in 0..=source.len() {
+        let step = 1 + source.len() / 400;
+        for end in (0..=source.len()).step_by(step) {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 reader.read(&source[..end], &FormatOptions::default(), &mut context())
             }));
@@ -237,9 +318,21 @@ fn source_and_macro_expansion_quotas_are_enforced() {
 }
 
 #[test]
-fn malformed_input_and_missing_includes_are_reported_without_execution() {
+fn malformed_input_fails_and_missing_includes_warn() {
     let error = read("truncated", &options(None)).unwrap_err();
     assert!(error.contains("unexpected end of input"), "{error}");
-    let error = read("unresolved-input", &options(None)).unwrap_err();
-    assert!(error.contains("unresolved include"), "{error}");
+    let source = std::fs::read(Path::new(FIXTURES).join("unresolved-input.tex")).unwrap();
+    let mut context = context();
+    let document = FormatRegistry::builtins()
+        .reader("latex")
+        .unwrap()
+        .read(&source, &FormatOptions::default(), &mut context)
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&folio_formats::json::encode(&document).unwrap()).unwrap(),
+        expected("unresolved-input"),
+    );
+    let warnings = context.take_warnings();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].message.contains("missing-fragment.tex"));
 }

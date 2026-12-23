@@ -6,6 +6,8 @@ use folio_core::model::Attr;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Context {
     Text,
+    /// Text whose quotation marks, dashes and ellipses are written as they are.
+    Unsmart,
     /// Inside `\texttt`, where typographic replacements must not happen.
     Code,
 }
@@ -13,6 +15,7 @@ pub(crate) enum Context {
 /// Escape text. Spaces stay as they are in [`Context::Text`].
 pub(crate) fn escape(text: &str, context: Context) -> String {
     let code = context == Context::Code;
+    let smart = context == Context::Text;
     let mut out = String::with_capacity(text.len());
     let mut previous = None;
     let mut characters = text.chars().peekable();
@@ -55,10 +58,10 @@ pub(crate) fn escape(text: &str, context: Context) -> String {
             '\u{200b}' => out.push_str("\\hspace{0pt}"),
             '\u{202f}' => out.push_str("\\,"),
             ' ' if code => out.push_str("\\ "),
-            '\u{2026}' if !code => word("\\ldots", &mut out),
-            '\u{2013}' if !code => out.push_str("--"),
-            '\u{2014}' if !code => out.push_str("---"),
-            '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}' if !code => {
+            '\u{2026}' if smart => word("\\ldots", &mut out),
+            '\u{2013}' if smart => out.push_str("--"),
+            '\u{2014}' if smart => out.push_str("---"),
+            '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}' if smart => {
                 out.push_str(match ch {
                     '\u{2018}' => "`",
                     '\u{2019}' => "'",

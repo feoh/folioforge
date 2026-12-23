@@ -35,5 +35,10 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "biblatex-writer-entry-types", "reader": "csljson", "writer": "biblatex", "input": "crates/folio-formats/tests/compat/bib/writer/entry-types.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/entry-types.csl.json", "compare_as": "text", "feature_ids": ["biblatex-writer", "entry-types"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "biblatex-writer-titles", "reader": "csljson", "writer": "biblatex", "input": "crates/folio-formats/tests/compat/bib/writer/titles.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/titles.csl.json", "compare_as": "text", "feature_ids": ["biblatex-writer", "titles"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "biblatex-writer-dates-names-text", "reader": "csljson", "writer": "biblatex", "input": "crates/folio-formats/tests/compat/bib/writer/dates-names-text.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/dates-names-text.csl.json", "compare_as": "text", "feature_ids": ["biblatex-writer", "dates-names-text"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "biblatex-writer-all-fields", "reader": "markdown", "writer": "biblatex", "input": "crates/folio-formats/tests/compat/bib/writer/all-fields.md", "json_document": "crates/folio-formats/tests/compat/bib/writer/all-fields.md", "compare_as": "text", "feature_ids": ["biblatex-writer", "all-fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "biblatex-writer-metadata-forms", "reader": "markdown", "writer": "biblatex", "input": "crates/folio-formats/tests/compat/bib/writer/metadata-forms.md", "json_document": "crates/folio-formats/tests/compat/bib/writer/metadata-forms.md", "compare_as": "text", "feature_ids": ["biblatex-writer", "metadata-forms"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

@@ -10,5 +10,11 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "ipynb-writer-code-cells", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/writer/code-cells.json", "json_document": "crates/folio-formats/tests/compat/ipynb/writer/code-cells.json", "compare_as": "ipynb", "feature_ids": ["ipynb-writer", "code-cells"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "ipynb-writer-cell-divisions", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/writer/cell-divisions.json", "json_document": "crates/folio-formats/tests/compat/ipynb/writer/cell-divisions.json", "compare_as": "ipynb", "feature_ids": ["ipynb-writer", "cell-divisions"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "ipynb-writer-loose-blocks", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/writer/loose-blocks.json", "json_document": "crates/folio-formats/tests/compat/ipynb/writer/loose-blocks.json", "compare_as": "ipynb", "feature_ids": ["ipynb-writer", "loose-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "ipynb-writer-raw-cells", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/writer/raw-cells.json", "json_document": "crates/folio-formats/tests/compat/ipynb/writer/raw-cells.json", "compare_as": "ipynb", "feature_ids": ["ipynb-writer", "raw-cells"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "ipynb-writer-nested-outputs", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/writer/nested-outputs.json", "json_document": "crates/folio-formats/tests/compat/ipynb/writer/nested-outputs.json", "compare_as": "ipynb", "feature_ids": ["ipynb-writer", "nested-outputs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "ipynb-writer-metadata", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/writer/metadata.json", "json_document": "crates/folio-formats/tests/compat/ipynb/writer/metadata.json", "compare_as": "ipynb", "feature_ids": ["ipynb-writer", "metadata"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

@@ -168,8 +168,17 @@ pub(super) fn parse_raw(raw: &str) -> CslDate {
 /// EDTF subset: `/`-separated dates, each `YYYY[-MM[-DD]]` (or `y`-prefixed
 /// long years) with an optional time, uncertainty markers, or empty (open).
 /// Years are shifted so EDTF year 0 is 1 BC, CSL year -1.
+/// Unspecified digits, written `u`, make a single date a range.
 /// The BibTeX reader uses this parser directly, without the fallbacks.
 pub(crate) fn edtf(raw: &str) -> Option<CslDate> {
+    if raw.contains('u') {
+        if raw.contains('/') {
+            return None;
+        }
+        let mut date = edtf(&raw.replace('u', "0"))?;
+        date.parts.extend(edtf(&raw.replace('u', "9"))?.parts);
+        return Some(date);
+    }
     let mut parts = Vec::new();
     let mut circa = false;
     for piece in raw.split('/') {

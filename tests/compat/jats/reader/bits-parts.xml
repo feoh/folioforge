@@ -1,0 +1,6 @@
+<book xmlns:xlink="http://www.w3.org/1999/xlink">
+<book-meta><book-title-group><book-title>Harbour craft</book-title><subtitle>Ropes and nets</subtitle></book-title-group><contrib-group><contrib contrib-type="author"><name><surname>Voss</surname><given-names>Lena</given-names></name></contrib></contrib-group><pub-date><year>2022</year></pub-date><permissions><copyright-year>2022</copyright-year></permissions></book-meta>
+<front-matter><foreword><p>Welcome aboard.</p></foreword><dedication><title>For Pia</title><p>Always.</p></dedication><preface><p>How to read this.</p></preface><toc><toc-title-group><title>Contents</title></toc-title-group><toc-entry><title>Nets</title></toc-entry></toc></front-matter>
+<book-body><book-part book-part-type="chapter" id="nets"><book-part-meta><title-group><title>Nets</title></title-group></book-part-meta><body><p>Nets sag.</p><sec id="mesh"><title>Mesh</title><p>Count<xref ref-type="fn" rid="n1">1</xref> holes.</p><sec><title>Gauge</title><p>Use one.</p></sec></sec></body><back><fn-group><fn id="n1"><p>Twice.</p></fn></fn-group></back></book-part></book-body>
+<book-back><book-app-group><book-app><body><sec><title>Knots</title><p>Many.</p></sec></body></book-app></book-app-group><index><index-title-group><title>Index</title></index-title-group><index-entry><term>net</term></index-entry></index></book-back>
+</book>

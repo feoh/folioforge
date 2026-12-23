@@ -1,0 +1,326 @@
+@misc{article,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@misc{article-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@article{article-journal,
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@article{article-journal-ed,
+  editor = {E},
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@article{article-magazine,
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis},
+  entrysubtype = {magazine}
+}
+@article{article-magazine-ed,
+  editor = {E},
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis},
+  entrysubtype = {magazine}
+}
+@article{article-newspaper,
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis},
+  entrysubtype = {newspaper}
+}
+@article{article-newspaper-ed,
+  editor = {E},
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis},
+  entrysubtype = {newspaper}
+}
+@misc{bill,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@misc{bill-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@book{book,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@book{book-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@misc{broadcast,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@misc{broadcast-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@inbook{chapter,
+  title = {T},
+  booktitle = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@incollection{chapter-ed,
+  editor = {E},
+  title = {T},
+  booktitle = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@dataset{dataset,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@dataset{dataset-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@inreference{entry-encyclopedia,
+  title = {T},
+  booktitle = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@inreference{entry-encyclopedia-ed,
+  editor = {E},
+  title = {T},
+  booktitle = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@artwork{graphic,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@artwork{graphic-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@jurisdiction{legal_case,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@jurisdiction{legal_case-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@legislation{legislation,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@legislation{legislation-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@unpublished{manuscript,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@unpublished{manuscript-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@movie{motion_picture,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@movie{motion_picture-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@booklet{pamphlet,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@booklet{pamphlet-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@inproceedings{paper-conference,
+  title = {T},
+  booktitle = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@inproceedings{paper-conference-ed,
+  editor = {E},
+  title = {T},
+  booktitle = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@patent{patent,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@patent{patent-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@letter{personal_communication,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@letter{personal_communication-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@report{report,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@report{report-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@review{review,
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@review{review-ed,
+  editor = {E},
+  title = {T},
+  journal = {Ct},
+  number = {5},
+  type = {mastersthesis}
+}
+@software{software,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@software{software-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@music{song,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@music{song-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@unpublished{speech,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@unpublished{speech-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@mastersthesis{thesis,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@mastersthesis{thesis-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@legal{treaty,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@legal{treaty-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@online{webpage,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@online{webpage-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@misc{zork,
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}
+@misc{zork-ed,
+  editor = {E},
+  title = {T},
+  number = {5},
+  type = {mastersthesis}
+}

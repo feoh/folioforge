@@ -58,6 +58,9 @@ fn reference_probes_match_pandoc_314() {
         "field-guide",
         "structures",
         "east-asian",
+        "orchard-lists",
+        "orchard-tables",
+        "signal-text",
     ] {
         let mut actual = read(&format!("{stem}.rtf"), &[]);
         actual.media_references.clear();
@@ -151,8 +154,8 @@ fn malformed_and_overdeep_groups_return_errors_without_panicking() {
     assert!(error.message.contains("unexpected end of input"));
 
     let mut deep = b"{\\rtf1 ".to_vec();
-    deep.extend(std::iter::repeat_n(b'{', 258));
-    deep.extend(std::iter::repeat_n(b'}', 258));
+    deep.extend(std::iter::repeat_n(b'{', 514));
+    deep.extend(std::iter::repeat_n(b'}', 514));
     deep.push(b'}');
     let error = registry
         .reader("rtf")
@@ -160,6 +163,71 @@ fn malformed_and_overdeep_groups_return_errors_without_panicking() {
         .read(&deep, &options, &mut context)
         .unwrap_err();
     assert!(error.message.contains("nesting exceeds"));
+}
+
+fn read_source(source: &str) -> Result<folio_core::model::Document, String> {
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from(FIXTURES),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    FormatRegistry::builtins()
+        .reader("rtf")
+        .unwrap()
+        .read(source.as_bytes(), &FormatOptions::default(), &mut context)
+        .map_err(|error| error.message)
+}
+
+#[test]
+fn hostile_nesting_and_replay_are_bounded() {
+    let lists: String = (0..5000)
+        .map(|level| format!("\\pard\\ls1\\ilvl{level} a\\par "))
+        .collect();
+    let tables: String = (1..5000)
+        .map(|level| format!("\\itap{level} a\\nestcell "))
+        .collect();
+    let doubling: String = (1..31)
+        .map(|style| {
+            let base = style + 1;
+            format!("{{\\s{style}\\sbasedon{base}\\sbasedon{base};}}")
+        })
+        .collect();
+    for (source, expected) in [
+        (format!("{{\\rtf1 {lists}}}"), "list nesting"),
+        (format!("{{\\rtf1 {tables}}}"), "table nesting"),
+        (
+            "{\\rtf1{\\stylesheet{\\s1\\sbasedon1;}}\\s1 a}".to_owned(),
+            "based on itself",
+        ),
+        (
+            format!("{{\\rtf1{{\\stylesheet{doubling}{{\\s31\\b;}}}}\\s1 a}}"),
+            "processing limit",
+        ),
+        ("{\\rtf1\\bin99 a}".to_owned(), "unexpected end of input"),
+        ("{\\rtf1\\'g0}".to_owned(), "hexadecimal"),
+    ] {
+        let message = read_source(&source).unwrap_err();
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+}
+
+#[test]
+fn unusual_but_accepted_sources_match_pandoc() {
+    let text = |source: &str| match read_source(source).unwrap().blocks.as_slice() {
+        [Block::Para(inlines)] => match inlines.as_slice() {
+            [Inline::Str(text)] => text.clone(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(text("plain"), "plain");
+    assert_eq!(text("{\\rtf1 a}}b"), "a");
+    assert_eq!(text("{\\rtf1 a}{\\rtf1 b}"), "a");
+    assert_eq!(text("\u{feff}{\\rtf1 a}"), "a");
+    assert!(read_source("}").unwrap().blocks.is_empty());
 }
 
 #[test]
