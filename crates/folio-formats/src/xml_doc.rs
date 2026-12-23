@@ -340,27 +340,9 @@ pub(crate) fn code_language(attr: &Attr) -> Option<String> {
 }
 
 /// The content of a MathML `math` element with the `mml:` prefix, or nothing
-/// when the TeX source has no MathML equivalent.
+/// when Pandoc cannot convert the TeX source either.
 pub(crate) fn prefixed_mathml(source: &str, kind: MathType) -> Option<String> {
-    let mathml = crate::math::tex_to_mathml(source, kind).ok()?;
-    let (_, body) = mathml.split_once("<semantics>")?;
-    let (body, _) = body.split_once("<annotation")?;
-    let mut output = String::with_capacity(body.len() * 2);
-    let mut rest = body;
-    while let Some(start) = rest.find('<') {
-        let (text, tag) = rest.split_at(start + 1);
-        output.push_str(text);
-        rest = match tag.strip_prefix('/') {
-            Some(name) => {
-                output.push('/');
-                name
-            }
-            None => tag,
-        };
-        output.push_str("mml:");
-    }
-    output.push_str(rest);
-    Some(output)
+    todo_texmath(source, kind)
 }
 
 /// The address of a `mailto:` link, and whether the label is that address.
