@@ -449,7 +449,9 @@ impl Parser<'_> {
             let term = sequence::trim(self.nested_inlines(term));
             let mut definitions = Vec::new();
             for raw in raws {
+                let outer = std::mem::replace(&mut self.in_list_item, true);
                 let mut blocks = self.nested_tight_blocks(raw);
+                self.in_list_item = outer;
                 if tight {
                     for block in &mut blocks {
                         if let Block::Para(inlines) = block {
@@ -485,7 +487,10 @@ impl Parser<'_> {
             while at < text.len() && !self.blank_at(at) && !self.closes_container(at) {
                 if scan::spaces(&text[at..]) >= indent {
                     at += indent;
-                } else if self.definition_marker(at).is_some() {
+                } else if self.definition_marker(at).is_some()
+                    || self.list_start(at).is_some()
+                    || self.code_fence(at).is_some()
+                {
                     break;
                 }
                 at = self.copy_line(at, &mut raw);
