@@ -288,9 +288,8 @@ impl<'a> Evaluator<'a> {
                     node = Node::Empty;
                 }
                 (self.called, self.filled) = (outer, outer_filled);
-                if called || !node.is_empty() {
-                    self.count(!node.is_empty());
-                }
+                // A macro that asks for no variable never empties a group.
+                self.count(!called || !node.is_empty());
                 self.styled(node, format)
             }
             Kind::Term { name, form, plural } => {
