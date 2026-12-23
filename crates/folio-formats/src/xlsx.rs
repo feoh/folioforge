@@ -40,15 +40,30 @@ impl Reader for XlsxReader {
     }
 }
 
-/// Cells that one document may hold, across all of its sheets.
-struct CellBudget(usize);
+/// Bytes that cells may copy from the table of shared strings.
+const MAX_REPEATED_TEXT: usize = 64 * 1024 * 1024;
+
+/// What one document may hold, across all of its sheets.
+struct CellBudget {
+    cells: usize,
+    /// Text that cells may take from the shared strings.
+    shared_bytes: usize,
+}
 
 impl CellBudget {
     fn charge(&mut self, rows: usize, columns: usize) -> Result<(), String> {
-        self.0 = rows
+        self.cells = rows
             .checked_mul(columns)
-            .and_then(|cells| self.0.checked_sub(cells))
+            .and_then(|cells| self.cells.checked_sub(cells))
             .ok_or("workbook covers more cells than the limit allows")?;
+        Ok(())
+    }
+
+    fn charge_shared(&mut self, bytes: usize) -> Result<(), String> {
+        self.shared_bytes = self
+            .shared_bytes
+            .checked_sub(bytes)
+            .ok_or("cells repeat more shared text than the limit allows")?;
         Ok(())
     }
 }
@@ -99,7 +114,10 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, String> 
             .child("workbookPr")
             .is_some_and(|properties| is_true(properties.value("date1904"))),
     };
-    let mut budget = CellBudget(context.validation_limits().max_nodes);
+    let mut budget = CellBudget {
+        cells: context.validation_limits().max_nodes,
+        shared_bytes: MAX_REPEATED_TEXT,
+    };
     let mut document = Document {
         api_version: vec![1, 23, 1, 2],
         ..Document::empty()
@@ -215,7 +233,11 @@ fn parse_reference(reference: &str) -> Option<Position> {
     Some((row, column - 1))
 }
 
-fn read_cell(cell: &Element, workbook: &Workbook) -> SheetCell {
+fn read_cell(
+    cell: &Element,
+    workbook: &Workbook,
+    budget: &mut CellBudget,
+) -> Result<SheetCell, String> {
     let style = cell
         .value("s")
         .parse::<usize>()
@@ -224,9 +246,13 @@ fn read_cell(cell: &Element, workbook: &Workbook) -> SheetCell {
         .unwrap_or_default();
     let value = plain(cell, "v").next().map(Element::text);
     let text = match cell.value("t") {
-        "s" => value
-            .and_then(|value| value.trim().parse::<usize>().ok())
-            .and_then(|index| workbook.shared_strings.get(index).cloned()),
+        "s" => {
+            let shared = value
+                .and_then(|value| value.trim().parse::<usize>().ok())
+                .and_then(|index| workbook.shared_strings.get(index));
+            budget.charge_shared(shared.map_or(0, String::len))?;
+            shared.cloned()
+        }
         "inlineStr" => plain(cell, "is").next().map(rich_text),
         "b" => value.map(|value| if value == "1" { "TRUE" } else { "FALSE" }.into()),
         _ => value.map(|value| match parse_number(&value) {
@@ -237,11 +263,11 @@ fn read_cell(cell: &Element, workbook: &Workbook) -> SheetCell {
             None => value,
         }),
     };
-    SheetCell {
+    Ok(SheetCell {
         text: text.unwrap_or_default(),
         bold: style.bold,
         italic: style.italic,
-    }
+    })
 }
 
 /// Merged ranges by their first cell. When two start at one cell, the later
@@ -268,9 +294,9 @@ fn sheet_table(
         .flat_map(|row| plain(row, "c"))
         .filter_map(|cell| {
             let position = parse_reference(cell.attribute("r")?)?;
-            Some((position, read_cell(cell, workbook)))
+            Some(read_cell(cell, workbook, budget).map(|cell| (position, cell)))
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     let Some((&(first_row, _), _)) = cells.first_key_value() else {
         return Ok(None);
     };
@@ -409,7 +435,25 @@ mod tests {
             styles: Vec::new(),
             date_1904: false,
         };
-        sheet_table(worksheet, &workbook, &mut CellBudget(limit))
+        sheet_table(
+            worksheet,
+            &workbook,
+            &mut CellBudget {
+                cells: limit,
+                shared_bytes: MAX_REPEATED_TEXT,
+            },
+        )
+    }
+
+    #[test]
+    fn repeated_shared_strings_draw_on_one_budget() {
+        let mut budget = CellBudget {
+            cells: 10,
+            shared_bytes: 10,
+        };
+        assert!(budget.charge_shared(6).is_ok());
+        assert!(budget.charge_shared(4).is_ok());
+        assert!(budget.charge_shared(1).unwrap_err().contains("shared text"));
     }
 
     #[test]

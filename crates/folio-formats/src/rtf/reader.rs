@@ -811,7 +811,12 @@ impl<'t, 's, 'c> Interpreter<'t, 's, 'c> {
         };
         let mut tokens = self.tokens[instruction]
             .iter()
-            .skip_while(|token| matches!(token, Token::Word(..)));
+            // Word puts a blank before the formatting of the instruction.
+            .skip_while(|token| match token {
+                Token::Word(..) => true,
+                Token::Text(text) => text.trim().is_empty(),
+                _ => false,
+            });
         let Some(Token::Text(text)) = tokens.next() else {
             return None;
         };
