@@ -47,7 +47,6 @@
     "feature_ids": [
       "muse-writer",
       "raw-tex-literal-fallback",
-      "directive-attribute-loss",
       "raw-html-literal-fallback"
     ],
     "expected_exit": 0,
@@ -182,6 +181,19 @@
       "--variable=header-includes=EXTRA",
       "--variable=lang=en"
     ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-writer-div-attribute-loss",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/muse/writer/div-attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/div-attributes.json",
+    "compare_as": "text",
+    "feature_ids": ["muse-writer", "directive-attribute-loss"],
+    "reference_loss_text": ["lighthouse", "Ingrid"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

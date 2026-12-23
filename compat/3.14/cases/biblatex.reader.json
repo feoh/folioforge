@@ -57,7 +57,7 @@
     "input": "crates/folio-formats/tests/compat/bib/reader/two-entries.bib",
     "json_document": "crates/folio-formats/tests/compat/bib/reader/two-entries.biblatex.expected.json",
     "compare_as": "json",
-    "feature_ids": ["biblatex-reader", "corporate-name", "particle-names", "escaped-accents", "crossref", "date-range", "profile-loss"],
+    "feature_ids": ["biblatex-reader", "corporate-name", "particle-names", "escaped-accents", "crossref", "date-range", "csl-profile-mapping"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -154,6 +154,7 @@
     "json_document": "crates/folio-formats/tests/compat/bib/reader/fields.biblatex.expected.json",
     "compare_as": "json",
     "feature_ids": ["biblatex-reader", "field-mapping", "publisher-lists", "eprint-url", "url-doi-options", "pubstate", "genre", "patent-jurisdiction", "profile-loss"],
+    "reference_loss_text": ["Dropped", "Bergen"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -178,6 +179,7 @@
     "json_document": "crates/folio-formats/tests/compat/bib/reader/crossref.biblatex.expected.json",
     "compare_as": "json",
     "feature_ids": ["biblatex-reader", "crossref", "xdata", "biblatex-inheritance", "profile-loss"],
+    "reference_loss_text": ["Berlin"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

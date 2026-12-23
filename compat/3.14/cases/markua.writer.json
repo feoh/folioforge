@@ -7,6 +7,7 @@
     "json_document": "crates/folio-formats/tests/compat/markua/writer/independent-probe.json",
     "compare_as": "text",
     "feature_ids": ["markua-writer", "figure-attribute-loss", "figure-caption", "image-alt", "code-attributes", "nested-list", "literal-markup", "raw-html-loss"],
+    "reference_loss_text": ["unsupported HTML", "wide"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

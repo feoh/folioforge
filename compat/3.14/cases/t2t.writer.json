@@ -29,7 +29,7 @@
       "t2t-writer",
       "literal-markers",
       "raw-block-verbatim-fallback",
-      "lossy-unsupported-ast"
+      "unsupported-ast-verbatim-fallback"
     ],
     "expected_exit": 0,
     "expected_errors": [],

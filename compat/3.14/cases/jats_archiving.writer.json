@@ -123,6 +123,7 @@
     "writer_options": ["--standalone"],
     "compare_as": "xml",
     "feature_ids": ["jats-writer", "lossy-author-map", "affiliation-fallback"],
+    "reference_loss_text": ["Ada", "Coast Lab"],
     "expected_exit": 0, "expected_errors": [], "expected_warnings": []
   },
   {

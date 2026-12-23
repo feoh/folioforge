@@ -5,6 +5,7 @@
     "input": "crates/folio-formats/tests/compat/bbcode/writer/independent-probe.json",
     "json_document": "crates/folio-formats/tests/compat/bbcode/writer/independent-probe.json",
     "compare_as": "text", "feature_ids": ["bbcode_steam", "nested-list", "labeled-url-punctuation", "image", "quoted-text", "bracket-code", "lossy-raw-html"],
+    "reference_loss_text": ["unsupported", "diagram"],
     "expected_exit": 0, "expected_errors": [], "expected_warnings": []
   },
   {
@@ -21,6 +22,7 @@
     "input": "crates/folio-formats/tests/compat/bbcode/writer/lossy.json",
     "json_document": "crates/folio-formats/tests/compat/bbcode/writer/lossy.json",
     "compare_as": "text", "feature_ids": ["bbcode_steam", "unsupported-raw-html", "lossy-construct"],
+    "reference_loss_text": ["unsupported"],
     "expected_exit": 0, "expected_errors": [], "expected_warnings": []
   },
   {

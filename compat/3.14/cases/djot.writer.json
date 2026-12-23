@@ -46,6 +46,7 @@
       "djot-writer",
       "citation-lossy-fallback"
     ],
+    "reference_loss_text": ["ref"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

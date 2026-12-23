@@ -79,6 +79,7 @@
       "fb2-writer",
       "lossy-raw-block-omission"
     ],
+    "reference_loss_text": ["unmapped raw block"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
