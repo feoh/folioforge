@@ -522,9 +522,7 @@ impl<'a> Parser<'a> {
         }
         let close = self.closing_bracket(self.place.at)?;
         let source = self.slice(self.place.at, close + 1);
-        let Some(citations) = citations(&source, self.extensions, self.notes) else {
-            return None;
-        };
+        let citations = citations(&source, self.extensions, self.notes)?;
         let cite = Inline::Cite(citations, text(&source).0);
         self.place.at = close + 1;
         self.place.after_opening = self.place.at;
@@ -558,9 +556,7 @@ impl<'a> Parser<'a> {
             .position(|ch| is_space(*ch) || "[]()".contains(*ch))
             .map_or(self.chars.len(), |offset| self.place.at + offset);
         let source = self.slice(self.place.at, end);
-        let Some((command, keys)) = source.split_once(':') else {
-            return None;
-        };
+        let (command, keys) = source.split_once(':')?;
         let mode = match command {
             "cite" | "citep" => folio_core::model::CitationMode::NormalCitation,
             "citet" => folio_core::model::CitationMode::AuthorInText,
@@ -904,7 +900,7 @@ impl<'a> Parser<'a> {
                     .get(index + 1)
                     .is_some_and(|ch| ch.is_alphanumeric())
         });
-        let Some(end) = end else { return None };
+        let end = end?;
         let kind = if mark == '"' {
             QuoteType::DoubleQuote
         } else {

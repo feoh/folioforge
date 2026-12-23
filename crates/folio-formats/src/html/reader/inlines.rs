@@ -364,14 +364,15 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    /// An anchor, unlike other elements, has to have an end tag.
+    /// Unlike other elements, an anchor does not end with the input.
     fn anchor_text(&mut self) -> Option<Inlines> {
         let children = self.inlines_until_end_of("a")?;
         let last = self
             .index
             .checked_sub(1)
             .and_then(|last| self.tags.get(last));
-        matches!(last, Some(Tag::Close(name)) if name == "a").then_some(children)
+        let is_closed = matches!(last, Some(Tag::Close(name)) if name == "a");
+        (is_closed || self.peek().is_some()).then_some(children)
     }
 
     fn math(&mut self, open: &Open) -> Vec<Inline> {

@@ -1428,9 +1428,14 @@ fn source_block(source: &str, name: &str, contents: &[&str]) -> Option<Block> {
         let mut described = source_attr(language, numbered.unwrap_or(rest));
         if numbered.is_some() {
             described.classes.push("numberLines".to_owned());
+            let from = described
+                .key_values
+                .iter()
+                .take_while(|(key, _)| key == "org-language")
+                .count();
             described
                 .key_values
-                .insert(0, ("startFrom".to_owned(), String::new()));
+                .insert(from, ("startFrom".to_owned(), String::new()));
         }
         attr.classes = described.classes;
         attr.key_values = described.key_values;
