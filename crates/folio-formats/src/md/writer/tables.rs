@@ -100,7 +100,7 @@ impl Renderer<'_> {
             self.notes.truncate(notes);
             let block = Block::Table(Box::new(table.clone()));
             let html = html::block(&block, self.options, self.context)?;
-            return Ok(cat![self.html_block(&html), blankline()]);
+            return Ok(cat![text(&html.replace("\n\n", "\n&#10;")), blankline()]);
         }
         Ok(cat!["[TABLE]", caption, blankline()])
     }
@@ -255,14 +255,14 @@ impl Renderer<'_> {
         let total: usize = widths.iter().sum();
         let aligned = total <= self.options.columns;
         if !aligned {
+            let borders = table.columns.len() + 1;
+            let available = self.options.columns.saturating_sub(borders) as f64;
             widths = table
                 .columns
                 .iter()
                 .map(|column| match column.width {
                     Some(share) if self.variant == Variant::Markdown => {
-                        ((share.clamp(0.0, 1.0) * self.options.columns as f64) as usize)
-                            .saturating_sub(2)
-                            .max(2)
+                        (share.clamp(0.0, 1.0) * available) as usize
                     }
                     _ => 2,
                 })

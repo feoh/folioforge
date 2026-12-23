@@ -218,7 +218,7 @@ fn escape_markua(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
     let mut chars = source.chars().peekable();
     while let Some(ch) = chars.next() {
-        if matches!(ch, '*' | '-' | '/' | '_' | '^') && chars.next_if_eq(&ch).is_some() {
+        if matches!(ch, '*' | '-' | '/' | ',' | '^') && chars.next_if_eq(&ch).is_some() {
             out.extend(['~', ch, '~', ch]);
         } else {
             out.push(ch);

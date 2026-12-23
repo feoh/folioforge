@@ -232,7 +232,8 @@ impl Renderer<'_> {
                 _ => self.block(block)?,
             };
             out.push(part);
-            if matches!(block, Block::RawBlock(format, _) if !self.fences_raw(format))
+            if matches!(block, Block::RawBlock(format, _)
+                if !self.fences_raw(format) && self.variant != Variant::Markua)
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
                 out.push(blankline());
@@ -286,10 +287,17 @@ impl Renderer<'_> {
                 if contents.is_empty() {
                     return Ok(cat!["> ", blankline()]);
                 }
-                // The blank line that opens a definition list is kept.
-                let contents = if (self.on("definition_lists") || self.variant == Variant::Markua)
-                    && matches!(inner.first(), Some(Block::DefinitionList(_)))
-                {
+                // The break that opens such a block is kept.
+                let markua = self.variant == Variant::Markua;
+                let opens_blank = match inner.first() {
+                    Some(Block::DefinitionList(_)) => self.on("definition_lists") || markua,
+                    Some(Block::CodeBlock(..)) => markua,
+                    Some(Block::Para(inlines) | Block::Plain(inlines)) => {
+                        markua && matches!(inlines.first(), Some(Inline::Image(..)))
+                    }
+                    _ => false,
+                };
+                let contents = if opens_blank {
                     cat![Node::Text(String::new()), contents]
                 } else {
                     contents
