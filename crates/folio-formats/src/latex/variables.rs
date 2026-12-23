@@ -162,9 +162,12 @@ pub(crate) fn define(
             crate::highlight::preamble::latex(style),
         );
     }
+    // Literate Haskell is set in an environment of the listings package.
+    let literate = engine.uses(Feature::LiterateCode);
+    variables.define("lhs", literate);
     variables.define(
         "listings",
-        options.syntax_highlighting == SyntaxHighlighting::Idiomatic,
+        literate || options.syntax_highlighting == SyntaxHighlighting::Idiomatic,
     );
     define_languages(variables, document);
     define_page(variables);

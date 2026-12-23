@@ -30,6 +30,7 @@ pub(crate) enum Feature {
     DeferredNotes,
     Graphics,
     Highlighting,
+    LiterateCode,
     MultiRow,
     References,
     Strikeout,
@@ -755,6 +756,7 @@ impl<'a> Engine<'a> {
             && has_class(attr, "haskell")
             && has_class(attr, "literate")
         {
+            self.features.insert(Feature::LiterateCode);
             let body = Doc::from("\\begin{code}")
                 .above(Doc::text(text))
                 .above("\\end{code}");
