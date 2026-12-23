@@ -202,7 +202,9 @@ impl<'s> Lexer<'s> {
             let name = 1 + rest[start + 1..]
                 .find(|character: char| !character.is_ascii_alphanumeric())
                 .unwrap_or(rest.len() - start - 1);
-            let is_parameter = &rest[start + 1..start + name] == "param";
+            let tag = &rest[start + 1..start + name];
+            let names_file = tag == "file" && tag_marks.contains(&'\\');
+            let is_parameter = tag == "param" || names_file;
             self.take(TokenKind::Annotation, name);
             if is_parameter {
                 let rest = &self.source[self.position..end];
@@ -211,6 +213,8 @@ impl<'s> Lexer<'s> {
                 let rest = &self.source[self.position..end];
                 let length = if rest.starts_with('{') {
                     rest.find('}').map_or(0, |index| index + 1)
+                } else if names_file {
+                    rest.find(char::is_whitespace).unwrap_or(rest.len())
                 } else if tag_marks.contains(&'\\') {
                     rest.find(|character| !is_word_character(character))
                         .unwrap_or(rest.len())

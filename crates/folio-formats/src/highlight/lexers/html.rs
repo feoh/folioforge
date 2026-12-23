@@ -12,7 +12,13 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
         } else if lexer.starts_with("<!") {
             let length = lexer.span(|character| !character.is_whitespace() && character != '>');
             lexer.take(TokenKind::Type, length);
-            lexer.take_span(TokenKind::Normal, |character| character != '>');
+            while let Some(character) = lexer.peek().filter(|character| *character != '>') {
+                if matches!(character, '"' | '\'') {
+                    xml::quoted(lexer, character);
+                } else {
+                    lexer.take_char(TokenKind::Normal);
+                }
+            }
             let closes = lexer.starts_with(">");
             lexer.take(TokenKind::Type, usize::from(closes));
         } else if character == '<' {
@@ -67,7 +73,9 @@ fn tag(lexer: &mut Lexer<'_>) {
             }
             _ if character.is_whitespace() => {
                 let spaces = lexer.span(|character| matches!(character, ' ' | '\t' | '\r'));
-                let introduces_name = lexer.rest()[spaces..].starts_with(is_name) && !expects_value;
+                let introduces_name = !expects_value
+                    && lexer.rest()[spaces..]
+                        .starts_with(|next: char| is_name(next) || next == '/');
                 lexer.take(
                     if introduces_name {
                         TokenKind::Other

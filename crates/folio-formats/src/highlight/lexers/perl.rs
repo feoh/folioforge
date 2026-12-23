@@ -197,7 +197,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
                 here_document(lexer, &name, interpolates);
             }
             if lexer.starts_with("=") && lexer.peek_at(1).is_some_and(char::is_alphabetic) {
-                lexer.comment(lexer.length_through(0, "\n=cut"));
+                documentation(lexer);
             }
             continue;
         }
@@ -275,6 +275,24 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
                 symbol(lexer, character);
             }
         }
+    }
+}
+
+/// Embedded documentation, whose commands start a line with an equals sign.
+fn documentation(lexer: &mut Lexer<'_>) {
+    lexer.comment(lexer.line_length());
+    while !lexer.rest().is_empty() {
+        let line = &lexer.rest()[..lexer.line_length()];
+        let ends = line.starts_with("=cut");
+        if ends || !line.starts_with('=') {
+            lexer.comment(line.len());
+        } else {
+            lexer.take(TokenKind::CommentVariable, line.len());
+        }
+        if ends {
+            return;
+        }
+        lexer.take(TokenKind::Normal, usize::from(!lexer.rest().is_empty()));
     }
 }
 
@@ -416,7 +434,7 @@ fn word(lexer: &mut Lexer<'_>, expects_operand: bool) -> bool {
             lexer.take_span(TokenKind::Function, is_word_character);
             return true;
         }
-        "use" if lexer.at_line_start() => {
+        "use" | "no" if lexer.at_line_start() => {
             lexer.take(TokenKind::Import, word.len());
             lexer.take_span(TokenKind::Comment, |character| character == ' ');
             let name = lexer.span(|character| is_word_character(character) || character == ':');
@@ -431,11 +449,24 @@ fn word(lexer: &mut Lexer<'_>, expects_operand: bool) -> bool {
         }
         _ => {}
     }
-    let kind = if word.contains("::") {
-        Some(TokenKind::Function)
-    } else {
-        word_kind(WORDS, word)
-    };
+    if let Some(first) = word.find("::") {
+        let pair = word[first + 2..]
+            .find("::")
+            .map_or(word.len(), |second| first + 2 + second);
+        let end = lexer.position + word.len();
+        lexer.take(TokenKind::Function, pair);
+        while lexer.position < end {
+            lexer.take(TokenKind::Normal, 2);
+            lexer.take_span(TokenKind::Function, is_word_character);
+        }
+        return false;
+    }
+    if matches!(word, "__END__" | "__DATA__") {
+        lexer.take(TokenKind::Keyword, word.len());
+        lexer.comment(lexer.rest().len());
+        return false;
+    }
+    let kind = word_kind(WORDS, word);
     lexer.take(kind.unwrap_or(TokenKind::Normal), word.len());
     if word == "package" {
         lexer.take_span(TokenKind::Normal, |character| character == ' ');
@@ -457,7 +488,7 @@ fn follows_variable_arrow(lexer: &Lexer<'_>) -> bool {
         .iter()
         .rev()
         .nth(1)
-        .is_some_and(|token| token.kind == TokenKind::Type)
+        .is_some_and(|token| matches!(token.kind, TokenKind::Type | TokenKind::Warning))
 }
 
 fn closing(open: char) -> (char, Option<char>) {

@@ -343,7 +343,10 @@ fn token(lexer: &mut Lexer<'_>, is_cpp: bool, plain: TokenKind) {
             }
         }
         let kind = word_kind(if is_cpp { CPP_WORDS } else { C_WORDS }, word).unwrap_or(
-            if is_cpp && is_member_name(word) {
+            if is_cpp && !word.starts_with('_') && (word.ends_with("_t") || word.ends_with("_type"))
+            {
+                TokenKind::Type
+            } else if is_cpp && is_member_name(word) {
                 TokenKind::Variable
             } else if is_cpp {
                 TokenKind::Normal
@@ -635,6 +638,9 @@ fn directive(lexer: &mut Lexer<'_>, is_cpp: bool) {
                 lexer.take(TokenKind::Normal, 1);
             }
             '/' if comment(lexer) => {}
+            '_' if is_cpp && lexer.word() == "__cplusplus" => {
+                lexer.take(TokenKind::Other, "__cplusplus".len());
+            }
             _ => lexer.take_char(kind),
         }
     }
