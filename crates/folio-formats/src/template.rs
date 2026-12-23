@@ -166,13 +166,28 @@ pub struct TemplateOptions {
 }
 
 impl TemplateOptions {
-    /// The template the user chose, or the default one of the format.
-    pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
-        let requested = match &self.template {
+    /// The file name of the template the user chose if there is none like it.
+    pub fn missing_template(&self, format: &str) -> Option<String> {
+        let chosen = self.template.as_deref()?;
+        let requested = self.requested(format);
+        let is_missing = |path| matches!(self.read(path, true), Ok(None));
+        (is_missing(&requested) && is_missing(chosen)).then(|| {
+            let name = requested.file_name().unwrap_or(requested.as_os_str());
+            name.to_string_lossy().into_owned()
+        })
+    }
+
+    fn requested(&self, format: &str) -> PathBuf {
+        match &self.template {
             Some(path) if path.extension().is_none() => path.with_extension(format),
             Some(path) => path.clone(),
             None => PathBuf::from(format!("default.{}", template_format(format))),
-        };
+        }
+    }
+
+    /// The template the user chose, or the default one of the format.
+    pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
+        let requested = self.requested(format);
         let source = match self.read(&requested, self.template.is_some())? {
             Some(source) => source,
             None => match self.template.as_deref().map(|path| self.read(path, true)) {

@@ -97,7 +97,10 @@ fn apply_file(
             return Err(invalid("Expected a string key".into()));
         };
         set(cli, key, value, &directory).map_err(|failure| {
-            if failure.status == 6 {
+            // A style is only looked up once the file is read.
+            let is_style = matches!(key, "highlight-style" | "syntax-highlighting")
+                && failure.message.starts_with("Unknown");
+            if failure.status == 6 && !is_style {
                 invalid(failure.message)
             } else {
                 failure
@@ -308,7 +311,24 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
     }
     if NUMBERS.contains(&key) {
         let number = value.as_i64().ok_or_else(|| mismatch(given, "a number"))?;
+        // Pandoc checks the range of numbers only on the command line. A tab
+        // stop below one breaks its readers, so that is still refused.
+        let number = match key {
+            "columns" | "dpi" => number.clamp(1, i64::from(i32::MAX)),
+            "epub-chapter-level" | "split-level" => number.clamp(1, 6),
+            "slide-level" => number.clamp(0, 6),
+            "toc-depth" => {
+                cli.toc_depth = usize::try_from(number.clamp(0, 6)).ok();
+                return Ok(());
+            }
+            _ => number,
+        };
         return cli.set_value(key, &number.to_string());
+    }
+    if key == "markdown-headings" {
+        // Anything but `setext` means the other style.
+        let style = if text()? == "setext" { "setext" } else { "atx" };
+        return cli.set_value(key, style);
     }
     if STRINGS.contains(&key) {
         return cli.set_value(key, text()?);
@@ -327,16 +347,28 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
     match key {
         "defaults" => {}
         "input-files" => {
+            if given == "input-files" && !value.is_sequence() {
+                return Err(mismatch(given, "a list"));
+            }
             cli.inputs = list()?
                 .iter()
                 .map(|name| expand(cli, directory, name).into())
                 .collect();
         }
         "title-prefix" => cli.set_value(key, text()?)?,
+        // Nothing is fetched, so these are only checked.
+        "request-headers" => {
+            let is_pair = |header: &Value| strings(header).is_some_and(|pair| pair.len() == 2);
+            if !value
+                .as_sequence()
+                .is_some_and(|all| all.iter().all(is_pair))
+            {
+                return Err(mismatch(given, "pairs of a name and a value"));
+            }
+        }
         "resource-path"
         | "epub-fonts"
         | "indented-code-classes"
-        | "request-headers"
         | "number-offset"
         | "pdf-engine-opt" => {
             if !value.is_sequence() && key != "pdf-engine-opt" {
@@ -422,10 +454,8 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
         }
         "math-method" => set_math_method(cli, value)?,
         "metadata" => {
-            let values = value
-                .as_mapping()
-                .ok_or_else(|| mismatch(given, "a mapping"))?;
-            for (key, value) in values {
+            // Pandoc ignores anything else.
+            for (key, value) in value.as_mapping().into_iter().flatten() {
                 let key = key.as_str().ok_or_else(|| mismatch(given, "string keys"))?;
                 cli.metadata.insert(key.to_owned(), metadata_value(value)?);
             }
@@ -481,6 +511,9 @@ fn set_math_method(cli: &mut Cli, value: &Value) -> Result<(), Failure> {
         .as_str()
         .or_else(|| field("method"))
         .ok_or_else(|| mismatch("math-method", "a method"))?;
+    if value.get("url").is_some_and(|url| !url.is_string()) {
+        return Err(mismatch("math-method", "an address"));
+    }
     let url = field("url").unwrap_or_default();
     if method == "plain" {
         cli.math_method = Some(MathMethod::Plain);

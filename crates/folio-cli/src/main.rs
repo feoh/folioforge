@@ -13,7 +13,7 @@ use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatOptions, FormatRegistry,
     MarkupOptions, OutputKind, ReadingOptions,
 };
-use folio_formats::template::{TemplateContext, TemplateValue};
+use folio_formats::template::{TemplateContext, TemplateOptions, TemplateValue};
 use folio_formats::{ConversionContext, ResourceOptions};
 use options::{LineEnding, Verbosity};
 use std::collections::BTreeMap;
@@ -46,9 +46,32 @@ fn read_local_file(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Report a template or an included file that is not there before anything is
+/// read or written.
+fn check_template_files(cli: &options::Cli, format: &str) -> Result<(), Failure> {
+    let options = TemplateOptions {
+        template: cli.template.clone(),
+        data_dir: cli.data_directory(),
+        ..TemplateOptions::default()
+    };
+    if let Some(name) = options.missing_template(format) {
+        let message = format!("Could not find data file 'templates/{name}'");
+        return Err(Failure::new(97, message));
+    }
+    let included = cli
+        .include_in_header
+        .iter()
+        .chain(&cli.include_before_body)
+        .chain(&cli.include_after_body);
+    match included.into_iter().find(|path| !path.exists()) {
+        Some(path) => Err(failure::not_found(&path.to_string_lossy())),
+        None => Ok(()),
+    }
+}
+
 fn load_syntax_definition(
     path: &Path,
-) -> Result<folio_formats::highlight::CustomSyntaxDefinition, String> {
+) -> Result<folio_formats::highlight::CustomSyntaxDefinition, Failure> {
     const MAX_BYTES: u64 = 1024 * 1024;
     let metadata = fs::metadata(path).map_err(|error| {
         format!(
@@ -60,7 +83,8 @@ fn load_syntax_definition(
         return Err(format!(
             "syntax definition {} is not a regular local file",
             path.display()
-        ));
+        )
+        .into());
     }
     let file = File::open(path).map_err(|error| {
         format!(
@@ -78,7 +102,9 @@ fn load_syntax_definition(
             )
         })?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("syntax definition exceeds the 1048576 byte limit".into());
+        return Err("syntax definition exceeds the 1048576 byte limit"
+            .to_owned()
+            .into());
     }
     let source = std::str::from_utf8(&bytes)
         .map_err(|_| "syntax definition must be valid UTF-8".to_owned())?;
@@ -87,7 +113,7 @@ fn load_syntax_definition(
         .map(|name| name.to_string_lossy())
         .unwrap_or_default();
     folio_formats::highlight::parse_custom_syntax(source, &name)
-        .map_err(|error| format!("{}: {error}", path.display()))
+        .map_err(|error| Failure::new(67, format!("{}: {error}", path.display())))
 }
 
 fn validate_stdout_kind(kind: OutputKind, is_terminal: bool) -> Result<(), String> {
@@ -411,6 +437,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         || !cli.include_in_header.is_empty()
         || !cli.include_before_body.is_empty()
         || !cli.include_after_body.is_empty();
+    check_template_files(&cli, &to.0)?;
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     // Packages are complete documents, so readers treat the input as one too.
     from.1.standalone = cli.standalone
@@ -481,9 +508,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     if let Some(prefix) = cli.title_prefix.take() {
         variables.define("title-prefix", prefix);
     }
-    to.1.template.template = cli.template;
-    let template_data_dir = cli.data_dir.clone();
-    to.1.template.data_dir = cli.data_dir;
+    let template_data_dir = cli.data_directory();
+    to.1.template.template = cli.template.take();
+    to.1.template.data_dir = template_data_dir.clone();
     to.1.template.metadata = cli
         .metadata
         .iter()

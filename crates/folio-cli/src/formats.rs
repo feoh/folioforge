@@ -137,6 +137,10 @@ fn parse(
         ));
     }
     let base = requested.split(['+', '-']).next().unwrap_or_default();
+    if base.is_empty() {
+        let message = format!("Error parsing format '{requested}': no name");
+        return Err(Failure::new(20, message));
+    }
     let (status, kind) = match direction {
         Direction::Input => (21, "input"),
         Direction::Output => (22, "output"),

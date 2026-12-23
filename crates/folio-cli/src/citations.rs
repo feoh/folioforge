@@ -190,8 +190,8 @@ fn load_bibliographies(
     // citeproc retains the first item for each id, so visit files in reverse.
     for source in sources.iter().rev() {
         let path = &source.path;
-        let format = bibliography_format(path)?;
         let bytes = read(source, None, context, "bibliography")?;
+        let format = bibliography_format(path)?;
         let normalized_bytes = if matches!(
             path.extension().and_then(|extension| extension.to_str()),
             Some("yaml" | "yml")
