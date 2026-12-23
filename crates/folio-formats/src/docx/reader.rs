@@ -21,11 +21,13 @@ use crate::{
     tiki::identifiers::{IdentifierOptions, inline_list_to_identifier},
 };
 use folio_core::{
-    model::{Attr, Block, Document, Inline, MathType, MediaReference, MetaValue, Target},
+    model::{
+        Attr, Block, DiagnosticCode, Document, Inline, MathType, MediaReference, MetaValue, Target,
+    },
     resource::ConversionContext,
 };
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     io::Cursor,
 };
 
@@ -281,6 +283,10 @@ fn read(
         anchors: HashMap::new(),
         used_identifiers: HashSet::new(),
         previous_anchor: None,
+        in_revision: false,
+        open_comments: Vec::new(),
+        simplified_comments: BTreeSet::new(),
+        expansion_left: context.validation_limits().max_nodes,
         merged_paragraph: None,
         drop_cap: Vec::new(),
         images: Vec::new(),
@@ -292,7 +298,20 @@ fn read(
     let content = blocks::unwrap_content_controls(body);
     let leading = converter.metadata(&content, &mut document.metadata);
     document.blocks = converter.body(&content[leading..]);
+    if converter.expansion_left == 0 {
+        return Err(FormatError::new(
+            FORMAT,
+            "notes and comments expand to more than the node limit",
+        ));
+    }
     converter.resolve_anchors(&mut document.blocks);
+    for id in &converter.simplified_comments {
+        context.warn(
+            DiagnosticCode::InvalidSourceSpan,
+            format!("Docx comment {id} will not retain formatting"),
+            None,
+        );
+    }
 
     let images = std::mem::take(&mut converter.images);
     let mut seen = HashSet::new();
@@ -357,6 +376,13 @@ struct Converter<'a> {
     used_identifiers: HashSet<String>,
     /// The bookmark just read, which one at the same place joins.
     previous_anchor: Option<String>,
+    in_revision: bool,
+    /// Comments being read, outermost first.
+    open_comments: Vec<&'a str>,
+    /// Comments that lost their structure.
+    simplified_comments: BTreeSet<&'a str>,
+    /// How many elements of notes and comments may still be read.
+    expansion_left: usize,
     /// Text of a paragraph whose end mark a revision removed.
     merged_paragraph: Option<Vec<Inline>>,
     drop_cap: Vec<Inline>,
@@ -477,12 +503,6 @@ impl<'a> Converter<'a> {
         output
     }
 
-    fn settled_children(&mut self, element: &Element) -> Vec<Inline> {
-        let mut content = self.inlines(&element.elements().collect::<Vec<_>>());
-        settle(&mut content);
-        content
-    }
-
     fn inline(&mut self, element: &Element, output: &mut Vec<Inline>) {
         match element.name.as_str() {
             "w:r" => self.run(element, output),
@@ -492,6 +512,7 @@ impl<'a> Converter<'a> {
                 let link = stack(vec![Wrapper::Link(Attr::empty(), target)], content);
                 self.emit(output, link);
             }
+            "w:fldSimple" if element.attr("w:instr").is_none_or(fields::is_unreadable) => {}
             "w:fldSimple" => {
                 let content = self.settled_children(element);
                 let link = element.attr("w:instr").and_then(fields::field_link);
@@ -528,8 +549,8 @@ impl<'a> Converter<'a> {
                         self.generated_identifier(&[Inline::Str(name.to_owned())])
                     };
                     self.anchors.insert(name.to_owned(), identifier.clone());
-                    self.previous_anchor = Some(identifier.clone());
                     self.emit(output, vec![Inline::Span(anchor_attr(&identifier), vec![])]);
+                    self.previous_anchor = Some(identifier);
                 }
             }
             "m:oMath" => {
@@ -570,17 +591,24 @@ impl<'a> Converter<'a> {
         if element.attr("w:id").is_none() || element.attr("w:author").is_none() {
             return;
         }
-        let content = match (self.options.track_changes, inserted) {
-            (TrackChanges::Accept, true) | (TrackChanges::Reject, false) => {
-                self.settled_children(element)
-            }
-            (TrackChanges::Accept, false) | (TrackChanges::Reject, true) => return,
-            (TrackChanges::All, _) => {
-                let class = if inserted { "insertion" } else { "deletion" };
-                let content = self.settled_children(element);
-                stack(vec![Wrapper::Span(revision_attr(class, element))], content)
-            }
+        let is_shown = match self.options.track_changes {
+            TrackChanges::Accept => inserted,
+            TrackChanges::Reject => !inserted,
+            TrackChanges::All => true,
         };
+        let mut content = Vec::new();
+        if is_shown {
+            // A field and a revision do not see each other's marks.
+            let fields = std::mem::take(&mut self.fields);
+            let outer = std::mem::replace(&mut self.in_revision, true);
+            content = self.settled_children(element);
+            self.in_revision = outer;
+            self.fields = fields;
+        }
+        if self.options.track_changes == TrackChanges::All {
+            let class = if inserted { "insertion" } else { "deletion" };
+            content = stack(vec![Wrapper::Span(revision_attr(class, element))], content);
+        }
         self.emit(output, content);
     }
 
@@ -589,7 +617,7 @@ impl<'a> Converter<'a> {
         let Some(id) = element.attr("w:id") else {
             return;
         };
-        let Some(comment) = parts.comments.get(id) else {
+        let Some((id, comment)) = parts.comments.get_key_value(id) else {
             return;
         };
         let mut attr = Attr {
@@ -597,26 +625,56 @@ impl<'a> Converter<'a> {
             key_values: vec![("comment-id".to_owned(), id.to_owned())],
             ..Attr::empty()
         };
-        for (name, key) in [("w:author", "author"), ("w:date", "date")] {
-            if let Some(value) = comment.attr(name) {
-                attr.key_values.push((key.to_owned(), value.to_owned()));
-            }
+        // Pandoc takes a comment without an author for no comment, and never
+        // finishes one that contains itself.
+        let Some(author) = comment.attr("w:author") else {
+            return;
+        };
+        if self.open_comments.contains(&id.as_str()) {
+            return;
         }
-        let fields = std::mem::take(&mut self.fields);
-        let blocks = self.body(&blocks::unwrap_content_controls(comment));
-        self.fields = fields;
-        let mut content = Vec::new();
-        for block in blocks {
-            if let Block::Para(inlines) | Block::Plain(inlines) | Block::Header(_, _, inlines) =
-                block
-            {
-                if !content.is_empty() {
-                    content.push(Inline::LineBreak);
-                }
-                extend(&mut content, inlines);
-            }
+        attr.key_values
+            .push(("author".to_owned(), author.to_owned()));
+        if let Some(date) = comment.attr("w:date") {
+            attr.key_values.push(("date".to_owned(), date.to_owned()));
+        }
+        if !self.may_expand(comment) {
+            return;
+        }
+        self.open_comments.push(id);
+        let (content, is_simplified) = self
+            .apart(|converter| converter.comment_body(&blocks::unwrap_content_controls(comment)));
+        self.open_comments.pop();
+        if is_simplified {
+            self.simplified_comments.insert(id);
         }
         self.emit(output, vec![Inline::Span(attr, content)]);
+    }
+
+    /// Count a note or comment that is about to be read. The text can refer to
+    /// one any number of times, so what they add up to needs a limit.
+    fn may_expand(&mut self, part: &Element) -> bool {
+        let mut waiting = vec![part];
+        while let Some(element) = waiting.pop() {
+            if self.expansion_left == 0 {
+                return false;
+            }
+            self.expansion_left -= 1;
+            waiting.extend(element.elements());
+        }
+        true
+    }
+
+    /// Read text that is not part of the paragraph around it.
+    fn apart<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
+        let fields = std::mem::take(&mut self.fields);
+        let merged = self.merged_paragraph.take();
+        let in_revision = std::mem::replace(&mut self.in_revision, false);
+        let content = read(self);
+        self.in_revision = in_revision;
+        self.merged_paragraph = merged;
+        self.fields = fields;
+        content
     }
 
     fn hyperlink_target(&self, element: &Element) -> Target {
@@ -640,7 +698,6 @@ impl<'a> Converter<'a> {
     }
 
     fn run(&mut self, run: &Element, output: &mut Vec<Inline>) {
-        self.previous_anchor = None;
         for (reference, notes) in [
             ("w:footnoteReference", &self.parts.footnotes),
             ("w:endnoteReference", &self.parts.endnotes),
@@ -682,7 +739,9 @@ impl<'a> Converter<'a> {
         let mut content = Vec::new();
         let mut code = String::new();
         let mut has_text = false;
+        let mut is_field = false;
         for child in run.elements() {
+            is_field |= matches!(child.name.as_str(), "w:fldChar" | "w:instrText");
             match child.name.as_str() {
                 "w:fldChar" => {
                     if has_text || !content.is_empty() || !code.is_empty() {
@@ -708,7 +767,7 @@ impl<'a> Converter<'a> {
         }
         if has_text || !content.is_empty() || !code.is_empty() {
             self.styled_text(properties, is_code, &mut content, &mut code, output);
-        } else {
+        } else if !is_field {
             self.emit(output, vec![]);
         }
     }
@@ -815,17 +874,15 @@ impl<'a> Converter<'a> {
         if self.in_note {
             return vec![];
         }
-        let fields = std::mem::take(&mut self.fields);
-        let merged = self.merged_paragraph.take();
-
+        if !self.may_expand(note) {
+            return vec![];
+        }
         self.in_note = true;
         self.note_relationships = Some(&notes.relationships);
-        let blocks = self.note_body(&blocks::unwrap_content_controls(note));
+        let blocks =
+            self.apart(|converter| converter.note_body(&blocks::unwrap_content_controls(note)));
         self.note_relationships = None;
         self.in_note = false;
-        self.merged_paragraph = merged;
-
-        self.fields = fields;
         blocks
     }
 
@@ -922,10 +979,16 @@ impl<'a> Converter<'a> {
             }
         });
         for_each_inline_list(blocks, &mut |inlines| {
-            inlines.retain(|inline| {
-                !matches!(inline, Inline::Span(attr, inner)
-                    if is_anchor(attr) && inner.is_empty() && !targets.contains(&attr.identifier))
-            });
+            for inline in std::mem::take(inlines) {
+                match inline {
+                    Inline::Span(attr, inner)
+                        if is_anchor(&attr) && !targets.contains(&attr.identifier) =>
+                    {
+                        inlines.extend(inner);
+                    }
+                    other => inlines.push(other),
+                }
+            }
         });
     }
 }

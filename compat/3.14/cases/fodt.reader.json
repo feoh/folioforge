@@ -346,5 +346,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "fodt-reader-odf-tracked-changes-reject", "reader": "fodt", "writer": "json", "input": "crates/folio-formats/tests/compat/odf/reader/tracked-changes.fodt", "json_document": "crates/folio-formats/tests/compat/odf/reader/tracked-changes.expected.json", "reader_options": ["--track-changes=reject"], "compare_as": "json", "feature_ids": ["fodt-reader", "track-changes-reject"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "fodt-reader-odf-tracked-changes-all", "reader": "fodt", "writer": "json", "input": "crates/folio-formats/tests/compat/odf/reader/tracked-changes.fodt", "json_document": "crates/folio-formats/tests/compat/odf/reader/tracked-changes.expected.json", "reader_options": ["--track-changes=all"], "compare_as": "json", "feature_ids": ["fodt-reader", "track-changes-all"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

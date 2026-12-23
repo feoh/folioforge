@@ -538,3 +538,63 @@ fn formulas_become_tex() {
         )])]
     );
 }
+
+/// A document whose paragraph opens comment 1, with these comments.
+fn read_comments(comments: &str) -> Result<Document, String> {
+    let root = format!(r#"xmlns:w="{WORD_NS}""#);
+    let body = r#"<w:p><w:commentRangeStart w:id="1"/><w:r><w:t>x</w:t></w:r></w:p>"#;
+    let members = std::collections::BTreeMap::from([
+        ("_rels/.rels".into(), ROOT_RELATIONSHIPS.as_bytes().to_vec()),
+        (
+            "word/document.xml".into(),
+            format!("<w:document {root}><w:body>{body}</w:body></w:document>").into_bytes(),
+        ),
+        (
+            "word/comments.xml".into(),
+            format!("<w:comments {root}>{comments}</w:comments>").into_bytes(),
+        ),
+    ]);
+    let options = FormatOptions {
+        track_changes: Some(TrackChanges::All),
+        ..FormatOptions::default()
+    };
+    DocxReader
+        .read(
+            &crate::package::write_deterministic(&members).unwrap(),
+            &options,
+            &mut test_context(),
+        )
+        .map_err(|error| error.message)
+}
+
+fn comment(id: usize, opened: &[usize]) -> String {
+    let opened = opened
+        .iter()
+        .map(|id| format!(r#"<w:commentRangeStart w:id="{id}"/>"#))
+        .collect::<String>();
+    format!(
+        r#"<w:comment w:id="{id}" w:author="A"><w:p>{opened}<w:r><w:t>c{id}</w:t></w:r></w:p></w:comment>"#
+    )
+}
+
+#[test]
+fn comments_that_contain_each_other_are_read_once() {
+    let document = read_comments(&(comment(1, &[2]) + &comment(2, &[1, 2]))).unwrap();
+    let Block::Para(content) = &document.blocks[0] else {
+        panic!("{:?}", document.blocks);
+    };
+    let Inline::Span(_, outer) = &content[0] else {
+        panic!("{content:?}");
+    };
+    assert!(matches!(&outer[0], Inline::Span(_, inner) if *inner == [word("c2")]));
+    assert_eq!(outer[1..], [word("c1")]);
+}
+
+#[test]
+fn comments_that_multiply_stop_at_the_node_limit() {
+    let chain = (1..30)
+        .map(|id| comment(id, &[id + 1; 10]))
+        .collect::<String>();
+    let error = read_comments(&chain).unwrap_err();
+    assert!(error.contains("node limit"), "{error}");
+}

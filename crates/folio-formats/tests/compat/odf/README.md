@@ -12,3 +12,5 @@ the conversion times in `meta.xml` are masked.
 
 `reader/`: flat OpenDocument text exercising one group of features each. The
 `.expected.json` files record what pinned Pandoc 3.14 reads from them.
+
+`reader/tracked-changes.fodt` was written for Folioforge. Pandoc ignores `--track-changes` here: insertions stay, deletions and annotations go.

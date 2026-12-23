@@ -1,5 +1,6 @@
 //! Complex fields: instruction text and the result it stands for.
 use super::{
+    super::xml::Element,
     Converter,
     inlines::{Wrapper, combine, settle, stack},
 };
@@ -29,6 +30,34 @@ fn next_argument(rest: &mut &str) -> Option<String> {
     let end = trimmed.find(char::is_whitespace).unwrap_or(trimmed.len());
     *rest = &trimmed[end..];
     Some(trimmed[..end].to_owned())
+}
+
+/// Whether Pandoc fails to read the instruction of a simple field, and so
+/// loses its text: one that starts like a field it knows but goes on otherwise.
+pub(super) fn is_unreadable(instruction: &str) -> bool {
+    let instruction = instruction.trim_start();
+    let known: &[&str] = match instruction.chars().next() {
+        Some('H') => &["HYPERLINK"],
+        Some('P') => &["PAGEREF"],
+        Some('R') => &["REF"],
+        Some('A') => &["ADDIN"],
+        Some('X') => &["XE"],
+        _ => return false,
+    };
+    let Some(rest) = known.iter().find_map(|name| instruction.strip_prefix(name)) else {
+        return true;
+    };
+    const CITATIONS: [&str; 5] = [
+        "EN.CITE",
+        "EN.REFLIST",
+        "CSL_CITATION",
+        "ZOTERO_ITEM CSL_CITATION",
+        "ZOTERO_BIBL",
+    ];
+    instruction.starts_with("ADDIN")
+        && !CITATIONS
+            .iter()
+            .any(|citation| rest.trim_start().starts_with(citation))
 }
 
 /// The link a field instruction stands for, if it is one.
@@ -75,16 +104,35 @@ pub(super) fn field_link(instruction: &str) -> Option<Target> {
 }
 
 impl Converter<'_> {
-    /// Add content where the innermost open field sends it.
+    /// Add content to the innermost field if that is a link, or else to the
+    /// text around it.
     pub(super) fn emit(&mut self, output: &mut Vec<Inline>, content: Vec<Inline>) {
+        self.previous_anchor = None;
         match self.fields.last_mut() {
-            Some(field) if !field.in_result => {}
             Some(field) if field.link.is_some() => combine(&mut field.content, content),
             _ => combine(output, content),
         }
     }
 
+    /// The settled content of an element inside the text. An open link around
+    /// it takes the element as a whole, not its parts.
+    pub(super) fn settled_children(&mut self, element: &Element) -> Vec<Inline> {
+        let is_linked = self.fields.last().is_some_and(|field| field.link.is_some());
+        let mut outer = Vec::new();
+        if is_linked {
+            outer = std::mem::take(&mut self.fields);
+        }
+        let mut content = self.inlines(&element.elements().collect::<Vec<_>>());
+        settle(&mut content);
+        outer.append(&mut self.fields);
+        self.fields = outer;
+        content
+    }
+
     pub(super) fn field_mark(&mut self, kind: Option<&str>, output: &mut Vec<Inline>) {
+        if self.in_revision {
+            return;
+        }
         match kind {
             Some("begin") => self.fields.push(FieldFrame::default()),
             Some("separate") => {
@@ -99,7 +147,7 @@ impl Converter<'_> {
                 {
                     settle(&mut field.content);
                     let link = stack(vec![Wrapper::Link(Attr::empty(), target)], field.content);
-                    combine(output, link);
+                    self.emit(output, link);
                 }
             }
             _ => {}
@@ -107,7 +155,8 @@ impl Converter<'_> {
     }
 
     pub(super) fn field_instruction(&mut self, text: &str) {
-        if let Some(field) = self.fields.last_mut()
+        if !self.in_revision
+            && let Some(field) = self.fields.last_mut()
             && !field.in_result
         {
             field.instruction.push_str(text);

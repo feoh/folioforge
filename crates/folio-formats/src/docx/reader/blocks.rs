@@ -5,7 +5,7 @@ use super::{
     inlines::{combine, extend, settle, trim},
     parts::{Indentation, read_numbering_reference},
 };
-use crate::registry::TrackChanges;
+use crate::{registry::TrackChanges, xml_doc::blocks_to_inlines};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, Row, Table,
     TableBody, TableFoot, TableHead,
@@ -144,6 +144,34 @@ impl Converter<'_> {
         assemble(pieces, self.options.empty_paragraphs)
     }
 
+    /// The text of a comment, one line for each of its paragraphs, and whether
+    /// it holds anything but paragraphs.
+    pub(super) fn comment_body(&mut self, content: &[&Element]) -> (Vec<Inline>, bool) {
+        let mut pieces = Vec::new();
+        self.pieces(content, &mut pieces);
+        let mut blocks = Vec::new();
+        for piece in pieces {
+            // An empty list item still takes up a line.
+            let is_item = matches!(piece, Piece::Item(..));
+            let content = match piece {
+                Piece::Item(_, content)
+                | Piece::Continuation(_, content)
+                | Piece::Caption(content)
+                | Piece::Term(content)
+                | Piece::Definition(content) => content,
+                Piece::Block(block) | Piece::Image(block) => vec![block],
+                Piece::Nothing => vec![],
+            };
+            for block in content {
+                if is_item || !is_empty_paragraph(&block) {
+                    push_block(&mut blocks, block);
+                }
+            }
+        }
+        let is_text = |block: &Block| matches!(block, Block::Para(_) | Block::Plain(_));
+        (blocks_to_inlines(&blocks), !blocks.iter().all(is_text))
+    }
+
     pub(super) fn body(&mut self, content: &[&Element]) -> Vec<Block> {
         let mut pieces = Vec::new();
         self.pieces(content, &mut pieces);
@@ -257,23 +285,22 @@ impl Converter<'_> {
                 .filter(|_| ends_paragraph)
         {
             let revision = [
-                ("w:ins", TrackChanges::Reject),
-                ("w:del", TrackChanges::Accept),
+                ("w:ins", "paragraph-insertion", TrackChanges::Reject),
+                ("w:moveTo", "paragraph-insertion", TrackChanges::Reject),
+                ("w:del", "paragraph-deletion", TrackChanges::Accept),
+                ("w:moveFrom", "paragraph-deletion", TrackChanges::Accept),
             ]
             .into_iter()
-            .find_map(|(name, merges)| Some((name, merges, mark.child(name)?)));
-            if let Some((name, merges, revision)) = revision {
+            .find_map(|(name, class, merges)| Some((class, merges, mark.child(name)?)));
+            if let Some((class, merges, revision)) = revision {
                 if self.options.track_changes == TrackChanges::All {
-                    if content.is_empty() {
+                    if content.is_empty() && number.is_free() {
                         return;
                     }
-                    let class = if name == "w:ins" {
-                        "paragraph-insertion"
-                    } else {
-                        "paragraph-deletion"
-                    };
-                    content.push(Inline::Span(super::revision_attr(class, revision), vec![]));
-                } else if self.options.track_changes == merges {
+                    if !content.is_empty() {
+                        content.push(Inline::Span(super::revision_attr(class, revision), vec![]));
+                    }
+                } else if merges == self.options.track_changes {
                     let merged = std::mem::take(&mut content);
                     content = self.joined_to_previous(merged);
                     self.merged_paragraph = Some(std::mem::take(&mut content));
@@ -1091,7 +1118,10 @@ fn assemble(pieces: Vec<Piece>, keep_empty: bool) -> Vec<Block> {
         if !keep_empty && matches!(&piece, Piece::Block(block) if is_empty_paragraph(block)) {
             continue;
         }
-        if !matches!(piece, Piece::Item(..) | Piece::Continuation(..)) {
+        if !matches!(
+            piece,
+            Piece::Item(..) | Piece::Continuation(..) | Piece::Nothing
+        ) {
             flush_list(&mut run, &mut output, keep_empty);
         }
         match piece {
