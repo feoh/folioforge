@@ -41,5 +41,35 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-probe-inlines",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "gfm-writer",
+        "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-probe-headings-html-links",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "gfm-writer",
+        "headings-html-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -10,6 +10,7 @@ use super::scan::{LinkRefDefinition, normalize_label, unescape};
 use crate::markdown::MarkdownOptions;
 use crate::md::yaml;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tiki::identifiers::{IdentifierOptions, inline_list_to_identifier};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes, MathType,
     MetaValue, Row, Table, TableBody, TableFoot, TableHead,
@@ -284,7 +285,7 @@ fn meta_value(value: yaml::Value, extensions: &Extensions) -> Result<MetaValue, 
                 .collect::<Result<BTreeMap<_, _>, String>>()?,
         ),
         yaml::Value::Text(text) => {
-            let blocks = parse_document_blocks(&text, extensions, None)?;
+            let blocks = parse_document_blocks(text.trim_start_matches(' '), extensions, None)?;
             if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                 MetaValue::Blocks(blocks)
             } else {
@@ -812,19 +813,14 @@ fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>, ascii_only: b
     visit_headers(blocks, &mut |attr, inlines| {
         if attr.identifier.is_empty() {
             let text = plain_text(inlines);
-            let base = if ascii_only {
-                use crate::tiki::identifiers::{IdentifierOptions, inline_list_to_identifier};
-                inline_list_to_identifier(
-                    IdentifierOptions {
-                        auto: true,
-                        gfm: true,
-                        ascii: true,
-                    },
-                    &[Inline::Str(text)],
-                )
-            } else {
-                gfm_identifier(&text)
-            };
+            let base = inline_list_to_identifier(
+                IdentifierOptions {
+                    auto: true,
+                    gfm: true,
+                    ascii: ascii_only,
+                },
+                &[Inline::Str(super::emoji::spell_aliases(&text).into_owned())],
+            );
             let count = used.entry(base.clone()).or_insert(0);
             attr.identifier = if *count == 0 {
                 base
@@ -858,22 +854,6 @@ fn visit_headers(blocks: &mut [Block], visit: &mut impl FnMut(&mut Attr, &[Inlin
             _ => {}
         }
     }
-}
-
-fn gfm_identifier(text: &str) -> String {
-    super::emoji::spell_aliases(text)
-        .to_lowercase()
-        .chars()
-        .filter_map(|ch| {
-            if ch.is_whitespace() {
-                Some('-')
-            } else if ch.is_alphanumeric() || matches!(ch, '_' | '-') {
-                Some(ch)
-            } else {
-                None
-            }
-        })
-        .collect()
 }
 
 fn plain_text(inlines: &[Inline]) -> String {
