@@ -1,7 +1,11 @@
 name: Partial compatibility matrix
 
 on:
+  # Work branches are checked locally before they are merged. Start a run for
+  # one by hand with `gh workflow run compat-matrix.yml --ref BRANCH`.
   push:
+    branches:
+      - task/bootstrap-rust-workspace
   pull_request:
   workflow_dispatch:
 

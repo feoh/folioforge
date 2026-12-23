@@ -1,8 +1,13 @@
 name: CI
 
 on:
+  # Work branches are checked locally before they are merged. Start a run for
+  # one by hand with `gh workflow run ci.yml --ref BRANCH`.
   push:
+    branches:
+      - task/bootstrap-rust-workspace
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -202,7 +207,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # GitHub often has no arm64 macOS machine free and then fails the run
+        # after 15 minutes (actions/runner-images#15291), so this uses Intel.
+        # `package-smoke.yml` builds the arm64 release.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Install the Rust version pinned in rust-toolchain.toml
