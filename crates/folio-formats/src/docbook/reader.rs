@@ -428,8 +428,13 @@ impl DocBook<'_> {
             }
             "article" | "book" | "set" => {
                 self.is_book |= name == "book";
-                for child in element.elements() {
-                    self.metadata_field(child);
+                // Fields inside an info element take precedence.
+                for info in [false, true] {
+                    for child in element.elements() {
+                        if is_metadata(&child.name) == info {
+                            self.metadata_field(child);
+                        }
+                    }
                 }
                 self.content_blocks(element)
             }
@@ -604,7 +609,8 @@ impl DocBook<'_> {
     }
 
     fn figure(&mut self, element: &Element) -> Block {
-        let caption = title_element(element)
+        let caption = element
+            .child("title")
             .map(|title| vec![Block::Plain(trimmed(self.content_inlines(title)))])
             .unwrap_or_default();
         let mut content = self.content_blocks(element);
@@ -1074,23 +1080,17 @@ impl DocBook<'_> {
             }
             _ => return,
         };
-        self.metadata.insert(element.name.clone(), value);
+        let field = match element.name.as_str() {
+            "authorgroup" => "author",
+            name => name,
+        };
+        self.metadata.insert(field.to_owned(), value);
     }
 
     /// Names and other parts of an author, separated by spaces.
     fn author(&mut self, element: &Element) -> Vec<Inline> {
-        let parts = element
-            .child("personname")
-            .filter(|name| name.elements().next().is_some());
-        let mut elements: Vec<&Element> = Vec::new();
-        for child in element.elements() {
-            match parts {
-                Some(name) if std::ptr::eq(name, child) => elements.extend(name.elements()),
-                _ => elements.push(child),
-            }
-        }
         let mut inlines = Inlines::default();
-        for (index, element) in elements.into_iter().enumerate() {
+        for (index, element) in element.elements().enumerate() {
             if index > 0 {
                 inlines.push(Inline::Space);
             }
