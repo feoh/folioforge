@@ -2134,7 +2134,7 @@ const NAMED: &[(&str, char)] = &[
 ];
 
 /// Resolve a reference body such as `amp`, `#124`, or `#x41` to its first character.
-pub(super) fn lookup(name: &str) -> Option<char> {
+pub(crate) fn lookup(name: &str) -> Option<char> {
     if let Some(number) = name.strip_prefix('#') {
         let digits = number.strip_prefix(['x', 'X']);
         let radix = if digits.is_some() { 16 } else { 10 };

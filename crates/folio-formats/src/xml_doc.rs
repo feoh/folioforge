@@ -7,7 +7,7 @@ use crate::registry::{FormatOptions, TopLevelDivision};
 use crate::writer::WrapMode;
 use folio_core::model::{
     Alignment, Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberDelimiter,
-    ListNumberStyle, MathType, QuoteType, Row, Table, TableBody,
+    ListNumberStyle, MathType, QuoteType, Row, Table, TableBody, Target,
 };
 use std::collections::VecDeque;
 use unicode_width::UnicodeWidthStr;
@@ -730,33 +730,58 @@ pub(crate) fn section_depth(level: i64, shallowest: i64, division: TopLevelDivis
 
 /// Visit every block, including those in notes, captions and table cells.
 pub(crate) fn visit_blocks<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Block)) {
+    walk_blocks(blocks, visit, &mut |_| {});
+}
+
+/// Visit the target of every image.
+pub(crate) fn visit_images<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Target)) {
+    walk_blocks(blocks, &mut |_| {}, &mut |inline| {
+        if let Inline::Image(_, _, target) = inline {
+            visit(target);
+        }
+    });
+}
+
+fn walk_blocks<'a>(
+    blocks: &'a [Block],
+    on_block: &mut dyn FnMut(&'a Block),
+    on_inline: &mut dyn FnMut(&'a Inline),
+) {
     for block in blocks {
-        visit(block);
+        on_block(block);
         match block {
             Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-                visit_notes(inlines, visit);
+                walk_inlines(inlines, on_block, on_inline);
             }
-            Block::LineBlock(lines) => lines.iter().for_each(|line| visit_notes(line, visit)),
-            Block::BlockQuote(children) | Block::Div(_, children) => visit_blocks(children, visit),
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    walk_inlines(line, on_block, on_inline);
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                walk_blocks(children, on_block, on_inline);
+            }
             Block::OrderedList(_, items) | Block::BulletList(items) => {
-                items.iter().for_each(|item| visit_blocks(item, visit));
+                for item in items {
+                    walk_blocks(item, on_block, on_inline);
+                }
             }
             Block::DefinitionList(items) => {
                 for (term, definitions) in items {
-                    visit_notes(term, visit);
-                    definitions
-                        .iter()
-                        .for_each(|definition| visit_blocks(definition, visit));
+                    walk_inlines(term, on_block, on_inline);
+                    for definition in definitions {
+                        walk_blocks(definition, on_block, on_inline);
+                    }
                 }
             }
             Block::Figure(_, caption, children) => {
-                visit_blocks(&caption.long, visit);
-                visit_blocks(children, visit);
+                walk_blocks(&caption.long, on_block, on_inline);
+                walk_blocks(children, on_block, on_inline);
             }
             Block::Table(table) => {
-                visit_blocks(&table.caption.long, visit);
+                walk_blocks(&table.caption.long, on_block, on_inline);
                 for cell in table_rows(table).flat_map(|row| &row.cells) {
-                    visit_blocks(&cell.blocks, visit);
+                    walk_blocks(&cell.blocks, on_block, on_inline);
                 }
             }
             Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
@@ -764,10 +789,15 @@ pub(crate) fn visit_blocks<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Bl
     }
 }
 
-fn visit_notes<'a>(inlines: &'a [Inline], visit: &mut dyn FnMut(&'a Block)) {
+fn walk_inlines<'a>(
+    inlines: &'a [Inline],
+    on_block: &mut dyn FnMut(&'a Block),
+    on_inline: &mut dyn FnMut(&'a Inline),
+) {
     for inline in inlines {
+        on_inline(inline);
         match inline {
-            Inline::Note(blocks) => visit_blocks(blocks, visit),
+            Inline::Note(blocks) => walk_blocks(blocks, on_block, on_inline),
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)
@@ -779,7 +809,7 @@ fn visit_notes<'a>(inlines: &'a [Inline], visit: &mut dyn FnMut(&'a Block)) {
             | Inline::Cite(_, children)
             | Inline::Link(_, children, _)
             | Inline::Image(_, children, _)
-            | Inline::Span(_, children) => visit_notes(children, visit),
+            | Inline::Span(_, children) => walk_inlines(children, on_block, on_inline),
             Inline::Str(_)
             | Inline::Code(..)
             | Inline::Space
