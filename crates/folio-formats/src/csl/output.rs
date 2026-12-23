@@ -188,7 +188,8 @@ impl Node {
                     if child.is_empty() {
                         continue;
                     }
-                    if !output.is_empty() {
+                    let separated = matches!(first_character(&child), Some(',' | ';' | '.'));
+                    if !output.is_empty() && !separated {
                         append(&mut output, delimiter.clone());
                     }
                     append(&mut output, child);

@@ -135,13 +135,16 @@ fn cited_items(
         .flat_map(|group| &group.citations)
         .map(|citation| (citation.id.clone(), true))
         .collect::<Vec<_>>();
-    for id in &collected.nocite {
-        if id == "*" {
-            wanted.extend(ids.iter().map(|id| (id.clone(), false)));
-        } else {
-            wanted.push((id.clone(), true));
-        }
-    }
+    // References that only `nocite` names come in the order they are listed.
+    let nocite = collected.nocite.iter().collect::<HashSet<_>>();
+    let everything = nocite.contains(&"*".to_owned());
+    wanted.extend(
+        ids.iter()
+            .filter(|id| everything || nocite.contains(id))
+            .map(|id| (id.clone(), false)),
+    );
+    let missing = collected.nocite.iter().filter(|id| *id != "*");
+    wanted.extend(missing.map(|id| (id.clone(), true)));
     let mut items = Vec::new();
     let mut by_id = HashMap::new();
     for (id, warn) in wanted {
@@ -534,7 +537,8 @@ impl Visitor for Placer<'_> {
     }
 
     fn list(&mut self, inlines: &mut Vec<Inline>) {
-        attach_notes(inlines, self.notes_after_punctuation);
+        let in_quotes = self.locales.punctuation_in_quote();
+        attach_notes(inlines, self.notes_after_punctuation, in_quotes);
     }
 }
 
@@ -584,7 +588,7 @@ fn is_space(inline: &Inline) -> bool {
 
 /// Footnote marks follow the word before them without a space and, where the
 /// document wants it, the punctuation after them.
-fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool) {
+fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, in_quotes: bool) {
     let mut index = 0;
     while index < inlines.len() {
         if index + 2 < inlines.len() + 1
@@ -597,7 +601,7 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool) {
             {
                 drop_empty(inlines, index + 2);
                 match closing_quotation(&mut inlines[index]) {
-                    Some(quoted) if marks.starts_with(['.', ',']) => {
+                    Some(quoted) if in_quotes && marks.starts_with(['.', ',']) => {
                         if !ends_with_punctuation(quoted) {
                             quoted.push(Inline::Str(marks));
                         }

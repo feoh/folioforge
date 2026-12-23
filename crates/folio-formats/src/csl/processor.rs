@@ -129,18 +129,15 @@ impl<'a> Processor<'a> {
     }
 
     fn sort_bibliography(&mut self) -> Result<(), String> {
-        let bibliography = self.style.bibliography.as_ref();
-        // Without a bibliography the citations set the order.
-        let area = bibliography.unwrap_or(&self.style.citation);
-        if !area.sort.is_empty() {
+        if let Some(area) = &self.style.bibliography
+            && !area.sort.is_empty()
+        {
             let keys = self.keys(area)?;
             let mut sorted = (0..self.entries.len()).collect::<Vec<_>>();
             sorted.sort_by(|left, right| sort::compare(area, &keys[*left], &keys[*right]));
             for (position, entry) in sorted.into_iter().enumerate() {
                 self.order[entry] = position;
-                if bibliography.is_some() {
-                    self.entries[entry].number = position + 1;
-                }
+                self.entries[entry].number = position + 1;
             }
         }
         self.citation_keys = self.keys(&self.style.citation)?;

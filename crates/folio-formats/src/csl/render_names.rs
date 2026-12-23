@@ -173,6 +173,7 @@ impl Evaluator<'_> {
         if self.mode == Mode::Sort {
             options.sort_order = Some(SortOrder::All);
             options.sort_separator = Some(" ".to_owned());
+            options.and = None;
         }
         let entry = self.entry;
         let mut lists: Vec<(String, &[Name])> = Vec::new();
@@ -280,7 +281,13 @@ impl Evaluator<'_> {
         for element in elements {
             let node = match &element.kind {
                 Kind::Choose(branches) => match self.branch(branches) {
-                    Some(children) => self.first_filled(children),
+                    // The first element is shown, but what the others would
+                    // show counts as rendered too.
+                    Some(children) => {
+                        let nodes = self.sequence(children);
+                        let first = nodes.into_iter().find(|node| !node.is_empty());
+                        first.unwrap_or_default()
+                    }
                     None => Node::Empty,
                 },
                 _ => self.element(element),
@@ -392,11 +399,7 @@ impl Evaluator<'_> {
             }
             parts.push(name);
         }
-        if truncated && self.mode == Mode::Sort {
-            if precedes(options.precedes_et_al, count > 1, shown - 1) {
-                parts.push(Node::text(delimiter));
-            }
-        } else if truncated {
+        if truncated && self.mode != Mode::Sort {
             let before = if precedes(options.precedes_et_al, count > 1, shown - 1) {
                 delimiter
             } else {
