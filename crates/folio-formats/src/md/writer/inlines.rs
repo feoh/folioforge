@@ -579,11 +579,7 @@ impl Renderer<'_> {
             format!("[{name}]")
         // Formats without the extension still write shortcuts unless it is
         // turned off.
-        } else if self.shortcut
-            && self
-                .options
-                .has_extension("shortcut_reference_links", true)
-        {
+        } else if self.shortcut && self.options.has_extension("shortcut_reference_links", true) {
             String::new()
         } else {
             "[]".to_owned()

@@ -646,8 +646,7 @@ impl BareTitle {
                 }
                 Inline::Space | Inline::SoftBreak | Inline::LineBreak => {
                     if !self.spaced && !self.text.is_empty() {
-                        let line_end =
-                            self.keeps_line_ends && matches!(inline, Inline::SoftBreak);
+                        let line_end = self.keeps_line_ends && matches!(inline, Inline::SoftBreak);
                         self.text.push(if line_end { '\n' } else { ' ' });
                         self.spaced = true;
                     }
