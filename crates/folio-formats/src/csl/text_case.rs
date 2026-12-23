@@ -171,7 +171,12 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
                 .find(|c: char| !c.is_alphanumeric())
                 .unwrap_or(rest.len());
             let word = &rest[..end];
-            output.push_str(&word_case(case, word, *state, last == Some(position)));
+            // Markup inside a word does not start another.
+            if position == 0 && *state == State::InWord && !changes_all(case) {
+                output.push_str(word);
+            } else {
+                output.push_str(&word_case(case, word, *state, last == Some(position)));
+            }
             *state = State::InWord;
             position += end;
             continue;
@@ -192,10 +197,15 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
     output
 }
 
+fn changes_all(case: TextCase) -> bool {
+    matches!(case, TextCase::Lowercase | TextCase::Uppercase)
+}
+
 fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
-    // A single letter that ends a text does not start a sentence.
     let letter = word.chars().nth(1).is_none();
-    let starts = state == State::Start || (state == State::SentenceStart && !(last && letter));
+    // Some single letters that end a text do not start a sentence.
+    let stays = last && letter && (case == TextCase::Sentence || is_small(word));
+    let starts = state == State::Start || (state == State::SentenceStart && !stays);
     match case {
         TextCase::Lowercase => word.to_lowercase(),
         TextCase::Uppercase => word.to_uppercase(),

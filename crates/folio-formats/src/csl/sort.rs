@@ -8,6 +8,7 @@ use super::style::{
     Area, Element, Format, Kind, NameForm, NameOptions, Names, SortKey, SortOrder, SortTarget,
     Style,
 };
+use folio_core::model::Inline;
 use std::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -103,8 +104,23 @@ fn sort_key(
     Ok((!text.is_empty()).then(|| Key::Text(collation::key(&text, &locales.language))))
 }
 
-fn plain(inlines: &[folio_core::model::Inline]) -> String {
-    crate::layout::blocks::stringify(inlines)
+/// Text without the marks that formatted quotations would get.
+fn plain(inlines: &[Inline]) -> String {
+    let mut text = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Quoted(_, children) => text.push_str(&plain(children)),
+            other => match super::output::children(other) {
+                Some(children) => text.push_str(&plain(children)),
+                None => {
+                    text.push_str(&crate::layout::blocks::stringify(std::slice::from_ref(
+                        other,
+                    )));
+                }
+            },
+        }
+    }
+    text
 }
 
 fn whole_names(variable: &str) -> Names {

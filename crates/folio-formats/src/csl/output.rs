@@ -309,7 +309,7 @@ fn meet(left: char, right: char) -> Meeting {
     }
 }
 
-fn children(inline: &Inline) -> Option<&Vec<Inline>> {
+pub(super) fn children(inline: &Inline) -> Option<&Vec<Inline>> {
     match inline {
         Inline::Emph(children)
         | Inline::Underline(children)

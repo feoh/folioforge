@@ -51,6 +51,8 @@ pub(super) enum Mode {
 /// A reference with what the processor knows about it.
 pub(super) struct Entry {
     pub(super) item: Item,
+    /// Place of the reference among all references of the document.
+    pub(super) source: usize,
     pub(super) number: usize,
     pub(super) disambiguation: Disambiguation,
     pub(super) abbreviations: Rc<Abbreviations>,

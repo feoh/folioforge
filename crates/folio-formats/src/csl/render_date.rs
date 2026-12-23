@@ -173,7 +173,8 @@ impl Evaluator<'_> {
             .and_then(|part| part.range_delimiter.clone())
             .unwrap_or_else(|| "–".to_owned());
         let nodes = |value: &[i64], range: std::ops::RangeInclusive<usize>, trim: bool| {
-            let (from, to) = (*range.start(), *range.end());
+            let shown = |part: &DatePart| !self.date_part(value, date, part, true, true).is_empty();
+            let last = parts[range.clone()].iter().rposition(shown);
             parts[range]
                 .iter()
                 .enumerate()
@@ -183,7 +184,7 @@ impl Evaluator<'_> {
                         date,
                         part,
                         trim || index > 0,
-                        !trim || index < to - from,
+                        !trim || last.is_none_or(|last| index < last),
                     )
                 })
                 .collect::<Vec<_>>()

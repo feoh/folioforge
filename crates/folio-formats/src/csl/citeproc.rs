@@ -120,13 +120,13 @@ fn cited_items(
     document: &Document,
     collected: &Collected,
     report: &mut CiteprocReport,
-) -> (Vec<Item>, HashMap<String, usize>) {
-    let mut available: HashMap<String, Item> = HashMap::new();
+) -> (Vec<(usize, Item)>, HashMap<String, usize>) {
+    let mut available: HashMap<String, (usize, Item)> = HashMap::new();
     let mut ids = Vec::new();
     for item in item::items(document) {
         if !available.contains_key(&item.id) {
             ids.push(item.id.clone());
-            available.insert(item.id.clone(), item);
+            available.insert(item.id.clone(), (ids.len(), item));
         }
     }
     let mut wanted = collected
@@ -350,22 +350,51 @@ impl Visitor for Collected {
         place: Place,
         _last: bool,
     ) {
-        let affixes = citations
-            .iter()
-            .flat_map(|citation| citation.prefix.iter().chain(&citation.suffix));
-        let notes = affixes.filter(|inline| matches!(inline, Inline::Note(_)));
-        self.note += i64::try_from(notes.count()).unwrap_or(i64::MAX / 2);
+        self.note += count_notes(citations);
+        let nested = nested_citations(citations);
         if place == Place::Text {
-            self.note += 1;
+            self.note += 1 + i64::try_from(nested.len()).unwrap_or(0);
         }
         for citation in citations.iter_mut() {
             citation.note_number = self.note;
+        }
+        for (citations, _) in nested_citations_mut(citations) {
+            for citation in citations {
+                citation.note_number = self.note;
+            }
         }
         self.groups.push(Group {
             citations: citations.clone(),
             note: self.note,
         });
+        for citations in nested {
+            self.groups.push(Group {
+                citations,
+                note: self.note,
+            });
+        }
     }
+}
+
+fn affixes(citations: &[Citation]) -> impl Iterator<Item = &Inline> {
+    citations
+        .iter()
+        .flat_map(|citation| citation.prefix.iter().chain(&citation.suffix))
+}
+
+fn count_notes(citations: &[Citation]) -> i64 {
+    let notes = affixes(citations).filter(|inline| matches!(inline, Inline::Note(_)));
+    i64::try_from(notes.count()).unwrap_or(i64::MAX / 2)
+}
+
+/// Citations written inside the prefix or suffix of others.
+fn nested_citations(citations: &[Citation]) -> Vec<Vec<Citation>> {
+    affixes(citations)
+        .filter_map(|inline| match inline {
+            Inline::Cite(nested, _) => Some(nested.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Keys that `nocite` gives as text, such as `@key`.
@@ -507,24 +536,22 @@ impl Visitor for Placer<'_> {
         place: Place,
         last: bool,
     ) {
-        let Some(rendered) = self.rendered.next() else {
+        let Some(mut rendered) = self.rendered.next() else {
             return;
         };
-        let author_in_text = citations
-            .first()
-            .is_some_and(|citation| citation.mode == CitationMode::AuthorInText);
-        *content = match place {
-            _ if !self.is_note => {
-                let RenderedCitation { author, body } = rendered;
-                let mut content = author;
-                if !content.is_empty() && !body.is_empty() {
-                    push_inline(&mut content, Inline::Space);
-                }
-                for inline in body {
-                    push_inline(&mut content, inline);
-                }
-                content
+        let mut mode = citations.first().map(|citation| citation.mode);
+        // Pandoc shows a citation inside the text of another in its place.
+        // The text of the outer one goes to the first inside it, and so on.
+        for (citations, content) in nested_citations_mut(citations) {
+            if let Some(inner) = self.rendered.next() {
+                let outer = std::mem::replace(&mut rendered, inner);
+                *content = joined(outer);
+                mode = citations.first().map(|citation| citation.mode);
             }
+        }
+        let author_in_text = mode == Some(CitationMode::AuthorInText);
+        *content = match place {
+            _ if !self.is_note => joined(rendered),
             Place::WholeNote => {
                 let RenderedCitation { mut author, body } = rendered;
                 if author.is_empty() {
@@ -550,6 +577,30 @@ impl Visitor for Placer<'_> {
     fn list(&mut self, inlines: &mut Vec<Inline>) {
         attach_notes(inlines, self.notes_after_punctuation, self.locales);
     }
+}
+
+fn nested_citations_mut(
+    citations: &mut [Citation],
+) -> impl Iterator<Item = (&mut Vec<Citation>, &mut Vec<Inline>)> {
+    citations
+        .iter_mut()
+        .flat_map(|citation| citation.prefix.iter_mut().chain(&mut citation.suffix))
+        .filter_map(|inline| match inline {
+            Inline::Cite(nested, content) => Some((nested, content)),
+            _ => None,
+        })
+}
+
+/// The author, if apart, and the rest of a citation in running text.
+fn joined(rendered: RenderedCitation) -> Vec<Inline> {
+    let mut content = rendered.author;
+    if !content.is_empty() && !rendered.body.is_empty() {
+        push_inline(&mut content, Inline::Space);
+    }
+    for inline in rendered.body {
+        push_inline(&mut content, inline);
+    }
+    content
 }
 
 fn drop_final_period(inlines: &mut [Inline]) {

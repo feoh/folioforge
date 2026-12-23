@@ -37,16 +37,14 @@ impl Processor<'_> {
         if options.add_given_name && options.given_name_rule != GivenNameRule::ByCite {
             self.expand_all_names(options.given_name_rule, &seen)?;
         }
-        if options.add_names || options.add_given_name {
-            for group in self.ambiguous(&seen, &mut renderings)? {
-                if options.add_names {
-                    self.add_names(&group, &mut renderings)?;
+        let by_cite = options.add_given_name && options.given_name_rule == GivenNameRule::ByCite;
+        if options.add_names || by_cite {
+            for mut group in self.ambiguous(&seen, &mut renderings)? {
+                if by_cite {
+                    group = self.add_given_names(group, &mut renderings)?;
                 }
-                if options.add_given_name && options.given_name_rule == GivenNameRule::ByCite {
-                    let classes = self.classes(&group, &mut renderings)?;
-                    for class in classes.into_values().filter(|class| is_ambiguous(class)) {
-                        self.expand_names(&class, &group)?;
-                    }
+                if options.add_names && !group.is_empty() {
+                    self.add_names(group, by_cite, &mut renderings)?;
                 }
             }
         }
@@ -106,41 +104,49 @@ impl Processor<'_> {
         Ok(classes)
     }
 
-    /// Show as many names as it takes to tell the references apart, as far as
-    /// more names help at all.
-    fn add_names(&mut self, group: &[Use], renderings: &mut usize) -> Result<(), String> {
+    /// Show one more name at a time until the references can be told apart, as
+    /// far as more names help at all.
+    fn add_names(
+        &mut self,
+        mut group: Vec<Use>,
+        given_names: bool,
+        renderings: &mut usize,
+    ) -> Result<(), String> {
         let most = group
             .iter()
             .map(|(entry, _)| self.most_names(*entry))
             .max()
             .unwrap_or(0)
             .min(MAX_ADDED_NAMES);
-        let mut remaining = group.to_vec();
-        let mut classes = 1;
+        let mut classes = self.classes(&group, renderings)?.len();
         for shown in 1..=most {
-            let before = remaining
+            let before = group
                 .iter()
-                .map(|(entry, _)| self.entries[*entry].disambiguation.shown_names)
+                .map(|(entry, _)| (*entry, self.entries[*entry].disambiguation.clone()))
                 .collect::<Vec<_>>();
-            for (entry, _) in &remaining {
+            for (entry, _) in &group {
                 self.entries[*entry].disambiguation.shown_names = Some(shown);
             }
-            let split = self.classes(&remaining, renderings)?;
-            if split.len() <= classes {
-                for ((entry, _), before) in remaining.iter().zip(before) {
-                    self.entries[*entry].disambiguation.shown_names = before;
+            let mut left = Vec::new();
+            for class in self.ambiguous(&group, renderings)? {
+                left.extend(if given_names {
+                    self.add_given_names(class, renderings)?
+                } else {
+                    class
+                });
+            }
+            let split = self.classes(&group, renderings)?.len();
+            if split <= classes {
+                for (entry, disambiguation) in before {
+                    self.entries[entry].disambiguation = disambiguation;
                 }
                 continue;
             }
-            remaining = split
-                .into_values()
-                .filter(|class| is_ambiguous(class))
-                .flatten()
-                .collect();
-            if remaining.is_empty() {
+            group = left;
+            if group.is_empty() {
                 break;
             }
-            classes = self.classes(&remaining, renderings)?.len();
+            classes = self.classes(&group, renderings)?.len();
         }
         Ok(())
     }
@@ -150,24 +156,44 @@ impl Processor<'_> {
         lists.map(<[_]>::len).max().unwrap_or(0)
     }
 
-    /// Add given names to the names of these uses that other references in
-    /// the group share.
-    fn expand_names(&mut self, class: &[Use], group: &[Use]) -> Result<(), String> {
-        let mut people = Vec::new();
-        for (entry, position) in group {
-            people.extend(self.people(*entry, *position)?);
-        }
-        for (entry, position) in class {
-            for person in self.people(*entry, *position)? {
-                if let Some(level) = level(&person, &people, true) {
+    /// Expand the names that the uses show, one position at a time, until they
+    /// can be told apart. Returns the uses that still cannot.
+    fn add_given_names(
+        &mut self,
+        mut group: Vec<Use>,
+        renderings: &mut usize,
+    ) -> Result<Vec<Use>, String> {
+        let mut position = 0;
+        while !group.is_empty() {
+            let mut shown = Vec::with_capacity(group.len());
+            for (entry, cited) in &group {
+                shown.push((*entry, self.people(*entry, *cited)?));
+            }
+            if shown.iter().all(|(_, people)| people.len() <= position) {
+                break;
+            }
+            let people = shown
+                .iter()
+                .filter_map(|(_, people)| people.get(position).cloned())
+                .collect::<Vec<_>>();
+            for (entry, own) in &shown {
+                if let Some(person) = own.get(position)
+                    && let Some(level) = level(person, &people, true)
+                {
                     self.entries[*entry]
                         .disambiguation
                         .given
                         .insert(name_key(&person.name), level);
                 }
             }
+            group = self
+                .ambiguous(&group, renderings)?
+                .into_iter()
+                .flatten()
+                .collect();
+            position += 1;
         }
-        Ok(())
+        Ok(group)
     }
 
     /// Give every name that several people share its given name, throughout

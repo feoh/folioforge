@@ -42,8 +42,10 @@ pub(super) struct Processor<'a> {
     pub(super) style: &'a Style,
     pub(super) locales: &'a Locales,
     pub(super) entries: Vec<Entry>,
-    /// Position of each entry in the bibliography.
+    /// Position of each entry for assigning year suffixes.
     pub(super) order: Vec<usize>,
+    /// Entries in the order that the bibliography lists them.
+    listed: Vec<usize>,
     pub(super) link_citations: bool,
     pub(super) link_bibliography: bool,
     pub(super) warnings: Vec<String>,
@@ -97,7 +99,7 @@ impl<'a> Processor<'a> {
     pub(super) fn new(
         style: &'a Style,
         locales: &'a Locales,
-        items: Vec<Item>,
+        items: Vec<(usize, Item)>,
         abbreviations: Rc<Abbreviations>,
     ) -> Result<Self, String> {
         let explicit = |area: &super::style::Area| {
@@ -107,11 +109,13 @@ impl<'a> Processor<'a> {
             style,
             locales,
             order: (0..items.len()).collect(),
+            listed: (0..items.len()).collect(),
             entries: items
                 .into_iter()
                 .enumerate()
-                .map(|(index, item)| Entry {
+                .map(|(index, (source, item))| Entry {
                     item,
+                    source,
                     number: index + 1,
                     disambiguation: Disambiguation::default(),
                     abbreviations: Rc::clone(&abbreviations),
@@ -135,10 +139,19 @@ impl<'a> Processor<'a> {
             let keys = self.keys(area)?;
             let mut sorted = (0..self.entries.len()).collect::<Vec<_>>();
             sorted.sort_by(|left, right| sort::compare(area, &keys[*left], &keys[*right]));
-            for (position, entry) in sorted.into_iter().enumerate() {
-                self.order[entry] = position;
-                self.entries[entry].number = position + 1;
+            for (position, entry) in sorted.iter().enumerate() {
+                self.order[*entry] = position;
             }
+            // Among equals, year suffixes follow the citations, but the list
+            // follows the source of the references.
+            sorted.sort_by(|left, right| {
+                sort::compare(area, &keys[*left], &keys[*right])
+                    .then(self.entries[*left].source.cmp(&self.entries[*right].source))
+            });
+            for (position, entry) in sorted.iter().enumerate() {
+                self.entries[*entry].number = position + 1;
+            }
+            self.listed = sorted;
         }
         self.citation_keys = self.keys(&self.style.citation)?;
         Ok(())
@@ -188,7 +201,10 @@ impl<'a> Processor<'a> {
             position,
             ..Cite::default()
         };
-        Ok(plain(&self.evaluate_citation(entry, &cite)?.0))
+        let (node, named) = self.evaluate_citation(entry, &cite)?;
+        // Leaving names out counts even where the style does not show it.
+        let mark = if named.truncated { "\u{1}" } else { "" };
+        Ok(plain(&node) + mark)
     }
 
     pub(super) fn people(&self, entry: usize, position: Position) -> Result<Vec<Person>, String> {
@@ -559,12 +575,10 @@ impl<'a> Processor<'a> {
         };
         let options = &self.style.bibliography_options;
         let cite = Cite::default();
-        let mut sorted = (0..self.entries.len()).collect::<Vec<_>>();
-        sorted.sort_unstable_by_key(|entry| self.order[*entry]);
         let mut rendered = Vec::new();
         let mut previous: Option<Node> = None;
         let mut replaced = 0;
-        for index in sorted {
+        for &index in &self.listed {
             let entry = &self.entries[index];
             let mut evaluator = Evaluator::new(
                 self.style,
