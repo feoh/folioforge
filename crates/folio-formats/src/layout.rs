@@ -1,0 +1,584 @@
+//! Line layout for text writers: a document is a sequence of [`Node`]s whose
+//! breaks collapse and whose spaces wrap only once the final width is known.
+//!
+//! The semantics follow the `doclayout` library, because Pandoc's writers
+//! state their output in those terms.
+
+pub(crate) mod blocks;
+pub(crate) mod grid;
+
+use unicode_width::UnicodeWidthStr;
+
+/// Columns occupied by one line of text.
+pub(crate) fn width(text: &str) -> usize {
+    UnicodeWidthStr::width(text)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Node {
+    /// Text without line breaks.
+    Text(String),
+    /// A rectangle placed beside neighbouring rectangles.
+    Rect(usize, Vec<String>),
+    /// A string repeated down the height of the neighbouring rectangles.
+    Fill(String),
+    /// Every line of the contents starts with the prefix.
+    Prefixed(String, Doc),
+    /// Dropped when nothing but a break follows.
+    BeforeNonBlank(Doc),
+    /// Ignores the enclosing prefixes.
+    Flush(Doc),
+    /// A space at which the line may be broken.
+    Space,
+    /// Printed only at the start of a line.
+    AfterBreak(String),
+    /// A line break unless already at the start of a line.
+    Cr,
+    /// An unconditional line break.
+    NewLine,
+    /// At least this many blank lines.
+    Blank(usize),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Doc(Vec<Node>);
+
+/// Concatenate documents and string slices.
+macro_rules! cat {
+    ($($part:expr),* $(,)?) => {{
+        let mut whole = $crate::layout::Doc::default();
+        $(whole.push($part);)*
+        whole
+    }};
+}
+pub(crate) use cat;
+
+impl From<Node> for Doc {
+    fn from(node: Node) -> Self {
+        Self(vec![node])
+    }
+}
+impl From<&str> for Doc {
+    fn from(source: &str) -> Self {
+        text(source)
+    }
+}
+impl From<String> for Doc {
+    fn from(source: String) -> Self {
+        text(&source)
+    }
+}
+impl From<&String> for Doc {
+    fn from(source: &String) -> Self {
+        text(source)
+    }
+}
+impl From<char> for Doc {
+    fn from(source: char) -> Self {
+        text(source.encode_utf8(&mut [0; 4]))
+    }
+}
+
+/// Literal text; its line breaks are kept.
+pub(crate) fn text(source: &str) -> Doc {
+    let mut nodes = Vec::new();
+    for (index, line) in source.split('\n').enumerate() {
+        if index > 0 {
+            nodes.push(Node::NewLine);
+        }
+        if !line.is_empty() {
+            nodes.push(Node::Text(line.to_owned()));
+        }
+    }
+    Doc(nodes)
+}
+pub(crate) fn space() -> Doc {
+    Node::Space.into()
+}
+pub(crate) fn cr() -> Doc {
+    Node::Cr.into()
+}
+pub(crate) fn blankline() -> Doc {
+    Node::Blank(1).into()
+}
+pub(crate) fn blanklines(count: usize) -> Doc {
+    Node::Blank(count).into()
+}
+pub(crate) fn prefixed(prefix: &str, contents: impl Into<Doc>) -> Doc {
+    let contents = contents.into();
+    if contents.is_empty() {
+        return contents;
+    }
+    Node::Prefixed(prefix.to_owned(), contents).into()
+}
+pub(crate) fn nest(columns: usize, contents: impl Into<Doc>) -> Doc {
+    prefixed(&" ".repeat(columns), contents)
+}
+/// `marker` followed by contents whose later lines are indented.
+pub(crate) fn hang(columns: usize, marker: impl Into<Doc>, contents: impl Into<Doc>) -> Doc {
+    cat![marker, nest(columns, contents)]
+}
+pub(crate) fn flush(contents: impl Into<Doc>) -> Doc {
+    Node::Flush(contents.into()).into()
+}
+pub(crate) fn before_non_blank(contents: impl Into<Doc>) -> Doc {
+    Node::BeforeNonBlank(contents.into()).into()
+}
+pub(crate) fn after_break(contents: &str) -> Doc {
+    Node::AfterBreak(contents.to_owned()).into()
+}
+pub(crate) fn fill(contents: &str) -> Doc {
+    Node::Fill(contents.to_owned()).into()
+}
+
+/// Join the non-empty documents with a line break.
+pub(crate) fn vcat(docs: impl IntoIterator<Item = Doc>) -> Doc {
+    join(docs, &cr())
+}
+/// Join the non-empty documents with a blank line.
+pub(crate) fn vsep(docs: impl IntoIterator<Item = Doc>) -> Doc {
+    join(docs, &blankline())
+}
+/// Join the non-empty documents with a space.
+pub(crate) fn hsep(docs: impl IntoIterator<Item = Doc>) -> Doc {
+    join(docs, &space())
+}
+fn join(docs: impl IntoIterator<Item = Doc>, separator: &Doc) -> Doc {
+    let mut whole = Doc::default();
+    for doc in docs {
+        if doc.is_empty() {
+            continue;
+        }
+        if !whole.is_empty() {
+            whole.push(separator.clone());
+        }
+        whole.push(doc);
+    }
+    whole
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Justify {
+    Left,
+    Right,
+    Center,
+}
+
+/// A rectangle of the given width; longer lines are wrapped, then cut.
+pub(crate) fn rect(justify: Justify, columns: usize, contents: &Doc) -> Doc {
+    let columns = if columns == 0 && !contents.is_empty() {
+        1
+    } else {
+        columns
+    };
+    let rendered = contents.render(Some(columns));
+    let mut lines = Vec::new();
+    let mut source: Vec<&str> = rendered.split('\n').collect();
+    if source.last().is_some_and(|line| line.is_empty()) {
+        source.pop();
+    }
+    for line in source {
+        for piece in chop(columns, line) {
+            let missing = columns.saturating_sub(width(piece));
+            let pad = match justify {
+                Justify::Left => 0,
+                Justify::Right => missing,
+                Justify::Center => missing / 2,
+            };
+            lines.push(format!("{}{piece}", " ".repeat(pad)));
+        }
+    }
+    Node::Rect(columns, lines).into()
+}
+
+fn chop(columns: usize, line: &str) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    let mut used = 0;
+    let mut buffer = [0; 4];
+    for (index, ch) in line.char_indices() {
+        let size = width(ch.encode_utf8(&mut buffer));
+        if used + size > columns && index > start {
+            pieces.push(&line[start..index]);
+            start = index;
+            used = 0;
+        }
+        used += size;
+    }
+    pieces.push(&line[start..]);
+    pieces
+}
+
+impl Doc {
+    pub(crate) fn push(&mut self, part: impl Into<Doc>) {
+        self.0.extend(part.into().0);
+    }
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub(crate) fn nodes(&self) -> &[Node] {
+        &self.0
+    }
+    pub(crate) fn nodes_mut(&mut self) -> &mut Vec<Node> {
+        &mut self.0
+    }
+
+    /// Drop trailing spaces and breaks.
+    pub(crate) fn chomp(mut self) -> Doc {
+        while let Some(last) = self.0.last_mut() {
+            match last {
+                Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => {
+                    self.0.pop();
+                }
+                Node::Prefixed(_, inner) => {
+                    *inner = std::mem::take(inner).chomp();
+                    if inner.is_empty() {
+                        self.0.pop();
+                        continue;
+                    }
+                    break;
+                }
+                _ => break,
+            }
+        }
+        self
+    }
+
+    /// Drop leading breaks.
+    pub(crate) fn nestle(mut self) -> Doc {
+        let leading = self
+            .0
+            .iter()
+            .take_while(|node| matches!(node, Node::Blank(_) | Node::NewLine))
+            .count();
+        self.0.drain(..leading);
+        self
+    }
+
+    /// Drop leading spaces.
+    pub(crate) fn trim_start(&mut self) {
+        let leading = self
+            .0
+            .iter()
+            .take_while(|node| **node == Node::Space)
+            .count();
+        self.0.drain(..leading);
+    }
+
+    /// Forbid line breaks at the spaces outside nested prefixes.
+    pub(crate) fn nowrap(mut self) -> Doc {
+        for node in &mut self.0 {
+            if *node == Node::Space {
+                *node = Node::Text(" ".into());
+            }
+        }
+        self
+    }
+
+    /// Width of the widest line when nothing is wrapped. Spaces that a break
+    /// would swallow still count.
+    pub(crate) fn offset(&self) -> usize {
+        self.measure(false)
+    }
+    /// Width of the widest line when every space is a break.
+    pub(crate) fn min_offset(&self) -> usize {
+        self.measure(true)
+    }
+    fn measure(&self, break_at_spaces: bool) -> usize {
+        let mut measure = Measure {
+            break_at_spaces,
+            widest: 0,
+            column: 0,
+            prefix: 0,
+        };
+        measure.run(&self.0);
+        measure.widest
+    }
+
+    /// Lay the document out, wrapping at `columns` when given.
+    pub(crate) fn render(&self, columns: Option<usize>) -> String {
+        let mut state = Layout {
+            output: String::new(),
+            prefix: String::new(),
+            use_prefix: true,
+            columns,
+            column: 0,
+            newlines: 2,
+        };
+        let leading = self
+            .0
+            .iter()
+            .take_while(|node| **node == Node::Space)
+            .count();
+        state.run(&self.0[leading..]);
+        state.output
+    }
+}
+
+struct Measure {
+    break_at_spaces: bool,
+    widest: usize,
+    column: usize,
+    prefix: usize,
+}
+
+impl Measure {
+    fn run(&mut self, nodes: &[Node]) {
+        for node in nodes {
+            match node {
+                Node::Text(text) | Node::Fill(text) => self.advance(width(text)),
+                Node::Rect(size, _) => self.advance(*size),
+                Node::Space if !self.break_at_spaces => self.advance(1),
+                Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => self.column = 0,
+                Node::Prefixed(prefix, inner) => {
+                    self.prefix += width(prefix);
+                    self.run(&inner.0);
+                    self.prefix -= width(prefix);
+                }
+                Node::Flush(inner) => {
+                    let outer = std::mem::take(&mut self.prefix);
+                    self.run(&inner.0);
+                    self.prefix = outer;
+                }
+                Node::BeforeNonBlank(_) | Node::AfterBreak(_) => {}
+            }
+        }
+    }
+
+    fn advance(&mut self, size: usize) {
+        if self.column == 0 {
+            self.column = self.prefix;
+        }
+        self.column += size;
+        self.widest = self.widest.max(self.column);
+    }
+}
+
+struct Layout {
+    output: String,
+    prefix: String,
+    use_prefix: bool,
+    columns: Option<usize>,
+    column: usize,
+    /// Line breaks printed since the last text.
+    newlines: usize,
+}
+
+/// Merge each run of breaks and spaces into the break that wins.
+fn normalize(nodes: &[Node]) -> Vec<Node> {
+    let mut result: Vec<Node> = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        let merged = match (result.last(), node) {
+            (Some(Node::Blank(a)), Node::Blank(b)) => Some(Node::Blank(*a.max(b))),
+            (Some(Node::Blank(a)), Node::Space | Node::Cr | Node::NewLine) => Some(Node::Blank(*a)),
+            (Some(Node::NewLine), Node::Space | Node::Cr) => Some(Node::NewLine),
+            (Some(Node::NewLine | Node::Cr | Node::Space), Node::Blank(b)) => Some(Node::Blank(*b)),
+            (Some(Node::Cr | Node::Space), Node::NewLine) => Some(Node::NewLine),
+            (Some(Node::Cr | Node::Space), Node::Cr) | (Some(Node::Cr), Node::Space) => {
+                Some(Node::Cr)
+            }
+            (Some(Node::Space), Node::Space) => Some(Node::Space),
+            _ => None,
+        };
+        match merged {
+            Some(merged) => {
+                result.pop();
+                result.push(merged);
+            }
+            None => result.push(node.clone()),
+        }
+    }
+    match result.last() {
+        Some(Node::Space) => {
+            result.pop();
+        }
+        Some(Node::NewLine | Node::Blank(_)) => {
+            result.pop();
+            result.push(Node::Cr);
+        }
+        _ => {}
+    }
+    result
+}
+
+fn starts_blank(node: &Node) -> bool {
+    match node {
+        Node::Text(text) | Node::Fill(text) | Node::AfterBreak(text) => {
+            text.chars().next().is_some_and(char::is_whitespace)
+        }
+        Node::Rect(_, lines) => lines.iter().all(|line| line.trim().is_empty()),
+        Node::Prefixed(_, inner) | Node::BeforeNonBlank(inner) | Node::Flush(inner) => {
+            inner.0.first().is_some_and(starts_blank)
+        }
+        Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => true,
+    }
+}
+
+fn leading_width(nodes: &[Node]) -> usize {
+    let mut total = 0;
+    for node in nodes {
+        match node {
+            Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => break,
+            Node::Text(text) | Node::Fill(text) => total += width(text),
+            Node::Rect(size, _) => total += size,
+            Node::Prefixed(..)
+            | Node::BeforeNonBlank(_)
+            | Node::Flush(_)
+            | Node::AfterBreak(_) => {}
+        }
+    }
+    total
+}
+
+impl Layout {
+    fn run(&mut self, nodes: &[Node]) {
+        let nodes = normalize(nodes);
+        let mut index = 0;
+        while index < nodes.len() {
+            let rest = &nodes[index + 1..];
+            match &nodes[index] {
+                Node::Text(text) => self.text(text),
+                Node::Prefixed(prefix, inner) => {
+                    let outer = self.prefix.len();
+                    self.prefix.push_str(prefix);
+                    self.run(&inner.0);
+                    self.prefix.truncate(outer);
+                }
+                Node::Flush(inner) => {
+                    let outer = std::mem::replace(&mut self.use_prefix, false);
+                    self.run(&inner.0);
+                    self.use_prefix = outer;
+                }
+                Node::BeforeNonBlank(inner) => {
+                    if rest.first().is_some_and(|next| !starts_blank(next)) {
+                        self.run(&inner.0);
+                    }
+                }
+                Node::Blank(count) => {
+                    while self.newlines <= *count {
+                        self.newline();
+                    }
+                }
+                Node::Cr => {
+                    if self.newlines == 0 {
+                        self.newline();
+                    }
+                }
+                Node::NewLine => self.newline(),
+                Node::AfterBreak(text) => {
+                    if self.newlines > 0 {
+                        self.text(text);
+                    }
+                }
+                Node::Space => {
+                    if self
+                        .columns
+                        .is_some_and(|limit| self.column + 1 + leading_width(rest) > limit)
+                    {
+                        self.newline();
+                    } else {
+                        self.text(" ");
+                    }
+                }
+                Node::Rect(..) | Node::Fill(_) => {
+                    let count = nodes[index..]
+                        .iter()
+                        .take_while(|node| matches!(node, Node::Rect(..) | Node::Fill(_)))
+                        .count();
+                    self.rects(&nodes[index..index + count]);
+                    index += count;
+                    continue;
+                }
+            }
+            index += 1;
+        }
+    }
+
+    fn rects(&mut self, nodes: &[Node]) {
+        let height = nodes
+            .iter()
+            .map(|node| match node {
+                Node::Rect(_, lines) => lines.len(),
+                _ => 1,
+            })
+            .max()
+            .unwrap_or(0);
+        let outer = self.prefix.len();
+        let indent = self.column.saturating_sub(width(&self.prefix));
+        self.prefix.push_str(&" ".repeat(indent));
+        for row in 0..height {
+            if row > 0 && self.newlines == 0 {
+                self.newline();
+            }
+            let mut line = String::new();
+            let mut target = 0;
+            for node in nodes {
+                line.push_str(&" ".repeat(target - width(&line).min(target)));
+                match node {
+                    Node::Rect(size, lines) => {
+                        line.push_str(lines.get(row).map_or("", String::as_str));
+                        target += size;
+                    }
+                    Node::Fill(text) => {
+                        line.push_str(text);
+                        target += width(text);
+                    }
+                    _ => {}
+                }
+            }
+            if line.is_empty() {
+                self.newline();
+            } else {
+                self.text(&line);
+            }
+        }
+        self.prefix.truncate(outer);
+    }
+
+    fn text(&mut self, text: &str) {
+        if self.column == 0 && self.use_prefix && !self.prefix.is_empty() {
+            self.output.push_str(&self.prefix);
+            self.column += width(&self.prefix);
+        }
+        self.output.push_str(text);
+        self.column += width(text);
+        self.newlines = 0;
+    }
+
+    fn newline(&mut self) {
+        if self.column == 0 && self.use_prefix {
+            self.output.push_str(self.prefix.trim_end());
+        }
+        self.output.push('\n');
+        self.column = 0;
+        self.newlines += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn breaks_collapse_and_spaces_wrap() {
+        let doc = cat!["one", space(), "two", space(), "three", cr(), blankline(), "x"];
+        assert_eq!(doc.render(Some(7)), "one two\nthree\n\nx");
+        assert_eq!(doc.render(None), "one two three\n\nx");
+    }
+
+    #[test]
+    fn prefixes_reach_wrapped_and_blank_lines() {
+        let doc = prefixed("> ", cat!["one", space(), "two", blankline(), "three"]);
+        assert_eq!(doc.render(Some(5)), "> one\n> two\n>\n> three");
+    }
+
+    #[test]
+    fn rectangles_share_lines() {
+        let doc = cat![
+            rect(Justify::Left, 4, &"ab".into()),
+            fill("|"),
+            rect(Justify::Right, 3, &cat!["x", cr(), "yy"]),
+        ];
+        assert_eq!(doc.render(None), "ab  |  x\n    | yy");
+    }
+}

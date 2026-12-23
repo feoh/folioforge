@@ -33,6 +33,7 @@ pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.
 pub mod json;
 pub mod latex;
+mod layout;
 pub mod man;
 pub mod markdown;
 mod markdown_inline;

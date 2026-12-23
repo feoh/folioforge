@@ -1,0 +1,1079 @@
+//! Native reStructuredText writer.
+//!
+//! Inline markup cannot nest in reStructuredText and must be delimited from
+//! the surrounding text, so inlines are flattened and separated before they
+//! are printed. Notes and images are collected and defined after the body.
+
+use super::reader::{escape_uri, is_uri};
+use crate::layout::blocks::{
+    all_rows, children, children_mut, ends_with_plain, extension,
+    is_tight_list, list_markers, soft_break, trim_inlines, wrap_columns,
+};
+use crate::layout::grid::{GridOptions, grid_table};
+use crate::layout::{
+    Doc, Justify, blankline, cr, cat, fill, rect, hang, nest, prefixed, space, text, vcat, vsep, width,
+};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::tiki::identifiers::{haskell_is_space, inline_list_to_identifier, is_alpha_num};
+use crate::writer::WrapMode;
+use folio_core::model::{
+    Attr, Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType, MetaValue,
+    QuoteType, Table, Target,
+};
+use folio_core::resource::ConversionContext;
+
+pub struct RstWriter;
+
+impl Writer for RstWriter {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        let mut state = State {
+            options,
+            smart: extension(options, "smart", false),
+            literate: extension(options, "literate_haskell", false),
+            notes: Vec::new(),
+            images: Vec::new(),
+            unnamed_images: 0,
+            raw_tex: false,
+            columns: options.columns,
+        };
+        let mut blocks = document.blocks.clone();
+        if options.standalone {
+            close_level_gaps(&mut blocks);
+        }
+        let title = document
+            .metadata
+            .get("title")
+            .filter(|_| options.standalone)
+            .map(|title| state.meta(title))
+            .filter(|title| !title.is_empty());
+        let body = state.blocks(&blocks, true);
+        let mut parts = vec![body];
+        parts.push(state.note_definitions());
+        parts.push(state.image_definitions());
+        let mut output = vsep(parts).render(wrap_columns(options));
+        output.truncate(output.trim_end_matches('\n').len());
+        if options.standalone {
+            let mut header = String::new();
+            if let Some(title) = title {
+                let title = title.nowrap().render(None);
+                let border = "=".repeat(title.lines().map(width).max().unwrap_or(0));
+                header.push_str(&format!("{border}\n{title}\n{border}\n\n"));
+            }
+            if state.raw_tex {
+                header.push_str(".. role:: raw-latex(raw)\n   :format: latex\n..\n\n");
+            }
+            if options.number_sections {
+                header.push_str(".. section-numbering::\n\n");
+            }
+            output.insert_str(0, &header);
+        }
+        output.push('\n');
+        sink.write_main(output.as_bytes())
+            .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
+    }
+}
+
+/// A complete reStructuredText document may not skip heading levels, so each
+/// heading becomes one level deeper than the section that contains it.
+fn close_level_gaps(blocks: &mut [Block]) {
+    let mut open: Vec<i64> = Vec::new();
+    for block in blocks {
+        if let Block::Header(level, _, _) = block {
+            while open.last().is_some_and(|outer| outer >= level) {
+                open.pop();
+            }
+            open.push(*level);
+            *level = i64::try_from(open.len()).unwrap_or(i64::MAX);
+        }
+    }
+}
+
+/// The identifier Docutils and Pandoc derive from a title by themselves.
+fn automatic_identifier(title: &[Inline]) -> String {
+    let identifier = inline_list_to_identifier(Default::default(), title);
+    if identifier.is_empty() {
+        "section".into()
+    } else {
+        identifier
+    }
+}
+
+struct Image {
+    label: Vec<Inline>,
+    attr: Attr,
+    target: Target,
+    link: Option<String>,
+}
+
+struct State<'a> {
+    options: &'a FormatOptions,
+    smart: bool,
+    literate: bool,
+    notes: Vec<Vec<Block>>,
+    images: Vec<Image>,
+    unnamed_images: usize,
+    raw_tex: bool,
+    columns: usize,
+}
+
+const ADMONITIONS: &[&str] = &[
+    "attention",
+    "caution",
+    "danger",
+    "error",
+    "hint",
+    "important",
+    "note",
+    "tip",
+    "warning",
+    "admonition",
+];
+
+/// Classes that say how code is shown, not which language it is in.
+const PRESENTATION_CLASSES: &[&str] = &[
+    "sourceCode",
+    "literate",
+    "numberLines",
+    "number-lines",
+    "example",
+];
+
+impl State<'_> {
+    fn meta(&mut self, value: &MetaValue) -> Doc {
+        match value {
+            MetaValue::String(value) => text(value),
+            MetaValue::Inlines(inlines) => self.inlines(inlines),
+            MetaValue::Blocks(blocks) => self.blocks(blocks, false),
+            _ => Doc::default(),
+        }
+    }
+
+    fn note_definitions(&mut self) -> Doc {
+        let mut definitions = Vec::new();
+        let mut index = 0;
+        while index < self.notes.len() {
+            let note = std::mem::take(&mut self.notes[index]);
+            index += 1;
+            let contents = self.blocks(&note, false);
+            definitions.push(cat![format!(".. [{index}]"), cr(), nest(3, contents)]);
+        }
+        vsep(definitions)
+    }
+
+    fn image_definitions(&mut self) -> Doc {
+        let mut definitions = Vec::new();
+        let mut index = 0;
+        while index < self.images.len() {
+            let image = &self.images[index];
+            let (label, target, link) =
+                (image.label.clone(), image.target.url.clone(), image.link.clone());
+            let attributes = attribute_options(&image.attr, "class");
+            index += 1;
+            let label = self.written(&label);
+            let mut lines = vec![cat![".. |", label, "| image:: ", target]];
+            lines.push(nest(3, attributes));
+            if let Some(link) = link {
+                lines.push(nest(3, format!(":target: {link}")));
+            }
+            definitions.push(vcat(lines).nowrap());
+        }
+        vcat(definitions)
+    }
+
+    fn blocks(&mut self, blocks: &[Block], top_level: bool) -> Doc {
+        let mut parts = Vec::new();
+        let mut separated = false;
+        for (index, block) in blocks.iter().enumerate() {
+            parts.push(self.block(block, top_level));
+            // Without a comment the quotation would continue the list.
+            separated = !separated
+                && !closes_itself(block)
+                && matches!(blocks.get(index + 1), Some(Block::BlockQuote(_)));
+            if separated {
+                parts.push(cat!["..", blankline()]);
+            }
+        }
+        vcat(parts)
+    }
+
+    fn block(&mut self, block: &Block, top_level: bool) -> Doc {
+        match block {
+            Block::Plain(inlines) => self.inlines(inlines),
+            Block::Para(inlines) if inlines.contains(&Inline::LineBreak) => {
+                let lines: Vec<Vec<Inline>> = inlines
+                    .split(|inline| *inline == Inline::LineBreak)
+                    .enumerate()
+                    .filter(|(index, line)| *index == 0 || !line.is_empty())
+                    .map(|(_, line)| line.to_vec())
+                    .collect();
+                self.line_block(&lines)
+            }
+            Block::Para(inlines) => cat![self.inlines(inlines), blankline()],
+            Block::LineBlock(lines) => self.line_block(lines),
+            Block::RawBlock(format, source) => match format.as_str() {
+                "rst" => text(source),
+                _ => {
+                    let format = if format == "tex" { "latex" } else { format };
+                    cat![
+                        blankline(),
+                        format!(".. raw:: {}", format.to_lowercase()),
+                        blankline(),
+                        nest(3, text(source)),
+                        blankline(),
+                    ]
+                }
+            },
+            Block::HorizontalRule => cat![blankline(), "--------------", blankline()],
+            Block::Header(level, attr, inlines) => self.header(*level, attr, inlines, top_level),
+            Block::CodeBlock(attr, code) => self.code_block(attr, code),
+            Block::BlockQuote(blocks) => {
+                let mut contents = self.blocks(blocks, false);
+                contents.trim_start();
+                cat![nest(3, contents), blankline()]
+            }
+            Block::BulletList(items) => {
+                let items = items.iter().map(|item| self.item("- ", item)).collect();
+                cat![blankline(), items_doc(items, is_tight_list(items_of(block))), blankline()]
+            }
+            Block::OrderedList(attributes, items) => {
+                let markers = if attributes.start == 1
+                    && attributes.style == ListNumberStyle::DefaultStyle
+                    && attributes.delimiter == ListNumberDelimiter::DefaultDelim
+                {
+                    vec!["#.".to_owned(); items.len()]
+                } else {
+                    list_markers(*attributes, items.len())
+                };
+                let longest = markers.iter().map(String::len).max().unwrap_or(0);
+                let contents = items
+                    .iter()
+                    .zip(markers)
+                    .map(|(item, marker)| self.item(&format!("{marker:longest$} "), item))
+                    .collect();
+                cat![blankline(), items_doc(contents, is_tight_list(items)), blankline()]
+            }
+            Block::DefinitionList(items) => {
+                let mut contents = Vec::new();
+                for (term, definitions) in items {
+                    let label = self.inlines(term).nowrap();
+                    let mut definition = Vec::new();
+                    if let Some([Block::BlockQuote(_), ..]) = definitions.first().map(Vec::as_slice) {
+                        definition.push(cat!["..", blankline()]);
+                    }
+                    definition.extend(
+                        definitions
+                            .iter()
+                            .map(|definition| self.blocks(definition, false)),
+                    );
+                    contents.push(cat![
+                        label,
+                        cr(),
+                        nest(3, vcat(definition).nestle()),
+                        if is_tight_list(definitions) {
+                            cr()
+                        } else {
+                            blankline()
+                        },
+                    ]);
+                }
+                cat![blankline(), vcat(contents), blankline()]
+            }
+            Block::Div(attr, blocks) => self.div(attr, blocks),
+            Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
+            Block::Table(table) => self.table(table),
+        }
+    }
+
+    fn item(&mut self, marker: &str, blocks: &[Block]) -> Doc {
+        let mut contents = self.blocks(blocks, false);
+        if matches!(blocks.first(), Some(Block::BlockQuote(_))) {
+            contents = cat!["..", blankline(), contents];
+        }
+        cat![
+            hang(marker.len(), marker, contents),
+            if ends_with_plain(blocks) {
+                cr()
+            } else {
+                blankline()
+            },
+        ]
+    }
+
+    fn line_block(&mut self, lines: &[Vec<Inline>]) -> Doc {
+        let lines = lines
+            .iter()
+            .map(|line| hang(2, "| ", self.inlines(line)))
+            .collect::<Vec<_>>();
+        cat![vcat(lines), blankline()]
+    }
+
+    fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline], top_level: bool) -> Doc {
+        let title = self.inlines(inlines).nowrap();
+        if !top_level {
+            let mut lines = vec![cat!["rubric:: ", title]];
+            if !attr.identifier.is_empty() {
+                lines.push(text(&format!(":name: {}", attr.identifier)));
+            }
+            if !attr.classes.is_empty() {
+                lines.push(text(&format!(":class: {}", attr.classes.join(" "))));
+            }
+            return cat![hang(3, ".. ", vcat(lines)), blankline()];
+        }
+        let mut whole = Doc::default();
+        let name = &attr.identifier;
+        if !name.is_empty() && *name != automatic_identifier(inlines) {
+            let quote = if name.contains(':') || name.starts_with('_') {
+                "`"
+            } else {
+                ""
+            };
+            whole.push(format!(".. _{quote}{name}{quote}:"));
+            whole.push(blankline());
+        }
+        let mark = match level {
+            1 => "=",
+            2 => "-",
+            3 => "~",
+            4 => "^",
+            5 => "'",
+            _ => " ",
+        };
+        let border = mark.repeat(title.offset());
+        cat![whole, title, cr(), border, blankline()]
+    }
+
+    fn code_block(&self, attr: &Attr, code: &str) -> Doc {
+        let has = |class: &str| attr.classes.iter().any(|candidate| candidate == class);
+        if self.literate && has("haskell") && has("literate") {
+            return cat![prefixed("> ", text(code)), blankline()];
+        }
+        let language = attr
+            .classes
+            .iter()
+            .find(|class| !PRESENTATION_CLASSES.contains(&class.as_str()));
+        let mut head = text("::");
+        if let Some(language) = language {
+            head = cat![blankline(), format!(".. code:: {language}")];
+            if has("numberLines") {
+                let start = attr
+                    .key_values
+                    .iter()
+                    .find(|(key, _)| key == "startFrom")
+                    .map(|(_, value)| format!(" {value}"))
+                    .unwrap_or_default();
+                head.push(cr());
+                head.push(format!("   :number-lines:{start}"));
+            }
+        }
+        cat![head, blankline(), nest(3, text(code)), blankline()]
+    }
+
+    fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
+        if attr.identifier.is_empty() && attr.classes == ["title"] {
+            return Doc::default();
+        }
+        let head = match attr.classes.first() {
+            Some(class) if ADMONITIONS.contains(&class.as_str()) => format!(".. {class}::"),
+            _ => {
+                let classes = attr
+                    .classes
+                    .iter()
+                    .filter(|class| *class != "container")
+                    .cloned()
+                    .collect::<Vec<_>>();
+                format!(".. container:: {}", classes.join(" "))
+                    .trim_end()
+                    .to_owned()
+            }
+        };
+        let mut contents = self.blocks(blocks, false);
+        if matches!(blocks.first(), Some(Block::BlockQuote(_))) {
+            contents = cat!["..", blankline(), contents];
+        }
+        let mut whole = cat![blankline(), head, cr()];
+        if !attr.identifier.is_empty() {
+            whole.push(format!("   :name: {}", attr.identifier));
+        }
+        cat![whole, blankline(), nest(3, contents), blankline()]
+    }
+
+    fn figure(
+        &mut self,
+        attr: &Attr,
+        caption: &folio_core::model::Caption,
+        content: &[Block],
+    ) -> Doc {
+        if let [Block::Plain(inlines) | Block::Para(inlines)] = content
+            && let [Inline::Image(image_attr, alt, target)] = inlines.as_slice()
+        {
+            let caption = self.blocks(&caption.long, false);
+            let alternative = self.inlines(alt);
+            let mut lines = vec![text(&target.url)];
+            if !attr.identifier.is_empty() {
+                lines.push(text(&format!("name: {}", attr.identifier)));
+            }
+            if !alternative.is_empty() {
+                lines.push(cat![":alt: ", alternative]);
+            } else if !target.title.is_empty() {
+                lines.push(text(&format!(":alt: {}", target.title)));
+            }
+            lines.push(attribute_options(image_attr, "figclass"));
+            return cat![
+                hang(3, ".. figure:: ", cat![vcat(lines), blankline(), caption]),
+                blankline(),
+            ];
+        }
+        let mut classes = vec!["float".to_owned()];
+        classes.extend(attr.classes.iter().cloned());
+        let attr = Attr {
+            classes,
+            ..attr.clone()
+        };
+        self.div(&attr, content)
+    }
+
+    fn table(&mut self, table: &Table) -> Doc {
+        let caption = self.blocks(&table.caption.long, false).chomp();
+        let simple = table.columns.len() > 1
+            && table.columns.iter().all(|column| column.width.is_none());
+        let contents = simple
+            .then(|| self.simple_table(table))
+            .filter(|contents| contents.offset() <= self.columns)
+            .unwrap_or_else(|| {
+                let options = GridOptions {
+                    columns: self.columns,
+                    unwrapped: self.options.wrap == WrapMode::None,
+                    alignment_marks: false,
+                };
+                grid_table(table, &options, &mut |blocks| self.blocks(blocks, false))
+            });
+        if caption.is_empty() {
+            return cat![blankline(), contents, blankline()];
+        }
+        cat![blankline(), ".. table:: ", caption, blankline(), nest(3, contents), blankline()]
+    }
+
+    fn simple_table(&mut self, table: &Table) -> Doc {
+        let mut rows: Vec<Vec<(Doc, usize)>> = Vec::new();
+        for row in all_rows(table) {
+            rows.push(
+                row.cells
+                    .iter()
+                    .map(|cell| {
+                        let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                        (self.blocks(&cell.blocks, false), span)
+                    })
+                    .collect(),
+            );
+        }
+        let mut widths = vec![0; table.columns.len()];
+        for row in &rows {
+            let mut column = 0;
+            for (contents, span) in row {
+                if let Some(size) = widths.get_mut(column) {
+                    *size = contents.offset().max(*size);
+                }
+                column += span;
+            }
+        }
+        let rule = widths
+            .iter()
+            .filter(|size| **size > 0)
+            .map(|size| "=".repeat(*size))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (head, body) = rows.split_at_mut(table.head.rows.len());
+        let mut whole = cat![rule.as_str(), cr()];
+        
+        for section in [&mut *head, &mut *body] {
+            // A row that starts with blanks would continue the rule above it.
+            if let Some((first, _)) = section.first_mut().and_then(|row| row.first_mut())
+                && first.is_empty()
+            {
+                *first = text("\\ ");
+            }
+        }
+        if !head.is_empty() {
+            whole.push(simple_rows(head, &widths));
+            whole.push(rule.as_str());
+            whole.push(cr());
+        }
+        whole.push(simple_rows(body, &widths));
+        whole.push(rule);
+        whole
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        self.written(&transform(inlines))
+    }
+
+    fn written(&mut self, inlines: &[Inline]) -> Doc {
+        let mut whole = Doc::default();
+        for inline in inlines {
+            whole.push(self.inline(inline));
+        }
+        whole
+    }
+
+    fn styled(&mut self, open: &str, inner: &[Inline], close: &str) -> Doc {
+        cat![open, self.written(inner), close]
+    }
+
+    fn inline(&mut self, inline: &Inline) -> Doc {
+        match inline {
+            Inline::Str(source) => {
+                let escaped = escape(source, self.smart);
+                text(&if self.smart {
+                    unsmart(&escaped)
+                } else {
+                    escaped
+                })
+            }
+            Inline::Space => space(),
+            Inline::SoftBreak => soft_break(self.options),
+            Inline::LineBreak => cr(),
+            Inline::Emph(inner) | Inline::Underline(inner) => self.styled("*", inner, "*"),
+            Inline::Strong(inner) => self.styled("**", inner, "**"),
+            Inline::Strikeout(inner) => self.styled("[STRIKEOUT:", inner, "]"),
+            Inline::Superscript(inner) => self.styled(":sup:`", inner, "`"),
+            Inline::Subscript(inner) => self.styled(":sub:`", inner, "`"),
+            Inline::SmallCaps(inner) | Inline::Cite(_, inner) => self.written(inner),
+            Inline::Span(attr, inner) => {
+                match attr.key_values.iter().find(|(key, _)| key == "role") {
+                    Some((_, role)) => self.styled(&format!(":{role}:`"), inner, "`"),
+                    None if is_highlight(attr) => self.styled(":mark:`", inner, "`"),
+                    None => self.written(inner),
+                }
+            }
+            Inline::Quoted(kind, inner) => {
+                let (open, close) = match (kind, self.smart) {
+                    (QuoteType::SingleQuote, true) => ("'", "'"),
+                    (QuoteType::DoubleQuote, true) => ("\"", "\""),
+                    (QuoteType::SingleQuote, false) => ("‘", "’"),
+                    (QuoteType::DoubleQuote, false) => ("“", "”"),
+                };
+                self.styled(open, inner, close)
+            }
+            Inline::Code(attr, code) => {
+                let role = attr.key_values.iter().find(|(key, _)| key == "role");
+                if let Some((_, role)) = role
+                    && attr.classes == ["interpreted-text"]
+                {
+                    return text(&format!(":{role}:`{code}`"));
+                }
+                let code = code.trim_matches(haskell_is_space);
+                text(&if code.contains('`') {
+                    format!(":literal:`{}`", escape(code, self.smart))
+                } else {
+                    format!("``{code}``")
+                })
+            }
+            Inline::Math(MathType::InlineMath, source) => text(&format!(":math:`{source}`")),
+            Inline::Math(MathType::DisplayMath, source) if source.contains('\n') => cat![
+                blankline(),
+                ".. math::",
+                blankline(),
+                nest(3, text(source)),
+                blankline(),
+            ],
+            Inline::Math(MathType::DisplayMath, source) => {
+                cat![blankline(), format!(".. math:: {source}"), blankline()]
+            }
+            Inline::RawInline(format, source) => match format.as_str() {
+                "rst" => text(source),
+                "latex" | "tex" => {
+                    self.raw_tex = true;
+                    text(&format!(":raw-latex:`{source}`"))
+                }
+                _ => Doc::default(),
+            },
+            Inline::Link(_, inner, target) => self.link(inner, target),
+            Inline::Image(attr, alt, target) => self.image(attr, alt, target, None),
+            Inline::Note(blocks) => {
+                self.notes.push(blocks.clone());
+                text(&format!(" [{}]_", self.notes.len()))
+            }
+        }
+    }
+
+    fn link(&mut self, inner: &[Inline], target: &Target) -> Doc {
+        if let [Inline::Str(label)] = inner
+            && is_uri(&target.url)
+            && (target.url == escape_uri(label)
+                || target.url == escape_uri(&format!("mailto:{label}")))
+        {
+            return text(target.url.strip_prefix("mailto:").unwrap_or(&target.url));
+        }
+        if let [Inline::Image(attr, alt, image)] = inner {
+            return self.image(attr, alt, image, Some(&target.url));
+        }
+        let label = self.written(trim_inlines(inner));
+        cat!["`", label, format!(" <{}>`__", target.url)]
+    }
+
+    fn image(&mut self, attr: &Attr, alt: &[Inline], target: &Target, link: Option<&str>) -> Doc {
+        let same = self.images.iter().any(|image| {
+            image.label == alt
+                && image.attr == *attr
+                && image.target == *target
+                && image.link.as_deref() == link
+        });
+        let mut label = alt.to_vec();
+        if !same {
+            if alt.is_empty()
+                || alt == [Inline::Str(String::new())]
+                || self.images.iter().any(|image| image.label == alt)
+            {
+                self.unnamed_images += 1;
+                label = vec![Inline::Str(format!("image{}", self.unnamed_images))];
+            }
+            self.images.push(Image {
+                label: label.clone(),
+                attr: attr.clone(),
+                target: target.clone(),
+                link: link.map(str::to_owned),
+            });
+        }
+        cat!["|", self.written(&label), "|"]
+    }
+}
+
+fn items_of(block: &Block) -> &[Vec<Block>] {
+    match block {
+        Block::BulletList(items) | Block::OrderedList(_, items) => items,
+        _ => &[],
+    }
+}
+
+fn items_doc(items: Vec<Doc>, tight: bool) -> Doc {
+    if tight { vcat(items) } else { vsep(items) }
+}
+
+/// Whether an indented block after this one starts a quotation by itself.
+fn closes_itself(block: &Block) -> bool {
+    matches!(
+        block,
+        Block::Plain(_)
+            | Block::Para(_)
+            | Block::Header(..)
+            | Block::LineBlock(_)
+            | Block::HorizontalRule
+    )
+}
+
+fn simple_rows(rows: &[Vec<(Doc, usize)>], widths: &[usize]) -> Doc {
+    let mut whole = Doc::default();
+    for cells in rows {
+        let mut rule = String::new();
+        let mut column = 0;
+        for (index, (contents, span)) in cells.iter().enumerate() {
+            let end = (column + span).min(widths.len());
+            if column == end {
+                break;
+            }
+            let size = widths[column..end].iter().sum::<usize>() + (end - column).saturating_sub(1);
+            if index > 0 {
+                whole.push(fill(" "));
+            }
+            if !rule.is_empty() && size > 0 {
+                rule.push(' ');
+            }
+            whole.push(rect(Justify::Left, widths[column], contents));
+            for covered in column + 1..end {
+                whole.push(fill(" "));
+                whole.push(rect(Justify::Left, widths[covered], &Doc::default()));
+            }
+            rule.push_str(&"-".repeat(size));
+            column = end;
+        }
+        whole.push(cr());
+        if cells.iter().any(|(_, span)| *span > 1) {
+            whole.push(rule);
+            whole.push(cr());
+        }
+    }
+    whole
+}
+
+/// Identifier, class and size options of an image directive.
+fn attribute_options(attr: &Attr, class_option: &str) -> Doc {
+    let mut lines = Vec::new();
+    if !attr.classes.is_empty() {
+        lines.push(text(&format!(":{class_option}: {}", attr.classes.join(" "))));
+    }
+    if !attr.identifier.is_empty() {
+        lines.push(text(&format!(":name: {}", attr.identifier)));
+    }
+    for name in ["width", "height"] {
+        if let Some((_, value)) = attr.key_values.iter().find(|(key, _)| key == name)
+            && let Some(size) = dimension(value)
+        {
+            lines.push(text(&format!(":{name}: {size}")));
+        }
+    }
+    vcat(lines)
+}
+
+/// A length as Pandoc prints it, or `None` when it is not a length.
+fn dimension(value: &str) -> Option<String> {
+    let digits = value
+        .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+        .unwrap_or(value.len());
+    let (number, unit) = value.split_at(digits);
+    let amount: f64 = number.parse().ok()?;
+    match unit {
+        "%" => Some(format!("{amount:?}%")),
+        "" | "px" => Some(format!("{}px", amount as i64)),
+        "cm" | "mm" | "in" | "inch" | "pt" | "pc" | "em" => {
+            let mut number = format!("{amount:.5}");
+            number.truncate(number.trim_end_matches('0').trim_end_matches('.').len());
+            Some(format!("{number}{}", if unit == "inch" { "in" } else { unit }))
+        }
+        _ => None,
+    }
+}
+
+fn is_marked(inline: &Inline) -> bool {
+    match inline {
+        Inline::Emph(_)
+        | Inline::Underline(_)
+        | Inline::Strong(_)
+        | Inline::SmallCaps(_)
+        | Inline::Strikeout(_)
+        | Inline::Superscript(_)
+        | Inline::Subscript(_)
+        | Inline::Link(..)
+        | Inline::Image(..)
+        | Inline::Code(..)
+        | Inline::Math(..) => true,
+        Inline::Span(attr, _) if is_highlight(attr) => false,
+        Inline::Cite(_, inner) | Inline::Span(_, inner) => inner.first().is_some_and(is_marked),
+        _ => false,
+    }
+}
+
+fn is_blank(inline: &Inline) -> bool {
+    matches!(
+        inline,
+        Inline::Space | Inline::SoftBreak | Inline::LineBreak
+    )
+}
+
+fn may_follow_markup(inline: &Inline) -> bool {
+    match inline {
+        Inline::Str(text) => text
+            .chars()
+            .next()
+            .is_some_and(|ch| haskell_is_space(ch) || "-.,:;!?\\/'\")]}>–—".contains(ch)),
+        other => is_blank(other),
+    }
+}
+
+fn may_precede_markup(inline: &Inline) -> bool {
+    match inline {
+        Inline::Str(text) => text
+            .chars()
+            .next_back()
+            .is_some_and(|ch| haskell_is_space(ch) || "-:/'\"<([{–—".contains(ch)),
+        other => is_blank(other),
+    }
+}
+
+/// Whether two texts put the markup between them in quotes or brackets,
+/// which stops the markup from being recognized.
+fn enclose(before: &Inline, after: &Inline) -> bool {
+    let (Inline::Str(before), Inline::Str(after)) = (before, after) else {
+        return false;
+    };
+    matches!(
+        (before.chars().next_back(), after.chars().next()),
+        (Some('\''), Some('\''))
+            | (Some('"'), Some('"'))
+            | (Some('<'), Some('>'))
+            | (Some('['), Some(']'))
+            | (Some('{'), Some('}'))
+    )
+}
+
+/// Put an escaped space wherever markup would touch other text.
+fn separate_markup(inlines: &mut Vec<Inline>) {
+    let mut result: Vec<Inline> = Vec::with_capacity(inlines.len());
+    let source = std::mem::take(inlines);
+    let mut enclosed = false;
+    for (index, inline) in source.iter().enumerate() {
+        result.push(inline.clone());
+        let Some(next) = source.get(index + 1) else {
+            break;
+        };
+        if std::mem::take(&mut enclosed) {
+            continue;
+        }
+        if is_marked(next)
+            && source
+                .get(index + 2)
+                .is_some_and(|after| enclose(inline, after))
+        {
+            enclosed = true;
+            continue;
+        }
+        if (is_marked(inline) && !may_follow_markup(next))
+            || (is_marked(next) && !may_precede_markup(inline))
+        {
+            result.push(Inline::RawInline("rst".into(), "\\ ".into()));
+        }
+    }
+    *inlines = result;
+}
+
+fn has_contents(inline: &Inline) -> bool {
+    match inline {
+        Inline::Str(text) => !text.is_empty(),
+        Inline::Link(_, inner, target) => !inner.is_empty() || !target.url.is_empty(),
+        Inline::Image(_, inner, target) => !inner.is_empty() || !target.url.is_empty(),
+        other => children(other).is_none_or(|inner| !inner.is_empty()),
+    }
+}
+
+/// Flatten nested markup, drop inlines that print nothing and separate the
+/// rest. Notes are transformed with the text that holds them, and once more
+/// when they are printed.
+fn transform(inlines: &[Inline]) -> Vec<Inline> {
+    let mut result = Vec::with_capacity(inlines.len());
+    let mut after_display_math = false;
+    for inline in inlines {
+        if after_display_math && *inline == Inline::Space {
+            continue;
+        }
+        after_display_math = matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        let mut inline = inline.clone();
+        if let Inline::Note(blocks) = &mut inline {
+            transform_blocks(blocks);
+        } else if let Some(inner) = children_mut(&mut inline) {
+            *inner = transform(inner);
+        }
+        for part in flatten(inline) {
+            result.extend(move_spaces_out(part).into_iter().filter(has_contents));
+        }
+    }
+    separate_markup(&mut result);
+    result
+}
+
+fn transform_blocks(blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                *inlines = transform(inlines);
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    *line = transform(line);
+                }
+            }
+            Block::BlockQuote(inner) | Block::Div(_, inner) => transform_blocks(inner),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    transform_blocks(item);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    *term = transform(term);
+                    for definition in definitions {
+                        transform_blocks(definition);
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                transform_blocks(&mut caption.long);
+                transform_blocks(content);
+            }
+            Block::Table(table) => {
+                transform_blocks(&mut table.caption.long);
+                let bodies = table
+                    .bodies
+                    .iter_mut()
+                    .flat_map(|body| body.intermediate_head.iter_mut().chain(&mut body.body_rows));
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(bodies)
+                    .chain(&mut table.foot.rows)
+                {
+                    for cell in &mut row.cells {
+                        transform_blocks(&mut cell.blocks);
+                    }
+                }
+            }
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+        }
+    }
+}
+
+fn is_highlight(attr: &Attr) -> bool {
+    attr.identifier.is_empty() && attr.classes == ["mark"] && attr.key_values.is_empty()
+}
+
+/// Markup must touch its contents, so spaces at its edges go outside it.
+fn move_spaces_out(mut inline: Inline) -> Vec<Inline> {
+    if !matches!(
+        inline,
+        Inline::Emph(_)
+            | Inline::Underline(_)
+            | Inline::Strong(_)
+            | Inline::Strikeout(_)
+            | Inline::Superscript(_)
+            | Inline::Subscript(_)
+            | Inline::SmallCaps(_)
+            | Inline::Link(..)
+            | Inline::Image(..)
+    ) {
+        return vec![inline];
+    }
+    let mut result = Vec::new();
+    let mut trailing = None;
+    if let Some(inner) = children_mut(&mut inline) {
+        let kept = trim_inlines(inner).to_vec();
+        if kept.len() < inner.len() {
+            result.extend(inner.first().filter(|first| **first == Inline::Space).cloned());
+            trailing = inner.last().filter(|last| **last == Inline::Space).cloned();
+        }
+        *inner = kept;
+    }
+    result.push(inline);
+    result.extend(trailing);
+    result
+}
+
+/// Split `outer` so that no markup is left inside markup: links and strong
+/// text inside it stand on their own, other nested styles are dropped.
+fn flatten(outer: Inline) -> Vec<Inline> {
+    let inner = match children(&outer) {
+        Some(inner) if !inner.is_empty() => inner.clone(),
+        _ => return vec![outer],
+    };
+    let plain_span = |inline: &Inline| matches!(inline, Inline::Span(attr, _) if attr.key_values.is_empty());
+    let with_children = |contents: Vec<Inline>| {
+        let mut copy = outer.clone();
+        if let Some(slot) = children_mut(&mut copy) {
+            *slot = contents;
+        }
+        copy
+    };
+    let mut result: Vec<Inline> = Vec::new();
+    let mut open: Vec<Inline> = Vec::new();
+    for part in inner {
+        let keep = matches!(outer, Inline::Quoted(..))
+            || matches!(part, Inline::Quoted(..))
+            || plain_span(&outer)
+            || plain_span(&part)
+            || matches!((&outer, &part), (Inline::Link(..), Inline::Image(..)));
+        let emerge = !keep
+            && (matches!(part, Inline::Link(..))
+                || matches!((&outer, &part), (Inline::Emph(_), Inline::Strong(_))));
+        if keep {
+            open.push(part);
+        } else if emerge {
+            if !open.is_empty() {
+                result.push(with_children(std::mem::take(&mut open)));
+            }
+            result.push(part);
+        } else {
+            match children(&part) {
+                Some(contents) => open.extend(contents.iter().cloned()),
+                None => open.push(part),
+            }
+        }
+    }
+    if !open.is_empty() {
+        result.push(with_children(open));
+    }
+    result
+}
+
+/// Whether inline markup may start after `before`.
+fn opens_after(before: Option<char>) -> bool {
+    before.is_none_or(|ch| {
+        haskell_is_space(ch) || "\"'(-/:<[{".contains(ch) || is_foreign_punctuation(ch)
+    })
+}
+
+/// Whether inline markup may end before `after`.
+fn closes_before(after: Option<char>) -> bool {
+    after.is_none_or(|ch| ch == ' ' || "!\"'),-.:;>?]}".contains(ch) || is_foreign_punctuation(ch))
+}
+
+/// Punctuation outside ASCII, told from symbols by its Unicode block.
+fn is_foreign_punctuation(ch: char) -> bool {
+    matches!(ch,
+        '\u{a1}' | '\u{a7}' | '\u{ab}' | '\u{b6}' | '\u{b7}' | '\u{bb}' | '\u{bf}'
+        | '\u{2010}'..='\u{2027}' | '\u{2030}'..='\u{205e}'
+        | '\u{3001}'..='\u{3003}' | '\u{3008}'..='\u{3011}' | '\u{3014}'..='\u{301f}'
+        | '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}' | '\u{ff3b}'..='\u{ff3d}'
+        | '\u{ff5b}'..='\u{ff65}') && ch != '\u{2044}' && ch != '\u{2052}' && ch != '\u{ff0b}'
+}
+
+fn escape(source: &str, smart: bool) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    for (index, &ch) in chars.iter().enumerate() {
+        let before = index.checked_sub(1).map(|index| chars[index]);
+        let after = chars.get(index + 1).copied();
+        let special = match ch {
+            '\\' => true,
+            '*' | '`' | '|' => opens_after(before) || closes_before(after),
+            '_' => {
+                opens_after(before)
+                    || after.is_none_or(|ch| !is_alpha_num(ch) && !haskell_is_space(ch))
+            }
+            '\'' | '"' => smart,
+            '-' => smart && after == Some('-'),
+            '.' => smart && after == Some('.') && chars.get(index + 2) == Some(&'.'),
+            _ => false,
+        };
+        if special {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Spell typographic characters the way a `smart` reader expects them.
+fn unsmart(source: &str) -> String {
+    source
+        .replace('\u{2019}', "'")
+        .replace('\u{2026}', "...")
+        .replace('\u{2013}', "--")
+        .replace('\u{2014}', "---")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_characters_that_could_delimit_markup_are_escaped() {
+        assert_eq!(escape("a_b a*b", false), "a_b a*b");
+        assert_eq!(escape("(*x*)_", false), "(\\*x\\*)\\_");
+    }
+
+    #[test]
+    fn markup_is_separated_from_adjacent_text() {
+        let mut inlines = vec![
+            Inline::Str("un".into()),
+            Inline::Emph(vec![Inline::Str("x".into())]),
+            Inline::Str(".".into()),
+        ];
+        separate_markup(&mut inlines);
+        assert_eq!(inlines[1], Inline::RawInline("rst".into(), "\\ ".into()));
+        assert_eq!(inlines.len(), 4);
+    }
+}
