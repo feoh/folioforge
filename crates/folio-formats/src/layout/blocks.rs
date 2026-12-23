@@ -5,11 +5,14 @@ use crate::registry::FormatOptions;
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{Block, Inline, ListAttributes, ListNumberStyle, Row, Table};
 
-/// Whether no item of the list starts with a paragraph.
+/// Whether no item of the list starts with a paragraph. An item that starts
+/// with another list is as tight as that list.
 pub(crate) fn is_tight_list(items: &[Vec<Block>]) -> bool {
-    items
-        .iter()
-        .all(|item| matches!(item.first(), None | Some(Block::Plain(_))))
+    items.iter().all(|item| match item.first() {
+        None | Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(inner) | Block::OrderedList(_, inner)) => is_tight_list(inner),
+        _ => false,
+    })
 }
 
 /// Whether the blocks end in text that does not close its own paragraph.
