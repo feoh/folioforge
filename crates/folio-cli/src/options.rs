@@ -870,17 +870,37 @@ fn choice<T: Copy>(name: &str, value: &str, choices: &[(&str, T)]) -> Result<T, 
         })
 }
 
-fn number<T: std::str::FromStr + PartialOrd>(
+fn number<T: TryFrom<i64> + PartialOrd>(
     name: &str,
     value: &str,
     range: impl std::ops::RangeBounds<T>,
     expected: &str,
 ) -> Result<T, Failure> {
-    value
-        .parse()
-        .ok()
+    integer(value)
+        .and_then(|number| T::try_from(number).ok())
         .filter(|number| range.contains(number))
         .ok_or_else(|| failure::option(format!("Argument of --{name} must be {expected}")))
+}
+
+/// An integer as Pandoc reads it: spaces around it and other bases are fine, a
+/// plus sign is not.
+fn integer(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(digits) => (-1, digits.trim_start()),
+        None => (1, text),
+    };
+    let (base, digits) = match digits.get(..2) {
+        Some("0x" | "0X") => (16, &digits[2..]),
+        Some("0o" | "0O") => (8, &digits[2..]),
+        Some("0b" | "0B") => (2, &digits[2..]),
+        _ => (10, digits),
+    };
+    if !digits.starts_with(|digit: char| digit.is_digit(base)) {
+        return None;
+    }
+    let magnitude = i64::from_str_radix(digits, base).ok()?;
+    Some(sign * magnitude)
 }
 
 impl Cli {
@@ -958,11 +978,11 @@ impl Cli {
             "citeproc" => self.citations.citeproc += 1,
             "natbib" => self.citations.method = Some(CiteMethod::Natbib),
             "biblatex" => self.citations.method = Some(CiteMethod::Biblatex),
-            "mathml" | "gladtex" => {
-                self.deprecated(name, &format!("--math-method={name}"));
+            "mathml" => {
+                self.deprecated(name, "--math-method=mathml");
                 self.math_method = Some(parse_math_method(name)?);
             }
-            "webtex" | "mathjax" | "katex" => {
+            "webtex" | "mathjax" | "katex" | "gladtex" => {
                 self.deprecated(name, &format!("--math-method={name}[:URL]"));
                 self.math_method = Some(parse_math_method(name)?);
             }
@@ -1022,15 +1042,14 @@ impl Cli {
             }
             "toc-depth" => self.toc_depth = Some(number(name, value, 1..=6, "a number 1-6")?),
             "number-offset" => {
-                self.number_offset = Some(
-                    value
-                        .split(',')
-                        .map(|part| part.trim().parse())
-                        .collect::<Result<_, _>>()
-                        .map_err(|_| {
-                            failure::option("could not parse argument of --number-offset")
-                        })?,
-                );
+                let offsets = if value.trim().is_empty() {
+                    Some(Vec::new())
+                } else {
+                    value.split(',').map(integer).collect()
+                };
+                self.number_offset = Some(offsets.ok_or_else(|| {
+                    failure::option("could not parse argument of --number-offset")
+                })?);
                 self.number_sections = true;
             }
             "top-level-division" => {
@@ -1045,7 +1064,9 @@ impl Cli {
                     ],
                 )?)
             }
-            "extract-media" => self.extract_media = Some(path()),
+            "extract-media" => {
+                self.extract_media = (!value.is_empty()).then(path);
+            }
             "resource-path" => {
                 // A later path is searched before an earlier one.
                 let mut paths = std::env::split_paths(value).collect::<Vec<_>>();
@@ -1075,7 +1096,7 @@ impl Cli {
             "eol" => {
                 self.line_ending = choice(
                     name,
-                    value,
+                    &value.to_ascii_lowercase(),
                     &[
                         ("crlf", LineEnding::CrLf),
                         ("lf", LineEnding::Lf),
@@ -1408,7 +1429,8 @@ mod tests {
             "--split-level=0",
             "--base-header-level=0",
             "--number-offset=1,x",
-            "--number-offset=",
+            "--number-offset=+1",
+            "--columns=+5",
             "--math-method=nonesuch",
             "--ipynb-output=nonesuch",
             "--email-obfuscation=rot13",

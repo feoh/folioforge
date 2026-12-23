@@ -1,0 +1,274 @@
+[
+ {
+  "id": "options-values-columns-spaced",
+  "reader": "json",
+  "writer": "plain",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--columns= 30"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-columns-hexadecimal",
+  "reader": "json",
+  "writer": "plain",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--columns=0x14"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-columns-plus-sign",
+  "reader": "json",
+  "writer": "plain",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--columns=+30"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values"
+  ],
+  "expected_exit": 6,
+  "expected_errors": [
+   "Argument of --columns must be a number greater than 0"
+  ],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-number-offset-empty",
+  "reader": "json",
+  "writer": "html",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--number-offset="
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values",
+   "section-numbering"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-number-offset-hexadecimal",
+  "reader": "json",
+  "writer": "html",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--number-offset=0x3"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values",
+   "section-numbering"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-eol-uppercase",
+  "reader": "json",
+  "writer": "html",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--eol=CRLF"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-gladtex-warning",
+  "reader": "json",
+  "writer": "html",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--gladtex"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": [
+   "Use --math-method=gladtex[:URL] instead."
+  ]
+ },
+ {
+  "id": "options-values-defaults-long-names",
+  "reader": "json",
+  "writer": "markdown",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--standalone",
+   "--defaults=defaults-long-names.yaml"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values",
+   "defaults-file"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-defaults-long-division",
+  "reader": "json",
+  "writer": "latex",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": [
+   "--standalone",
+   "--defaults=defaults-long-division.yaml"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "option-values",
+   "defaults-file"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-latex-natbib",
+  "reader": "json",
+  "writer": "latex",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": [
+   "--standalone",
+   "--natbib"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "citation-methods"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-latex-biblatex",
+  "reader": "json",
+  "writer": "latex",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": [
+   "--standalone",
+   "--biblatex"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "citation-methods"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-beamer-natbib",
+  "reader": "json",
+  "writer": "beamer",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": [
+   "--standalone",
+   "--natbib"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "citation-methods"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-beamer-biblatex",
+  "reader": "json",
+  "writer": "beamer",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": [
+   "--standalone",
+   "--biblatex"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "citation-methods"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-abbreviations-off",
+  "reader": "json",
+  "writer": "html",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": [
+   "--citeproc",
+   "--csl=harbour-short.csl"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "citation-abbreviations"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-abbreviations-on",
+  "reader": "json",
+  "writer": "html",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": [
+   "--citeproc",
+   "--csl=harbour-short.csl",
+   "--citation-abbreviations=harbour-abbreviations.json"
+  ],
+  "compare_as": "text",
+  "feature_ids": [
+   "citation-abbreviations"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": []
+ }
+]
