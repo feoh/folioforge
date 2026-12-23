@@ -6,7 +6,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/empty.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/empty.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "empty-input"],
+    "feature_ids": [
+      "rst-reader",
+      "empty-input"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +21,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/minimal.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/minimal.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "minimal-document"],
+    "feature_ids": [
+      "rst-reader",
+      "minimal-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +36,17 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/targets.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/targets.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "named-targets", "anonymous-targets", "embedded-uris", "indirect-targets", "implicit-section-targets", "anchors", "inline-targets", "unresolved-reference"],
+    "feature_ids": [
+      "rst-reader",
+      "named-targets",
+      "anonymous-targets",
+      "embedded-uris",
+      "indirect-targets",
+      "implicit-section-targets",
+      "anchors",
+      "inline-targets",
+      "unresolved-reference"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +58,21 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/directives.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/directives.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "nested-directive", "admonitions", "code-block", "container", "topic", "sidebar", "image", "figure", "raw", "math", "class", "unknown-directive"],
+    "feature_ids": [
+      "rst-reader",
+      "nested-directive",
+      "admonitions",
+      "code-block",
+      "container",
+      "topic",
+      "sidebar",
+      "image",
+      "figure",
+      "raw",
+      "math",
+      "class",
+      "unknown-directive"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +84,16 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/substitutions.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/substitutions.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "substitution", "replace", "image-substitution", "unicode-substitution", "linked-substitution", "undefined-substitution", "nested-definition"],
+    "feature_ids": [
+      "rst-reader",
+      "substitution",
+      "replace",
+      "image-substitution",
+      "unicode-substitution",
+      "linked-substitution",
+      "undefined-substitution",
+      "nested-definition"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -66,7 +105,15 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/footnotes.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/footnotes.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "footnote", "auto-numbered-footnote", "labelled-footnote", "symbol-footnote", "citation", "unresolved-note-placeholders"],
+    "feature_ids": [
+      "rst-reader",
+      "footnote",
+      "auto-numbered-footnote",
+      "labelled-footnote",
+      "symbol-footnote",
+      "citation",
+      "unresolved-note-placeholders"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -78,7 +125,14 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/headings.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/headings.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "wide-character-heading", "overline-heading", "header-levels", "duplicate-identifiers", "short-underline"],
+    "feature_ids": [
+      "rst-reader",
+      "wide-character-heading",
+      "overline-heading",
+      "header-levels",
+      "duplicate-identifiers",
+      "short-underline"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -90,7 +144,14 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/lists.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/lists.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "list-continuation-indentation", "nested-lists", "enumerated-lists", "definition-lists", "loose-and-tight-lists"],
+    "feature_ids": [
+      "rst-reader",
+      "list-continuation-indentation",
+      "nested-lists",
+      "enumerated-lists",
+      "definition-lists",
+      "loose-and-tight-lists"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -102,7 +163,12 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/tables.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/tables.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "simple-tables", "grid-tables", "table-spans"],
+    "feature_ids": [
+      "rst-reader",
+      "simple-tables",
+      "grid-tables",
+      "table-spans"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -114,7 +180,14 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/inline.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/inline.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "inline-markup", "roles", "escapes", "autolinks", "markup-boundaries"],
+    "feature_ids": [
+      "rst-reader",
+      "inline-markup",
+      "roles",
+      "escapes",
+      "autolinks",
+      "markup-boundaries"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -126,7 +199,16 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/blocks.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/blocks.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "literal-blocks", "quoted-literal-blocks", "line-blocks", "block-quotes", "transitions", "comments", "field-lists"],
+    "feature_ids": [
+      "rst-reader",
+      "literal-blocks",
+      "quoted-literal-blocks",
+      "line-blocks",
+      "block-quotes",
+      "transitions",
+      "comments",
+      "field-lists"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -138,7 +220,13 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/truncated.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/truncated.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "truncated-input-recovery", "unclosed-markup", "malformed-grid-table", "unterminated-simple-table"],
+    "feature_ids": [
+      "rst-reader",
+      "truncated-input-recovery",
+      "unclosed-markup",
+      "malformed-grid-table",
+      "unterminated-simple-table"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -150,7 +238,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/east-asian.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/east-asian.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "east-asian-line-breaks-off"],
+    "feature_ids": [
+      "rst-reader",
+      "east-asian-line-breaks-off"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -162,7 +253,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/east-asian.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/east-asian-on.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "east-asian-line-breaks-on"],
+    "feature_ids": [
+      "rst-reader",
+      "east-asian-line-breaks-on"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -174,7 +268,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/identifiers.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/identifiers.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "auto-identifiers-on"],
+    "feature_ids": [
+      "rst-reader",
+      "auto-identifiers-on"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -186,7 +283,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/identifiers.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/identifiers-off.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "auto-identifiers-off"],
+    "feature_ids": [
+      "rst-reader",
+      "auto-identifiers-off"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -198,7 +298,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/identifiers.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/identifiers-gfm.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "gfm-auto-identifiers"],
+    "feature_ids": [
+      "rst-reader",
+      "gfm-auto-identifiers"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -210,7 +313,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/identifiers.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/identifiers-ascii.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "ascii-identifiers"],
+    "feature_ids": [
+      "rst-reader",
+      "ascii-identifiers"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -222,8 +328,14 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/targets.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/targets.standalone.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "standalone-title", "header-promotion"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "rst-reader",
+      "standalone-title",
+      "header-promotion"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -235,8 +347,20 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/ordinary.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/ordinary.standalone.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "ordinary-document", "title-subtitle", "docinfo-metadata", "option-lists", "code-block", "simple-tables", "footnote", "substitution"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "rst-reader",
+      "ordinary-document",
+      "title-subtitle",
+      "docinfo-metadata",
+      "option-lists",
+      "code-block",
+      "simple-tables",
+      "footnote",
+      "substitution"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -248,7 +372,10 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/embedded-image.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/embedded-image.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "embedded-media-reference"],
+    "feature_ids": [
+      "rst-reader",
+      "embedded-media-reference"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -260,7 +387,12 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/tabs.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/tabs-default.expected.json",
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "default-width", "rst-literal-block"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "default-width",
+      "rst-literal-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -271,9 +403,16 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/rst/reader/tabs.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/tabs-width-8.expected.json",
-    "writer_options": ["--tab-stop=8"],
+    "writer_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "custom-width", "rst-literal-block"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "custom-width",
+      "rst-literal-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -284,9 +423,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/rst/reader/tabs.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/tabs-preserve.expected.json",
-    "writer_options": ["--preserve-tabs"],
+    "writer_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "preserve-tabs", "rst-literal-block"],
+    "feature_ids": [
+      "conversion-options",
+      "preserve-tabs",
+      "rst-literal-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -298,7 +443,12 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/include-tabs/index.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/include-tabs.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "include", "tab-normalization", "default-tab-stop"],
+    "feature_ids": [
+      "rst-reader",
+      "include",
+      "tab-normalization",
+      "default-tab-stop"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -309,9 +459,16 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/rst/reader/include-tabs/index.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/include-tabs.expected.json",
-    "writer_options": ["--tab-stop=8"],
+    "writer_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "include", "tab-normalization", "tab-stop"],
+    "feature_ids": [
+      "rst-reader",
+      "include",
+      "tab-normalization",
+      "tab-stop"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -322,9 +479,16 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/rst/reader/include-tabs/index.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/include-tabs.expected.json",
-    "writer_options": ["--preserve-tabs"],
+    "writer_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "include", "tab-normalization", "preserve-tabs"],
+    "feature_ids": [
+      "rst-reader",
+      "include",
+      "tab-normalization",
+      "preserve-tabs"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -336,7 +500,41 @@
     "input": "crates/folio-formats/tests/compat/rst/reader/interpreted-suffix.rst",
     "json_document": "crates/folio-formats/tests/compat/rst/reader/interpreted-suffix.expected.json",
     "compare_as": "json",
-    "feature_ids": ["rst-reader", "interpreted-text", "suffix-role"],
+    "feature_ids": [
+      "rst-reader",
+      "interpreted-text",
+      "suffix-role"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-rst-stepped-quotation-rst",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/rst-stepped-quotation.rst",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/rst-stepped-quotation.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "nested-quotation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-rst-table-directive-rst",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/rst-table-directive.rst",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/rst-table-directive.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "table-directive"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

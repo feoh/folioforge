@@ -643,7 +643,8 @@ impl State {
             .iter()
             .position(|line| line.trim().eq_ignore_ascii_case(&closing));
         let Some(end) = end else {
-            self.paragraph(&lines[..1], out);
+            self.flush(out);
+            out.push(Block::RawBlock("org".into(), lines[0].trim().to_owned()));
             return Ok(1);
         };
         let dedented = dedent(&lines[1..end]);
@@ -787,11 +788,14 @@ impl State {
             loose |= trailing > 0 && more && !text.is_empty();
             let mut contents = self.blocks(&body[..kept])?;
             loose |= contents.iter().skip(1).any(|block| !is_list(block))
-                || body[..kept].windows(2).any(|pair| {
-                    pair[0].trim().is_empty()
-                        && !pair[1].trim().is_empty()
-                        && !pair[1].starts_with(' ')
-                });
+                || body[..kept]
+                    .windows(2)
+                    .skip(usize::from(text.is_empty()))
+                    .any(|pair| {
+                        pair[0].trim().is_empty()
+                            && !pair[1].trim().is_empty()
+                            && !pair[1].starts_with(' ')
+                    });
             if !definitions && !term.is_empty() {
                 match contents.first_mut() {
                     Some(Block::Para(inlines)) => {

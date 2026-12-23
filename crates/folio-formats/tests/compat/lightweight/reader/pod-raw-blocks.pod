@@ -1,0 +1,34 @@
+=begin html
+
+<b>
+
+x
+
+=end html
+
+=for html <i>
+more
+
+=for comment hid
+
+=begin foo
+
+raw
+
+=end foo
+
+=begin latex
+
+\x
+
+=end latex
+
+=for html
+
+y
+
+=begin comment
+
+z
+
+=end comment

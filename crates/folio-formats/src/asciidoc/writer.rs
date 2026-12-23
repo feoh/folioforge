@@ -700,7 +700,7 @@ fn is_boundary(inline: &Inline, edge: Edge) -> bool {
             Edge::Start => text.chars().next(),
             Edge::End => text.chars().next_back(),
         }
-        .is_some_and(is_punctuation),
+        .is_some_and(|ch| ch.is_whitespace() || is_punctuation(ch)),
         Inline::Link(..) | Inline::Image(..) | Inline::Quoted(..) | Inline::Strikeout(_) => {
             edge == Edge::End
         }

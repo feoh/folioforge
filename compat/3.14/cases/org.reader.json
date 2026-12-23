@@ -6,7 +6,12 @@
     "input": "crates/folio-formats/tests/compat/org/reader/tabs.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/tabs-default.expected.json",
     "compare_as": "json",
-    "feature_ids": ["org-reader", "conversion-options", "tab-stop", "default-width"],
+    "feature_ids": [
+      "org-reader",
+      "conversion-options",
+      "tab-stop",
+      "default-width"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -17,9 +22,16 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/org/reader/tabs.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/tabs-stop-2.expected.json",
-    "writer_options": ["--tab-stop=2"],
+    "writer_options": [
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["org-reader", "conversion-options", "tab-stop", "narrow-width"],
+    "feature_ids": [
+      "org-reader",
+      "conversion-options",
+      "tab-stop",
+      "narrow-width"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,9 +42,16 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/org/reader/tabs.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/tabs-stop-8.expected.json",
-    "writer_options": ["--tab-stop=8"],
+    "writer_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["org-reader", "conversion-options", "tab-stop", "wide-width"],
+    "feature_ids": [
+      "org-reader",
+      "conversion-options",
+      "tab-stop",
+      "wide-width"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -43,9 +62,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/org/reader/tabs.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/tabs-preserve.expected.json",
-    "writer_options": ["--preserve-tabs"],
+    "writer_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["org-reader", "conversion-options", "preserve-tabs"],
+    "feature_ids": [
+      "org-reader",
+      "conversion-options",
+      "preserve-tabs"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -57,7 +82,17 @@
     "input": "crates/folio-formats/tests/compat/org/reader/field-guide.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/field-guide.expected.json",
     "compare_as": "json",
-    "feature_ids": ["org-reader", "metadata-keywords", "todo-headlines", "headline-properties", "headline-tags", "links", "source-blocks", "tables", "footnotes"],
+    "feature_ids": [
+      "org-reader",
+      "metadata-keywords",
+      "todo-headlines",
+      "headline-properties",
+      "headline-tags",
+      "links",
+      "source-blocks",
+      "tables",
+      "footnotes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -69,7 +104,10 @@
     "input": "crates/folio-formats/tests/compat/org/reader/minimal.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/minimal.expected.json",
     "compare_as": "json",
-    "feature_ids": ["org-reader", "minimal-document"],
+    "feature_ids": [
+      "org-reader",
+      "minimal-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -81,7 +119,10 @@
     "input": "crates/folio-formats/tests/compat/org/reader/empty.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/empty.expected.json",
     "compare_as": "json",
-    "feature_ids": ["org-reader", "empty-document"],
+    "feature_ids": [
+      "org-reader",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -93,7 +134,10 @@
     "input": "crates/folio-formats/tests/compat/org/reader/truncated.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/truncated.expected.json",
     "compare_as": "json",
-    "feature_ids": ["org-reader", "unterminated-source-block-recovery"],
+    "feature_ids": [
+      "org-reader",
+      "unterminated-source-block-recovery"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -105,7 +149,12 @@
     "input": "crates/folio-formats/tests/compat/org/reader/extensions.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/extensions.expected.json",
     "compare_as": "json",
-    "feature_ids": ["org-reader", "special-strings-default", "task-lists-default", "smart-quotes-default-off"],
+    "feature_ids": [
+      "org-reader",
+      "special-strings-default",
+      "task-lists-default",
+      "smart-quotes-default-off"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -117,7 +166,130 @@
     "input": "crates/folio-formats/tests/compat/org/reader/extensions.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/extensions.smart_quotes.expected.json",
     "compare_as": "json",
-    "feature_ids": ["org-reader", "smart-quotes-extension"],
+    "feature_ids": [
+      "org-reader",
+      "smart-quotes-extension"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-markup-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-markup.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-markup.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "markup"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-nested-lists-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-nested-lists.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-nested-lists.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "nested-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-mixed-lists-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-mixed-lists.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-mixed-lists.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "mixed-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-definitions-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-definitions.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-definitions.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-task-lists-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-task-lists.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-task-lists.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "task-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-fixed-width-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-fixed-width.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-fixed-width.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "fixed-width"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-rules-and-keywords-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-rules-and-keywords.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-rules-and-keywords.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "rules-and-keywords"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-smart-settings-org",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-smart-settings.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-smart-settings.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "smart-settings"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

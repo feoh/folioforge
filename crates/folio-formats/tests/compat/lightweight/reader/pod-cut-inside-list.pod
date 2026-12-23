@@ -1,0 +1,23 @@
+=over
+
+=item *
+
+  code
+
+=for html x
+
+=begin html
+
+y
+
+=end html
+
+=cut
+
+zz
+
+=pod
+
+p
+
+=back

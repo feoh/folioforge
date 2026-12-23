@@ -6,7 +6,14 @@
     "input": "crates/folio-formats/tests/compat/t2t/writer/probe.json",
     "json_document": "crates/folio-formats/tests/compat/t2t/writer/probe.json",
     "compare_as": "text",
-    "feature_ids": ["t2t-writer", "nested-list", "verbatim", "links", "tables", "inline-marks"],
+    "feature_ids": [
+      "t2t-writer",
+      "nested-list",
+      "verbatim",
+      "links",
+      "tables",
+      "inline-marks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +25,12 @@
     "input": "crates/folio-formats/tests/compat/t2t/writer/lossy.json",
     "json_document": "crates/folio-formats/tests/compat/t2t/writer/lossy.json",
     "compare_as": "text",
-    "feature_ids": ["t2t-writer", "literal-markers", "raw-block-verbatim-fallback", "lossy-unsupported-ast"],
+    "feature_ids": [
+      "t2t-writer",
+      "literal-markers",
+      "raw-block-verbatim-fallback",
+      "lossy-unsupported-ast"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,8 +42,74 @@
     "input": "crates/folio-formats/tests/compat/t2t/writer/probe.json",
     "json_document": "crates/folio-formats/tests/compat/t2t/writer/probe.json",
     "compare_as": "text",
-    "feature_ids": ["t2t-writer", "standalone", "three-line-header"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "t2t-writer",
+      "standalone",
+      "three-line-header"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-writer-lightweight-inlines",
+    "reader": "json",
+    "writer": "t2t",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "t2t-writer",
+      "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-writer-lightweight-blocks",
+    "reader": "json",
+    "writer": "t2t",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "t2t-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-writer-lightweight-lists",
+    "reader": "json",
+    "writer": "t2t",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "t2t-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-writer-lightweight-tables",
+    "reader": "json",
+    "writer": "t2t",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "t2t-writer",
+      "tables"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

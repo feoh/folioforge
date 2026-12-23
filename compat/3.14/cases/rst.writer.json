@@ -6,7 +6,16 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/independent-probe.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/independent-probe.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "anonymous-and-named-targets", "nested-directives", "substitutions", "footnotes", "wide-character-heading", "list-continuation-indentation", "raw-directive"],
+    "feature_ids": [
+      "rst-writer",
+      "anonymous-and-named-targets",
+      "nested-directives",
+      "substitutions",
+      "footnotes",
+      "wide-character-heading",
+      "list-continuation-indentation",
+      "raw-directive"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +27,14 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/field-guide.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/field-guide.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "ordinary-real-world-fixture", "headings", "links", "list", "literal-block"],
+    "feature_ids": [
+      "rst-writer",
+      "ordinary-real-world-fixture",
+      "headings",
+      "links",
+      "list",
+      "literal-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +46,12 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/language-code-block.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/language-code-block.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "language-code-block", "code-directive", "multiline-code-block"],
+    "feature_ids": [
+      "rst-writer",
+      "language-code-block",
+      "code-directive",
+      "multiline-code-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +63,10 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "empty-document"],
+    "feature_ids": [
+      "rst-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +78,10 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "minimal-paragraph"],
+    "feature_ids": [
+      "rst-writer",
+      "minimal-paragraph"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -66,7 +93,11 @@
     "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
     "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "simple-table", "column-widths"],
+    "feature_ids": [
+      "rst-writer",
+      "simple-table",
+      "column-widths"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -78,7 +109,11 @@
     "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-multiline-table.json",
     "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-multiline-table.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "multiline-table", "table-caption"],
+    "feature_ids": [
+      "rst-writer",
+      "multiline-table",
+      "table-caption"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -90,7 +125,11 @@
     "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-nested-multiline-table.json",
     "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-nested-multiline-table.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "nested-table", "list-table-indentation"],
+    "feature_ids": [
+      "rst-writer",
+      "nested-table",
+      "list-table-indentation"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -102,7 +141,11 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/proportional-columns.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/proportional-columns.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "grid-table", "proportional-column-widths"],
+    "feature_ids": [
+      "rst-writer",
+      "grid-table",
+      "proportional-column-widths"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -114,7 +157,11 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/horizontal-column-span.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/horizontal-column-span.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "grid-table", "column-spans"],
+    "feature_ids": [
+      "rst-writer",
+      "grid-table",
+      "column-spans"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -126,7 +173,12 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/column-span-widths.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/column-span-widths.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "grid-table", "column-spans", "span-aware-column-widths"],
+    "feature_ids": [
+      "rst-writer",
+      "grid-table",
+      "column-spans",
+      "span-aware-column-widths"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -138,7 +190,12 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/code-block-cell.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/code-block-cell.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "grid-table", "code-block-cell", "literal-block"],
+    "feature_ids": [
+      "rst-writer",
+      "grid-table",
+      "code-block-cell",
+      "literal-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -150,7 +207,72 @@
     "input": "crates/folio-formats/tests/compat/rst/writer/multiline-block-quote.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/multiline-block-quote.json",
     "compare_as": "text",
-    "feature_ids": ["rst-writer", "block-quote", "literal-block", "multiline-code-block"],
+    "feature_ids": [
+      "rst-writer",
+      "block-quote",
+      "literal-block",
+      "multiline-code-block"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-lightweight-inlines",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-lightweight-blocks",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-lightweight-lists",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-lightweight-tables",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "tables"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

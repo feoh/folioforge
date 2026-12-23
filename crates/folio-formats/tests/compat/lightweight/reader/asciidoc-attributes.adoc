@@ -1,0 +1,27 @@
+== Tide-pool notes
+
+== Tide pool
+
+== Tide pool
+
+[.old]#x# and #marked#
+
+[cols="<1,>2",options="header"]
+|===
+|Pool |Count
+|Low |3
+|===
+
+.Pool
+image::https://example.org/pool.png[A pool,width=120]
+
+[quote,Mara Quill,Notes]
+____
+Leave it.
+____
+
+TIP: Bring a lamp.
+
+[loweralpha, start=3]
+. c
+. d

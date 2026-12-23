@@ -3,6 +3,9 @@
 use crate::layout::{Doc, Justify, cat, cr, fill, rect, text};
 use folio_core::model::{Alignment, Block, Row, Table};
 
+/// Limit on the width a document can give a column, in lines.
+const MAX_SHARE: f64 = 8.0;
+
 pub struct GridOptions {
     pub columns: usize,
     /// Keep every cell on as few lines as its contents allow.
@@ -181,7 +184,7 @@ impl Lattice {
     fn widths(&self, table: &Table, options: &GridOptions) -> Vec<usize> {
         let count = table.columns.len();
         let official = |share: f64| {
-            ((share.clamp(0.0, 1e6) * options.columns as f64) as usize).saturating_sub(3)
+            ((share.clamp(0.0, MAX_SHARE) * options.columns as f64) as usize).saturating_sub(3)
         };
         let mut minimum = vec![1; count];
         let mut full = vec![1; count];

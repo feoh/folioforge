@@ -1,0 +1,69 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "RawBlock",
+   "c": [
+    "html",
+    "<b>\n\nx\n\n"
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "html",
+    " <i>\nmore\n"
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "comment",
+    " hid\n"
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "foo",
+    "raw\n\n"
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "latex",
+    "\\x\n\n"
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "html",
+    "\n"
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "y"
+    }
+   ]
+  },
+  {
+   "t": "RawBlock",
+   "c": [
+    "comment",
+    "z\n\n"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,3 @@
+=pod
+
+L<perl> L<text|perl> L</sec> L<text|/sec> L<perl/"sec x"> L<http://a.b> L<t B<b>|http://a.b/c>

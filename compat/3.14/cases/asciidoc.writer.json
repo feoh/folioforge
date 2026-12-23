@@ -6,7 +6,13 @@
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/ordinary-field-guide.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/ordinary-field-guide.json",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "ordinary-fixture", "cross-reference", "table", "source-block"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "ordinary-fixture",
+      "cross-reference",
+      "table",
+      "source-block"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -17,9 +23,15 @@
     "writer": "asciidoc",
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/standalone-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/standalone-probe.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "standalone", "metadata"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "standalone",
+      "metadata"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,9 +42,24 @@
     "writer": "asciidoc",
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/custom-template-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/custom-template-probe.json",
-    "writer_options": ["--standalone", "--template", "custom-asciidoc.template", "-V", "series=Field Guide", "-B", "custom-before.asciidoc", "-A", "custom-after.asciidoc"],
+    "writer_options": [
+      "--standalone",
+      "--template",
+      "custom-asciidoc.template",
+      "-V",
+      "series=Field Guide",
+      "-B",
+      "custom-before.asciidoc",
+      "-A",
+      "custom-after.asciidoc"
+    ],
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "custom-template", "template-variable", "before-after-includes"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "custom-template",
+      "template-variable",
+      "before-after-includes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -44,7 +71,10 @@
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "empty-fragment"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "empty-fragment"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -56,7 +86,11 @@
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/multiblock-footnote-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/multiblock-footnote-probe.json",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "lossy-fallback", "multiblock-footnote"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "lossy-fallback",
+      "multiblock-footnote"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -68,7 +102,11 @@
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/raw-include-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/raw-include-probe.json",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "raw-block", "include-is-not-resolved"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "raw-block",
+      "include-is-not-resolved"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -80,7 +118,10 @@
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "modern-legacy-code-span"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "modern-legacy-code-span"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -93,7 +134,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc-auto_identifiers",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "auto-identifiers-disabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "auto-identifiers-disabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -106,7 +150,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc+ascii_identifiers",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "ascii-identifiers-enabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "ascii-identifiers-enabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -119,7 +166,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc-ascii_identifiers",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "ascii-identifiers-disabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "ascii-identifiers-disabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -132,7 +182,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc+auto_identifiers",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "auto-identifiers-enabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "auto-identifiers-enabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -145,7 +198,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc+east_asian_line_breaks",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "east-asian-line-breaks-enabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "east-asian-line-breaks-enabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -158,7 +214,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc-east_asian_line_breaks",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "east-asian-line-breaks-disabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "east-asian-line-breaks-disabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -171,7 +230,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc+gfm_auto_identifiers",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "gfm-auto-identifiers-enabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "gfm-auto-identifiers-enabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -184,7 +246,10 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/partial-probe.json",
     "writer_spec": "asciidoc-gfm_auto_identifiers",
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "gfm-auto-identifiers-disabled"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "gfm-auto-identifiers-disabled"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -195,9 +260,14 @@
     "writer": "asciidoc",
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/wrap-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/wrap-probe.json",
-    "writer_options": ["--wrap=none"],
+    "writer_options": [
+      "--wrap=none"
+    ],
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "wrap-none"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "wrap-none"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -208,9 +278,14 @@
     "writer": "asciidoc",
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/wrap-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/wrap-probe.json",
-    "writer_options": ["--wrap=preserve"],
+    "writer_options": [
+      "--wrap=preserve"
+    ],
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "wrap-preserve"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "wrap-preserve"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -221,9 +296,75 @@
     "writer": "asciidoc",
     "input": "crates/folio-formats/tests/compat/asciidoc/writer/wrap-probe.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/wrap-probe.json",
-    "writer_options": ["--columns=28"],
+    "writer_options": [
+      "--columns=28"
+    ],
     "compare_as": "text",
-    "feature_ids": ["asciidoc-writer", "wrap-auto", "columns"],
+    "feature_ids": [
+      "asciidoc-writer",
+      "wrap-auto",
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-writer-lightweight-inlines",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc-writer",
+      "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-writer-lightweight-blocks",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-writer-lightweight-lists",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-writer-lightweight-tables",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc-writer",
+      "tables"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

@@ -97,19 +97,15 @@ fn reader_resolves_local_images_through_the_conversion_context() {
 fn reader_rejects_extensions_it_does_not_implement() {
     let options = FormatOptions {
         extensions: vec![ExtensionOverride {
-            name: "citations".to_owned(),
+            name: "raw_tex".to_owned(),
             enabled: true,
         }],
         ..FormatOptions::default()
     };
     let error = OrgReader
         .read(b"A note.", &options, &mut context())
-        .expect_err("unimplemented citations extension must not be ignored");
-    assert!(
-        error
-            .message
-            .contains("unsupported extension \"citations\"")
-    );
+        .expect_err("an unknown extension must not be ignored");
+    assert!(error.message.contains("unsupported extension \"raw_tex\""));
 }
 
 #[test]

@@ -1,0 +1,42 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [],
+     []
+    ],
+    "  verb\n    im B<x>\n    tab\n\n  two\n"
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "z"
+    }
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [],
+     []
+    ],
+    " one\nnot\n"
+   ]
+  }
+ ]
+}

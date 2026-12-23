@@ -1,0 +1,91 @@
+=over
+
+=item * a
+
+para
+
+=item * b
+
+=back
+
+=over 4
+
+=item 1. x
+
+=item 2. y
+
+=item 3
+
+z
+
+=back
+
+=over 4
+
+=item 1
+
+x
+
+=item 2.
+
+y
+
+=back
+
+=over 4
+
+=item 2.
+
+x
+
+=back
+
+=over 4
+
+=item 1.
+
+x
+
+=item 3.
+
+y
+
+=back
+
+=over
+
+=item term
+
+def
+
+=item B<t2> x
+
+=item t3
+
+def3
+
+  code
+
+=back
+
+=over 2
+
+quoted
+
+=over
+
+nested
+
+=back
+
+=back
+
+=over
+
+=item *
+
+a
+
+=item b
+
+=back

@@ -743,6 +743,6 @@ mod tests {
         MuseWriter
             .write(&document, &options, &mut context, &mut classic)
             .unwrap();
-        assert_eq!(classic.main, b"*underlined*\n");
+        assert_eq!(classic.main, b"<em>underlined</em>\n");
     }
 }

@@ -6,7 +6,14 @@
     "input": "crates/folio-formats/tests/compat/haddock/writer/independent-probe.json",
     "json_document": "crates/folio-formats/tests/compat/haddock/writer/independent-probe.json",
     "compare_as": "text",
-    "feature_ids": ["haddock-writer", "qualified-identifier-link", "module-link", "bird-track-code", "description-list", "escaped-markup"],
+    "feature_ids": [
+      "haddock-writer",
+      "qualified-identifier-link",
+      "module-link",
+      "bird-track-code",
+      "description-list",
+      "escaped-markup"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +25,10 @@
     "input": "crates/folio-formats/tests/compat/haddock/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/haddock/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["haddock-writer", "empty-document"],
+    "feature_ids": [
+      "haddock-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +40,10 @@
     "input": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": ["haddock-writer", "minimal-document"],
+    "feature_ids": [
+      "haddock-writer",
+      "minimal-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,8 +55,14 @@
     "input": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": ["haddock-writer", "standalone-output", "minimal-document"],
-    "writer_options": ["--standalone"],
+    "feature_ids": [
+      "haddock-writer",
+      "standalone-output",
+      "minimal-document"
+    ],
+    "writer_options": [
+      "--standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -55,7 +74,71 @@
     "input": "crates/folio-formats/tests/compat/haddock/writer/lossy.json",
     "json_document": "crates/folio-formats/tests/compat/haddock/writer/lossy.json",
     "compare_as": "text",
-    "feature_ids": ["haddock-writer", "unsupported-raw-html", "lossy-construct"],
+    "feature_ids": [
+      "haddock-writer",
+      "unsupported-raw-html",
+      "lossy-construct"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-lightweight-inlines",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "haddock-writer",
+      "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-lightweight-blocks",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "haddock-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-lightweight-lists",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "haddock-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-lightweight-tables",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/writer/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "haddock-writer",
+      "tables"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

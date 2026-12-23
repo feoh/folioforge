@@ -1,0 +1,3 @@
+=pod
+
+B<b> I<i> C<c> C<< a >> b >> F<f/x> S<a b> X<idx>y Z<>x E<lt>E<gt>E<sol>E<verbar>E<eacute>E<233>E<0xe9> E<amp>

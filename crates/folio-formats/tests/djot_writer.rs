@@ -32,10 +32,10 @@ fn djot_writer_handles_ordinary_document_probes_and_keeps_adjacent_spans() {
         folio_formats::json::decode(include_bytes!("compat/djot/writer/field-guide.json")).unwrap();
     let text = render(&document);
     assert!(text.contains(r"plot\{literal\}"), "{text:?}");
-    assert!(text.contains("[A]{#first .note}[B]{#second}"), "{text:?}");
+    assert!(text.contains("[A]{#first\n.note}[B]{#second}"), "{text:?}");
     assert!(text.contains("Next line\\\nHard line"), "{text:?}");
     assert!(
-        text.contains("[watering guide](https://example.org/garden-guide"),
+        text.contains("[watering\n  guide](https://example.org/garden-guide"),
         "{text:?}"
     );
     assert!(text.contains("\n  - Check soil"), "{text:?}");

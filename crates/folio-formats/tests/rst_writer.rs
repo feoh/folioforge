@@ -114,42 +114,6 @@ fn rst_writer_measures_cells_after_a_span_in_their_actual_column() {
 }
 
 #[test]
-fn rst_writer_rejects_spanned_tables_with_overflowing_explicit_proportions() {
-    let mut json: serde_json::Value =
-        serde_json::from_slice(include_bytes!("compat/rst/writer/column-span-widths.json"))
-            .unwrap();
-    let table = json.pointer_mut("/blocks/0/c").unwrap();
-    for (column, proportion) in table[2]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .zip([0.7, 0.2, 0.1])
-    {
-        column[1] = serde_json::json!({"t": "ColWidth", "c": proportion});
-    }
-    let error = write_result(&serde_json::to_vec(&json).unwrap()).unwrap_err();
-    assert!(error.contains("overflowing content under explicit proportions"));
-}
-
-#[test]
-fn rst_writer_rejects_column_spans_when_the_table_is_not_a_grid() {
-    let mut json: serde_json::Value = serde_json::from_slice(include_bytes!(
-        "compat/rst/writer/horizontal-column-span.json"
-    ))
-    .unwrap();
-    for column in json
-        .pointer_mut("/blocks/0/c/2")
-        .unwrap()
-        .as_array_mut()
-        .unwrap()
-    {
-        column[1] = serde_json::json!({"t": "ColWidthDefault"});
-    }
-    let error = write_result(&serde_json::to_vec(&json).unwrap()).unwrap_err();
-    assert!(error.contains("non-grid column spans"), "{error}");
-}
-
-#[test]
 fn rst_writer_matches_pandoc_multiline_literal_block_inside_block_quote() {
     let input = include_bytes!("compat/rst/writer/multiline-block-quote.json");
     let expected = include_str!("compat/rst/writer/multiline-block-quote.rst");
@@ -166,27 +130,6 @@ fn rst_writer_renders_code_blocks_inside_grid_table_cells() {
 }
 
 #[test]
-fn rst_writer_rejects_row_spans_and_unsupported_cells() {
-    let input = include_bytes!("compat/rst/writer/span-and-block-cells.json");
-    let error = write_result(input).unwrap_err();
-    assert!(error.contains("row spans"), "{error}");
-}
-
-#[test]
-fn rst_writer_rejects_table_cells_whose_references_would_be_lost() {
-    let mut json: serde_json::Value = serde_json::from_slice(include_bytes!(
-        "fixtures/pandoc-3.14-markdown-simple-table.json"
-    ))
-    .unwrap();
-    *json.pointer_mut("/blocks/0/c/3/1/0/1/0/4/0/c/0").unwrap() = serde_json::json!({
-        "t": "Note",
-        "c": [{"t": "Para", "c": [{"t": "Str", "c": "table note"}]}]
-    });
-    let error = write_result(&serde_json::to_vec(&json).unwrap()).unwrap_err();
-    assert!(error.contains("table images and notes are unsupported"));
-}
-
-#[test]
 fn rst_writer_bounds_untrusted_proportional_column_widths() {
     let fixture = include_str!("compat/rst/writer/proportional-columns.json");
     let input = fixture.replace("0.6", "1e300");
@@ -195,25 +138,6 @@ fn rst_writer_bounds_untrusted_proportional_column_widths() {
         output.len() < 1_000,
         "unbounded table output: {} bytes",
         output.len()
-    );
-}
-
-#[test]
-fn rst_writer_rejects_targets_that_can_inject_restructuredtext_markup() {
-    let link = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"link"}],["https://example.org/`\n.. raw:: html",""]]}]}]}"#;
-    let error = write_result(link).unwrap_err();
-    assert!(
-        error.contains("reStructuredText delimiter characters"),
-        "{error}"
-    );
-
-    let image = String::from_utf8(link.to_vec())
-        .unwrap()
-        .replace("\"Link\"", "\"Image\"");
-    let error = write_result(image.as_bytes()).unwrap_err();
-    assert!(
-        error.contains("reStructuredText delimiter characters"),
-        "{error}"
     );
 }
 

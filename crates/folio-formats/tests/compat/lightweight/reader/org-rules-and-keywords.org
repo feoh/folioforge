@@ -1,0 +1,6 @@
+: fixed
+: fixed2
+:   x
+
+text
+: mid

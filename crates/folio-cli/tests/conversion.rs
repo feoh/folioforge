@@ -3404,7 +3404,7 @@ fn unknown_formats_and_invalid_extensions_exit_nonzero() {
     for args in [
         vec!["-f", "unknown", "-t", "json"],
         vec!["-f", "json", "-t", "markdown"],
-        vec!["-f", "org+citations", "-t", "json"],
+        vec!["-f", "org+raw_tex", "-t", "json"],
         vec!["-f", "json+not-real", "-t", "json"],
     ] {
         let result = Command::new(binary()).args(args).output().unwrap();

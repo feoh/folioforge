@@ -1,0 +1,51 @@
+=over
+
+=item *
+
+a
+
+=item *
+
+b
+
+=back
+
+=over
+
+=item 5.
+
+a
+
+=item 6.
+
+b
+
+=back
+
+=over
+
+=item * a
+
+=item c
+
+x
+
+=back
+
+=over
+
+=item
+
+e
+
+=back
+
+=over
+
+=back
+
+=head1 dup
+
+=head1 dup
+
+=head1 A.b C<x> L<http://a>

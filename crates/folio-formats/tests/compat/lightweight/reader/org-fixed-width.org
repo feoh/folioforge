@@ -1,0 +1,34 @@
+#+begin_src python -n 5 :exports both :results output :tangle x.py
+a
+  b
+#+end_src
+
+#+begin_src emacs-lisp +n -r -l "x"
+(a)
+#+end_src
+
+#+begin_src
+none
+#+end_src
+
+#+begin_src R :exports none
+r
+#+end_src
+
+#+begin_src sh :exports results
+r
+#+end_src
+
+#+RESULTS:
+: out1
+: out2
+
+#+begin_src C
+c
+#+end_src
+
+#+NAME: nm
+#+CAPTION: cap *b*
+#+begin_src java
+j
+#+end_src

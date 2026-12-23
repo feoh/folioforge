@@ -1,0 +1,4 @@
+- term :: def
+- t2 *b* ::
+  def2
+- no term
