@@ -49,9 +49,21 @@ impl Writer for DocBookWriter {
         if options.standalone {
             writer.front_matter(document);
         }
-        writer.blocks(&sections(&document.blocks).map_err(error)?)?;
+        let content = sections(&document.blocks).map_err(error)?;
         if options.standalone {
+            let empty = writer.doc.nested();
+            let front = std::mem::replace(&mut writer.doc, empty);
+            writer.blocks(&content)?;
+            let body = std::mem::replace(&mut writer.doc, front);
+            // The template indents the first line even if the body starts at
+            // the margin.
+            writer.doc.flush_start();
+            writer.doc.raw("  ");
+            writer.doc.flush_end();
+            writer.doc.append(body);
             writer.doc.close_block("article");
+        } else {
+            writer.blocks(&content)?;
         }
         sink.write_main(writer.doc.render().as_bytes())
             .map_err(|e| error(format!("failed writing output: {e}")))
