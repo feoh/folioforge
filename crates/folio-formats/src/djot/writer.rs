@@ -490,6 +490,10 @@ impl State<'_> {
                     };
                     for next in &inlines[index + 1..] {
                         let Inline::Str(next) = next else { break };
+                        // Nothing further away makes a difference.
+                        if around.following.len() >= 8 {
+                            break;
+                        }
                         around.following.push_str(next);
                     }
                     whole.push(breakable(&escape(source, around, true)));

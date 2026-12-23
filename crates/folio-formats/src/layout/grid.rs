@@ -140,13 +140,12 @@ impl Lattice {
                 if column == count {
                     break;
                 }
-                let free = self.rows[top][column..]
+                let wanted = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let span = self.rows[top][column..]
                     .iter()
+                    .take(wanted)
                     .take_while(|slot| slot.cell.is_none())
                     .count();
-                let span = usize::try_from(cell.column_span)
-                    .unwrap_or(1)
-                    .clamp(1, free);
                 let height = usize::try_from(cell.row_span)
                     .unwrap_or(1)
                     .clamp(1, rows.len() - offset);

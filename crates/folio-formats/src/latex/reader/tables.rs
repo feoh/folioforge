@@ -480,9 +480,11 @@ fn fit_rows(rows: Vec<Vec<Cell>>, count: usize) -> Vec<Row> {
                         .count();
                     continue;
                 }
-                let free = covered[at..].iter().take_while(|rows| **rows == 0).count();
                 let end = at + width;
-                let width = width.min(free);
+                let width = covered[at..end]
+                    .iter()
+                    .take_while(|rows| **rows == 0)
+                    .count();
                 let height = usize::try_from(cell.row_span)
                     .unwrap_or(1)
                     .min(total - index);

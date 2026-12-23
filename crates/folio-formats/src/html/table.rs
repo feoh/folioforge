@@ -41,11 +41,11 @@ pub(super) fn place_rows(
                     columns
                 };
                 let span = |value: i64| usize::try_from(value).unwrap_or(1).max(1);
-                let free = covered[column..limit]
+                let column_span = covered[column..limit]
                     .iter()
+                    .take(cell.map_or(1, |cell| span(cell.column_span)))
                     .take_while(|rows| **rows == 0)
                     .count();
-                let column_span = cell.map_or(1, |cell| span(cell.column_span)).min(free);
                 let row_span = cell
                     .map_or(1, |cell| span(cell.row_span))
                     .min(rows.len() - index);

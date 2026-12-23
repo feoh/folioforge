@@ -383,10 +383,11 @@ fn arrange(cells: Vec<Source>, width: usize) -> Option<Vec<Vec<Source>>> {
             let mut cell = cells.next()?;
             let free = reach[column..]
                 .iter()
+                .take(cell.column_span)
                 .take_while(|rows| **rows == 0)
                 .count();
             cell.column = column;
-            cell.column_span = cell.column_span.min(free);
+            cell.column_span = free;
             reach[column..column + cell.column_span].fill(cell.row_span - 1);
             column += cell.column_span;
             row.push(cell);
@@ -552,13 +553,12 @@ fn complete_rows(mut rows: Vec<Row>, width: usize) -> Vec<Row> {
                 column_span: 1,
                 blocks: Vec::new(),
             });
-            let free = reach[column..]
+            let wanted = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+            let columns = reach[column..]
                 .iter()
+                .take(wanted)
                 .take_while(|reached| **reached == 0)
                 .count();
-            let columns = usize::try_from(cell.column_span)
-                .unwrap_or(1)
-                .clamp(1, free);
             let rows = usize::try_from(cell.row_span)
                 .unwrap_or(1)
                 .clamp(1, count - index);
