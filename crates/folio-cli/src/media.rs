@@ -6,22 +6,29 @@ use folio_formats::ConversionContext;
 use folio_formats::walk::{self, Part};
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// Files and directories that an extraction made. Unless kept, they are
-/// removed again, so that a failed conversion leaves nothing behind.
+/// Extracted files, which only take their places when they are kept. A failed
+/// conversion leaves what was there before as it was.
 #[derive(Default)]
 pub(crate) struct Extracted {
-    files: Vec<PathBuf>,
+    /// Each file under a temporary name, and where it goes.
+    files: Vec<(PathBuf, PathBuf)>,
     directories: Vec<PathBuf>,
 }
 
 impl Extracted {
-    pub(crate) fn keep(mut self) {
-        self.files.clear();
+    pub(crate) fn keep(mut self) -> io::Result<()> {
+        while let Some((temporary, path)) = self.files.pop() {
+            if let Err(error) = fs::rename(&temporary, &path) {
+                self.files.push((temporary, path));
+                return Err(error);
+            }
+        }
         self.directories.clear();
+        Ok(())
     }
 
     /// Create a directory and its missing parents.
@@ -52,10 +59,31 @@ impl Extracted {
             return Err(io::Error::other("the path leads through a symbolic link"));
         }
         self.create_directory(parent)?;
-        let is_new = !path.exists();
-        fs::write(&path, bytes)?;
-        if is_new {
-            self.files.push(path);
+        self.stage(path, bytes)
+    }
+
+    /// Write a file beside `path`, whose place it takes later.
+    fn stage(&mut self, path: PathBuf, bytes: &[u8]) -> io::Result<()> {
+        // A file that may not be written may not be replaced either.
+        let permissions = match OpenOptions::new().write(true).open(&path) {
+            Ok(file) => Some(file.metadata()?.permissions()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        let parent = path.parent().unwrap_or(Path::new(""));
+        let temporary = parent.join(format!(
+            ".folioforge.{}.{}.tmp",
+            std::process::id(),
+            self.files.len()
+        ));
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        self.files.push((temporary, path));
+        file.write_all(bytes)?;
+        if let Some(permissions) = permissions {
+            file.set_permissions(permissions)?;
         }
         Ok(())
     }
@@ -63,8 +91,8 @@ impl Extracted {
 
 impl Drop for Extracted {
     fn drop(&mut self) {
-        for file in &self.files {
-            let _ = fs::remove_file(file);
+        for (temporary, _) in &self.files {
+            let _ = fs::remove_file(temporary);
         }
         for directory in self.directories.iter().rev() {
             let _ = fs::remove_dir(directory);
@@ -166,11 +194,8 @@ pub(crate) fn extract(
         |error: io::Error| format!("cannot extract media to {}: {error}", target.display());
     if is_archive {
         let archive = archive(&extracted).map_err(unwritable)?;
-        let is_new = !target.exists();
-        fs::write(target, archive).map_err(unwritable)?;
-        if is_new {
-            written.files.push(target.to_owned());
-        }
+        let target = fs::canonicalize(target).unwrap_or_else(|_| target.to_owned());
+        written.stage(target, &archive).map_err(unwritable)?;
         return Ok(written);
     }
     if !extracted.is_empty() {
@@ -266,7 +291,7 @@ fn extension(media_type: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{Extracted, relative_path};
-    use std::fs;
+    use std::fs::{self, OpenOptions};
     use std::path::PathBuf;
 
     fn directory(label: &str) -> PathBuf {

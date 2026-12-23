@@ -720,7 +720,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         finish_warnings(&mut context, &mut warnings, &messages)?;
     }
     if let Some(extracted) = extracted {
-        extracted.keep();
+        extracted
+            .keep()
+            .map_err(|error| format!("cannot extract media: {error}"))?;
     }
     Ok(())
 }
@@ -752,9 +754,32 @@ fn deliver(
         return write(&mut StdoutSink(io::stdout().lock()))
             .map_err(|error| format!("failed writing stdout: {error}"));
     };
+    if is_stream(path) {
+        let mut output = BufferedOutput::default();
+        write(&mut output).map_err(|error| error.to_string())?;
+        if !output.named.is_empty() {
+            return Err(format!(
+                "{format} output has several files, which {} cannot hold",
+                path.display()
+            ));
+        }
+        return OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)
+            .and_then(|mut file| file.write_all(&output.main))
+            .map_err(|error| format!("failed writing output {}: {error}", path.display()));
+    }
     let mut sink = StagedOutputSink::new(path, format)?;
     write(&mut sink).map_err(|error| error.to_string())?;
     sink.commit()
+}
+
+/// Whether the path names a device or a pipe, which no other file may replace.
+fn is_stream(path: &Path) -> bool {
+    path.starts_with("/dev/fd")
+        || path == Path::new("/dev/stdout")
+        || fs::metadata(path).is_ok_and(|metadata| !metadata.is_file() && !metadata.is_dir())
 }
 
 /// Print the warnings of the conversion, log them, and stop if they are to
