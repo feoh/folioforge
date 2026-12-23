@@ -208,11 +208,7 @@ pub(crate) fn chart_tables(root: &Element, cells: &mut usize) -> Result<Option<B
     )))
 }
 
-fn read_series(
-    source: &Element,
-    number: usize,
-    cells: &mut usize,
-) -> Result<Series, String> {
+fn read_series(source: &Element, number: usize, cells: &mut usize) -> Result<Series, String> {
     let points = |names: [&str; 2]| {
         names
             .iter()

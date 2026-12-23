@@ -82,6 +82,7 @@ pub struct ConversionContext {
     search_paths: Vec<PathBuf>,
     quotas: ResourceQuotas,
     validation_limits: ValidationLimits,
+    max_document_nodes: usize,
     started: Instant,
     total_bytes: u64,
     source_bytes: u64,
@@ -116,6 +117,7 @@ impl ConversionContext {
                 max_nodes: options.quotas.max_nodes,
                 max_depth: options.quotas.max_depth,
             },
+            max_document_nodes: options.quotas.max_nodes,
             started: Instant::now(),
             total_bytes: 0,
             source_bytes: 0,
@@ -211,7 +213,14 @@ impl ConversionContext {
         std::mem::take(&mut self.warnings)
     }
     pub fn validate_document(&self, document: &Document) -> Vec<Diagnostic> {
-        document.validate(&self.validation_limits)
+        document.validate(&ValidationLimits {
+            max_nodes: self.max_document_nodes,
+            ..self.validation_limits
+        })
+    }
+    /// Accept a larger document from a reader that counts its nodes itself.
+    pub fn allow_document_nodes(&mut self, max_nodes: usize) {
+        self.max_document_nodes = self.max_document_nodes.max(max_nodes);
     }
 
     /// Read a source file beneath an explicitly granted root without adding it
