@@ -33,6 +33,7 @@ pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.
 pub mod json;
 pub mod latex;
+mod layout;
 pub mod man;
 pub mod markdown;
 pub mod markua;
@@ -64,6 +65,7 @@ mod tab_options;
 pub mod tei;
 pub mod template;
 pub mod texinfo;
+pub mod texmath;
 pub mod textile;
 pub mod tiki;
 pub mod twiki;
