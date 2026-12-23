@@ -12,6 +12,7 @@ use folio_core::model::{
     ListNumberStyle, MathType, MetaValue, Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
+use std::borrow::Cow;
 
 /// JATS/BITS article output profiles supported by Pandoc's JATS writer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,13 +44,14 @@ impl Writer for JatsWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let numbered;
-        let document = if options.number_sections {
-            numbered = crate::passes::annotate_section_numbers(document, &[]);
-            &numbered
-        } else {
-            document
-        };
+        let mut document = Cow::Borrowed(document);
+        if let Cow::Owned(blocks) = open_references(&document.blocks) {
+            document.to_mut().blocks = blocks;
+        }
+        if options.number_sections {
+            document = Cow::Owned(crate::passes::annotate_section_numbers(&document, &[]));
+        }
+        let document = document.as_ref();
         let mut jats = Jats {
             doc: XmlDoc::new(options),
             profile: self.profile,
@@ -150,40 +152,44 @@ fn is_references(block: &Block) -> bool {
     matches!(block, Block::Div(attr, _) if attr.identifier == "refs")
 }
 
-/// Take the first reference list out of the body, at the top level or directly
-/// inside a top-level section, which then ends there. A heading right before
-/// the list becomes its title.
+/// Give the first reference list at the top level a section of its own, without
+/// a title, unless a heading comes right before it.
+fn open_references(blocks: &[Block]) -> Cow<'_, [Block]> {
+    let Some(index) = blocks.iter().position(is_references) else {
+        return Cow::Borrowed(blocks);
+    };
+    if index > 0 && matches!(blocks[index - 1], Block::Header(..)) {
+        return Cow::Borrowed(blocks);
+    }
+    let mut blocks = blocks.to_vec();
+    blocks.insert(index, Block::Header(1, Attr::empty(), Vec::new()));
+    Cow::Owned(blocks)
+}
+
+/// Take the first top-level section that is or starts with a reference list
+/// out of the body. A heading before the list becomes its title, and what
+/// follows the list goes to the end.
 fn take_references(body: &mut Vec<Block>) -> Option<References> {
-    for index in 0..body.len() {
-        if is_references(&body[index]) {
-            return Some(References {
-                title: Vec::new(),
-                block: body.remove(index),
-            });
-        }
-        if section_parts(&body[index]).is_none() {
-            continue;
-        }
-        let Block::Div(_, children) = &mut body[index] else {
-            continue;
-        };
-        let Some(position) = children.iter().position(is_references) else {
-            continue;
-        };
-        let block = children.remove(position);
-        let rest = children.split_off(position);
-        let mut title = Vec::new();
-        if position == 1
-            && let Some(Block::Header(_, _, inlines)) = children.pop()
-        {
-            title = inlines;
-            body.splice(index..=index, rest);
-        } else {
-            body.splice(index + 1..index + 1, rest);
-        }
+    let index = body.iter().position(|block| {
+        is_references(block) ||
+        section_parts(block).is_some()
+            && matches!(block, Block::Div(_, children) if children.get(1).is_some_and(is_references))
+    })?;
+    let block = body.remove(index);
+    if is_references(&block) {
+        let title = Vec::new();
         return Some(References { title, block });
     }
-    None
+    let Block::Div(_, mut children) = block else {
+        return None;
+    };
+    body.extend(children.split_off(2));
+    let block = children.pop()?;
+    let title = match children.pop() {
+        Some(Block::Header(_, _, title)) => title,
+        _ => Vec::new(),
+    };
+    Some(References { title, block })
 }
 
 /// Which child blocks of an element have to be wrapped in a paragraph.
