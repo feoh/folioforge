@@ -8,7 +8,8 @@
 //! specials, `\,`, `\ `, `\\`, `\newline`, `\par`, accent commands (composed
 //! with [`compose`](super::compose)), special letters and symbols (`\ss`,
 //! `\o`, `\i`, `\S`, …), common font commands and declarations, case
-//! commands, `\url`, `\href` and `\nolinkurl`. Any other command, with its
+//! commands, `\url`, `\href` and `\nolinkurl`, citation commands, notes,
+//! `\enquote`, colors, `\foreignlanguage` and verbatim text. Any other command, with its
 //! bracket and brace arguments, becomes a `latex` `RawInline`. Unclosed math
 //! or groups, a stray `}` and `#1` parameters make the field unparseable.
 
