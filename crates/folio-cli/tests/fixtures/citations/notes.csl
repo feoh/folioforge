@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>Folioforge test style with notes</title>
+    <id>folioforge-notes</id>
+    <updated>2026-12-23T00:00:00+00:00</updated>
+  </info>
+  <macro name="author">
+    <names variable="author"><name and="text"/><substitute><text macro="title"/></substitute></names>
+  </macro>
+  <macro name="title"><text variable="title" font-style="italic" text-case="title"/></macro>
+  <citation et-al-min="3" et-al-use-first="1">
+    <layout suffix="." delimiter="; ">
+      <choose>
+        <if position="ibid-with-locator"><group delimiter=", "><text term="ibid"/><text variable="locator"/></group></if>
+        <else-if position="ibid"><text term="ibid"/></else-if>
+        <else-if position="subsequent">
+          <group delimiter=", "><text macro="author"/><text variable="locator"/><text variable="first-reference-note-number" prefix="n. "/></group>
+        </else-if>
+        <else>
+          <group delimiter=", ">
+            <text macro="author"/><text macro="title"/>
+            <date variable="issued" form="text"/>
+            <group delimiter=" "><label variable="locator" form="short"/><text variable="locator"/></group>
+          </group>
+        </else>
+      </choose>
+    </layout>
+  </citation>
+  <bibliography subsequent-author-substitute="———" hanging-indent="true" entry-spacing="1">
+    <sort><key macro="author"/><key variable="title"/></sort>
+    <layout suffix=".">
+      <group delimiter=". "><text macro="author"/><text macro="title"/><date variable="issued" form="numeric" date-parts="year"/></group>
+    </layout>
+  </bibliography>
+</style>

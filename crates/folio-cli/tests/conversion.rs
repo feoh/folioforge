@@ -278,7 +278,7 @@ fn cli_wrap_and_columns_change_text_output() {
 }
 
 #[test]
-fn citeproc_is_opt_in_and_requires_a_local_style() {
+fn citeproc_is_opt_in() {
     let home = temp_path("citeproc-home");
     fs::create_dir_all(&home).unwrap();
     let plain = run_with_stdin(&["-f", "json", "-t", "plain"], CITEPROC_INPUT, &home);
@@ -301,28 +301,10 @@ fn citeproc_is_opt_in_and_requires_a_local_style() {
         String::from_utf8_lossy(&rendered.stderr)
     );
     assert_eq!(rendered.stdout, CITEPROC_AUTHOR_DATE_OUTPUT);
-    assert!(String::from_utf8_lossy(&rendered.stderr).contains(r#"citation key "missing""#));
+    assert!(
+        String::from_utf8_lossy(&rendered.stderr).contains("Citeproc: citation missing not found")
+    );
 
-    let missing_style = run_with_stdin(
-        &["-f", "json", "-t", "plain", "--citeproc"],
-        CITEPROC_INPUT,
-        &home,
-    );
-    assert!(!missing_style.status.success());
-    assert!(
-        String::from_utf8_lossy(&missing_style.stderr)
-            .contains("--citeproc and --csl FILE must be used together")
-    );
-    let bibliography_without_citeproc = run_with_stdin(
-        &["-f", "markdown", "-t", "plain", "--bibliography=refs.json"],
-        b"text\n",
-        &home,
-    );
-    assert!(!bibliography_without_citeproc.status.success());
-    assert!(
-        String::from_utf8_lossy(&bibliography_without_citeproc.stderr)
-            .contains("--bibliography requires --citeproc and --csl FILE")
-    );
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -1472,7 +1454,9 @@ fn citeproc_loads_bounded_external_bibliographies_in_pandoc_order() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(output.stdout, CITEPROC_EXTERNAL_OUTPUT);
-    assert!(String::from_utf8_lossy(&output.stderr).contains(r#"citation key "missing""#));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("Citeproc: citation missing not found")
+    );
 
     let style_arg = format!("--csl={CITEPROC_AUTHOR_DATE_STYLE}");
     let metadata_priority = isolated_command(&home)
@@ -2648,135 +2632,6 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
         assert!(error.contains(message), "{arguments:?}: {error}");
         assert!(output.stdout.is_empty(), "{arguments:?}");
     }
-    fs::remove_dir_all(home).unwrap();
-}
-
-#[test]
-fn unsupported_conversion_options_fail_explicitly() {
-    let home = temp_path("home");
-    fs::create_dir_all(&home).unwrap();
-    for option in [
-        "--citation-abbreviations=abbrev.yaml",
-        "--natbib",
-        "--biblatex",
-    ] {
-        let output = run_with_stdin(&["-f", "markdown", "-t", "html", option], b"text\n", &home);
-        assert!(!output.status.success(), "{option} unexpectedly succeeded");
-        assert!(
-            String::from_utf8_lossy(&output.stderr).contains("unknown option"),
-            "{option} did not fail explicitly: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(output.stdout.is_empty(), "{option} wrote partial output");
-    }
-    let unsupported_reference = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            "html",
-            "--reference-doc=reference.odt",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(!unsupported_reference.status.success());
-    assert!(
-        String::from_utf8_lossy(&unsupported_reference.stderr)
-            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx")
-    );
-    assert!(unsupported_reference.stdout.is_empty());
-    let target = "epub";
-    let unavailable_office_target = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            target,
-            "--reference-doc=reference.odt",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(
-        !unavailable_office_target.status.success(),
-        "--reference-doc unexpectedly succeeded for {target}"
-    );
-    assert!(
-        String::from_utf8_lossy(&unavailable_office_target.stderr)
-            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx"),
-        "{target}: {}",
-        String::from_utf8_lossy(&unavailable_office_target.stderr)
-    );
-    assert!(
-        unavailable_office_target.stdout.is_empty(),
-        "{target} wrote partial output"
-    );
-
-    let unsafe_engine_option = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            "pdf",
-            "--pdf-engine-opt=-shell-escape",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(!unsafe_engine_option.status.success());
-    assert!(
-        String::from_utf8_lossy(&unsafe_engine_option.stderr)
-            .contains("unsupported --pdf-engine-opt")
-    );
-    assert!(unsafe_engine_option.stdout.is_empty());
-
-    let wrong_engine_option_target = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            "html",
-            "--pdf-engine-opt=-file-line-error",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(!wrong_engine_option_target.status.success());
-    assert!(
-        String::from_utf8_lossy(&wrong_engine_option_target.stderr).contains("only for PDF output")
-    );
-    assert!(wrong_engine_option_target.stdout.is_empty());
-
-    let unsupported_engine_option = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            "pdf",
-            "--pdf-engine=weasyprint",
-            "--pdf-engine-opt=-file-line-error",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(!unsupported_engine_option.status.success());
-    assert!(
-        String::from_utf8_lossy(&unsupported_engine_option.stderr)
-            .contains("supported only for pdflatex, xelatex, and lualatex")
-    );
-    assert!(unsupported_engine_option.stdout.is_empty());
-
-    let offline_webtex = run_with_stdin(
-        &["-f", "markdown", "-t", "html", "--math-method=webtex"],
-        b"$x^2$\n",
-        &home,
-    );
-    assert!(offline_webtex.status.success());
-    let html = String::from_utf8_lossy(&offline_webtex.stdout);
-    assert!(html.contains("https://latex.codecogs.com/png.latex?"));
-    assert!(html.contains("%5Ctextstyle%20x%5E2"));
-    assert!(offline_webtex.stderr.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 

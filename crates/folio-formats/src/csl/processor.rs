@@ -1,5 +1,6 @@
 //! Rendering of whole citations and of the bibliography.
 
+use super::Abbreviations;
 use super::collation::CollationKey;
 use super::disambiguate::Disambiguation;
 use super::evaluate::{Cite, Entry, Evaluator, Mode, identifier_url};
@@ -9,7 +10,6 @@ use super::output::{self, Node, Tag, append, link, span};
 use super::render_names::{Person, name_key};
 use super::sort;
 use super::style::{Area, Collapse, Display, Format, Position, Style, SubstituteRule};
-use super::{Abbreviations, output::localize_quotes};
 use folio_core::model::{CitationMode, Inline};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -242,10 +242,20 @@ impl<'a> Processor<'a> {
                 CitationMode::AuthorInText => {
                     let whole = piece.node.clone();
                     let names = piece.node.take_leading_names().unwrap_or_default();
+                    let names = match piece.item.entry {
+                        // "Ibid." names nobody, but the text still does.
+                        Some(entry) if names.is_empty() => {
+                            piece.node = whole.clone();
+                            let first = Cite::default();
+                            let mut first = self.evaluate_citation(entry, &first)?.0;
+                            first.take_leading_names().unwrap_or_default()
+                        }
+                        _ => names,
+                    };
                     if names.is_empty() {
                         piece.node = whole;
                     } else if index == 0 {
-                        author = names.render();
+                        author = output::mark_quotations(names.render(), self.locales);
                     }
                 }
             }
@@ -328,7 +338,11 @@ impl<'a> Processor<'a> {
         let whole = output::decorated(format, whole);
         Ok(RenderedCitation {
             author,
-            body: trimmed(whole),
+            body: {
+                let mut body = trimmed(whole);
+                output::move_punctuation(&mut body, self.locales);
+                body
+            },
         })
     }
 
@@ -517,10 +531,11 @@ impl<'a> Processor<'a> {
 
     /// An item with its prefix and suffix.
     fn finished(&self, piece: &Piece<'_>) -> Vec<Inline> {
+        let core = output::mark_quotations(piece.node.render(), self.locales);
         if piece.is_name() {
-            return piece.node.render();
+            return core;
         }
-        let core = self.linked(piece, piece.node.render());
+        let core = self.linked(piece, core);
         let mut output = piece.item.prefix.clone();
         if !output.is_empty() && !core.is_empty() {
             append(&mut output, vec![Inline::Space]);
@@ -600,9 +615,11 @@ impl<'a> Processor<'a> {
                 let mut inlines = Node::Join(format.delimiter.clone(), nodes).render();
                 finish_displayed(&mut inlines, format, parts == 1)
             };
+            let mut inlines = output::mark_quotations(trimmed(inlines), self.locales);
+            output::move_punctuation(&mut inlines, self.locales);
             rendered.push(RenderedEntry {
                 id: entry.item.id.clone(),
-                inlines: localize_quotes(trimmed(inlines), self.locales),
+                inlines,
             });
         }
         Ok(rendered)

@@ -398,13 +398,9 @@ pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
     }
 }
 
-/// Turn quotations into the locale's quotation marks and, where the locale
-/// wants it, move a following full stop or comma inside them.
-pub(super) fn localize_quotes(inlines: Vec<Inline>, locales: &Locales) -> Vec<Inline> {
-    let mut inlines = inlines;
-    if locales.punctuation_in_quote() {
-        move_punctuation(&mut inlines);
-    }
+/// Turn quotations into the locale's quotation marks. Quotations inside
+/// others take the inner marks.
+pub(super) fn mark_quotations(inlines: Vec<Inline>, locales: &Locales) -> Vec<Inline> {
     mark_quotes(inlines, &locales.quotes(), false)
 }
 
@@ -431,21 +427,47 @@ fn mark_quotes(inlines: Vec<Inline>, marks: &[&str; 4], inside: bool) -> Vec<Inl
     output
 }
 
-/// The content of the quotation that ends an inline.
-fn closing_quotation(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
-    match inline {
-        Inline::Quoted(_, children) => Some(children),
-        inline => children_mut(inline)?.last_mut().and_then(closing_quotation),
+/// The content of the quotation that ends an inline, and where in it the
+/// closing mark stands.
+pub(super) fn closing_quotation<'a>(
+    inline: &'a mut Inline,
+    close: &str,
+) -> Option<(&'a mut Vec<Inline>, usize)> {
+    let marked = matches!(
+        &*inline,
+        Inline::Span(attr, children)
+            if *attr == Attr::empty()
+                && children.len() > 1
+                && matches!(children.last(), Some(Inline::Str(mark)) if mark == close)
+    );
+    let quoted = matches!(&*inline, Inline::Quoted(..));
+    let children = match inline {
+        Inline::Quoted(_, children) => children,
+        inline => children_mut(inline)?,
+    };
+    if quoted || marked {
+        let end = children.len() - usize::from(marked);
+        return Some((children, end));
+    }
+    closing_quotation(children.last_mut()?, close)
+}
+
+/// Where the locale wants it, move a full stop or comma after a quotation
+/// inside it.
+pub(super) fn move_punctuation(inlines: &mut Vec<Inline>, locales: &Locales) {
+    if locales.punctuation_in_quote() {
+        let [_, close, ..] = locales.quotes();
+        move_inside(inlines, close);
     }
 }
 
-fn move_punctuation(inlines: &mut Vec<Inline>) {
+fn move_inside(inlines: &mut Vec<Inline>, close: &str) {
     for inline in inlines.iter_mut() {
         match inline {
-            Inline::Quoted(_, children) => move_punctuation(children),
+            Inline::Quoted(_, children) => move_inside(children, close),
             inline => {
                 if let Some(children) = children_mut(inline) {
-                    move_punctuation(children);
+                    move_inside(children, close);
                 }
             }
         }
@@ -455,11 +477,11 @@ fn move_punctuation(inlines: &mut Vec<Inline>) {
         let (before, after) = inlines.split_at_mut(index);
         let moved = match (before.last_mut(), after.first_mut()) {
             (Some(quotation), Some(Inline::Str(text))) if text.starts_with(['.', ',']) => {
-                match closing_quotation(quotation) {
-                    Some(children) => {
+                match closing_quotation(quotation, close) {
+                    Some((children, end)) => {
                         let mark = text.remove(0);
-                        if !ends_with_stop(children) {
-                            children.push(Inline::Str(mark.to_string()));
+                        if !ends_with_stop(&children[..end]) {
+                            children.insert(end, Inline::Str(mark.to_string()));
                         }
                         text.is_empty()
                     }

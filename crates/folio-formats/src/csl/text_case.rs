@@ -193,7 +193,9 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
 }
 
 fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
-    let starts = matches!(state, State::Start | State::SentenceStart);
+    // A single letter that ends a text does not start a sentence.
+    let letter = word.chars().nth(1).is_none();
+    let starts = state == State::Start || (state == State::SentenceStart && !(last && letter));
     match case {
         TextCase::Lowercase => word.to_lowercase(),
         TextCase::Uppercase => word.to_uppercase(),
@@ -203,9 +205,7 @@ fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
         TextCase::Sentence if is_capitalized(word) => word.to_lowercase(),
         TextCase::Title
             if starts
-                || (state != State::AfterApostrophe
-                    && word.chars().nth(1).is_some()
-                    && (last || !is_small(word))) =>
+                || (state != State::AfterApostrophe && !letter && (last || !is_small(word))) =>
         {
             capitalized(word)
         }

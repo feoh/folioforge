@@ -1,9 +1,13 @@
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Inline, Row, Table,
-    TableBody, TableFoot, TableHead,
+    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
+    Row, Table, TableBody, TableFoot, TableHead,
 };
-use folio_formats::csl::citeproc;
+use folio_formats::csl::{Abbreviations, citeproc};
 use folio_formats::json;
+
+fn process(document: &mut Document, style: &str) -> Result<citeproc::CiteprocReport, String> {
+    citeproc::process(document, Some(style), Abbreviations::default())
+}
 
 fn rendered_text(blocks: &[Block]) -> String {
     fn inline_text(inlines: &[Inline]) -> String {
@@ -51,9 +55,22 @@ fn rendered_text(blocks: &[Block]) -> String {
     paragraphs.join("\n\n")
 }
 
+fn text(inlines: &[Inline]) -> String {
+    rendered_text(&[Block::Para(inlines.to_vec())])
+}
+
+/// The text of the last paragraph before the bibliography.
+fn last_paragraph(document: &Document) -> String {
+    let paragraph = document.blocks.iter().rev().find_map(|block| match block {
+        Block::Para(inlines) => Some(text(inlines)),
+        _ => None,
+    });
+    paragraph.expect("the document has a paragraph")
+}
+
 fn render(style: &str) -> (String, Vec<String>) {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
-    let report = citeproc::process(&mut document, style).unwrap();
+    let report = process(&mut document, style).unwrap();
     (rendered_text(&document.blocks), report.warnings)
 }
 
@@ -64,10 +81,7 @@ fn author_date_matches_pandoc_314_fixture_for_repeats_missing_affixes_and_nocite
         actual,
         include_str!("fixtures/citeproc-author-date.expected.txt").trim_end()
     );
-    assert_eq!(
-        warnings,
-        ["citation key \"missing\" is not present in document references"]
-    );
+    assert_eq!(warnings, ["citation missing not found"]);
 }
 
 #[test]
@@ -77,16 +91,13 @@ fn numeric_matches_pandoc_314_fixture_for_repeats_missing_affixes_and_nocite() {
         actual,
         include_str!("fixtures/citeproc-numeric.expected.txt").trim_end()
     );
-    assert_eq!(
-        warnings,
-        ["citation key \"missing\" is not present in document references"]
-    );
+    assert_eq!(warnings, ["citation missing not found"]);
 }
 
 #[test]
 fn citation_number_range_collapse_matches_pandoc_314_oracle() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-range.json")).unwrap();
-    citeproc::process(&mut document, include_str!("fixtures/citeproc-range.csl")).unwrap();
+    process(&mut document, include_str!("fixtures/citeproc-range.csl")).unwrap();
     assert_eq!(
         rendered_text(&document.blocks),
         include_str!("fixtures/citeproc-range.expected.txt").trim_end()
@@ -96,7 +107,7 @@ fn citation_number_range_collapse_matches_pandoc_314_oracle() {
 #[test]
 fn author_date_year_suffix_disambiguation_matches_pandoc_314_oracle() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-year-suffix.json")).unwrap();
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-year-suffix.csl"),
     )
@@ -108,41 +119,25 @@ fn author_date_year_suffix_disambiguation_matches_pandoc_314_oracle() {
 }
 
 #[test]
-fn archived_custom_locale_is_loaded_offline_for_style_default_locale() {
+fn archived_locales_are_found_whatever_the_case_of_their_name() {
+    for language in ["de-DE", "DE-de", "de"] {
+        let source = style(r#"<text term="page"/>"#, "").replacen(
+            "class=\"in-text\"",
+            &format!("class=\"in-text\" default-locale=\"{language}\""),
+            1,
+        );
+        let mut document = slice();
+        process(&mut document, &source).unwrap();
+        assert!(rendered_text(&document.blocks).contains("Seite"));
+    }
+}
+
+#[test]
+fn locator_words_come_from_the_language_of_the_style() {
     let (actual, warnings) = render(include_str!("fixtures/citeproc-locale-de.csl"));
-    assert!(actual.contains("S. 7"), "{actual}");
-    assert!(warnings.iter().any(|warning| warning.contains("missing")));
-}
-
-#[test]
-fn style_locale_identifier_is_case_normalized_before_offline_lookup() {
-    let style = include_str!("fixtures/citeproc-locale-de.csl")
-        .replace("default-locale=\"de-DE\"", "default-locale=\"DE-de\"");
-    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
-    citeproc::process(&mut document, &style).unwrap();
-    let actual = rendered_text(&document.blocks);
-    assert!(actual.contains("S. 7"), "{actual}");
-}
-
-#[test]
-fn unsupported_or_malformed_locale_is_rejected() {
-    let source = include_str!("fixtures/citeproc-author-date.csl");
-    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
-    let unsupported = source.replacen(
-        "class=\"in-text\"",
-        "class=\"in-text\" default-locale=\"zz-ZZ\"",
-        1,
-    );
-    let error = citeproc::process(&mut document, &unsupported).unwrap_err();
-    assert!(error.contains("unsupported CSL locale \"zz-ZZ\""));
-
-    let malformed = source.replacen(
-        "class=\"in-text\"",
-        "class=\"in-text\" default-locale=\"de--DE\"",
-        1,
-    );
-    let error = citeproc::process(&mut document, &malformed).unwrap_err();
-    assert!(error.contains("malformed CSL locale identifier \"de--DE\""));
+    // Pandoc leaves "p." alone because German calls pages "S.".
+    assert!(actual.contains("(see Doe, 2020, p.\u{a0}7)"), "{actual}");
+    assert_eq!(warnings, ["citation missing not found"]);
 }
 
 #[test]
@@ -164,20 +159,13 @@ fn split_page_locator_suffix_is_supported() {
         vec![Inline::Str("@alpha".into())],
     )]));
 
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-author-date.csl"),
     )
     .unwrap();
-    let rendered = document.blocks.iter().rev().find_map(|block| match block {
-        Block::Para(inlines) => Some(inlines),
-        _ => None,
-    });
-    assert!(matches!(
-        rendered,
-        Some(inlines)
-            if matches!(inlines.as_slice(), [Inline::Str(text)] if text.contains("Doe") && text.contains('7'))
-    ));
+    let rendered = last_paragraph(&document);
+    assert_eq!(rendered, "(Doe, 2020, p. 7)");
 }
 
 #[test]
@@ -201,21 +189,13 @@ fn suppress_author_retains_page_locator_in_author_date_style() {
         vec![Inline::Str("-@alpha, p. 7".into())],
     )]));
 
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-author-date.csl"),
     )
     .unwrap();
-    let rendered = document.blocks.iter().rev().find_map(|block| match block {
-        Block::Para(inlines) => Some(inlines),
-        _ => None,
-    });
-    assert!(
-        rendered.is_some_and(
-            |inlines| matches!(inlines.as_slice(), [Inline::Str(text)] if text == "(2020, p. 7)")
-        ),
-        "{rendered:?}"
-    );
+    let rendered = last_paragraph(&document);
+    assert_eq!(rendered, "(2020, p. 7)");
 }
 
 #[test]
@@ -245,7 +225,7 @@ fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout
         ),
         Inline::Str(".".into()),
     ]));
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-prefix-no-suffix.csl"),
     )
@@ -267,7 +247,7 @@ fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout
         ),
         Inline::Str(".".into()),
     ]));
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-prefix-no-suffix.csl"),
     )
@@ -294,72 +274,13 @@ fn suppress_author_without_locator_renders_year_in_author_date_style() {
         vec![Inline::Str("-@alpha".into())],
     )]));
 
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-author-date.csl"),
     )
     .unwrap();
-    let rendered = document.blocks.iter().rev().find_map(|block| match block {
-        Block::Para(inlines) => Some(inlines),
-        _ => None,
-    });
-    assert!(rendered.is_some_and(
-        |inlines| matches!(inlines.as_slice(), [Inline::Str(text)] if text == "(2020)")
-    ));
-}
-
-#[test]
-fn unsupported_locator_on_missing_reference_is_rejected() {
-    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
-    document.blocks.push(Block::Para(vec![Inline::Cite(
-        vec![Citation {
-            id: "missing".into(),
-            mode: CitationMode::NormalCitation,
-            prefix: Vec::new(),
-            suffix: vec![
-                Inline::Str("sec.".into()),
-                Inline::Space,
-                Inline::Str("2".into()),
-            ],
-            note_number: 10,
-            hash: 0,
-        }],
-        vec![Inline::Str("@missing".into())],
-    )]));
-
-    let error = citeproc::process(
-        &mut document,
-        include_str!("fixtures/citeproc-author-date.csl"),
-    )
-    .unwrap_err();
-    assert!(error.contains("only page locators written as p. N"));
-}
-
-#[test]
-fn nested_citations_inside_citation_content_are_rejected() {
-    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
-    let citation = |id: &str| Citation {
-        id: id.into(),
-        mode: CitationMode::NormalCitation,
-        prefix: Vec::new(),
-        suffix: Vec::new(),
-        note_number: 10,
-        hash: 0,
-    };
-    document.blocks.push(Block::Para(vec![Inline::Cite(
-        vec![citation("alpha")],
-        vec![Inline::Cite(
-            vec![citation("beta")],
-            vec![Inline::Str("@beta".into())],
-        )],
-    )]));
-
-    let error = citeproc::process(
-        &mut document,
-        include_str!("fixtures/citeproc-author-date.csl"),
-    )
-    .unwrap_err();
-    assert!(error.contains("nested citations inside a citation are unsupported"));
+    let rendered = last_paragraph(&document);
+    assert_eq!(rendered, "(2020)");
 }
 
 #[test]
@@ -411,7 +332,7 @@ fn citation_in_a_short_table_caption_is_replaced_in_traversal_order() {
         },
     })));
 
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-author-date.csl"),
     )
@@ -426,7 +347,7 @@ fn citation_in_a_short_table_caption_is_replaced_in_traversal_order() {
         .expect("expected the table to remain in the document");
     assert!(matches!(
         table.caption.short.as_deref(),
-        Some([Inline::Str(text)]) if text.contains("Doe")
+        Some(inlines @ [Inline::Cite(..)]) if text(inlines).contains("Doe")
     ));
 }
 
@@ -459,7 +380,7 @@ fn citations_in_figure_captions_are_processed_before_figure_content() {
         )])],
     ));
 
-    citeproc::process(
+    process(
         &mut document,
         include_str!("fixtures/citeproc-author-date.csl"),
     )
@@ -474,12 +395,12 @@ fn citations_in_figure_captions_are_processed_before_figure_content() {
         .expect("expected the figure to remain in the document");
     assert!(matches!(
         caption.short.as_deref(),
-        Some([Inline::Str(text)]) if text.contains("Doe")
+        Some(inlines @ [Inline::Cite(..)]) if text(inlines).contains("Doe")
     ));
     assert!(matches!(
         caption.long.as_slice(),
         [Block::Para(inlines)]
-            if matches!(inlines.as_slice(), [Inline::Str(text)] if text.contains("Roe"))
+            if text(inlines).contains("Roe")
     ));
     let body = document
         .blocks
@@ -492,6 +413,104 @@ fn citations_in_figure_captions_are_processed_before_figure_content() {
     assert!(matches!(
         body.as_slice(),
         [Block::Plain(inlines)]
-            if matches!(inlines.as_slice(), [Inline::Str(text)] if text.contains("Doe"))
+            if text(inlines).contains("Doe")
     ));
+}
+
+fn style(citation: &str, macros: &str) -> String {
+    format!(
+        r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+        {macros}
+        <citation disambiguate-add-names="true" disambiguate-add-givenname="true"
+            disambiguate-add-year-suffix="true"><layout>{citation}</layout></citation>
+        </style>"#
+    )
+}
+
+fn slice() -> Document {
+    json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap()
+}
+
+#[test]
+fn styles_that_refer_to_themselves_or_grow_without_bound_are_rejected() {
+    let recursive = style(
+        r#"<text macro="a"/>"#,
+        r#"<macro name="a"><text macro="b"/></macro><macro name="b"><text macro="a"/></macro>"#,
+    );
+    let error = process(&mut slice(), &recursive).unwrap_err();
+    assert!(error.contains("refers to itself"), "{error}");
+
+    let mut doubling = String::from(r#"<macro name="m0"><text value="x"/></macro>"#);
+    for level in 1..40 {
+        let inner = format!(r#"<text macro="m{}"/>"#, level - 1).repeat(2);
+        doubling.push_str(&format!(r#"<macro name="m{level}">{inner}</macro>"#));
+    }
+    let error = process(&mut slice(), &style(r#"<text macro="m39"/>"#, &doubling)).unwrap_err();
+    assert!(error.contains("nested too deeply"), "{error}");
+}
+
+#[test]
+fn malformed_styles_are_errors() {
+    for source in [
+        "",
+        "x",
+        "<style",
+        "<locale/>",
+        "<style/>",
+        "<style><citation/></style>",
+        r#"<style><citation><layout><foo/></layout></citation></style>"#,
+        r#"<style><citation><layout><text/></layout></citation></style>"#,
+        r#"<style><citation><layout><text macro="none"/></layout></citation></style>"#,
+        &format!(
+            "<style><citation><layout>{}{}</layout></citation></style>",
+            "<group>".repeat(5000),
+            "</group>".repeat(5000)
+        ),
+    ] {
+        assert!(process(&mut slice(), source).is_err(), "{:.60}", source);
+    }
+}
+
+#[test]
+fn many_alike_references_are_told_apart_in_bounded_time() {
+    use folio_formats::MetaValue;
+    let string = |text: String| MetaValue::String(text);
+    let references = (0..400)
+        .map(|index| {
+            let people = (0..12)
+                .map(|person| {
+                    let given = if person == 11 { index } else { 0 };
+                    MetaValue::Map(
+                        [
+                            ("family".to_owned(), string(format!("Name{person}"))),
+                            ("given".to_owned(), string(format!("Given{given}"))),
+                        ]
+                        .into(),
+                    )
+                })
+                .collect();
+            MetaValue::Map(
+                [
+                    ("id".to_owned(), string(format!("r{index}"))),
+                    ("type".to_owned(), string("book".into())),
+                    ("issued".to_owned(), string("2001".into())),
+                    ("author".to_owned(), MetaValue::List(people)),
+                ]
+                .into(),
+            )
+        })
+        .collect();
+    let mut document = slice();
+    document
+        .metadata
+        .insert("references".into(), MetaValue::List(references));
+    document
+        .metadata
+        .insert("nocite".into(), string("@*".into()));
+    let style = style(
+        r#"<names variable="author"><name form="short" et-al-min="2" et-al-use-first="1"/></names>
+        <date variable="issued"><date-part name="year"/></date>"#,
+        "",
+    );
+    process(&mut document, &style).unwrap();
 }

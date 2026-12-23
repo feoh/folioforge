@@ -165,6 +165,7 @@ fn cited_items(
             None => {}
         }
     }
+    report.warnings.sort();
     (items, by_id)
 }
 
@@ -331,8 +332,6 @@ impl Collected {
                 let mut ids = Vec::new();
                 written_ids(value, &mut ids);
                 self.nocite.extend(ids);
-            } else if key == "references" {
-                self.groups.truncate(cited);
             }
         }
         self.blocks(&mut document.blocks, Place::Text);
@@ -351,6 +350,11 @@ impl Visitor for Collected {
         place: Place,
         _last: bool,
     ) {
+        let affixes = citations
+            .iter()
+            .flat_map(|citation| citation.prefix.iter().chain(&citation.suffix));
+        let notes = affixes.filter(|inline| matches!(inline, Inline::Note(_)));
+        self.note += i64::try_from(notes.count()).unwrap_or(i64::MAX / 2);
         if place == Place::Text {
             self.note += 1;
         }
@@ -400,7 +404,14 @@ fn positioned(
     let mut last_note: HashMap<String, (i64, i64)> = HashMap::new();
     let mut previous: Option<(String, Option<locator::Locator>)> = None;
     let mut positioned = Vec::with_capacity(groups.len());
-    for group in groups {
+    for (index, group) in groups.iter().enumerate() {
+        // "Ibid." cannot refer to a note that holds several citations.
+        if let [.., before, last] = &groups[..index]
+            && last.note != group.note
+            && before.note == last.note
+        {
+            previous = None;
+        }
         let mut items: Vec<CitationItem> = Vec::with_capacity(group.citations.len());
         for citation in &group.citations {
             let (found, suffix) = locator::split(&citation.suffix, words);
@@ -453,8 +464,12 @@ struct Placer<'a> {
 impl Placer<'_> {
     fn document(&mut self, document: &mut Document) {
         for (key, value) in &mut document.metadata {
-            if key != "nocite" && key != "references" {
-                self.meta(value);
+            match key.as_str() {
+                "nocite" => {}
+                // Citations inside references count, but only their copies in
+                // the bibliography would show.
+                "references" => self.meta(&mut value.clone()),
+                _ => self.meta(value),
             }
         }
         self.blocks(&mut document.blocks, Place::Text);
@@ -495,10 +510,6 @@ impl Visitor for Placer<'_> {
         let Some(rendered) = self.rendered.next() else {
             return;
         };
-        let rendered = RenderedCitation {
-            author: output::localize_quotes(rendered.author, self.locales),
-            body: output::localize_quotes(rendered.body, self.locales),
-        };
         let author_in_text = citations
             .first()
             .is_some_and(|citation| citation.mode == CitationMode::AuthorInText);
@@ -537,8 +548,7 @@ impl Visitor for Placer<'_> {
     }
 
     fn list(&mut self, inlines: &mut Vec<Inline>) {
-        let in_quotes = self.locales.punctuation_in_quote();
-        attach_notes(inlines, self.notes_after_punctuation, in_quotes);
+        attach_notes(inlines, self.notes_after_punctuation, self.locales);
     }
 }
 
@@ -589,7 +599,9 @@ fn is_space(inline: &Inline) -> bool {
 
 /// Footnote marks follow the word before them without a space and, where the
 /// document wants it, the punctuation after them.
-fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, in_quotes: bool) {
+fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Locales) {
+    let in_quotes = locales.punctuation_in_quote();
+    let [_, close, ..] = locales.quotes();
     let mut index = 0;
     while index < inlines.len() {
         if index + 2 < inlines.len() + 1
@@ -601,10 +613,10 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, in_quotes: b
                 && let Some(marks) = leading_marks(inlines.get_mut(index + 2), is_movable)
             {
                 drop_empty(inlines, index + 2);
-                match closing_quotation(&mut inlines[index]) {
-                    Some(quoted) if in_quotes && marks.starts_with(['.', ',']) => {
-                        if !ends_with_punctuation(quoted) {
-                            quoted.push(Inline::Str(marks));
+                match output::closing_quotation(&mut inlines[index], close) {
+                    Some((quoted, end)) if in_quotes && marks.starts_with(['.', ',']) => {
+                        if !ends_with_punctuation(&quoted[..end]) {
+                            quoted.insert(end, Inline::Str(marks));
                         }
                     }
                     _ => {
@@ -666,17 +678,6 @@ fn leading_marks(inline: Option<&mut Inline>, matches: impl Fn(char) -> bool) ->
 fn drop_empty(inlines: &mut Vec<Inline>, index: usize) {
     if matches!(&inlines[index], Inline::Str(text) if text.is_empty()) {
         inlines.remove(index);
-    }
-}
-
-fn closing_quotation(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
-    match inline {
-        Inline::Quoted(_, children) => Some(children),
-        Inline::Emph(children)
-        | Inline::Strong(children)
-        | Inline::Underline(children)
-        | Inline::Span(_, children) => children.last_mut().and_then(closing_quotation),
-        _ => None,
     }
 }
 
