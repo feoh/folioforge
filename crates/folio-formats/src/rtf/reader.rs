@@ -1018,7 +1018,10 @@ impl<'t, 's, 'c> Interpreter<'t, 's, 'c> {
     /// list around it; the outermost of them is returned if nothing is around it.
     fn close_lists(&mut self, level: i64) -> Vec<Block> {
         let mut closed = Vec::new();
-        while let Some(list) = self.lists.pop_if(|list| list.level >= level) {
+        while self.lists.last().is_some_and(|list| list.level >= level) {
+            let Some(list) = self.lists.pop() else {
+                break;
+            };
             let definition = self
                 .list_overrides
                 .get(&list.number)

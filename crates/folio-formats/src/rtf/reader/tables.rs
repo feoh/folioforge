@@ -106,8 +106,11 @@ impl TableStack {
 
     /// Finish the tables deeper than `level` as content of the one at `level`.
     pub(super) fn nest(&mut self, level: usize) -> Result<(), FormatError> {
-        while level > 0 {
-            let Some(inner) = self.open.pop_if(|table| table.level > level) else {
+        if level == 0 {
+            return Ok(());
+        }
+        while self.open.last().is_some_and(|table| table.level > level) {
+            let Some(inner) = self.open.pop() else {
                 break;
             };
             let parent = self

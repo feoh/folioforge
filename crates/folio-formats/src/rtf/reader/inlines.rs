@@ -3,6 +3,8 @@ use super::{Content, Properties, Segment};
 use folio_core::model::{Attr, Inline, Target};
 use std::rc::Rc;
 
+type Wrap = fn(Vec<Inline>) -> Inline;
+
 pub(super) fn format_segments(segments: Vec<Segment>) -> Vec<Inline> {
     let mut output = Vec::new();
     for segment in segments {
@@ -76,16 +78,15 @@ fn format_segment(segment: Segment) -> Vec<Inline> {
         };
         inlines = vec![Inline::Link(Attr::empty(), inlines, target)];
     }
-    let wrappers: [(bool, fn(Vec<Inline>) -> Inline); 7] = [
-        (properties.underline, Inline::Underline),
+    for (applies, wrap) in [
+        (properties.underline, Inline::Underline as Wrap),
         (properties.small_caps, Inline::SmallCaps),
         (properties.superscript, Inline::Superscript),
         (properties.subscript, Inline::Subscript),
         (properties.strikeout, Inline::Strikeout),
         (properties.italic, Inline::Emph),
         (properties.bold, Inline::Strong),
-    ];
-    for (applies, wrap) in wrappers {
+    ] {
         if applies {
             inlines = vec![wrap(inlines)];
         }
@@ -139,7 +140,9 @@ pub(super) fn trim_spaces(mut inlines: Vec<Inline>) -> Vec<Inline> {
 /// Trim a paragraph, which also loses one line break from its end.
 pub(super) fn ends_paragraph(inlines: Vec<Inline>) -> Vec<Inline> {
     let mut inlines = trim_spaces(inlines);
-    inlines.pop_if(|inline| matches!(inline, Inline::LineBreak));
+    if matches!(inlines.last(), Some(Inline::LineBreak)) {
+        inlines.pop();
+    }
     inlines
 }
 

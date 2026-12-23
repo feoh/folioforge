@@ -96,7 +96,7 @@ fn toc_list(
     out.close("ul");
 }
 
-fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
+pub(crate) fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut output = Vec::new();
     for inline in inlines {
         match inline {
