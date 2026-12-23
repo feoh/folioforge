@@ -7,6 +7,7 @@
 pub mod blocks;
 pub mod grid;
 
+use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;
 
 /// Columns occupied by one line of text.
@@ -386,11 +387,12 @@ struct Layout {
     newlines: usize,
 }
 
-/// Merge each run of breaks and spaces into the break that wins.
-fn normalize(nodes: &[Node]) -> Vec<Node> {
-    let mut result: Vec<Node> = Vec::with_capacity(nodes.len());
+/// Merge each run of breaks and spaces into the break that wins. Other nodes
+/// are borrowed, since they can hold most of the document.
+fn normalize(nodes: &[Node]) -> Vec<Cow<'_, Node>> {
+    let mut result: Vec<Cow<'_, Node>> = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let merged = match (result.last(), node) {
+        let merged = match (result.last().map(Cow::as_ref), node) {
             (Some(Node::Blank(a)), Node::Blank(b)) => Some(Node::Blank(*a.max(b))),
             (Some(Node::Blank(a)), Node::Space | Node::Cr | Node::NewLine) => Some(Node::Blank(*a)),
             (Some(Node::NewLine), Node::Space | Node::Cr) => Some(Node::NewLine),
@@ -405,18 +407,18 @@ fn normalize(nodes: &[Node]) -> Vec<Node> {
         match merged {
             Some(merged) => {
                 result.pop();
-                result.push(merged);
+                result.push(Cow::Owned(merged));
             }
-            None => result.push(node.clone()),
+            None => result.push(Cow::Borrowed(node)),
         }
     }
-    match result.last() {
+    match result.last().map(Cow::as_ref) {
         Some(Node::Space) => {
             result.pop();
         }
         Some(Node::NewLine | Node::Blank(_)) => {
             result.pop();
-            result.push(Node::Cr);
+            result.push(Cow::Owned(Node::Cr));
         }
         _ => {}
     }
@@ -436,10 +438,10 @@ fn starts_blank(node: &Node) -> bool {
     }
 }
 
-fn leading_width(nodes: &[Node]) -> usize {
+fn leading_width(nodes: &[Cow<'_, Node>]) -> usize {
     let mut total = 0;
     for node in nodes {
-        match node {
+        match node.as_ref() {
             Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => break,
             Node::Text(text) | Node::Fill(text) => total += width(text),
             Node::Rect(size, _) => total += size,
@@ -456,7 +458,7 @@ impl Layout {
         let mut index = 0;
         while index < nodes.len() {
             let rest = &nodes[index + 1..];
-            match &nodes[index] {
+            match nodes[index].as_ref() {
                 Node::Text(text) => self.text(text),
                 Node::Prefixed(prefix, inner) => {
                     let outer = self.prefix.len();
@@ -503,7 +505,7 @@ impl Layout {
                 Node::Rect(..) | Node::Fill(_) => {
                     let count = nodes[index..]
                         .iter()
-                        .take_while(|node| matches!(node, Node::Rect(..) | Node::Fill(_)))
+                        .take_while(|node| matches!(node.as_ref(), Node::Rect(..) | Node::Fill(_)))
                         .count();
                     self.rects(&nodes[index..index + count]);
                     index += count;
@@ -514,10 +516,10 @@ impl Layout {
         }
     }
 
-    fn rects(&mut self, nodes: &[Node]) {
+    fn rects(&mut self, nodes: &[Cow<'_, Node>]) {
         let height = nodes
             .iter()
-            .map(|node| match node {
+            .map(|node| match node.as_ref() {
                 Node::Rect(_, lines) => lines.len(),
                 _ => 1,
             })
@@ -534,7 +536,7 @@ impl Layout {
             let mut target = 0;
             for node in nodes {
                 line.push_str(&" ".repeat(target - width(&line).min(target)));
-                match node {
+                match node.as_ref() {
                     Node::Rect(size, lines) => {
                         line.push_str(lines.get(row).map_or("", String::as_str));
                         target += size;
