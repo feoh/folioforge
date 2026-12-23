@@ -715,14 +715,13 @@ fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>, ascii_only: b
     }
     visit_headers(blocks, &mut |attr, inlines| {
         if attr.identifier.is_empty() {
-            let text = plain_text(inlines);
             let base = inline_list_to_identifier(
                 IdentifierOptions {
                     auto: true,
                     gfm: true,
                     ascii: ascii_only,
                 },
-                &[Inline::Str(super::emoji::spell_aliases(&text).into_owned())],
+                inlines,
             );
             let count = used.entry(base.clone()).or_insert(0);
             attr.identifier = if *count == 0 {
@@ -757,38 +756,4 @@ fn visit_headers(blocks: &mut [Block], visit: &mut impl FnMut(&mut Attr, &[Inlin
             _ => {}
         }
     }
-}
-
-fn plain_text(inlines: &[Inline]) -> String {
-    let mut text = String::new();
-    for inline in inlines {
-        match inline {
-            Inline::Str(value) | Inline::Code(_, value) | Inline::Math(_, value) => {
-                text.push_str(value);
-            }
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
-            // Identifiers spell emoji by alias, as GitHub does.
-            Inline::Span(attr, _) if attr.classes.iter().any(|class| class == "emoji") => {
-                if let Some((_, alias)) =
-                    attr.key_values.iter().find(|(key, _)| key == "data-emoji")
-                {
-                    text.push_str(alias);
-                }
-            }
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Cite(_, children)
-            | Inline::Link(_, children, _)
-            | Inline::Image(_, children, _)
-            | Inline::Span(_, children) => text.push_str(&plain_text(children)),
-            Inline::RawInline(..) | Inline::Note(_) => {}
-        }
-    }
-    text
 }

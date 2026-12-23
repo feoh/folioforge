@@ -5,8 +5,10 @@ use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
 };
 use crate::registry::FormatError;
+use crate::writer::sanitize_terminal_text;
 use folio_core::model::{
-    Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    Attr, Block, Caption, DiagnosticCode, Inline, ListAttributes, ListNumberDelimiter,
+    ListNumberStyle,
 };
 
 pub(super) fn is_empty_attr(attr: &Attr) -> bool {
@@ -16,6 +18,9 @@ pub(super) fn is_empty_attr(attr: &Attr) -> bool {
 /// Raw content in the writer's own family passes through.
 pub(super) fn is_markdown(format: &str, variant: Variant) -> bool {
     let format = format.to_ascii_lowercase();
+    if variant == Variant::Plain {
+        return format == "plain";
+    }
     format == "markdown"
         || (variant != Variant::CommonMark && format.starts_with("markdown_"))
         || (variant != Variant::Markdown && (format.starts_with("commonmark") || format == "gfm"))
@@ -205,14 +210,36 @@ fn is_tight(items: &[Vec<Block>]) -> bool {
     })
 }
 
+/// Contents beside a mark, where a break before the first block shows.
+fn keep_first_break(contents: Doc) -> Doc {
+    match contents.nodes().first() {
+        Some(Node::Blank(_)) => cat![Node::Text(String::new()), contents],
+        _ => contents,
+    }
+}
+
+/// Contents of a block whose mark comes before each of their lines.
+fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
+    match blocks.first() {
+        Some(Block::Table(_)) => {
+            cat![Node::Text(String::new()), begin_beside(contents, blocks)]
+        }
+        _ => keep_first_break(contents),
+    }
+}
+
 /// Contents that continue a line after a list marker: a quote mark is printed
-/// beside the marker, while an indented table starts on the next line.
+/// beside the marker, while the cells of an indented table start on the next line.
 fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
     match (blocks.first(), contents.nodes_mut().first()) {
         (Some(Block::BlockQuote(_)), Some(Node::Prefixed(prefix, _))) => {
             cat![prefix.clone(), contents]
         }
-        (Some(Block::Table(_)), Some(Node::Prefixed(..))) => cat![cr(), contents],
+        (Some(Block::Table(_)), Some(Node::Prefixed(_, table)))
+            if matches!(table.nodes().first(), Some(Node::Rect(..))) =>
+        {
+            cat![cr(), contents]
+        }
         _ => contents,
     }
 }
@@ -246,13 +273,19 @@ impl Renderer<'_> {
                 {
                     self.paragraph(inlines)?
                 }
+                // Blank lines at the start of code merge with the gap before it.
+                (Block::CodeBlock(attr, code), _)
+                    if index > 0 && self.variant == Variant::Plain =>
+                {
+                    self.code_block(attr, code.trim_start_matches('\n'))
+                }
                 _ => self.block(block)?,
             };
             let written = !part.is_empty();
             out.push(part);
             if written
                 && matches!(block, Block::RawBlock(format, _)
-                if !self.fences_raw(format) && self.variant != Variant::Markua)
+                    if !self.fences_raw(format) && self.variant != Variant::Markua)
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
                 out.push(blankline());
@@ -268,7 +301,7 @@ impl Renderer<'_> {
     }
 
     fn needs_separator(&self, block: &Block, next: &Block) -> bool {
-        if self.variant == Variant::Markua {
+        if matches!(self.variant, Variant::Markua | Variant::Plain) {
             return false;
         }
         match (block, next) {
@@ -302,26 +335,28 @@ impl Renderer<'_> {
                 let outer = std::mem::replace(&mut self.in_list, false);
                 let contents = self.blocks(inner)?;
                 self.in_list = outer;
+                // In literate Haskell a mark in the first column starts code.
+                let mark = if self.on("literate_haskell") {
+                    " > "
+                } else if self.variant == Variant::Plain {
+                    "  "
+                } else {
+                    "> "
+                };
                 let contents = contents.chomp();
                 if contents.is_empty() {
-                    return Ok(cat!["> ", blankline()]);
+                    return Ok(cat![mark, blankline()]);
                 }
                 // The break that opens such a block is kept.
                 let markua = self.variant == Variant::Markua;
-                let opens_blank = match inner.first() {
-                    Some(Block::DefinitionList(_)) => self.on("definition_lists") || markua,
-                    Some(Block::CodeBlock(..)) => markua,
-                    Some(Block::Para(inlines) | Block::Plain(inlines)) => {
-                        markua && matches!(inlines.first(), Some(Inline::Image(..)))
-                    }
-                    _ => false,
-                };
+                let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
+                    && self.variant == Variant::Markua;
                 let contents = if opens_blank {
                     cat![Node::Text(String::new()), contents]
                 } else {
-                    contents
+                    open_container(contents, inner)
                 };
-                cat![prefixed("> ", contents), blankline()]
+                cat![prefixed(mark, contents), blankline()]
             }
             Block::BulletList(items) => self.bullet_list(items)?,
             Block::OrderedList(attributes, items) => self.ordered_list(*attributes, items)?,
@@ -342,16 +377,14 @@ impl Renderer<'_> {
     }
 
     fn paragraph(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        let contents = self.lead(inlines)?;
-        Ok(if contents.is_empty() {
-            contents
-        } else {
-            cat![contents, blankline()]
-        })
+        Ok(cat![self.lead(inlines)?, blankline()])
     }
 
     /// Inlines that start a line, escaped so they do not read as a block.
     fn lead(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        if self.variant == Variant::Plain {
+            return self.inlines(inlines);
+        }
         let inlines = shape::trim_inlines(inlines);
         let mut contents = self.inlines(inlines)?;
         let first_line = contents.render(None);
@@ -388,7 +421,7 @@ impl Renderer<'_> {
         if lines.is_empty() {
             return Ok(Doc::default());
         }
-        if self.on("line_blocks") {
+        if self.on("line_blocks") && self.variant != Variant::Plain {
             let mut out = Doc::default();
             for line in lines {
                 let contents = self.inlines(line)?;
@@ -397,6 +430,16 @@ impl Renderer<'_> {
                 } else {
                     cat![hang(2, "| ", contents), cr()]
                 });
+            }
+            return Ok(cat![out, blankline()]);
+        }
+        if self.variant == Variant::Plain {
+            let mut out = Doc::default();
+            for (index, line) in lines.iter().enumerate() {
+                if index > 0 {
+                    out.push(text("\n"));
+                }
+                out.push(self.inlines(line)?);
             }
             return Ok(cat![out, blankline()]);
         }
@@ -422,6 +465,16 @@ impl Renderer<'_> {
     }
 
     fn code_block(&mut self, attr: &Attr, code: &str) -> Doc {
+        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+        if self.on("literate_haskell") && has_class("haskell") && has_class("literate") {
+            return cat![prefixed("> ", text(code)), blankline()];
+        }
+        if self.variant == Variant::Plain && self.indents_code(attr) {
+            if code.is_empty() {
+                return Doc::default();
+            }
+            return cat![nest(4, text(&sanitize_terminal_text(code))), blankline()];
+        }
         if self.indents_code(attr) {
             let code = code.trim_matches('\n');
             let mut out = Doc::default();
@@ -435,7 +488,10 @@ impl Renderer<'_> {
             }
             return cat![out, blankline()];
         }
-        let mark = if self.variant == Variant::Markdown && !self.on("backtick_code_blocks") {
+        let mark = if self.variant != Variant::CommonMark
+            && self.variant != Variant::Markua
+            && !self.on("backtick_code_blocks")
+        {
             '~'
         } else {
             '`'
@@ -489,8 +545,12 @@ impl Renderer<'_> {
     fn fences_raw(&self, format: &str) -> bool {
         self.on("raw_attribute")
             && !is_markdown(format, self.variant)
-            && !(is_html(format) && self.on("raw_html"))
+            && !(is_html(format) && self.keeps_html_blocks())
             && !(is_tex(format) && self.on("raw_tex"))
+    }
+
+    fn keeps_html_blocks(&self) -> bool {
+        self.variant == Variant::CommonMark || self.on("raw_html") || self.on("markdown_attribute")
     }
 
     fn raw_block(&mut self, format: &str, raw: &str) -> Doc {
@@ -512,7 +572,7 @@ impl Renderer<'_> {
             let end = if newlines > 0 { blankline() } else { end };
             return cat![text(content), end];
         }
-        if is_html(format) && self.on("raw_html") {
+        if is_html(format) && self.keeps_html_blocks() {
             // CommonMark writes a trailing blank line as a reference.
             let raw = if self.variant == Variant::CommonMark && newlines > 1 {
                 raw.to_owned()
@@ -551,15 +611,17 @@ impl Renderer<'_> {
 
     fn bullet_list(&mut self, items: &[Vec<Block>]) -> Result<Doc, FormatError> {
         let marker = if self.variant == Variant::Markua {
-            "* "
+            "* ".to_owned()
+        } else if self.on("four_space_rule") {
+            format!("-{}", " ".repeat(self.tab_stop().saturating_sub(1).max(1)))
         } else {
-            "- "
+            "- ".to_owned()
         };
         let tight = is_tight(items);
         let mut out = Doc::default();
         for item in items {
             let contents = self.item(item)?;
-            out.push(self.list_item(marker, item, contents, tight));
+            out.push(self.list_item(&marker, item, contents, tight));
         }
         Ok(cat![out, blankline()])
     }
@@ -579,7 +641,12 @@ impl Renderer<'_> {
                 *inlines = rest.to_vec();
             }
             cat![
-                if done { "[x]" } else { "[ ]" },
+                // Pandoc leaves out the box in plain text.
+                match done {
+                    _ if self.variant == Variant::Plain => "",
+                    true => "[x]",
+                    false => "[ ]",
+                },
                 space(),
                 self.blocks(&blocks)?
             ]
@@ -593,7 +660,14 @@ impl Renderer<'_> {
     fn list_item(&self, marker: &str, item: &[Block], contents: Doc, tight: bool) -> Doc {
         let contents = contents.chomp();
         // Markua puts attributes and fences on a line of their own.
-        let contents = if self.variant == Variant::Markua {
+        let contents = if self.variant == Variant::Plain {
+            match item.first() {
+                Some(Block::DefinitionList(_)) => contents,
+                // Code keeps its indentation on the line of the marker.
+                Some(Block::CodeBlock(..)) => cat!["    ", contents],
+                _ => begin_beside(contents, item),
+            }
+        } else if self.variant == Variant::Markua {
             match item.first() {
                 Some(Block::Header(_, attr, _)) if is_empty_attr(attr) => cat![cr(), contents],
                 Some(Block::BlockQuote(_)) => begin_beside(contents, item),
@@ -603,7 +677,7 @@ impl Renderer<'_> {
             begin_beside(contents, item)
         };
         cat![
-            hang(marker.len(), marker, contents),
+            hang(marker.len(), marker, keep_first_break(contents)),
             if tight { cr() } else { blankline() },
         ]
     }
@@ -665,15 +739,28 @@ impl Renderer<'_> {
         for (term, definitions) in items {
             let label = self.lead(term)?;
             if native {
-                let tight = matches!(
-                    definitions.first().and_then(|blocks| blocks.first()),
-                    Some(Block::Plain(_))
-                );
+                let plain = self.variant == Variant::Plain;
+                let tight = match definitions.first().and_then(|blocks| blocks.first()) {
+                    Some(Block::Plain(_)) => true,
+                    None => plain,
+                    _ => false,
+                };
+                let mark = if plain { " " } else { ":" };
+                let width = if self.on("four_space_rule") {
+                    self.tab_stop().max(2)
+                } else {
+                    2
+                };
+                let mark = format!("{mark}{}", " ".repeat(width - 1));
                 out.push(label);
                 out.push(if tight { cr() } else { blankline() });
                 for definition in definitions {
                     let contents = self.blocks(definition)?.chomp();
-                    out.push(hang(2, ": ", begin_beside(contents, definition)));
+                    out.push(if plain {
+                        nest(width, open_container(contents, definition))
+                    } else {
+                        hang(width, mark.as_str(), begin_beside(contents, definition))
+                    });
                     out.push(if tight { cr() } else { blankline() });
                 }
                 out.push(blankline());
@@ -694,6 +781,9 @@ impl Renderer<'_> {
 
     fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let level = usize::try_from(level).unwrap_or(1).clamp(1, 1024);
+        if self.variant == Variant::Plain {
+            return self.plain_header(level, inlines);
+        }
         let automatic = self.automatic_identifier(inlines, &attr.identifier);
         let keeps_breaks =
             self.variant == Variant::CommonMark && level < 3 && shape::contains_line_break(inlines);
@@ -718,13 +808,13 @@ impl Renderer<'_> {
             escape::markua_attributes(attr, &self.options.identifier_prefix)
         } else if is_empty_attr(attr) || implied || self.variant == Variant::Markua {
             String::new()
+        } else if self.on("mmd_header_identifiers") {
+            format!(" [{}]", attr.identifier)
         } else if self.on("header_attributes") || self.on("attributes") {
             format!(
                 " {}",
                 escape::attributes(attr, &self.options.identifier_prefix)
             )
-        } else if self.on("mmd_header_identifiers") {
-            format!(" [{}]", attr.identifier)
         } else {
             String::new()
         };
@@ -745,6 +835,11 @@ impl Renderer<'_> {
         } else {
             Doc::default()
         };
+        if self.on("literate_haskell") {
+            // A `#` in the first column is not literate Haskell.
+            self.warn_of_literate_heading(level, &contents);
+            return Ok(cat![contents, blankline()]);
+        }
         Ok(cat![
             before,
             "#".repeat(level),
@@ -755,6 +850,44 @@ impl Renderer<'_> {
         ])
     }
 
+    fn plain_header(&mut self, level: usize, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let inlines = shape::one_line(inlines);
+        let gutenberg = self.on("gutenberg");
+        let contents = if gutenberg && level == 1 {
+            self.in_capitals(&inlines)?
+        } else {
+            self.inlines(&inlines)?
+        };
+        let contents = contents.nowrap();
+        if gutenberg && level < 3 {
+            return Ok(cat![blanklines(4 - level), contents, blanklines(3 - level)]);
+        }
+        if contents.is_empty() {
+            return Ok(contents);
+        }
+        if self.on("literate_haskell") {
+            self.warn_of_literate_heading(level, &contents);
+        }
+        Ok(cat![contents, blankline()])
+    }
+
+    fn warn_of_literate_heading(&mut self, level: usize, contents: &Doc) {
+        let advice = if level < 3 {
+            " Consider using --markdown-headings=setext."
+        } else {
+            ""
+        };
+        self.context.warn(
+            DiagnosticCode::HeadingFallback,
+            format!(
+                "Rendering heading '{}' as a paragraph.\n  ATX headings cannot be used in \
+                 literate Haskell, because '#' is not\n  allowed in column 1.{advice}",
+                contents.render(None)
+            ),
+            None,
+        );
+    }
+
     // Figures and divs
 
     fn figure(
@@ -763,7 +896,7 @@ impl Renderer<'_> {
         caption: &Caption,
         content: &[Block],
     ) -> Result<Doc, FormatError> {
-        let keeps_attributes = self.on("link_attributes") || self.on("attributes");
+        let keeps_attributes = self.on("link_attributes");
         if let [Block::Plain(inlines)] = content
             && let [Inline::Image(image, alt, target)] = inlines.as_slice()
             && self.on("implicit_figures")
@@ -810,6 +943,11 @@ impl Renderer<'_> {
             classes: vec![name.to_owned()],
             ..Attr::empty()
         };
+        // The caption is lost where nothing would tell it from the text.
+        let marks_divs = self.on("fenced_divs") || self.on("native_divs");
+        if self.on("implicit_figures") && !marks_divs && self.variant != Variant::Markua {
+            return self.blocks(&blocks);
+        }
         if !caption.long.is_empty() {
             blocks.push(Block::Div(class("caption"), caption.long.clone()));
         }
@@ -843,14 +981,20 @@ impl Renderer<'_> {
             return Ok(alert);
         }
         let outer = std::mem::replace(&mut self.in_list, false);
-        let contents = self.blocks(inner)?.chomp();
+        let contents = self.blocks(inner)?;
         self.in_list = outer;
+        let (contents, unmarked) = if self.variant == Variant::Plain {
+            (contents.clone().chomp(), contents)
+        } else {
+            let contents = contents.chomp();
+            (contents.clone(), contents)
+        };
         if self.on("fenced_divs") {
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
             let info = match (attr.classes.as_slice(), attr.identifier.is_empty()) {
                 ([class], true)
                     if attr.key_values.is_empty()
-                        && self.variant == Variant::Markdown
+                        && matches!(self.variant, Variant::Markdown | Variant::Plain)
                         && !class.contains(char::is_whitespace) =>
                 {
                     class.clone()
@@ -866,11 +1010,13 @@ impl Renderer<'_> {
                 blankline(),
             ]);
         }
-        let tagged = self.on("native_divs")
+        let native = self.on("native_divs")
+            || (self.on("markdown_in_html_blocks") && self.variant != Variant::Plain);
+        let tagged = native
             || (self.on("raw_html")
                 && (self.variant == Variant::CommonMark || self.on("markdown_attribute")));
         if tagged && self.variant != Variant::Markua {
-            let open = html::open_tag_doc("div", attr, self.on("markdown_attribute"));
+            let open = html::open_tag_doc("div", attr, !native && self.on("markdown_attribute"));
             return Ok(cat![
                 open,
                 blankline(),
@@ -880,7 +1026,7 @@ impl Renderer<'_> {
                 blankline(),
             ]);
         }
-        Ok(cat![contents, blankline()])
+        Ok(cat![unmarked, blankline()])
     }
 
     // Notes
@@ -893,7 +1039,12 @@ impl Renderer<'_> {
             let index = self.written_notes;
             let prefix = &self.options.identifier_prefix;
             let contents = self.blocks(&note)?.chomp();
-            let code = matches!(note.first(), Some(Block::CodeBlock(..)));
+            let code = match note.first() {
+                None | Some(Block::Plain(_) | Block::Para(_)) => false,
+                Some(first) => {
+                    self.variant == Variant::Plain || matches!(first, Block::CodeBlock(..))
+                }
+            };
             let gap = if !code {
                 Doc::from(" ")
             } else if self.variant == Variant::Markua {

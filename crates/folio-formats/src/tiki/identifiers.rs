@@ -56,6 +56,12 @@ impl IdentifierRegistry {
 pub(crate) fn inline_list_to_identifier(options: IdentifierOptions, inlines: &[Inline]) -> String {
     let mut text = String::new();
     stringify(inlines, &mut text);
+    // GitHub spells emoji by their names, which also are ASCII.
+    let text = if options.gfm || options.ascii {
+        crate::common::emoji::spell_aliases(&text)
+    } else {
+        text.into()
+    };
     let lowered = text.to_lowercase();
     let allowed = |ch: char| {
         is_letter(ch)
@@ -148,16 +154,6 @@ fn stringify(inlines: &[Inline], out: &mut String) {
         match inline {
             Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => out.push_str(text),
             Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
-            // An emoji is spelled by its alias.
-            Inline::Span(attr, _) if attr.classes == ["emoji"] => {
-                for (_, alias) in attr
-                    .key_values
-                    .iter()
-                    .filter(|(key, _)| key == "data-emoji")
-                {
-                    out.push_str(alias);
-                }
-            }
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)

@@ -23,10 +23,11 @@ impl Writer for VimdocWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
+            context,
             wrap: options.wrap,
             columns: options.columns,
             prefix: match document.metadata.get("vimdoc-prefix") {
@@ -71,7 +72,7 @@ impl Writer for VimdocWriter {
 /// Vim hides the marks around a tag, which may therefore end further right.
 const HIDDEN_MARKS: usize = 2;
 
-impl template::FragmentWriter for Renderer {
+impl template::FragmentWriter for Renderer<'_> {
     fn keeps_last_space(&self) -> bool {
         true
     }
@@ -83,7 +84,8 @@ impl template::FragmentWriter for Renderer {
     }
 }
 
-struct Renderer {
+struct Renderer<'a> {
+    context: &'a mut ConversionContext,
     wrap: WrapMode,
     columns: usize,
     /// Put before the identifiers of headings.
@@ -91,7 +93,7 @@ struct Renderer {
     notes: Vec<Doc>,
 }
 
-impl Renderer {
+impl Renderer<'_> {
     fn define_variables(
         &mut self,
         variables: &mut TemplateContext,
@@ -165,7 +167,9 @@ impl Renderer {
                             }
                             title => title,
                         };
-                        label.push_str(&crate::plain::inline_text(title, self.wrap));
+                        let title =
+                            crate::md::writer::plain::inline_text(title, self.wrap, self.context);
+                        label.push_str(&title.unwrap_or_default());
                         let tag = match target.trim_start_matches('#') {
                             "" => String::new(),
                             target => format!("|{}{target}|", self.prefix),

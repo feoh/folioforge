@@ -96,6 +96,7 @@ impl MarkdownOptions {
                 | "gfm"
                 | "ipynb"
                 | "markua"
+                | "plain"
         );
         if !known {
             return Err(MarkdownError {

@@ -6,8 +6,8 @@ use super::images::for_each_image;
 use super::json::{self, JsonValue};
 use super::reader::invalid;
 use crate::common::media::stored;
-use crate::layout::blocks::{children_mut, edit_inline_lists, is_uri};
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::layout::blocks::is_uri;
+use crate::registry::{ArtifactSink, ExtensionOverride, FormatError, FormatOptions, Writer};
 use base64::Engine;
 use folio_core::model::{Attr, Block, Document, Inline, MediaAsset, MetaValue};
 use folio_core::resource::{ConversionContext, ResolvedResource};
@@ -36,7 +36,7 @@ impl Writer for IpynbWriter {
         if let Some(MetaValue::Map(jupyter)) = document.metadata.get("jupyter") {
             for (key, value) in jupyter {
                 if key != "nbformat" && key != "nbformat_minor" {
-                    metadata.insert(key.clone(), metadata_value(value, options));
+                    metadata.insert(key.clone(), metadata_value(value, options, context));
                 }
             }
         }
@@ -411,18 +411,22 @@ fn object<const N: usize>(members: [(&str, JsonValue); N]) -> Object {
 
 /// Notebook metadata has no markup, so that inlines and blocks are written as
 /// plain text.
-fn metadata_value(value: &MetaValue, options: &FormatOptions) -> JsonValue {
+fn metadata_value(
+    value: &MetaValue,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> JsonValue {
     match value {
         MetaValue::Map(values) => JsonValue::Object(
             values
                 .iter()
-                .map(|(key, value)| (key.clone(), metadata_value(value, options)))
+                .map(|(key, value)| (key.clone(), metadata_value(value, options, context)))
                 .collect(),
         ),
         MetaValue::List(values) => JsonValue::Array(
             values
                 .iter()
-                .map(|value| metadata_value(value, options))
+                .map(|value| metadata_value(value, options, context))
                 .collect(),
         ),
         MetaValue::Bool(value) => JsonValue::Bool(*value),
@@ -436,40 +440,40 @@ fn metadata_value(value: &MetaValue, options: &FormatOptions) -> JsonValue {
                     inlines.push(Inline::Str(word.to_owned()));
                 }
             }
-            plain_inlines(inlines, options)
+            plain_inlines(inlines, options, context)
         }
-        MetaValue::Inlines(inlines) => plain_inlines(inlines.clone(), options),
+        MetaValue::Inlines(inlines) => plain_inlines(inlines.clone(), options, context),
         MetaValue::Blocks(blocks) if blocks.is_empty() => "".into(),
-        MetaValue::Blocks(blocks) => plain_text(blocks.clone(), options).as_str().into(),
+        MetaValue::Blocks(blocks) => plain_text(blocks.clone(), options, context).as_str().into(),
     }
 }
 
-fn plain_inlines(inlines: Vec<Inline>, options: &FormatOptions) -> JsonValue {
-    let text = plain_text(vec![Block::Plain(inlines)], options);
+fn plain_inlines(
+    inlines: Vec<Inline>,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> JsonValue {
+    let text = plain_text(vec![Block::Plain(inlines)], options, context);
     text.trim_end().into()
 }
 
-fn plain_text(mut blocks: Vec<Block>, options: &FormatOptions) -> String {
+fn plain_text(
+    blocks: Vec<Block>,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> String {
     let fragment_options = FormatOptions {
         wrap: options.wrap,
         columns: options.columns,
+        extensions: vec![ExtensionOverride {
+            name: "strikeout".into(),
+            enabled: false,
+        }],
         ..FormatOptions::default()
     };
-    edit_inline_lists(&mut blocks, &mut |inlines| drop_strikeout(inlines));
     let mut document = Document::empty();
     document.blocks = blocks;
-    crate::plain::render(&document, &fragment_options).unwrap_or_default()
-}
-
-fn drop_strikeout(inlines: &mut [Inline]) {
-    for inline in inlines {
-        if let Inline::Strikeout(children) = inline {
-            *inline = Inline::Span(Attr::empty(), std::mem::take(children));
-        }
-        if let Some(children) = children_mut(inline) {
-            drop_strikeout(children);
-        }
-    }
+    crate::md::writer::plain::render(&document, &fragment_options, context).unwrap_or_default()
 }
 
 /// A version 4 UUID for a cell without an identifier.

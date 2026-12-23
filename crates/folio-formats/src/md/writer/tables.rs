@@ -5,7 +5,7 @@ use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{Doc, Justify, blankline, blocks as shape, cat, cr, fill, nest, rect, text};
 use crate::registry::FormatError;
 use crate::writer::WrapMode;
-use folio_core::model::{Alignment, Block, Cell, Table};
+use folio_core::model::{Alignment, Block, Cell, Inline, Table};
 
 fn justify(alignment: Alignment) -> Justify {
     match alignment {
@@ -30,16 +30,18 @@ impl Renderer<'_> {
     }
 
     fn table_with_caption(&mut self, table: &Table) -> Result<Doc, FormatError> {
-        let caption_inlines: Vec<_> = table
-            .caption
-            .long
-            .iter()
-            .flat_map(|block| match block {
-                Block::Plain(inlines) | Block::Para(inlines) => inlines.as_slice(),
-                _ => &[],
-            })
-            .cloned()
-            .collect();
+        let mut caption_inlines = Vec::new();
+        for block in &table.caption.long {
+            let mut inlines = match block {
+                Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
+                Block::CodeBlock(attr, code) => vec![Inline::Code(attr.clone(), code.clone())],
+                _ => continue,
+            };
+            if !caption_inlines.is_empty() {
+                caption_inlines.push(Inline::LineBreak);
+            }
+            caption_inlines.append(&mut inlines);
+        }
         // An HTML table has the notes of its caption, which are listed below too.
         let mut caption = self.inlines(&caption_inlines)?;
         if !is_empty_attr(&table.attr) && !caption.is_empty() {
@@ -165,22 +167,14 @@ impl Renderer<'_> {
     ) -> Result<Doc, FormatError> {
         let (head, rows) = self.head_and_body(table)?;
         let unwrapped = self.options.wrap == WrapMode::None;
+        let is_unsized = table.columns.iter().all(|column| column.width.is_none());
         // Pandoc measures relative widths against one column less.
         let available = self.options.columns.saturating_sub(1);
-        let fits = {
-            let full: usize = (0..table.columns.len())
-                .map(|column| {
-                    let cells = std::iter::once(&head).chain(&rows);
-                    cells.map(|row| row[column].offset()).max().unwrap_or(0) + 3
-                })
-                .sum();
-            full <= self.options.columns + 1
-        };
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 let cells = || std::iter::once(&head).chain(&rows).map(|row| &row[column]);
                 let full = cells().map(Doc::offset).max().unwrap_or(0) + 2;
-                if !multiline || (fits && table.columns[column].width.is_none()) {
+                if !multiline || is_unsized {
                     return full;
                 }
                 let least = cells().map(Doc::min_offset).max().unwrap_or(0) + 2;
