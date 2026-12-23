@@ -49,7 +49,8 @@ impl Writer for NativeWriter {
         } else {
             body
         };
-        let mut output = doc.render(options.columns);
+        // In a standalone document Pandoc's layout keeps one more column free.
+        let mut output = doc.render(options.columns, usize::from(options.standalone));
         output.push('\n');
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("native", format!("failed writing output: {error}")))

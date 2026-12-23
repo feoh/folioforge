@@ -81,7 +81,7 @@ impl Doc {
         Self::separated(0, parts)
     }
 
-    pub(super) fn render(&self, columns: usize) -> String {
+    pub(super) fn render(&self, columns: usize, reserved: usize) -> String {
         let mut layout = Layout {
             output: String::new(),
             columns,
@@ -90,7 +90,7 @@ impl Doc {
             column: 0,
             indent: 0,
         };
-        layout.write(self, 0);
+        layout.write(self, reserved);
         layout.output
     }
 }
