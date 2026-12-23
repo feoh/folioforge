@@ -4,6 +4,8 @@
 //! it never invokes Pandoc. Engines run directly (without a shell) in a private
 //! per-conversion directory, with bounded elapsed time and output size.
 
+mod untrusted;
+
 use crate::registry::{
     ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
     PdfEngineOption, Writer,
@@ -171,7 +173,13 @@ impl Writer for PdfWriter {
                 "math is unsupported with TeX-based PDF engines until engine input is sandboxed",
             ));
         }
-        let intermediate = render_intermediate(document, options, route, context)?;
+        let document = untrusted::without_outside_references(
+            document,
+            &options.template.metadata,
+            route.intermediate,
+            context,
+        );
+        let intermediate = render_intermediate(&document, options, route, context)?;
         let temp = TempDir::create().map_err(|error| {
             FormatError::new(
                 "pdf",

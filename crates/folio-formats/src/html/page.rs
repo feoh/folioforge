@@ -3,7 +3,7 @@
 use super::markup::{Attributes, Markup, escape_text};
 use super::render::Renderer;
 use crate::layout::{self, Doc, Node};
-use crate::registry::{FormatError, MathMethod, SyntaxHighlighting};
+use crate::registry::{CaptionPosition, FormatError, MathMethod, SyntaxHighlighting};
 use crate::slides::SlideFormat;
 use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
 use folio_core::model::{Block, Document, Inline, MetaValue};
@@ -109,6 +109,9 @@ pub(crate) fn define_variables(
         if let Some(spacing) = spacing {
             context.define("csl-entry-spacing", format!("{spacing}em"));
         }
+    }
+    if options.markup.table_caption_position == Some(CaptionPosition::Below) {
+        context.define("table-caption-below", true);
     }
     define_math(context, renderer);
     context.define("quotes", renderer.has_q_tags);

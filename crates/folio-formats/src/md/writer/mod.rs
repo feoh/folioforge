@@ -100,7 +100,7 @@ impl Writer for MarkdownWriter {
                 if options.markup.reference_location == BlockPosition::Block {
                     contents.push(renderer.notes_and_links()?);
                 }
-                context.define("toc", true);
+                context.define("toc", contents.clone());
                 context.define("table-of-contents", contents);
             }
             variables = Some(context);

@@ -62,13 +62,13 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
             variables.define("titleblock", title_block);
         }
         if options.table_of_contents {
-            variables.define("toc", true);
             let mut contents = [template::table_of_contents(document, options)];
             shared::clear_link_identifiers(&mut contents);
             let mut contents = cat![renderer.blocks(&contents), blankline()];
             if options.markup.reference_location == BlockPosition::Block {
                 contents.push(renderer.notes_and_links());
             }
+            variables.define("toc", contents.clone());
             variables.define("table-of-contents", contents);
         }
     }

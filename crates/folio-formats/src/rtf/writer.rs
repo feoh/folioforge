@@ -74,7 +74,7 @@ impl Writer for RtfWriter {
             }
             if options.table_of_contents {
                 let contents = renderer.table_of_contents(document, options);
-                variables.define("toc", !contents.is_empty());
+                variables.define("toc", contents.clone());
                 variables.define("table-of-contents", contents);
             }
         }

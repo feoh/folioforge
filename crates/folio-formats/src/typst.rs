@@ -4,7 +4,9 @@ pub(crate) mod reader;
 use crate::highlight::{CustomSyntaxDefinition, Token};
 use crate::latex::engine::{attribute, has_class, token_lines};
 use crate::layout::blocks::{extension, wrap_columns};
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::registry::{
+    ArtifactSink, CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, Writer,
+};
 use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat, join, stack};
 use crate::texmath::typst::string;
@@ -86,8 +88,20 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
         &mut |_| {},
     );
     variables.define("page-numbering", "1");
-    variables.define("table-caption-position", "top");
-    variables.define("figure-caption-position", "bottom");
+    let side = |position, default| match position {
+        Some(CaptionPosition::Above) => "top",
+        Some(CaptionPosition::Below) => "bottom",
+        None => default,
+    };
+    let markup = &options.markup;
+    variables.define(
+        "table-caption-position",
+        side(markup.table_caption_position, "top"),
+    );
+    variables.define(
+        "figure-caption-position",
+        side(markup.figure_caption_position, "bottom"),
+    );
     let language = variables.text("lang").map(|language| language.render(None));
     if let Some(language) = &language {
         let mut parts = language.split('-');

@@ -35,8 +35,12 @@ fn metadata(value: &mut MetaValue, visit: &mut impl FnMut(Part<'_>)) {
 }
 
 fn rows<'a>(rows: impl IntoIterator<Item = &'a mut Row>, visit: &mut impl FnMut(Part<'_>)) {
-    for cell in rows.into_iter().flat_map(|row| &mut row.cells) {
-        blocks(&mut cell.blocks, visit);
+    for row in rows {
+        visit(Part::BlockAttributes(&mut row.attr));
+        for cell in &mut row.cells {
+            visit(Part::BlockAttributes(&mut cell.attr));
+            blocks(&mut cell.blocks, visit);
+        }
     }
 }
 
@@ -75,11 +79,14 @@ pub fn blocks(content: &mut [Block], visit: &mut impl FnMut(Part<'_>)) {
             Block::Table(table) => {
                 visit(Part::BlockAttributes(&mut table.attr));
                 caption(&mut table.caption, visit);
+                visit(Part::BlockAttributes(&mut table.head.attr));
                 rows(&mut table.head.rows, visit);
                 for body in &mut table.bodies {
+                    visit(Part::BlockAttributes(&mut body.attr));
                     rows(&mut body.intermediate_head, visit);
                     rows(&mut body.body_rows, visit);
                 }
+                visit(Part::BlockAttributes(&mut table.foot.attr));
                 rows(&mut table.foot.rows, visit);
             }
             Block::Figure(attr, figure_caption, content) => {

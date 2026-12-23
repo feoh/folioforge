@@ -180,6 +180,8 @@ impl Embedder<'_> {
         let mut rest = css;
         // Without a later `*/`, no comment ends any more.
         let mut comments_end = true;
+        // Likewise, no `url(` ends after the last parenthesis.
+        let last_parenthesis = css.rfind(')').unwrap_or(0);
         while let Some(first) = rest.chars().next() {
             if comments_end && rest.starts_with("/*") {
                 if let Some(end) = rest[2..].find("*/") {
@@ -193,7 +195,9 @@ impl Embedder<'_> {
                 rest = rest.trim_ascii_start();
                 continue;
             }
+            let urls_end = css.len() - rest.len() < last_parenthesis;
             if let Some(tail) = rest.strip_prefix("@import")
+                && (urls_end || !tail.trim_ascii_start().starts_with("url("))
                 && let Some((url, after)) = import(tail)
                 && !is_data(url)
             {
@@ -213,7 +217,8 @@ impl Embedder<'_> {
                 rest = after;
                 continue;
             }
-            if let Some(tail) = rest.strip_prefix("url(")
+            if urls_end
+                && let Some(tail) = rest.strip_prefix("url(")
                 && let Some((quote, url, after)) = url_argument(tail)
             {
                 let embedded = if url.is_empty() || url.starts_with('#') || is_data(url) {
@@ -681,6 +686,16 @@ mod tests {
             ("<", "&lt;"),
         ] {
             assert_eq!(files.embed(page).0.unwrap(), expected, "{page}");
+        }
+    }
+
+    #[test]
+    fn urls_left_open_stay_as_they_are() {
+        let files = Files::new("open-urls", &[("a.css", "b{}")]);
+        for css in ["url(", "@import url("] {
+            let page = format!("<style>c{{background:url( x )}}{}</style>", css.repeat(3));
+            let (output, _) = files.embed(&page);
+            assert!(output.unwrap().contains(&css.repeat(3)), "{css}");
         }
     }
 }

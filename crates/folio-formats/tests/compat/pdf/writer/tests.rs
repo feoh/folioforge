@@ -4,7 +4,7 @@ use super::{PdfWriter, run_engine_with_timeout, run_engine_with_timeout_options}
 use crate::ConversionContext;
 use crate::json;
 use crate::registry::{BufferedOutput, FormatOptions, PdfEngineOption, Writer};
-use folio_core::model::{Block, Document, Inline, MathType};
+use folio_core::model::{Attr, Block, Document, Inline, MathType, MetaValue};
 use folio_core::resource::ResourceOptions;
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -551,4 +551,79 @@ fn control_characters_cannot_expose_a_request_to_groff() {
             "{control:?}: {seen}"
         );
     }
+}
+
+/// Engines read and fetch what a stylesheet or a script names.
+#[test]
+fn a_document_cannot_name_files_for_the_engine() {
+    let text = |value: &str| MetaValue::Inlines(vec![Inline::Str(value.to_owned())]);
+    let styled = |style: &str| Attr {
+        key_values: vec![("style".to_owned(), style.to_owned())],
+        ..Attr::empty()
+    };
+    let intermediate = |engine: &str, trusted: Vec<(String, MetaValue)>| {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, engine, "success");
+        let mut document = Document::empty();
+        for (name, value) in [
+            ("css", "http://host.example/a.css"),
+            (
+                "backgroundcolor",
+                "red; background: url(http://host.example/b)",
+            ),
+            ("highlighting-css", "@import 'http://host.example/c'"),
+            ("fontcolor", "rgb(1, 2, 3)"),
+            ("mainfontfallback", "host.example"),
+            ("template", "host.example"),
+        ] {
+            document.metadata.insert(name.to_owned(), text(value));
+        }
+        document.metadata.extend(trusted.iter().cloned());
+        let mut content = vec![Inline::Span(
+            styled("background: url(http://host.example/d)"),
+            vec![Inline::Str("kept".to_owned())],
+        )];
+        content.push(Inline::Span(styled("color: blue"), Vec::new()));
+        document.blocks.push(Block::Para(content));
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let mut options = FormatOptions {
+            pdf_engine: Some(executable.to_string_lossy().into_owned()),
+            ..FormatOptions::default()
+        };
+        options.template.metadata = trusted;
+        // The stub may not write a PDF where this engine should; only its
+        // input matters.
+        let _ = PdfWriter.write(
+            &document,
+            &options,
+            &mut context,
+            &mut BufferedOutput::default(),
+        );
+        let warnings = context.take_warnings().len();
+        let source = fs::read_to_string(scratch.0.join("input.log")).unwrap();
+        (source, warnings)
+    };
+    let (html, warnings) = intermediate("wkhtmltopdf", Vec::new());
+    assert!(!html.contains("host.example"), "{html}");
+    assert!(html.contains("kept") && html.contains("color: blue"));
+    assert!(html.contains("rgb(1, 2, 3)"));
+    assert_eq!(warnings, 4);
+    for engine in ["lualatex", "typst"] {
+        let (source, _) = intermediate(engine, Vec::new());
+        let named = match engine {
+            "typst" => "#import \"host.example\"",
+            _ => "add_fallback",
+        };
+        assert!(!source.contains(named), "{engine}: {source}");
+    }
+    let given = vec![("css".to_owned(), text("http://user.example/a.css"))];
+    let (html, _) = intermediate("wkhtmltopdf", given);
+    assert!(html.contains("http://user.example/a.css"));
 }
