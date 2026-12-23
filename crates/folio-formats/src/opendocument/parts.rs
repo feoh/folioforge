@@ -302,7 +302,9 @@ impl Objects for PackagedObjects<'_> {
             return format!("#{}", self.identifier(fragment));
         }
         let is_uri = url.chars().all(|character| {
-            character.is_ascii_graphic() && !"\"<>\\^`{|}".contains(character)
+            character.is_ascii_graphic() && !"\"<>[]\\^`{|}".contains(character)
+        }) && url.split('%').skip(1).all(|escape| {
+            escape.len() >= 2 && escape.bytes().take(2).all(|digit| digit.is_ascii_hexdigit())
         });
         if self.embed || !is_uri || has_scheme(url) {
             return url.to_owned();
