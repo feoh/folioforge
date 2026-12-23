@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 mod archive;
 mod matrix_fixtures;
 mod parity;
+mod parity_results;
 mod sbom;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
@@ -172,6 +173,9 @@ struct Case {
     candidate_exit: Option<i32>,
     expected_errors: Vec<String>,
     expected_warnings: Vec<String>,
+    /// Plain words in the source that the pinned reference drops from its
+    /// output. This is what makes an observed loss a proven reference loss.
+    reference_loss_text: Vec<String>,
     expected_matrix_diff: Option<String>,
     expected_matrix_diff_reason: Option<String>,
 }
@@ -498,6 +502,14 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                     .collect::<Result<Vec<_>, String>>()?,
                 Some(_) => return Err("case field 'pandoc_data_dirs' must be an array".into()),
             };
+            let reference_loss_text = match row.get("reference_loss_text") {
+                None => Vec::new(),
+                Some(_) => strings("reference_loss_text")?,
+            };
+            if !reference_loss_text.is_empty() {
+                check_reference_loss_text(&string("compare_as")?, &reference_loss_text)
+                    .map_err(|error| format!("case {:?}: {error}", row["id"]))?;
+            }
             Ok(Case {
                 id: string("id")?,
                 reader: string("reader")?,
@@ -525,6 +537,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                     .map(|exit| exit as i32),
                 expected_errors: strings("expected_errors")?,
                 expected_warnings: strings("expected_warnings")?,
+                reference_loss_text,
                 expected_matrix_diff: optional_string("expected_matrix_diff")?,
                 expected_matrix_diff_reason: optional_string("expected_matrix_diff_reason")?,
             })
@@ -1023,6 +1036,23 @@ fn apply_normalization_exceptions(
                     }
                 }
             }
+            "fodt-meta-timestamps" if kind == "xml" => {
+                let events = normalized
+                    .as_array_mut()
+                    .ok_or_else(|| "timestamp normalization requires XML events".to_owned())?;
+                let mut in_timestamp = false;
+                for event in events {
+                    match (event[0].as_str(), event[1].as_str()) {
+                        (Some("start"), name) => {
+                            in_timestamp = matches!(name, Some("dc:date" | "meta:creation-date"));
+                        }
+                        (Some("text"), _) if in_timestamp => {
+                            event[1] = Value::String("<generated timestamp>".into());
+                        }
+                        _ => in_timestamp = false,
+                    }
+                }
+            }
             _ => {
                 return Err(format!(
                     "unsupported normalization exception {exception:?} for {kind}"
@@ -1217,6 +1247,60 @@ fn ensure_matrix_gate(failed: usize) -> Result<(), String> {
 struct CaseOutcome {
     reference_empty: bool,
     candidate_empty: bool,
+    reference_loss_verified: bool,
+}
+
+/// Whether ROUTE runs the case from its own reader to its own writer. `reader`
+/// and `writer` replace the other side with JSON.
+fn declared_route(case: &Case, route: &str) -> bool {
+    match route {
+        "reader" => base_format(&case.writer) == "json",
+        "writer" => base_format(&case.reader) == "json",
+        _ => true,
+    }
+}
+
+/// Rejects loss evidence whose absence from the output would prove nothing:
+/// punctuation may only be escaped, and package bytes are compressed.
+fn check_reference_loss_text(compare_as: &str, lost: &[String]) -> Result<(), String> {
+    if matches!(compare_as, "zip" | "pdf") {
+        return Err(format!(
+            "reference_loss_text cannot be checked in {compare_as} output"
+        ));
+    }
+    for text in lost {
+        if text.trim().is_empty() || !text.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ') {
+            return Err(format!(
+                "reference_loss_text {text:?} must be plain ASCII words"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks that every pinned lost text is in the source and absent from the
+/// reference output, ignoring case and line wrapping.
+fn verify_reference_loss(lost: &[String], source: &[u8], reference: &[u8]) -> Result<(), String> {
+    let words = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes)
+            .to_ascii_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let (source, reference) = (words(source), words(reference));
+    for text in lost {
+        let text = words(text.as_bytes());
+        if !source.contains(&text) {
+            return Err(format!("reference_loss_text {text:?} is not in the source"));
+        }
+        if reference.contains(&text) {
+            return Err(format!(
+                "reference_loss_text {text:?} is still in Pandoc's output"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn run_case(
@@ -1302,6 +1386,14 @@ fn run_case(
             )
         })?;
     }
+    let reference_loss_verified =
+        !case.reference_loss_text.is_empty() && declared_route(case, route);
+    if reference_loss_verified {
+        let source =
+            fs::read(input).map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+        verify_reference_loss(&case.reference_loss_text, &source, &reference.stdout)
+            .map_err(|error| format!("{}: {error}", case.id))?;
+    }
     println!(
         "PASS {} {route} {reader}→{writer} [{}]",
         case.id,
@@ -1310,7 +1402,105 @@ fn run_case(
     Ok(CaseOutcome {
         reference_empty: reference.stdout.is_empty(),
         candidate_empty: native.stdout.is_empty(),
+        reference_loss_verified,
     })
+}
+
+/// Runs one format's cases and returns the machine-readable report that
+/// `compat ledger --results` reads.
+fn conformance_report(
+    config: &Config,
+    home: &Path,
+    scratch: &Scratch,
+    selected: &[&Case],
+    route: &str,
+) -> Result<Value, String> {
+    let mut rows = Vec::with_capacity(selected.len());
+    for case in selected {
+        let needs_engine = route != "reader" && base_format(&case.writer) == "pdf";
+        let (status, detail, outcome) =
+            if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
+                let detail = format!("applies only to {}", case.pdf_engines.join(", "));
+                println!("SKIP {}: {detail}", case.id);
+                ("other_engine_only", Some(detail), None)
+            } else if needs_engine && !pdf_engine_ready(config) {
+                let detail = "PDF engine and inspection tools must be selected";
+                eprintln!("UNAVAILABLE {}: {detail}", case.id);
+                ("conditional_unavailable", Some(detail.to_owned()), None)
+            } else {
+                match run_case(config, home, scratch, case, route) {
+                    Err(error) => {
+                        eprintln!("FAIL {}: {error}", case.id);
+                        ("failed", Some(error), None)
+                    }
+                    Ok(outcome)
+                        if case.expected_exit == 0
+                            && outcome.reference_empty
+                            && outcome.candidate_empty =>
+                    {
+                        (
+                            "observed_empty",
+                            Some("Pandoc and Folioforge both emitted an empty output".to_owned()),
+                            Some(outcome),
+                        )
+                    }
+                    Ok(outcome) => ("passed", None, Some(outcome)),
+                }
+            };
+        rows.push(serde_json::json!({
+            "case_id": case.id,
+            "route": route,
+            "reader": base_format(&case.reader),
+            "writer": base_format(&case.writer),
+            "features": case.features,
+            "status": status,
+            "detail": detail,
+            "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
+            "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
+            "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
+        }));
+    }
+    Ok(serde_json::json!({
+        "schema_version": 1,
+        "kind": "conformance",
+        "route": route,
+        "reference": {
+            "binary_sha256": sha256(&config.pandoc)?,
+            "archive_sha256": sha256(&config.archive)?,
+        },
+        "candidate": {"binary_sha256": sha256(&config.folioforge)?},
+        "engine": {
+            "pdf_engine": config.pdf_engine.as_ref().map(|path| path.to_string_lossy().into_owned()),
+            "pdf_engine_sha256": config.pdf_engine.as_ref().map(|path| sha256(path)).transpose()?,
+        },
+        "case_count": rows.len(),
+        "cases": rows,
+    }))
+}
+
+fn write_report(path: &Path, report: &Value) -> Result<(), String> {
+    let encoded = serde_json::to_vec_pretty(report).map_err(|error| error.to_string())?;
+    fs::write(path, encoded)
+        .map_err(|error| format!("cannot write report {}: {error}", path.display()))
+}
+
+/// A conformance command fails when any of its cases did not pass, including a
+/// PDF case that could not run without an engine.
+fn ensure_conformance_gate(report: &Value) -> Result<(), String> {
+    let count = |status: &str| {
+        report["cases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| row["status"] == status)
+            .count()
+    };
+    match (count("failed"), count("conditional_unavailable")) {
+        (0, 0) => Ok(()),
+        (failed, unavailable) => Err(format!(
+            "{failed} conformance case(s) failed, {unavailable} need an explicit --pdf-engine and --pdf-tools-dir"
+        )),
+    }
 }
 
 fn native_names(
@@ -1676,6 +1866,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
     let mut shard_index = None;
     let mut shard_count = None;
     let mut report_path = None;
+    let mut result_paths = Vec::new();
     let mut jobs = None;
     let mut filter = matrix_fixtures::PairFilter::default();
     let mut cursor = 0;
@@ -1685,7 +1876,13 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             .ok_or_else(|| "arguments must be UTF-8".to_owned())?;
         if matches!(
             arg,
-            "--shard-index" | "--shard-count" | "--report" | "--jobs" | "--readers" | "--writers"
+            "--shard-index"
+                | "--shard-count"
+                | "--report"
+                | "--results"
+                | "--jobs"
+                | "--readers"
+                | "--writers"
         ) {
             cursor += 1;
             let value = args
@@ -1706,6 +1903,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                             .map_err(|_| "--shard-count must be a positive integer".to_owned())?,
                     )
                 }
+                "--results" => result_paths.push(PathBuf::from(value)),
                 "--report" => report_path = Some(PathBuf::from(value)),
                 "--jobs" => {
                     jobs = Some(
@@ -1744,6 +1942,14 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         ("reader" | "writer", 1) | ("pair", 2) | ("matrix" | "ledger", 0) => {}
         _ => return Err(format!("invalid compat command arguments: {positionals:?}")),
     }
+    if command == "ledger" && report_path.is_some() {
+        return Err(
+            "compat ledger writes its report to stdout; use --results for its inputs".into(),
+        );
+    }
+    if command != "ledger" && !result_paths.is_empty() {
+        return Err("--results applies only to compat ledger".into());
+    }
     if command != "matrix" && (jobs.is_some() || filter.is_active()) {
         return Err("--jobs, --readers, --writers and --either apply only to matrix".into());
     }
@@ -1753,7 +1959,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
     let home = scratch.0.join("home");
     verify_config(&config, &home)?;
     if command == "ledger" {
-        return parity::run(&config, &home, &cases);
+        return parity::run(&config, &home, &cases, &result_paths);
     }
 
     if command != "matrix" {
@@ -1763,18 +1969,11 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 "no conformance cases registered for {command} {names:?}"
             ));
         }
-        for case in selected {
-            if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
-                println!(
-                    "SKIP {}: applies only to {}",
-                    case.id,
-                    case.pdf_engines.join(", ")
-                );
-                continue;
-            }
-            run_case(&config, &home, &scratch, case, command)?;
+        let report = conformance_report(&config, &home, &scratch, &selected, command)?;
+        if let Some(path) = report_path {
+            write_report(&path, &report)?;
         }
-        return Ok(());
+        return ensure_conformance_gate(&report);
     }
 
     let pairs = reference_pairs()?;
@@ -1917,6 +2116,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "detail": detail,
             "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
+            "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
         }));
     }
     let registered_fixture_pairs = fixture_pairs
@@ -2145,9 +2345,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         serde_json::to_string(&report["pair_status_counts"]).map_err(|error| error.to_string())?
     );
     if let Some(path) = report_path {
-        let encoded = serde_json::to_vec_pretty(&report).map_err(|error| error.to_string())?;
-        fs::write(&path, encoded)
-            .map_err(|error| format!("cannot write report {}: {error}", path.display()))?;
+        write_report(&path, &report)?;
     }
     ensure_matrix_gate(failed)
 }
@@ -2220,7 +2418,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         Some("package-zip") => run_package_zip(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--either]\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--either]\n       cargo run -p xtask -- compat ledger --pandoc PATH --archive TAR [--folioforge BIN] [--results REPORT_OR_DIR]...\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
             );
             Ok(())
         }
@@ -2239,8 +2437,9 @@ fn main() {
 mod tests {
     use super::{
         Config, Scratch, Shard, Strict, Value, apply_normalization_exceptions, base_format,
-        case_supports_engine, compare, compare_json, compare_text, ensure_matrix_gate,
-        json_difference, matrix_report, pdf_engine_ready, reference_pairs, shard_for, spec_matches,
+        case_supports_engine, check_reference_loss_text, compare, compare_json, compare_text,
+        ensure_conformance_gate, ensure_matrix_gate, json_difference, matrix_report,
+        pdf_engine_ready, reference_pairs, shard_for, spec_matches, verify_reference_loss,
     };
     use std::process::Command;
     use std::{
@@ -2266,6 +2465,27 @@ mod tests {
         assert_eq!(result["docProps/core.xml"][1][1], "retained");
         assert_eq!(result["docProps/core.xml"][4][1], "<generated timestamp>");
         assert_eq!(result["docProps/core.xml"][7][1], "<generated timestamp>");
+    }
+
+    #[test]
+    fn fodt_timestamp_exception_changes_only_the_two_generated_dates() {
+        let normalized = serde_json::json!([
+            ["start", "meta:creation-date", []],
+            ["text", "10:00:01"],
+            ["end", "meta:creation-date"],
+            ["start", "dc:date", []],
+            ["text", "10:00:02"],
+            ["end", "dc:date"],
+            ["start", "text:date", []],
+            ["text", "kept"],
+            ["end", "text:date"]
+        ]);
+        let result =
+            apply_normalization_exceptions("xml", &["fodt-meta-timestamps".to_owned()], normalized)
+                .unwrap();
+        assert_eq!(result[1][1], "<generated timestamp>");
+        assert_eq!(result[4][1], "<generated timestamp>");
+        assert_eq!(result[7][1], "kept");
     }
 
     #[test]
@@ -2324,6 +2544,28 @@ mod tests {
             &[],
             Some(Path::new("/usr/bin/context"))
         ));
+    }
+
+    #[test]
+    fn conformance_gate_fails_on_a_mismatch_or_a_missing_engine() {
+        let report = |status: &str| serde_json::json!({"cases": [{"status": status}]});
+        assert!(ensure_conformance_gate(&report("passed")).is_ok());
+        assert!(ensure_conformance_gate(&report("observed_empty")).is_ok());
+        assert!(ensure_conformance_gate(&report("other_engine_only")).is_ok());
+        assert!(ensure_conformance_gate(&report("failed")).is_err());
+        assert!(ensure_conformance_gate(&report("conditional_unavailable")).is_err());
+    }
+
+    #[test]
+    fn reference_loss_text_must_be_in_the_source_and_not_in_the_output() {
+        let lost = ["gone word".to_owned()];
+        assert!(verify_reference_loss(&lost, b"a gone word b", b"a b").is_ok());
+        assert!(verify_reference_loss(&lost, b"a b", b"a b").is_err());
+        assert!(verify_reference_loss(&lost, b"gone word", b"<p>Gone\nword</p>").is_err());
+        assert!(check_reference_loss_text("text", &lost).is_ok());
+        assert!(check_reference_loss_text("zip", &lost).is_err());
+        // Its absence could mean only that the writer escaped it.
+        assert!(check_reference_loss_text("html", &["<b>".to_owned()]).is_err());
     }
 
     #[test]
