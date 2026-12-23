@@ -118,16 +118,37 @@ fn join(parts: &[&str]) -> String {
     joined
 }
 
-fn is_cjk(character: char) -> bool {
-    matches!(
-        u32::from(character),
-        0x1100..=0x11ff | 0x2e80..=0x9fff | 0xa960..=0xa97f | 0xac00..=0xd7ff
-            | 0xf900..=0xfaff | 0xff00..=0xffef | 0x20000..=0x3ffff
-    )
+/// Whether a script separates the parts of a name, unlike Chinese, Japanese
+/// and Korean. The reference counts only some letters.
+fn is_spaced_script(character: char) -> bool {
+    character.is_ascii_alphanumeric()
+        || character.is_lowercase()
+        || matches!(
+            character,
+            '-' | '\'' | '’' | '\u{c0}'..='\u{17f}' | '\u{370}'..='\u{3ff}'
+                | '\u{400}'..='\u{52f}' | '\u{590}'..='\u{6ff}'
+                | '\u{e00}'..='\u{e7f}' | '\u{1f00}'..='\u{1fff}'
+        )
 }
 
-fn is_cjk_name(name: &Name) -> bool {
-    text(&name.family).contains(is_cjk)
+fn is_unspaced_name(name: &Name) -> bool {
+    let family = text(&name.family);
+    !family.is_empty() && !family.contains(is_spaced_script)
+}
+
+/// Whether the first letter is lowercase. Letters without case are not.
+fn starts_lowercase(part: &Option<String>) -> bool {
+    text(part)
+        .chars()
+        .find(|character| character.is_alphabetic())
+        .is_some_and(char::is_lowercase)
+}
+
+/// Words such as particles, and names in scripts without case or spaces, have
+/// no initials.
+fn is_whole_word(piece: &str) -> bool {
+    piece.chars().nth(1).is_some()
+        && (piece.chars().all(char::is_lowercase) || !piece.contains(is_spaced_script))
 }
 
 /// Initials of given names. Lowercase words such as particles stay.
@@ -154,8 +175,12 @@ pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) 
                 .collect::<Vec<_>>();
             let has_period = part.contains('.');
             for piece in pieces {
-                let is_word = !piece.starts_with(char::is_uppercase)
-                    || (!abbreviate && !has_period && piece.chars().any(char::is_lowercase));
+                let is_word = if abbreviate {
+                    is_whole_word(piece) || (has_period && piece.starts_with(char::is_lowercase))
+                } else {
+                    !piece.starts_with(char::is_uppercase)
+                        || (!has_period && piece.chars().any(char::is_lowercase))
+                };
                 if is_word {
                     if !output.is_empty() && !output.ends_with(char::is_whitespace) {
                         output.push(' ');
@@ -170,6 +195,17 @@ pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) 
                 if after_word {
                     output.push(' ');
                     after_word = false;
+                }
+                if abbreviate && !piece.starts_with(char::is_uppercase) {
+                    // A letter without case stands for its word, but digits
+                    // and signs do not.
+                    let caseless = |c: &char| c.is_alphabetic() && !c.is_lowercase();
+                    match piece.chars().next().filter(caseless) {
+                        Some(letter) => output.push(letter),
+                        None => output.push_str(piece),
+                    }
+                    output.push_str(mark);
+                    continue;
                 }
                 let all_capitals = piece.chars().all(char::is_uppercase);
                 if all_capitals && abbreviate {
@@ -293,8 +329,9 @@ impl Evaluator<'_> {
             }
             let mut node = Node::Join(String::new(), parts);
             let lowercase = list.names.iter().any(|name| {
-                let shown = name.literal.as_ref().or(name.family.as_ref());
-                shown.is_some_and(|shown| shown.chars().next().is_some_and(|c| !c.is_uppercase()))
+                [&name.literal, &name.family, &name.given]
+                    .into_iter()
+                    .any(starts_lowercase)
             });
             if lowercase && self.mode != Mode::Sort {
                 node = Node::NoCase(Box::new(node));
@@ -597,7 +634,7 @@ impl Evaluator<'_> {
         }
         let suffix = text(&name.suffix);
         let dropping = text(&name.dropping_particle);
-        if is_cjk_name(name) {
+        if is_unspaced_name(name) {
             return Node::Join(String::new(), vec![family_node(family), given_node(&given)]);
         }
         if !inverted {
@@ -665,6 +702,11 @@ mod tests {
             ("John D’Arcy", ". ", "J. D."),
             ("J.-L. M.L. Ph. Ab.Cd. iv X", "", "J-LMLPhAbCd iv X"),
             ("JM", ".", "J.M."),
+            ("van d’X", ". ", "van d’X."),
+            ("3 x", ". ", "3. x."),
+            ("王明 A", ". ", "王明 A."),
+            ("小 明", ". ", "小. 明."),
+            ("עמר בן", ". ", "ע. ב."),
         ] {
             assert_eq!(initials(given, mark, true, true), expected, "{given}");
         }
