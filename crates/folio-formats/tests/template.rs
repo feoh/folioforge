@@ -213,3 +213,31 @@ fn hostile_templates_are_bounded() {
     let doubling = Template::parse("${ x() }", &|_| Ok("${ x() }${ x() }".to_owned()));
     assert!(doubling.is_err());
 }
+
+#[test]
+fn metadata_in_roff_templates_cannot_start_a_request() {
+    use folio_core::model::Inline;
+    let padding = "aaaa ".repeat(14);
+    for lead in ["", " ", "\n", padding.as_str()] {
+        let mut inlines = vec![Inline::Str(String::new())];
+        inlines.extend(folio_formats::template::words(&format!("{lead}.so secret")));
+        let mut document = Document::empty();
+        for name in ["include-before", "title", "date", "abstract"] {
+            document
+                .metadata
+                .insert(name.into(), MetaValue::Inlines(inlines.clone()));
+        }
+        document.metadata.insert(
+            "author".into(),
+            MetaValue::List(vec![MetaValue::Inlines(inlines.clone()); 2]),
+        );
+        for format in ["man", "ms"] {
+            let output = write(format, &document, TemplateOptions::default()).unwrap();
+            assert!(output.contains(".so secret"), "{format} {lead:?}");
+            assert!(
+                !output.lines().any(|line| line.starts_with(".so")),
+                "{format} {lead:?}:\n{output}"
+            );
+        }
+    }
+}
