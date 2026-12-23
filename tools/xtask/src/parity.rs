@@ -1,30 +1,30 @@
+use super::parity_results::{EXIT_STATUS_CAUSE, Finding, Results, Status};
 use super::{Case, Config, native_names, sha256};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const REQUIRED_CASE_IDS: &[&str] = &["pandoc-types-1.23.1.2-all-constructors"];
 
 /// The witan tasks that own the ledger's rows. Family tasks own the parity
-/// gaps for their names; the others own cross-cutting behaviors and the
-/// names whose adapters are not built yet.
+/// gaps for their names; the others own cross-cutting options and single
+/// writers. Every one must be open while it owns an outstanding row.
 const TASK_MARKDOWN_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c";
 const TASK_LIGHTWEIGHT_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac";
 const TASK_WIKI_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-wiki-and-foru-35342a";
 const TASK_TEX_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae";
 const TASK_XML_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-docbook-jats--081e88";
 const TASK_BIB_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-bibliography--6c4dfb";
-const TASK_OPTIONS: &str = "tk-complete-remaining-conversion-affecting-options--92706c";
-const TASK_MEDIA: &str = "tk-wire-offline-resource-search-media-extraction-an-1f9a07";
-const TASK_HIGHLIGHTING: &str = "tk-implement-language-aware-highlighting-and-code-r-364932";
-const TASK_CITATIONS: &str = "tk-resolve-citation-groups-and-render-bibliographie-bdf5e4";
+const TASK_CROSS_FORMAT_OPTIONS: &str =
+    "tk-close-remaining-cross-format-option-gaps-for-tem-36526b";
+const TASK_SECTION_AND_SLIDE_OPTIONS: &str =
+    "tk-implement-section-numbering-and-slide-cli-option-bc2694";
+const TASK_OFFICE_OPTIONS: &str = "tk-support-office-reference-and-track-change-option-944db6";
 const TASK_DOCX_WRITER: &str = "tk-write-docx-from-folioforge-s-document-model-37c7af";
 const TASK_ODT_WRITERS: &str = "tk-write-fodt-opendocument-from-folioforge-s-docume-1eb5ae";
 const TASK_EPUB_READER: &str = "tk-read-epub-into-folioforge-s-document-model-bae6a3";
 const TASK_EPUB_WRITER: &str = "tk-write-epub-epub2-epub3-from-folioforge-s-documen-86f944";
-const TASK_CHUNKEDHTML: &str = "tk-write-chunkedhtml-from-folioforge-s-document-mod-1a8554";
-const TASK_PPTX_READER: &str = "tk-read-pptx-into-folioforge-s-document-model-57d3e8";
 const TASK_PPTX_WRITER: &str = "tk-write-pptx-from-folioforge-s-document-model-ac92f1";
 const TASK_BEAMER: &str = "tk-write-beamer-from-folioforge-s-document-model-485fc6";
 const TASK_SLIDES_WRITERS: &str = "tk-write-dzslides-revealjs-s5-slideous-slidy-from-f-4f9bb1";
@@ -33,21 +33,55 @@ const TASK_SLIDES_WRITERS: &str = "tk-write-dzslides-revealjs-s5-slideous-slidy-
 /// of the format-family tasks every row already carries through its cases.
 fn feature_task(feature: &str) -> Option<&'static str> {
     if feature.starts_with("syntax-highlighting") {
-        return Some(TASK_HIGHLIGHTING);
+        return Some(TASK_CROSS_FORMAT_OPTIONS);
     }
     match feature {
-        "embedded-media" => Some(TASK_MEDIA),
+        "embedded-media" => Some(TASK_CROSS_FORMAT_OPTIONS),
         "citations" | "citeproc" | "repeated-and-missing-citations" | "nocite-wildcard" => {
-            Some(TASK_CITATIONS)
+            Some(TASK_BIB_FAMILY)
         }
         _ => None,
     }
 }
 
+/// The witan task that owns one manifest `conversion_options` row.
+fn option_task(option: &str) -> Option<&'static str> {
+    Some(match option {
+        "--slide-level/--incremental/--lof/--lot"
+        | "--number-sections/--number-offset/--top-level-division/--section-divs"
+        | "--base-header-level"
+        | "--shift-heading-level-by" => TASK_SECTION_AND_SLIDE_OPTIONS,
+        "--reference-doc/--track-changes" => TASK_OFFICE_OPTIONS,
+        "--citeproc/--csl"
+        | "--citation-abbreviations/--natbib/--biblatex"
+        | "--bibliography"
+        | "--ipynb-output" => TASK_BIB_FAMILY,
+        "--pdf-engine" | "--pdf-engine-opt" => TASK_TEX_FAMILY,
+        "--toc/--table-of-contents/--toc-depth"
+        | "--math-method/--mathml/--webtex/--katex/--mathjax/--gladtex" => TASK_MARKDOWN_FAMILY,
+        "--tab-stop/--preserve-tabs" => TASK_LIGHTWEIGHT_FAMILY,
+        "-f/--from"
+        | "-t/--to"
+        | "+EXTENSION/-EXTENSION"
+        | "-s/--standalone"
+        | "--template/--data-dir"
+        | "--defaults"
+        | "--metadata-file"
+        | "-M/--metadata"
+        | "-V/--variable/--lang/-B/-A"
+        | "--syntax-highlighting/--no-highlight/--listings"
+        | "--highlight-style/--syntax-definition"
+        | "--resource-path/--extract-media/--embed-resources"
+        | "--self-contained"
+        | "--wrap/--columns" => TASK_CROSS_FORMAT_OPTIONS,
+        _ => return None,
+    })
+}
+
 /// The witan task that owns one reference name's parity rows: the name's
-/// format-family task for built names, or the open adapter task for names not
-/// built yet. The direction decides for the Office, epub and slide names,
-/// whose reader and writer rows have different owners.
+/// format-family task, or the task for its own writer. The direction decides for
+/// the Office, epub and slide names, whose reader and writer rows have
+/// different owners.
 fn name_task(direction: &str, name: &str) -> Option<&'static str> {
     Some(match (direction, name) {
         (
@@ -95,13 +129,11 @@ fn name_task(direction: &str, name: &str) -> Option<&'static str> {
             "bibtex" | "biblatex" | "csljson" | "endnotexml" | "ris" | "csv" | "tsv" | "ipynb"
             | "xlsx",
         ) => TASK_BIB_FAMILY,
-        ("reader", "docx" | "odt" | "fodt") => TASK_BIB_FAMILY,
+        ("reader", "docx" | "odt" | "fodt" | "pptx") => TASK_BIB_FAMILY,
         ("writer", "docx") => TASK_DOCX_WRITER,
         ("writer", "odt" | "fodt" | "opendocument") => TASK_ODT_WRITERS,
         ("reader", "epub") => TASK_EPUB_READER,
-        ("writer", "epub" | "epub2" | "epub3") => TASK_EPUB_WRITER,
-        ("writer", "chunkedhtml") => TASK_CHUNKEDHTML,
-        ("reader", "pptx") => TASK_PPTX_READER,
+        ("writer", "epub" | "epub2" | "epub3" | "chunkedhtml") => TASK_EPUB_WRITER,
         ("writer", "pptx") => TASK_PPTX_WRITER,
         ("writer", "beamer") => TASK_BEAMER,
         ("writer", "dzslides" | "revealjs" | "s5" | "slideous" | "slidy") => TASK_SLIDES_WRITERS,
@@ -304,15 +336,127 @@ fn feature_owner(feature: &str, case: &Case, manifest: &Value) -> Result<String,
     }
 }
 
-fn option_status(declared: &str) -> &'static str {
+fn option_status(declared: &str) -> Status {
     let normalized = declared.to_ascii_lowercase();
     if normalized.contains("unsupported") || normalized.contains("not implemented") {
-        "candidate_gap"
+        Status::CandidateGap
     } else if normalized.contains("conditional") || normalized.contains("route-specific") {
-        "conditional_unmeasured"
+        Status::ConditionalUnmeasured
     } else {
-        "untested"
+        Status::Untested
     }
+}
+
+/// The option spellings a row needs evidence for. A short flag followed by a
+/// long one is the same option written twice, so either spelling will do.
+fn option_spellings(option: &str) -> Vec<Vec<&str>> {
+    let mut spellings: Vec<Vec<&str>> = Vec::new();
+    for flag in option.split('/') {
+        match spellings.last_mut() {
+            Some(last)
+                if flag.starts_with("--") && last.len() == 1 && !last[0].starts_with("--") =>
+            {
+                last.push(flag);
+            }
+            _ => spellings.push(vec![flag]),
+        }
+    }
+    spellings
+}
+
+fn case_uses_flag(case: &Case, flag: &str) -> bool {
+    case.reader_options
+        .iter()
+        .chain(&case.writer_options)
+        .any(|argument| {
+            argument
+                .strip_prefix(flag)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+        })
+}
+
+/// An option row's cases (those its `check` names plus those that pass one of
+/// its flags) and what their results prove. Passing cases cannot overrule the
+/// manifest: a declared limitation stays a gap, and a flag no case passes
+/// keeps the row untested.
+fn option_evidence<'a>(
+    option: &str,
+    declared: &str,
+    check: &str,
+    cases: &'a [Case],
+    results: &Results,
+) -> (BTreeSet<&'a str>, Finding) {
+    let named: BTreeSet<&str> = check.split(';').map(str::trim).collect();
+    let spellings = option_spellings(option);
+    let ids: BTreeSet<&str> = cases
+        .iter()
+        .filter(|case| {
+            named.contains(case.id.as_str())
+                || spellings
+                    .iter()
+                    .flatten()
+                    .any(|flag| case_uses_flag(case, flag))
+        })
+        .map(|case| case.id.as_str())
+        .collect();
+    let declared_status = option_status(declared);
+    let mut finding = results.cases(ids.iter().copied());
+    if declared_status == Status::CandidateGap {
+        if finding.status != Status::CandidateGap {
+            finding.detail = Some("the manifest declares unsupported behavior".to_owned());
+            finding.cause = None;
+        }
+        finding.status = Status::CandidateGap;
+        return (ids, finding);
+    }
+    if !matches!(finding.status, Status::Matched | Status::ReferenceLoss) {
+        if finding.status == Status::Untested {
+            finding.status = declared_status;
+        }
+        return (ids, finding);
+    }
+    let unexercised = spellings
+        .iter()
+        .filter(|flags| {
+            !cases
+                .iter()
+                .any(|case| flags.iter().any(|flag| case_uses_flag(case, flag)))
+        })
+        .map(|flags| flags.join("/"))
+        .collect::<Vec<_>>();
+    let limited = ["partial", "subset", "remain", "incomplete", "only for"]
+        .iter()
+        .any(|word| declared.to_ascii_lowercase().contains(word));
+    if limited {
+        finding.status = Status::CandidateGap;
+        finding.detail =
+            Some("its cases pass, but the manifest declares a remaining limitation".to_owned());
+    } else if declared_status == Status::ConditionalUnmeasured {
+        finding.status = declared_status;
+    } else if !unexercised.is_empty() {
+        finding.status = Status::Untested;
+        finding.detail = Some(format!("no case passes {}", unexercised.join(", ")));
+    }
+    (ids, finding)
+}
+
+/// A malformed-input exit status is the reader's to fix, so the writer that
+/// would have received the document does not own the row.
+fn owners_for_cause(
+    finding: &Finding,
+    reader: &str,
+    owners: BTreeSet<&'static str>,
+) -> BTreeSet<&'static str> {
+    match name_task("reader", reader) {
+        Some(task) if finding.cause == Some(EXIT_STATUS_CAUSE) => BTreeSet::from([task]),
+        _ => owners,
+    }
+}
+
+fn insert_finding(row: &mut Value, finding: Finding) {
+    row["status"] = json!(finding.status.as_str());
+    row["status_detail"] = json!(finding.detail);
+    row["cause"] = json!(finding.cause);
 }
 
 fn evidence_complete(entries: &[Value]) -> bool {
@@ -322,6 +466,14 @@ fn evidence_complete(entries: &[Value]) -> bool {
             Some("matched" | "reference_loss" | "inapplicable")
         )
     })
+}
+
+fn unregistered() -> Finding {
+    Finding {
+        status: Status::CandidateGap,
+        detail: Some("not registered in the live candidate registry".to_owned()),
+        cause: None,
+    }
 }
 
 /// Everything the ledger must account for before a report may call itself complete.
@@ -349,7 +501,12 @@ impl Completeness<'_> {
     }
 }
 
-pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Value, String> {
+pub(super) fn build(
+    config: &Config,
+    home: &Path,
+    cases: &[Case],
+    result_paths: &[PathBuf],
+) -> Result<Value, String> {
     let root = workspace_root()?;
     let manifest_path = root.join("compat/3.14/manifest.json");
     let manifest: Value = serde_json::from_slice(
@@ -386,6 +543,9 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
             .into_iter()
             .collect();
     let candidate_sha = sha256(&config.folioforge)?;
+    let binary_sha = sha256(&config.pandoc)?;
+    let results = Results::load(result_paths, cases, &candidate_sha, &binary_sha)?;
+    results.print_sources();
     let readers = manifest["readers"]
         .as_array()
         .ok_or_else(|| "manifest readers must be an array".to_owned())?;
@@ -543,14 +703,6 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
             record.insert("candidate_sha256".into(), json!(candidate_sha));
             record.insert("registered".into(), json!(registered));
             record.insert(
-                "status".into(),
-                json!(if registered {
-                    "untested"
-                } else {
-                    "candidate_gap"
-                }),
-            );
-            record.insert(
                 "aliases".into(),
                 Value::Array(aliases_for(&manifest, direction, name)),
             );
@@ -566,22 +718,25 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                     .cloned()
                     .unwrap_or(Value::Array(Vec::new())),
             );
-            record.insert(
-                "case_ids".into(),
-                json!(
-                    cases_by_name
-                        .get(name.as_str())
-                        .cloned()
-                        .unwrap_or_default()
-                ),
-            );
+            let case_ids = cases_by_name
+                .get(name.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let finding = if registered {
+                results.direction(direction, name, case_ids)
+            } else {
+                unregistered()
+            };
+            record.insert("case_ids".into(), json!(case_ids));
             if direction == "writer" {
                 record.insert(
                     "output_shape".into(),
                     output_shape(&manifest, name).map_or(Value::Null, Value::String),
                 );
             }
-            directions.push(Value::Object(record));
+            let mut record = Value::Object(record);
+            insert_finding(&mut record, finding);
+            directions.push(record);
         }
     }
 
@@ -589,54 +744,58 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
     let mut status_counts = BTreeMap::<String, usize>::new();
     for reader in &reference_readers {
         for writer in &reference_writers {
-            let (status, reason) = if !candidate_readers.contains(reader)
-                || !candidate_writers.contains(writer)
-            {
-                (
-                    "candidate_gap",
-                    "one or both directions are not registered in the live candidate registry",
-                )
-            } else if writer == "pdf" {
-                (
-                    "conditional_unmeasured",
-                    "PDF requires an explicitly selected external engine; no engine result is included in this ledger run",
-                )
-            } else {
-                (
-                    "untested",
-                    "candidate route is registered but no same-SHA live pair result is attached",
-                )
-            };
-            *status_counts.entry(status.to_owned()).or_default() += 1;
+            let case_ids = pair_cases
+                .get(&(reader.as_str(), writer.as_str()))
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let finding =
+                if !candidate_readers.contains(reader) || !candidate_writers.contains(writer) {
+                    unregistered()
+                } else {
+                    let mut finding = results.route(reader, writer, case_ids);
+                    if writer == "pdf" && finding.status == Status::Untested {
+                        finding.status = Status::ConditionalUnmeasured;
+                        finding.detail = Some(
+                            "PDF needs an explicitly selected engine; no engine result is attached"
+                                .to_owned(),
+                        );
+                    }
+                    finding
+                };
+            *status_counts
+                .entry(finding.status.as_str().to_owned())
+                .or_default() += 1;
             let mut route_tasks: BTreeSet<&'static str> = BTreeSet::new();
             for (direction, name) in [("reader", reader.as_str()), ("writer", writer.as_str())] {
                 route_tasks.insert(name_task(direction, name).ok_or_else(|| {
                     format!("reference {direction} format {name:?} has no owning task")
                 })?);
             }
-            routes.push(json!({
+            let mut route = json!({
                 "candidate_sha256": candidate_sha,
                 "reader": reader,
                 "writer": writer,
-                "status": status,
-                "reason": reason,
-                "task_slugs": route_tasks.into_iter().collect::<Vec<_>>(),
-                "case_ids": pair_cases.get(&(reader.as_str(), writer.as_str())).cloned().unwrap_or_default(),
-            }));
+                "task_slugs": owners_for_cause(&finding, reader, route_tasks),
+                "case_ids": case_ids,
+            });
+            insert_finding(&mut route, finding);
+            routes.push(route);
         }
     }
 
     let features: Vec<Value> = feature_cases
         .into_iter()
         .map(|(feature, rows)| {
-            json!({
+            let finding = results.cases(rows.case_ids.iter().map(String::as_str));
+            let mut row = json!({
                 "id": feature,
                 "candidate_sha256": candidate_sha,
                 "owners": rows.owners,
                 "task_slugs": rows.tasks.into_iter().collect::<Vec<_>>(),
                 "case_ids": rows.case_ids,
-                "status": "untested",
-            })
+            });
+            insert_finding(&mut row, finding);
+            row
         })
         .collect();
     let options = manifest["conversion_options"]
@@ -645,18 +804,30 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         .iter()
         .map(|option| {
             let declared = option["status"].as_str().unwrap_or("unclassified");
-            json!({
+            let name = option["option"].as_str().unwrap_or_default();
+            let task = option_task(name)
+                .ok_or_else(|| format!("conversion option {name:?} has no owning task"))?;
+            let (case_ids, finding) = option_evidence(
+                name,
+                declared,
+                option["check"].as_str().unwrap_or_default(),
+                cases,
+                &results,
+            );
+            let mut row = json!({
                 "candidate_sha256": candidate_sha,
                 "option": option["option"],
                 "default": option["default"],
                 "owner": option["owner"],
-                "task_slugs": [TASK_OPTIONS],
+                "task_slugs": [task],
                 "declared_status": declared,
-                "status": option_status(declared),
                 "check": option["check"],
-            })
+                "case_ids": case_ids,
+            });
+            insert_finding(&mut row, finding);
+            Ok(row)
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, String>>()?;
     let excluded_cli = manifest["non_conversion_cli_features"]
         .as_array()
         .cloned()
@@ -683,8 +854,10 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                 base_format(&case.reader, &reader_name_set).expect("validated reader case");
             let writer =
                 base_format(&case.writer, &writer_name_set).expect("validated writer case");
-            let task_slugs = case_task_slugs(case, reader, writer)?;
-            Ok(json!({
+            let finding = results.case(&case.id);
+            let task_slugs =
+                owners_for_cause(&finding, reader, case_task_slugs(case, reader, writer)?);
+            let mut row = json!({
                 "candidate_sha256": candidate_sha,
                 "case_id": case.id,
                 "reader": reader,
@@ -708,12 +881,13 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                 "expected_exit": case.expected_exit,
                 "expected_errors": case.expected_errors,
                 "expected_warnings": case.expected_warnings,
-                "status": "untested",
-            }))
+                "reference_loss_text": case.reference_loss_text,
+            });
+            insert_finding(&mut row, finding);
+            Ok(row)
         })
         .collect::<Result<Vec<_>, String>>()?;
     let archive_sha = sha256(&config.archive)?;
-    let binary_sha = sha256(&config.pandoc)?;
     let expected_pairs = reference_readers.len() * reference_writers.len();
     let known_readers: BTreeSet<_> = reference_readers.iter().cloned().collect();
     let known_writers: BTreeSet<_> = reference_writers.iter().cloned().collect();
@@ -734,13 +908,16 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         base_format(&constructor_case.reader, &reader_name_set).expect("validated reader case"),
         base_format(&constructor_case.writer, &writer_name_set).expect("validated writer case"),
     )?;
-    let ast_constructor_evidence = json!({
+    let mut ast_constructor_evidence = json!({
         "candidate_sha256": candidate_sha,
         "case_id": REQUIRED_CASE_IDS[0],
-        "status": "untested",
         "check": "every_pandoc_12312_constructor_round_trips",
         "task_slugs": constructor_tasks,
     });
+    insert_finding(
+        &mut ast_constructor_evidence,
+        results.case(REQUIRED_CASE_IDS[0]),
+    );
     let complete = Completeness {
         routes: &routes,
         directions: &directions,
@@ -767,7 +944,8 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
             "output_names": candidate_writers,
         },
         "complete": complete,
-        "partial_reason": if complete { Value::Null } else { json!("unmatched candidate gaps, untested routes, or conditional routes remain") },
+        "partial_reason": if complete { Value::Null } else { json!("candidate gaps, untested rows, unproven losses, or conditional routes remain") },
+        "results": results.sources(),
         "inventory": {
             "reader_count": reference_readers.len(),
             "writer_count": reference_writers.len(),
@@ -791,8 +969,73 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
     }))
 }
 
-pub(super) fn run(config: &Config, home: &Path, cases: &[Case]) -> Result<(), String> {
-    let report = build(config, home, cases)?;
+/// One line per status and row kind for each owning task, listing every row
+/// that keeps the ledger incomplete. A row with two owners appears under both.
+fn outstanding_summary(report: &Value) -> String {
+    let mut owners = BTreeMap::<&str, BTreeMap<(&str, &str, &str), Vec<String>>>::new();
+    let label = |kind: &str, row: &Value| {
+        let field = |name: &str| row[name].as_str().unwrap_or("?").to_owned();
+        match kind {
+            "directions" => format!("{} {}", field("direction"), field("name")),
+            "features" => field("id"),
+            "case_evidence" => field("case_id"),
+            "conversion_options" => field("option"),
+            _ => format!("{}→{}", field("reader"), field("writer")),
+        }
+    };
+    for kind in [
+        "directions",
+        "conversion_options",
+        "case_evidence",
+        "features",
+        "routes",
+    ] {
+        for row in report[kind].as_array().into_iter().flatten() {
+            if evidence_complete(std::slice::from_ref(row)) {
+                continue;
+            }
+            for owner in row["task_slugs"].as_array().into_iter().flatten() {
+                owners
+                    .entry(owner.as_str().unwrap_or("?"))
+                    .or_default()
+                    .entry((
+                        kind,
+                        row["status"].as_str().unwrap_or("?"),
+                        row["cause"].as_str().unwrap_or_default(),
+                    ))
+                    .or_default()
+                    .push(label(kind, row));
+            }
+        }
+    }
+    let mut summary = String::from("Outstanding rows per owning task:\n");
+    for (owner, groups) in owners {
+        let total: usize = groups.values().map(Vec::len).sum();
+        summary.push_str(&format!("\n{owner}: {total} outstanding\n"));
+        for ((kind, status, cause), rows) in groups {
+            let cause = if cause.is_empty() {
+                String::new()
+            } else {
+                format!(" [{cause}]")
+            };
+            summary.push_str(&format!(
+                "  {kind} {status}{cause} ({}): {}\n",
+                rows.len(),
+                rows.join(", ")
+            ));
+        }
+    }
+    summary
+}
+
+pub(super) fn run(
+    config: &Config,
+    home: &Path,
+    cases: &[Case],
+    result_paths: &[PathBuf],
+) -> Result<(), String> {
+    let report = build(config, home, cases, result_paths)?;
+    eprint!("{}", outstanding_summary(&report));
     let mut stdout = std::io::BufWriter::new(std::io::stdout().lock());
     serde_json::to_writer_pretty(&mut stdout, &report)
         .map_err(|error| format!("cannot serialize parity ledger: {error}"))?;
@@ -803,12 +1046,14 @@ pub(super) fn run(config: &Config, home: &Path, cases: &[Case]) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::{
-        Completeness, REQUIRED_CASE_IDS, TASK_BIB_FAMILY, TASK_CITATIONS, TASK_DOCX_WRITER,
-        TASK_HIGHLIGHTING, TASK_MEDIA, direction_owner, feature_task, name_task, option_status,
-        require_case_references,
+        Completeness, EXIT_STATUS_CAUSE, Finding, REQUIRED_CASE_IDS, Results, Status,
+        TASK_BIB_FAMILY, TASK_CROSS_FORMAT_OPTIONS, TASK_DOCX_WRITER, direction_owner,
+        feature_task, name_task, option_evidence, option_spellings, option_status, option_task,
+        outstanding_summary, owners_for_cause, require_case_references,
     };
     use crate::parse_cases;
     use serde_json::Value;
+    use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
 
@@ -843,18 +1088,21 @@ mod tests {
 
     #[test]
     fn cross_cutting_features_map_to_their_owning_tasks() {
-        assert_eq!(feature_task("embedded-media"), Some(TASK_MEDIA));
+        assert_eq!(
+            feature_task("embedded-media"),
+            Some(TASK_CROSS_FORMAT_OPTIONS)
+        );
         assert_eq!(
             feature_task("syntax-highlighting-python"),
-            Some(TASK_HIGHLIGHTING)
+            Some(TASK_CROSS_FORMAT_OPTIONS)
         );
-        assert_eq!(feature_task("citations"), Some(TASK_CITATIONS));
-        assert_eq!(feature_task("citeproc"), Some(TASK_CITATIONS));
+        assert_eq!(feature_task("citations"), Some(TASK_BIB_FAMILY));
+        assert_eq!(feature_task("citeproc"), Some(TASK_BIB_FAMILY));
         assert_eq!(feature_task("unmapped-feature"), None);
     }
 
     #[test]
-    fn every_manifest_name_maps_to_an_owning_task() {
+    fn every_manifest_name_and_option_maps_to_an_owning_task() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
@@ -872,6 +1120,13 @@ mod tests {
                 );
             }
         }
+        for entry in manifest["conversion_options"].as_array().unwrap() {
+            let option = entry["option"].as_str().unwrap();
+            assert!(
+                option_task(option).is_some(),
+                "option {option:?} has no owning task"
+            );
+        }
     }
 
     #[test]
@@ -882,15 +1137,138 @@ mod tests {
 
     #[test]
     fn rejected_in_scope_flags_are_candidate_gaps_not_passes() {
-        assert_eq!(option_status("unsupported flag rejected"), "candidate_gap");
+        assert_eq!(
+            option_status("unsupported flag rejected"),
+            Status::CandidateGap
+        );
         assert_eq!(
             option_status("implemented for template writers"),
-            "untested"
+            Status::Untested
         );
         assert_eq!(
             option_status("conditional on external engine"),
-            "conditional_unmeasured"
+            Status::ConditionalUnmeasured
         );
+    }
+
+    #[test]
+    fn short_and_long_spellings_are_one_option() {
+        assert_eq!(
+            option_spellings("-V/--variable/--lang/-B/-A"),
+            [
+                vec!["-V", "--variable"],
+                vec!["--lang"],
+                vec!["-B"],
+                vec!["-A"]
+            ]
+        );
+    }
+
+    #[test]
+    fn passing_cases_cannot_overrule_a_declared_option_limitation() {
+        let cases = parse_cases().unwrap();
+        let rows: Vec<Value> = cases
+            .iter()
+            .map(|case| {
+                serde_json::json!({
+                    "case_id": case.id,
+                    "reader": crate::base_format(&case.reader),
+                    "writer": crate::base_format(&case.writer),
+                    "status": "passed",
+                })
+            })
+            .collect();
+        let path = std::env::temp_dir().join(format!("ledger-options-{}.json", std::process::id()));
+        fs::write(
+            &path,
+            serde_json::to_vec(&serde_json::json!({
+                "schema_version": 1,
+                "candidate": {"binary_sha256": "a"},
+                "reference": {"binary_sha256": "b"},
+                "cases": rows,
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let results = Results::load(std::slice::from_ref(&path), &cases, "a", "b").unwrap();
+        fs::remove_file(&path).unwrap();
+        let status = |option: &str, declared: &str| {
+            option_evidence(option, declared, "", &cases, &results)
+                .1
+                .status
+        };
+        assert_eq!(
+            status("--base-header-level", "implemented"),
+            Status::Matched
+        );
+        assert_eq!(
+            status("--base-header-level", "partial: HTML"),
+            Status::CandidateGap
+        );
+        assert_eq!(
+            status("--base-header-level/--used-by-no-case", "implemented"),
+            Status::Untested
+        );
+        assert_eq!(status("--used-by-no-case", "implemented"), Status::Untested);
+    }
+
+    #[test]
+    fn exit_status_gaps_belong_to_the_reader_family_only() {
+        let owners = BTreeSet::from([TASK_BIB_FAMILY, TASK_DOCX_WRITER]);
+        let mut finding = Finding::untested("not run");
+        assert_eq!(owners_for_cause(&finding, "csv", owners.clone()), owners);
+        finding.cause = Some(EXIT_STATUS_CAUSE);
+        assert_eq!(
+            owners_for_cause(&finding, "csv", owners),
+            BTreeSet::from([TASK_BIB_FAMILY])
+        );
+    }
+
+    #[test]
+    fn outstanding_rows_are_listed_under_every_owner() {
+        let row = |name: &str, status: &str, owners: &[&str]| {
+            serde_json::json!({
+                "direction": "reader", "name": name, "status": status,
+                "cause": null, "task_slugs": owners,
+            })
+        };
+        let summary = outstanding_summary(&serde_json::json!({"directions": [
+            row("rst", "untested", &["tk-a", "tk-b"]),
+            row("org", "candidate_gap", &["tk-a"]),
+            row("csv", "matched", &["tk-b"]),
+        ]}));
+        assert!(summary.contains("tk-a: 2 outstanding"), "{summary}");
+        assert!(summary.contains("tk-b: 1 outstanding"), "{summary}");
+        assert!(summary.contains("directions untested (1): reader rst"));
+        assert!(!summary.contains("csv"));
+    }
+
+    /// Every task slug the pinned records name must be a current ledger owner,
+    /// so repointing an owner here cannot leave a closed one behind there.
+    #[test]
+    fn recorded_gaps_name_only_ledger_owners() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let owners: BTreeSet<&str> = include_str!("parity.rs")
+            .split('"')
+            .filter(|text| text.starts_with("tk-") && !text.contains(' '))
+            .collect();
+        for entry in fs::read_dir(root.join("compat/3.14")).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.is_file() {
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            for slug in text
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .filter(|word| word.starts_with("tk-"))
+            {
+                assert!(
+                    owners.contains(slug),
+                    "{} names {slug}, which owns no ledger row",
+                    path.display()
+                );
+            }
+        }
     }
 
     #[test]

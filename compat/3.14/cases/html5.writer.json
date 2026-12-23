@@ -117,6 +117,7 @@
     "feature_ids": ["html-writer", "unsupported-raw-tex", "lossy-construct"],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "reference_loss_text": ["unsupported"]
   }
 ]
