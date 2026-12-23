@@ -210,7 +210,7 @@ impl<'a> Renderer<'a> {
 
     fn link_definitions(&mut self) -> Doc {
         let keeps_attributes = self.on("link_attributes") || self.on("attributes");
-        let columns = Some(self.options.columns).filter(|_| self.options.wrap != WrapMode::None);
+        let columns = (self.options.wrap != WrapMode::None).then_some(self.options.columns);
         self.references.definitions(columns, |attr| {
             if keeps_attributes && !blocks::is_empty_attr(attr) {
                 escape::breakable_attributes(attr)

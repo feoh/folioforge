@@ -279,7 +279,7 @@ impl Embedder<'_> {
         match tag.name {
             "script" if !external => {
                 if let Some(url) = tag.attribute("src").filter(|url| !is_data(url))
-                    && let Some(script) = self.fetch(&url.to_owned())?
+                    && let Some(script) = self.fetch(url)?
                 {
                     if is_empty && !contains_ignoring_case(&script.content, b"</script") {
                         tag.attributes.retain(|(name, _)| *name == "type");

@@ -60,7 +60,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> String {
     for range in shared::note_ranges(blocks, options.markup.reference_location) {
         let part = renderer.blocks(&blocks[range]);
         let notes = renderer.notes();
-        let columns = Some(options.columns).filter(|_| options.wrap != WrapMode::None);
+        let columns = (options.wrap != WrapMode::None).then_some(options.columns);
         let links = renderer.links.definitions(columns, |_| Doc::default());
         body.push(cat![part, notes, links]);
     }

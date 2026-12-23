@@ -499,10 +499,10 @@ pub(crate) fn note_ranges(
     use crate::registry::BlockPosition;
     let mut ranges = Vec::new();
     let mut start = 0;
-    for index in 1..blocks.len() {
+    for (index, block) in blocks.iter().enumerate().skip(1) {
         let ends = match position {
             BlockPosition::Block => true,
-            BlockPosition::Section => matches!(blocks[index], Block::Header(..)),
+            BlockPosition::Section => matches!(block, Block::Header(..)),
             BlockPosition::Document => false,
         };
         if ends {

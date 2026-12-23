@@ -489,7 +489,7 @@ mod tests {
 
     fn link(text: &str) -> Option<(String, String, usize)> {
         let chars: Vec<char> = text.chars().collect();
-        scan(&chars, 0).map(|link| (link.text, link.url, link.end))
+        scan(&chars, 0, 0, &mut AddressFree::default()).map(|link| (link.text, link.url, link.end))
     }
 
     #[test]

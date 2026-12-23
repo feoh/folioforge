@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn labels_are_unique_and_stay_with_their_target() {
         let mut references = References::default();
-        let mut label = |references: &mut References, shown: &str, url: &str| {
+        let label = |references: &mut References, shown: &str, url: &str| {
             let target = Target {
                 url: url.into(),
                 title: String::new(),
