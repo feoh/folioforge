@@ -46,7 +46,10 @@ impl Writer for MuseWriter {
         let body = state.blocks(&document.blocks);
         state.top_level = false;
         state.outside_lists = false;
-        let notes = state.note_definitions();
+        let mut notes = state.note_definitions();
+        if !notes.is_empty() {
+            notes.push(blankline());
+        }
         let output = template::finish("muse", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("muse", format!("failed writing output: {error}")))

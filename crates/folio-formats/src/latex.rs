@@ -37,7 +37,7 @@ impl Writer for LatexWriter {
             variables::define(variables, document, options, &engine);
         }
         engine.finish()?;
-        let output = template::finish_text("latex", options, variables, &body)?;
+        let output = template::finish_text("latex", options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("latex", format!("failed writing output: {error}")))
     }

@@ -38,16 +38,24 @@ impl Writer for VimdocWriter {
         };
         let mut variables = template::begin(document, options, &mut renderer)?;
         if let Some(variables) = &mut variables {
+            // The notes of the title are numbered once more, but not written.
+            let notes = renderer.notes.len();
             renderer.define_variables(variables, document, options);
+            renderer.notes.truncate(notes);
         }
         let mut body = renderer.blocks(&document.blocks);
         body = body.above_blank(renderer.note_section());
+        // A complete document is always wrapped.
+        let wrapped = FormatOptions {
+            wrap: WrapMode::Auto,
+            ..options.clone()
+        };
         let output = match variables {
             // Breaks before the first block merge with those of the template.
-            Some(variables) => template::fill("vimdoc", options, variables, body)?,
+            Some(variables) => template::fill("vimdoc", &wrapped, variables, body)?,
             None => {
                 let body = body.render(wrap_columns(options));
-                template::finish_text("vimdoc", options, None, &body)?
+                template::finish_text("vimdoc", options, None, &body, Default::default())?
             }
         };
         sink.write_main(output.as_bytes())
@@ -79,11 +87,12 @@ impl Renderer {
         let line = |justify: Justify, content: crate::layout::Doc| {
             crate::layout::rect(justify, columns, &content)
         };
-        let title = variables.text("title").unwrap_or_default();
+        let title = self.inlines(&template::line_field(document, "title"));
+        let title = crate::layout::Doc::from(title);
         let mut authors = crate::layout::Doc::default();
-        for author in variables.texts("author") {
+        for author in template::authors(document) {
             authors.push(if authors.is_empty() { "by " } else { ", " });
-            authors.push(author);
+            authors.push(self.inlines(&author));
         }
         if !(title.is_empty() && authors.is_empty()) {
             let title = crate::layout::hsep([title, authors]);

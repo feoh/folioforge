@@ -309,16 +309,22 @@ pub fn finish(
     Ok(output)
 }
 
-/// Like [`finish`], for a body that is laid out already.
+/// Like [`finish`], for a body that is laid out already. In a template it is
+/// followed by `ending`, which can merge with the breaks there.
 pub fn finish_text(
     format: &str,
     options: &FormatOptions,
     variables: Option<TemplateContext>,
     body: &str,
+    ending: Doc,
 ) -> Result<String, FormatError> {
     let body = body.trim_end_matches('\n');
     match variables {
-        Some(variables) => fill(format, options, variables, crate::layout::text(body)),
+        Some(variables) => {
+            let mut content = crate::layout::text(body);
+            content.push(ending);
+            fill(format, options, variables, content)
+        }
         None => Ok(format!("{body}\n")),
     }
 }
@@ -476,7 +482,11 @@ pub fn fill(
     if HAVE_CONTENTS.contains(&format) {
         context.define("toc", options.table_of_contents);
     }
-    context.define("body", body.into());
+    let mut body = body.into();
+    if body.nodes().last() == Some(&crate::layout::Node::Cr) {
+        body.nodes_mut().pop();
+    }
+    context.define("body", body);
     options
         .template
         .load(format)

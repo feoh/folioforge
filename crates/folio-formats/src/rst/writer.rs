@@ -43,6 +43,13 @@ impl Writer for RstWriter {
             raw_tex: false,
             columns: options.columns,
         };
+        // The notes of the title are numbered here and then once more as the
+        // notes of a variable.
+        let title = if template::is_wanted(options) {
+            title_block(document, &mut state)
+        } else {
+            Doc::default()
+        };
         let mut variables = template::begin(document, options, &mut state)?;
         let mut blocks = document.blocks.clone();
         if variables.is_some() {
@@ -52,7 +59,7 @@ impl Writer for RstWriter {
         parts.push(state.note_definitions());
         parts.push(state.image_definitions());
         if let Some(variables) = &mut variables {
-            variables.define("titleblock", title_block(document, &mut state));
+            variables.define("titleblock", title);
             if state.raw_tex {
                 variables.define("rawtex", true);
             }
@@ -72,8 +79,9 @@ fn title_block(document: &Document, state: &mut State) -> Doc {
         if title.is_empty() {
             return Doc::default();
         }
-        let title = state.inlines(&title).nowrap();
+        let title = state.inlines(&title);
         let border = mark.repeat(title.offset());
+        let title = title.nowrap();
         cat![&border, cr(), title, cr(), &border]
     };
     let title = ruled("title", "=");

@@ -49,10 +49,13 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         capitals: false,
         notes: Vec::new(),
     };
-    let mut variables = template::begin(document, options, &mut renderer)?;
-    if let Some(variables) = &mut variables {
+    let mut variables = None;
+    if template::is_wanted(options) {
+        let metadata = template::metadata_context(document, options, &mut renderer)?;
+        let title_block = title_block(&metadata);
+        let variables = variables.insert(template::with_user_variables(metadata, options)?);
         if !document.metadata.is_empty() {
-            variables.define("titleblock", title_block(variables));
+            variables.define("titleblock", title_block);
         }
         if options.table_of_contents {
             variables.define("toc", true);

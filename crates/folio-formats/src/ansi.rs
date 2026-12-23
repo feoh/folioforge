@@ -49,6 +49,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         error: None,
     };
     let mut variables = template::begin(document, options, &mut renderer)?;
+    renderer.notes.clear();
     if let Some(variables) = &mut variables {
         let title_block = renderer.title_block(document);
         variables.define("titleblock", title_block);
@@ -367,6 +368,8 @@ struct Renderer<'a> {
 impl Renderer<'_> {
     /// The title, subtitle, authors and date, centered above a rule.
     fn title_block(&mut self, document: &Document) -> crate::layout::Doc {
+        let options = self.options;
+        let user = &options.template.variables;
         let mut field = |name: &str| match document.metadata.get(name) {
             Some(MetaValue::List(values)) => {
                 let lines = values.iter().map(|value| self.meta_text(value));
@@ -374,6 +377,14 @@ impl Renderer<'_> {
             }
             Some(value) => self.meta_text(value),
             None => Doc::empty(),
+        };
+        let mut field = |name: &str| {
+            let own = user.texts(name).into_iter();
+            if user.value(name).is_some() {
+                stack(own.map(|text| Doc::from(text.render(None))))
+            } else {
+                field(name)
+            }
         };
         let (title, subtitle) = (field("title"), field("subtitle"));
         let (authors, date) = (field("author"), field("date"));
@@ -393,7 +404,7 @@ impl Renderer<'_> {
             if part.is_empty() {
                 continue;
             }
-            let marked = part.render_with(Some(columns), PREFIX_START, PREFIX_END);
+            let marked = part.render_with(wrap_columns(self.options), PREFIX_START, PREFIX_END);
             lines.extend(marked.trim_end_matches('\n').split('\n').map(str::to_owned));
             lines.push(String::new());
         }
@@ -401,9 +412,16 @@ impl Renderer<'_> {
             return crate::layout::Doc::default();
         }
         lines.push("─".repeat(RULE_WIDTH));
+        if self.options.wrap == WrapMode::None {
+            return crate::layout::text(&lines.join("\n"));
+        }
         for line in &mut lines {
             let margin = columns.saturating_sub(marked_line(line).offset()) / 2;
-            line.insert_str(0, &" ".repeat(margin));
+            // The margin goes before the marker that turns the style on.
+            line.insert_str(
+                0,
+                &format!("{PREFIX_START}{}{PREFIX_END}", " ".repeat(margin)),
+            );
         }
         crate::layout::text(&lines.join("\n"))
     }
@@ -589,6 +607,9 @@ impl Renderer<'_> {
                 content.hang(widest + 1, format!("{marker:>widest$} "))
             })
             .collect();
+        if self.options.wrap == WrapMode::None {
+            return "─".repeat(RULE_WIDTH).into();
+        }
         let indent = self.options.columns.saturating_sub(RULE_WIDTH) / 2;
         Doc::text(&format!("{}{}", " ".repeat(indent), "─".repeat(RULE_WIDTH)))
             .above_blank(join(items, &Doc::blank()).nest(2))

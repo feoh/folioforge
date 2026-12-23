@@ -221,10 +221,12 @@ impl Writer for BbcodeWriter {
             in_list: false,
         };
         let variables = template::begin(document, options, &mut renderer)?;
+        renderer.notes.clear();
         renderer.blocks(&document.blocks);
         renderer.write_notes();
         let body = renderer.out.finish();
-        let output = template::finish_text(self.0.name(), options, variables, &body)?;
+        let output =
+            template::finish_text(self.0.name(), options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new(self.0.name(), format!("failed writing output: {error}"))
         })

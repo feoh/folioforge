@@ -294,6 +294,14 @@ impl Doc {
             })
     }
 
+    /// The blank line that the document asks for at its end, if it does.
+    pub fn trailing_blank_line(&self) -> crate::layout::Doc {
+        match self.tokens.iter().rev().find(|token| **token != Token::Pop) {
+            Some(Token::BlankLines(count)) => crate::layout::blanklines(*count),
+            _ => Default::default(),
+        }
+    }
+
     /// Render with every line prefix put between two markers, so that a
     /// caller that styles text can tell prefixes apart.
     pub fn render_with(&self, columns: Option<usize>, open: &str, close: &str) -> String {

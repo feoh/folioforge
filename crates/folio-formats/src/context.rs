@@ -40,8 +40,9 @@ impl Writer for ContextWriter {
         if let Some(error) = renderer.error {
             return Err(error);
         }
+        let ending = body.trailing_blank_line();
         let body = body.render(wrap_columns(options));
-        let output = template::finish_text("context", options, variables, &body)?;
+        let output = template::finish_text("context", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))
     }
@@ -570,6 +571,15 @@ fn define_variables(
     .into_iter()
     .filter_map(|(key, name)| Some(format!("{key}={}", text(name)?)))
     .collect::<Vec<_>>();
+    let paper = text("papersize").filter(|size| {
+        size.strip_prefix(['A', 'B', 'a', 'b'])
+            .is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+    });
+    if let Some(size) = paper {
+        variables.insert("papersize", size.to_uppercase());
+    }
     if let Some(language) = language {
         variables.define("context-lang", language);
     }
@@ -797,7 +807,12 @@ fn highlighted_line(tokens: &[Token]) -> String {
     out.push_str("/BTEX");
     for token in rest {
         if token.kind == TokenKind::Normal && token.text.chars().all(char::is_whitespace) {
-            out.push_str(&token.text);
+            // TeX would take several spaces for one.
+            if token.text.chars().nth(1).is_some() {
+                out.push_str(&format!("/ETEX{}/BTEX", token.text));
+            } else {
+                out.push_str(&token.text);
+            }
             continue;
         }
         out.push('\\');

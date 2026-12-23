@@ -27,12 +27,16 @@ impl Writer for TexinfoWriter {
     ) -> Result<(), FormatError> {
         let mut writer = Renderer::new(&document.blocks, options.wrap);
         let mut variables = template::begin(document, options, &mut writer)?;
-        let title = writer
-            .inlines(&template::line_field(document, "title"))
-            .render(None);
-        let top = if title.is_empty() { "Top" } else { &title };
-        let body = Doc::from(format!("@node Top\n@top {top}"))
+        let title = writer.inlines(&template::line_field(document, "title"));
+        let top = if title.is_empty() {
+            "Top".into()
+        } else {
+            title.clone()
+        };
+        let body = Doc::from("@node Top\n@top ")
+            .then(top)
             .above_blank(writer.section(&document.blocks, Some(1)));
+        let ending = body.trailing_blank_line();
         let mut body = body.render(wrap_columns(options));
         body.truncate(body.trim_end_matches('\n').len());
         if let Some(variables) = &mut variables {
@@ -45,7 +49,9 @@ impl Writer for TexinfoWriter {
             body.push('\n');
         }
         let output = match variables {
-            Some(variables) => template::finish_text("texinfo", options, Some(variables), &body)?,
+            Some(variables) => {
+                template::finish_text("texinfo", options, Some(variables), &body, ending)?
+            }
             None => format!("{body}\n"),
         };
         sink.write_main(output.as_bytes())

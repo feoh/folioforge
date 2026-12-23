@@ -127,7 +127,9 @@ pub(crate) fn define(
     variables.define("section-titles", true);
 
     let title = template::line_field(document, "title");
-    variables.define("title-meta", engine.escaped(&stringify(&title)));
+    // Commas separate the settings of hyperref.
+    let title = engine.escaped(&stringify(&title)).replace(',', "{,}");
+    variables.define("title-meta", title);
     let subtitle = template::line_field(document, "subtitle");
     variables.define("subtitle-meta", engine.escaped(&stringify(&subtitle)));
     let authors = template::authors(document)

@@ -4,7 +4,7 @@
 //! Whether a character needs escaping, and whether a style needs the `{_}`
 //! form, depends on the neighbouring tokens and is decided when printing.
 
-use crate::layout::{Doc, text};
+use crate::layout::{Doc, cr, prefixed, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::texmath::tex_to_inlines;
@@ -33,6 +33,7 @@ impl Writer for JiraWriter {
             unconverted_math: Vec::new(),
         };
         let variables = template::begin(document, options, &mut converter)?;
+        converter.notes.clear();
         let blocks = converter.blocks(&document.blocks);
         for (formula, reason) in std::mem::take(&mut converter.unconverted_math) {
             context.warn(
@@ -47,7 +48,12 @@ impl Writer for JiraWriter {
             output.push_str(&print_blocks(note, "", false));
         }
         if let Some(variables) = variables {
-            output = template::finish_text("jira", options, Some(variables), &output)?;
+            let ending = if converter.notes.is_empty() {
+                Doc::default()
+            } else {
+                prefixed("", cr())
+            };
+            output = template::finish_text("jira", options, Some(variables), &output, ending)?;
         } else if !converter.notes.is_empty() || !output.ends_with('\n') {
             output.push('\n');
         }

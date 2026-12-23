@@ -5,7 +5,7 @@
 use crate::layout::blocks::stringify;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{Dialect, Features, Roff};
-use crate::template;
+use crate::template::{self, FragmentWriter};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 
@@ -23,6 +23,12 @@ impl Writer for MsWriter {
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
             let title = template::line_field(document, "title");
+            let title_text = FragmentWriter::inlines(&mut writer, &title)?;
+            if !title.is_empty() {
+                variables.insert("title", title_text);
+            } else if options.template.variables.value("title").is_none() {
+                variables.remove("title");
+            }
             variables.define("title-meta", writer.escape(&stringify(&title)));
             let authors = template::authors(document)
                 .iter()
@@ -44,7 +50,7 @@ impl Writer for MsWriter {
                 variables.define("highlighting-macros", macros);
             }
         }
-        let output = template::finish_text("ms", options, variables, &body)?;
+        let output = template::finish_text("ms", options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("ms", format!("failed writing output: {error}")))
     }

@@ -289,6 +289,8 @@ impl Doc {
 
     /// Forbid line breaks at the spaces outside nested prefixes.
     pub fn nowrap(mut self) -> Doc {
+        self.0
+            .dedup_by(|next, node| *next == Node::Space && *node == Node::Space);
         for node in &mut self.0 {
             if *node == Node::Space {
                 *node = Node::Text(" ".into());

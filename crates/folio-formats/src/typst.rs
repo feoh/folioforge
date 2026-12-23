@@ -1,8 +1,10 @@
 //! Native Typst readers and writers for the modeled document tree.
 pub(crate) mod reader;
 
+use crate::highlight::Token;
+use crate::latex::engine::{has_class, token_lines};
 use crate::layout::blocks::{extension, wrap_columns};
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
 use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat, join, stack};
 use crate::texmath::typst::string;
@@ -14,6 +16,7 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 pub use reader::TypstReader;
+use std::cell::RefCell;
 
 pub struct TypstWriter;
 
@@ -25,15 +28,22 @@ impl Writer for TypstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut writer = Renderer { wrap: options.wrap };
+        let mut writer = Renderer {
+            wrap: options.wrap,
+            highlighting: options.syntax_highlighting.clone(),
+            error: RefCell::new(None),
+        };
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
             define_variables(variables, document, options);
         }
-        let body = writer
-            .blocks(&document.blocks)
-            .render(wrap_columns(options));
-        let output = template::finish_text("typst", options, variables, &body)?;
+        let body = writer.blocks(&document.blocks);
+        if let Some(error) = writer.error.take() {
+            return Err(FormatError::new("typst", error));
+        }
+        let ending = body.trailing_blank_line();
+        let body = body.render(wrap_columns(options));
+        let output = template::finish_text("typst", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
     }
@@ -45,6 +55,12 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
     variables.define("citations", extension(options, "citations", true));
     if options.number_sections {
         variables.define("section-numbering", "1.1.1.1.1");
+    }
+    if let SyntaxHighlighting::Style(name) = &options.syntax_highlighting
+        && has_code(&document.blocks)
+    {
+        let definitions = crate::highlight::preamble::typst(name);
+        variables.define("highlighting-definitions", definitions);
     }
     variables.define("page-numbering", "1");
     variables.define("table-caption-position", "top");
@@ -61,7 +77,10 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
             variables.define("region", region);
         }
     }
-    if language.is_none_or(|language| language.split('-').next() == Some("en")) {
+    // Pandoc translates the word for the language in the metadata.
+    let language = template::line_field(document, "lang");
+    let language = crate::layout::blocks::stringify(&language);
+    if language.is_empty() || language.split('-').next() == Some("en") {
         variables.define("abstract-title", "Abstract");
     }
     let mut cited = Vec::new();
@@ -94,6 +113,16 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
     }
 }
 
+fn has_code(blocks: &[Block]) -> bool {
+    let found = std::cell::Cell::new(false);
+    crate::xml_doc::walk_blocks(
+        blocks,
+        &mut |block| found.set(found.get() || matches!(block, Block::CodeBlock(..))),
+        &mut |inline| found.set(found.get() || matches!(inline, Inline::Code(..))),
+    );
+    found.get()
+}
+
 impl template::FragmentWriter for Renderer {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
         Ok(Renderer::inlines(self, inlines, Position::Inside).into())
@@ -105,6 +134,8 @@ impl template::FragmentWriter for Renderer {
 
 struct Renderer {
     wrap: WrapMode,
+    highlighting: SyntaxHighlighting,
+    error: RefCell<Option<String>>,
 }
 
 /// Where a string stands, which decides whether its first character could be
@@ -120,7 +151,59 @@ enum Position {
     Term,
 }
 
+/// The calls that show the tokens of a line.
+fn token_calls(tokens: &[Token]) -> String {
+    tokens
+        .iter()
+        .map(|token| format!("#{}({});", token.kind.latex_macro(), string(&token.text)))
+        .collect()
+}
+
 impl Renderer {
+    /// Typst highlights code by itself unless a style is asked for.
+    fn styles_tokens(&self) -> bool {
+        matches!(self.highlighting, SyntaxHighlighting::Style(_))
+    }
+
+    fn language<'a>(&self, attr: &'a Attr) -> Option<&'a String> {
+        match self.highlighting {
+            SyntaxHighlighting::None => None,
+            _ => attr.classes.first(),
+        }
+    }
+
+    fn tokens(&self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
+        let language = attr
+            .classes
+            .iter()
+            .find(|class| crate::highlight::reference_language(class).is_some())?;
+        crate::highlight::tokenize(language, text).unwrap_or_else(|message| {
+            self.error.borrow_mut().get_or_insert(message);
+            None
+        })
+    }
+
+    fn highlighted(&self, attr: &Attr, text: &str) -> Doc {
+        let mut settings = String::new();
+        if has_class(attr, "numberLines") || has_class(attr, "number-lines") {
+            let start = crate::highlight::start_line(attr).unwrap_or(1);
+            settings = format!("number: true, start: {start}, ");
+        }
+        let lines = if text.is_empty() {
+            Vec::new()
+        } else {
+            token_lines(self.tokens(attr, text), text)
+        };
+        let lines = lines
+            .iter()
+            .map(|line| format!("[{}],", token_calls(line)))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Doc::cr()
+            .then(format!("#Skylighting({settings}({lines}));"))
+            .then(Doc::cr())
+    }
+
     fn blocks(&self, blocks: &[Block]) -> Doc {
         stack(blocks.iter().map(|block| self.block(block)))
     }
@@ -133,9 +216,13 @@ impl Renderer {
                 .paragraph(&lines.join(&Inline::LineBreak))
                 .then(Doc::blank()),
             Block::Header(level, attr, title) => self.heading(*level, attr, title),
+            Block::CodeBlock(attr, text) if self.styles_tokens() => self.highlighted(attr, text),
             Block::CodeBlock(attr, text) => {
                 let fence = "`".repeat(longest_backtick_run(text).max(2) + 1);
-                let language = attr.classes.first().map_or("", String::as_str);
+                let language = match self.highlighting {
+                    SyntaxHighlighting::None => "",
+                    _ => attr.classes.first().map_or("", String::as_str),
+                };
                 Doc::from(format!("{fence}{language}"))
                     .above(Doc::text(text))
                     .above(fence)
@@ -500,7 +587,16 @@ impl Renderer {
             Inline::Cite(citations, _) => {
                 concat(citations.iter().map(|citation| self.citation(citation)))
             }
-            Inline::Code(attr, text) => Doc::text(&match attr.classes.first() {
+            Inline::Code(attr, text) if self.styles_tokens() => {
+                let lines = token_lines(self.tokens(attr, text), text);
+                Doc::from(
+                    lines
+                        .iter()
+                        .map(|line| token_calls(line))
+                        .collect::<String>(),
+                )
+            }
+            Inline::Code(attr, text) => Doc::text(&match self.language(attr) {
                 Some(language) => format!("#raw(lang:{}, {})", string(language), string(text)),
                 None if text.contains('`') => format!("#raw({})", string(text)),
                 None => format!("`{text}`"),

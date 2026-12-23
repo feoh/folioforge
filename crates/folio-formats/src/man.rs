@@ -2,7 +2,7 @@
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{Dialect, Roff};
-use crate::template::{self, TemplateContext};
+use crate::template::{self, FragmentWriter, TemplateContext};
 use folio_core::model::{Block, Document};
 use folio_core::resource::ConversionContext;
 
@@ -17,16 +17,23 @@ impl Writer for ManWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut writer = Roff::new(options, Dialect::Man);
+        let title = template::line_field(document, "title");
+        let title = FragmentWriter::inlines(&mut writer, &title)?;
+        writer.forget_notes();
+        // The notes of the metadata are written even if the rest is not.
+        let mut metadata = template::metadata_context(document, options, &mut writer)?;
         let mut variables = None;
         if template::is_wanted(options) {
-            let mut metadata = template::metadata_context(document, options, &mut writer)?;
+            if metadata.value("title").is_some() {
+                metadata.insert("title", title);
+            }
             split_title(&mut metadata);
             let mut metadata = template::with_user_variables(metadata, options)?;
             metadata.define("has-tables", has_tables(&document.blocks));
             variables = Some(metadata);
         }
         let body = writer.render(&document.blocks)?;
-        let output = template::finish_text("man", options, variables, &body)?;
+        let output = template::finish_text("man", options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("man", format!("failed writing output: {error}")))
     }

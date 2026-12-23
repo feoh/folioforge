@@ -4,11 +4,9 @@
 //! an item's first block takes the marker in place of its indentation, whatever
 //! kind of block that is.
 use super::FORMAT;
-use crate::html::without_links_and_notes;
 use crate::image_size::{ImageSize, Length};
 use crate::layout::blocks::list_markers;
 use crate::layout::{Doc, text};
-use crate::passes::{build_section_outline, outline_to_toc};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::expand_spans;
 use crate::template;
@@ -36,14 +34,29 @@ impl Writer for RtfWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
+            font_size: FONT_SIZE,
             document,
             context,
             lists: Vec::new(),
             list_depth: 0,
             unnumbered: false,
         };
-        let place = Place::default();
         let mut variables = template::begin(document, options, &mut renderer)?;
+        if let Some(variables) = &mut variables {
+            for name in ["title", "date"] {
+                let text = template::line_field(document, name);
+                let is_user_set = options.template.variables.value(name).is_some();
+                if !text.is_empty() && !is_user_set {
+                    let text = template::FragmentWriter::inlines(&mut renderer, &text)?;
+                    variables.insert(name, text);
+                }
+            }
+            if let Some(size) = variables.text("fontsize") {
+                renderer.font_size = half_points(&size.render(None)).unwrap_or(FONT_SIZE);
+            }
+        }
+        let place = renderer.place();
+        renderer.lists.clear();
         let mut body = renderer.blocks(&document.blocks, place);
         if !body.ends_with('\n') {
             body.push('\n');
@@ -59,13 +72,15 @@ impl Writer for RtfWriter {
                 variables.define("spacer", true);
             }
             if options.table_of_contents {
-                let contents = renderer.table_of_contents(document, options.toc_depth);
+                let contents = renderer.table_of_contents(document, options);
                 variables.define("table-of-contents", contents);
                 variables.define("toc", true);
             }
         }
         let output = match variables {
-            Some(variables) => template::finish_text(FORMAT, options, Some(variables), &body)?,
+            Some(variables) => {
+                template::finish_text(FORMAT, options, Some(variables), &body, Default::default())?
+            }
             None => body,
         };
         sink.write_main(output.as_bytes())
@@ -76,6 +91,8 @@ impl Writer for RtfWriter {
 /// Where a block goes: its left indentation in twips and its alignment.
 #[derive(Clone, Copy)]
 struct Place {
+    /// In half points.
+    font_size: u32,
     indent: usize,
     alignment: &'static str,
 }
@@ -83,6 +100,7 @@ struct Place {
 impl Default for Place {
     fn default() -> Self {
         Self {
+            font_size: FONT_SIZE,
             indent: 0,
             alignment: "\\ql ",
         }
@@ -107,7 +125,8 @@ struct NumberedList {
 
 impl template::FragmentWriter for Renderer<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        Ok(text(&Renderer::inlines(self, inlines)))
+        let source = Renderer::inlines(self, inlines);
+        Ok(text(&source.replace("\\fs24", "\\fs12")))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let source = Renderer::blocks(self, blocks, Place::default());
@@ -115,7 +134,11 @@ impl template::FragmentWriter for Renderer<'_> {
     }
 }
 
+/// Half points of ordinary text.
+const FONT_SIZE: u32 = 24;
+
 struct Renderer<'a> {
+    font_size: u32,
     document: &'a Document,
     context: &'a mut ConversionContext,
     lists: Vec<NumberedList>,
@@ -125,6 +148,13 @@ struct Renderer<'a> {
 }
 
 impl Renderer<'_> {
+    fn place(&self) -> Place {
+        Place {
+            font_size: self.font_size,
+            ..Place::default()
+        }
+    }
+
     fn blocks(&mut self, blocks: &[Block], place: Place) -> String {
         blocks
             .iter()
@@ -140,7 +170,7 @@ impl Renderer<'_> {
                 let content = format!(
                     "\\outlinelevel{} \\b \\fs{} {}",
                     level.saturating_sub(1),
-                    36i64.saturating_sub(level.saturating_mul(2)),
+                    i64::from(self.font_size + 12).saturating_sub(level.saturating_mul(2)),
                     self.inlines(inlines)
                 );
                 paragraph(180, place, &content)
@@ -149,9 +179,11 @@ impl Renderer<'_> {
                 let lines: Vec<_> = lines.iter().map(|line| self.inlines(line)).collect();
                 paragraph(180, place, &lines.join("\\line "))
             }
-            Block::CodeBlock(_, code) => {
-                paragraph(180, place, &format!("\\f1 \\fs24 {}", escape_code(code)))
-            }
+            Block::CodeBlock(_, code) => paragraph(
+                180,
+                place,
+                &format!("\\f1 \\fs{} {}", self.font_size, escape_code(code)),
+            ),
             Block::RawBlock(format, text) if format == FORMAT => text.clone(),
             Block::RawBlock(_, _) => String::new(),
             Block::HorizontalRule => {
@@ -352,7 +384,12 @@ impl Renderer<'_> {
                 output.push_str(&self.inlines(children));
             }
             Inline::Code(_, text) => {
-                let _ = write!(output, "{{\\f1 \\fs24 {}}}", escape_code(text));
+                let _ = write!(
+                    output,
+                    "{{\\f1 \\fs{} {}}}",
+                    self.font_size,
+                    escape_code(text)
+                );
             }
             Inline::Math(kind, source) => self.math(kind, source, output),
             Inline::RawInline(format, text) if format == FORMAT => output.push_str(text),
@@ -368,7 +405,7 @@ impl Renderer<'_> {
             Inline::Image(attributes, _, target) => self.image(attributes, target, output),
             Inline::Note(blocks) => {
                 let numbered = std::mem::replace(&mut self.unnumbered, true);
-                let content = self.blocks(blocks, Place::default());
+                let content = self.blocks(blocks, self.place());
                 self.unnumbered = numbered;
                 let _ = write!(
                     output,
@@ -460,30 +497,26 @@ impl Renderer<'_> {
         }
     }
 
-    fn table_of_contents(&mut self, document: &Document, depth: usize) -> String {
-        let mut entries = build_section_outline(document, false);
-        entries.retain(|entry| usize::try_from(entry.level).is_ok_and(|level| level <= depth));
-        for entry in &mut entries {
-            entry.title = without_links_and_notes(&entry.title);
-        }
-        outline_to_toc(&entries)
-            .map(|contents| self.block(&contents, Place::default()))
-            .unwrap_or_default()
+    fn table_of_contents(&mut self, document: &Document, options: &FormatOptions) -> String {
+        self.block(
+            &template::table_of_contents(document, options),
+            self.place(),
+        )
     }
 }
 
 fn paragraph(space_after: usize, place: Place, content: &str) -> String {
     format!(
-        "{{\\pard {}\\f0 \\fs24 \\sa{space_after} \\li{} \\fi0 {content}\\par}}\n",
-        place.alignment, place.indent
+        "{{\\pard {}\\f0 \\fs{} \\sa{space_after} \\li{} \\fi0 {content}\\par}}\n",
+        place.alignment, place.font_size, place.indent
     )
 }
 
 /// The paragraph for a list item that has no content of its own.
 fn hanging_paragraph(place: Place, content: &str) -> String {
     format!(
-        "{{\\pard {}\\f0 \\fs24 \\sa0 \\li{} \\fi-{LIST_INDENT} {content}\\par}}\n",
-        place.alignment, place.indent
+        "{{\\pard {}\\f0 \\fs{} \\sa0 \\li{} \\fi-{LIST_INDENT} {content}\\par}}\n",
+        place.alignment, place.font_size, place.indent
     )
 }
 
@@ -612,4 +645,12 @@ fn escape(text: &str) -> String {
 fn escape_code(text: &str) -> String {
     let text = text.strip_suffix('\n').unwrap_or(text);
     escape(text).replace('\n', "\\line\n")
+}
+
+/// The half points of a size such as `11.5pt`.
+fn half_points(size: &str) -> Option<u32> {
+    let points: f64 = size.trim().strip_suffix("pt")?.trim().parse().ok()?;
+    (0.0..=1000.0)
+        .contains(&points)
+        .then_some((points * 2.0) as u32)
 }

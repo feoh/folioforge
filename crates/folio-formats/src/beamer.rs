@@ -37,7 +37,8 @@ impl Writer for BeamerWriter {
             crate::latex::variables::define(variables, document, options, &engine);
         }
         engine.finish()?;
-        let output = template::finish_text("beamer", options, variables, &body)?;
+        let output =
+            template::finish_text("beamer", options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("beamer", format!("failed writing output: {error}")))
     }
