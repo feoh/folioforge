@@ -1,0 +1,552 @@
+//! StarMath, the formula language of OpenDocument editors.
+use super::{
+    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, Strike, Style, mathml::restyle,
+    tex_writer,
+};
+
+/// Whether movable limits are drawn above and below or beside the base.
+#[derive(Clone, Copy)]
+pub(super) struct StarMath {
+    pub display: bool,
+}
+
+/// Names for symbols, and whether the name is set apart from what precedes it.
+const SYMBOLS: &[(&str, &str, bool)] = &[
+    ("α", "%ialpha", false),
+    ("β", "%ibeta", false),
+    ("γ", "%igamma", false),
+    ("δ", "%idelta", false),
+    ("ϵ", "%iepsilon", false),
+    ("ε", "%ivarepsilon", false),
+    ("ζ", "%izeta", false),
+    ("η", "%ieta", false),
+    ("θ", "%itheta", false),
+    ("ϑ", "%ivartheta", false),
+    ("ι", "%iiota", false),
+    ("κ", "%ikappa", false),
+    ("λ", "%ilambda", false),
+    ("μ", "%imu", false),
+    ("ν", "%inu", false),
+    ("ξ", "%ixi", false),
+    ("ο", "%iomicron", false),
+    ("π", "%ipi", false),
+    ("ϖ", "%ivarpi", false),
+    ("ρ", "%irho", false),
+    ("𝜚", "%ivarrho", false),
+    ("σ", "%isigma", false),
+    ("𝜍", "%ivarsigma", false),
+    ("τ", "%itau", false),
+    ("υ", "%iupsilon", false),
+    ("ϕ", "%iphi", false),
+    ("φ", "%ivarphi", false),
+    ("χ", "%ichi", false),
+    ("ψ", "%ipsi", false),
+    ("ω", "%iomega", false),
+    ("Γ", "%GAMMA", false),
+    ("Δ", "%DELTA", false),
+    ("Θ", "%THETA", false),
+    ("Λ", "%LAMBDA", false),
+    ("Ξ", "%XI", false),
+    ("Π", "%PI", false),
+    ("Σ", "%SIGMA", false),
+    ("Υ", "%UPSILON", false),
+    ("Φ", "%PHI", false),
+    ("Ψ", "%PSI", false),
+    ("Ω", "%OMEGA", false),
+    ("′", "'", false),
+    ("″", "''", false),
+    ("∂", "partial", true),
+    ("∇", "nabla", true),
+    ("∞", "infinity", false),
+    ("∅", "emptyset", false),
+    ("∀", "forall", true),
+    ("∃", "exists", true),
+    ("¬", "neg", true),
+    ("⊥", "ortho", true),
+    ("±", "plusminus", true),
+    ("∓", "minusplus", true),
+    ("×", "times", true),
+    ("∘", "circ", true),
+    ("⋅", "cdot", true),
+    ("·", "cdot", true),
+    ("∩", "intersection", true),
+    ("∪", "union", true),
+    ("∨", "or", true),
+    ("∧", "and", true),
+    ("≤", "<=", true),
+    ("≥", ">=", true),
+    ("≠", "<>", true),
+    ("≡", "equiv", true),
+    ("≪", "ll", true),
+    ("≫", "gg", true),
+    ("∥", "parallel", true),
+    ("⊂", "subset", true),
+    ("⊃", "supset", true),
+    ("≈", "approx", true),
+    ("⊆", "subseteq", true),
+    ("⊇", "supseteq", true),
+    ("∈", "in", true),
+    ("∋", "owns", true),
+    ("∉", "notin", true),
+    ("∝", "prop", true),
+    ("←", "leftarrow", true),
+    ("→", "toward", true),
+    ("↔", "leftrightarrow", true),
+    ("⇐", "dlarrow", true),
+    ("⇒", "drarrow", true),
+    ("⇔", "dlrarrow", true),
+    ("↑", "uparrow", true),
+    ("↓", "downarrow", true),
+    ("↦", "mapsto", true),
+    ("∑", "sum", false),
+    ("∫", "int", false),
+    ("…", "dotslow", true),
+    ("⋯", "dotsaxis", true),
+    ("⋮", "dotsvert", true),
+    ("⋱", "dotsdown", true),
+    ("−", "-", true),
+    ("<", "<", true),
+    (">", ">", true),
+    ("+", "+", true),
+    ("=", "=", true),
+    ("/", "/", true),
+    ("!", "!", true),
+    (":", ":", true),
+];
+
+const BUILT_IN_FUNCTIONS: &[&str] = &["cos", "cosh", "cot", "exp", "ln", "log", "sin", "sinh"];
+
+struct Piece {
+    text: String,
+    /// Wants a space before it when it follows something.
+    apart: bool,
+    /// Wants a space after it when a letter, digit or word follows.
+    word: bool,
+    /// Wants a space on both sides, even next to parentheses.
+    operator: bool,
+}
+
+impl Piece {
+    fn tight(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            apart: false,
+            word: false,
+            operator: false,
+        }
+    }
+
+    fn word(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            apart: true,
+            word: true,
+            operator: false,
+        }
+    }
+}
+
+fn symbol(text: &str) -> Piece {
+    SYMBOLS
+        .iter()
+        .find(|(symbol, _, _)| *symbol == text)
+        .map_or_else(
+            || Piece::tight(text),
+            |(_, name, apart)| Piece {
+                text: (*name).to_owned(),
+                apart: *apart,
+                word: true,
+                operator: false,
+            },
+        )
+}
+
+fn fence(text: &str, left: bool) -> &str {
+    match (text, left) {
+        ("", _) => "none",
+        ("{", _) => "lbrace",
+        ("}", _) => "rbrace",
+        ("|" | "∣", true) => "lline",
+        ("|" | "∣", false) => "rline",
+        ("∥" | "‖", true) => "ldline",
+        ("∥" | "‖", false) => "rdline",
+        ("⟨", _) => "langle",
+        ("⟩", _) => "rangle",
+        ("⌊", _) => "lfloor",
+        ("⌋", _) => "rfloor",
+        ("⌈", _) => "lceil",
+        ("⌉", _) => "rceil",
+        (text, _) => text,
+    }
+}
+
+impl StarMath {
+    pub(super) fn render(self, expression: &Expr) -> String {
+        self.sequence(expression.sequence())
+    }
+
+    fn sequence(self, sequence: &[Expr]) -> String {
+        let mut out = String::new();
+        let mut word = false;
+        let mut operator = false;
+        let mut push = |piece: Piece| {
+            if piece.text.is_empty() {
+                return;
+            }
+            let continues = if operator {
+                !piece.text.starts_with([')', ',', ';'])
+            } else {
+                word && piece.text.starts_with(|first: char| {
+                    first.is_alphanumeric() || matches!(first, '%' | '{')
+                })
+            };
+            let apart = piece.apart && (piece.operator || !out.ends_with('('));
+            if !out.is_empty() && !out.ends_with(' ') && (apart || continues) {
+                out.push(' ');
+            }
+            out.push_str(if out.is_empty() {
+                piece.text.trim_start()
+            } else {
+                &piece.text
+            });
+            word = piece.word;
+            operator = piece.operator || piece.text.ends_with([',', ';']);
+        };
+        let last = sequence.len().saturating_sub(1);
+        let mut index = 0;
+        while let Some(expression) = sequence.get(index) {
+            // `{…}`, `|…|` and `∥…∥` around plain content become fences.
+            if let Expr::Symbol(Class::Open | Class::Close, open) = expression
+                && let Some(partner) = match open.as_str() {
+                    "{" => Some("}"),
+                    "|" => Some("|"),
+                    "∥" => Some("∥"),
+                    _ => None,
+                }
+                && let Some(offset) = sequence[index + 1..].iter().position(|candidate| {
+                    let candidate = match candidate {
+                        Expr::Script { base, .. } => base.as_ref(),
+                        candidate => candidate,
+                    };
+                    matches!(candidate, Expr::Symbol(_, text) if text == partner)
+                })
+            {
+                let end = index + 1 + offset;
+                let fence = self.fenced(open, &sequence[index + 1..end], partner);
+                push(match &sequence[end] {
+                    Expr::Script { sub, sup, .. } => {
+                        let mut text = format!("{{{}}}", fence.text);
+                        for (mark, script) in [("_", sub), ("^", sup)] {
+                            if let Some(script) = script {
+                                text.push_str(&self.script(mark, script));
+                            }
+                        }
+                        Piece { text, ..fence }
+                    }
+                    _ => fence,
+                });
+                index += offset + 2;
+                continue;
+            }
+            let joins = matches!(expression, Expr::Symbol(Class::Binary | Class::Relation, _));
+            if joins && index == 0 {
+                push(Piece::tight("{}"));
+            }
+            let mut piece = self.piece(expression);
+            piece.operator = joins
+                || matches!(expression, Expr::Symbol(Class::Ordinary, text) if text == "!");
+            piece.operator &= piece.apart;
+            let plus = piece.text == "+";
+            push(piece);
+            if joins && index == last {
+                push(if plus {
+                    Piece::tight("{}")
+                } else {
+                    Piece::word("{}")
+                });
+            }
+            index += 1;
+        }
+        out.trim_end().to_owned()
+    }
+
+    fn fenced(self, open: &str, content: &[Expr], close: &str) -> Piece {
+        Piece::word(format!(
+            "left {} {} right {}",
+            fence(open, true),
+            self.sequence(content),
+            fence(close, false)
+        ))
+    }
+
+    /// An operand: braced unless it is a single token.
+    fn operand(self, expression: &Expr) -> String {
+        let text = self.render(expression);
+        match expression {
+            Expr::Number(_) | Expr::Identifier(_) | Expr::Function(_) | Expr::Text(..) => text,
+            Expr::Symbol(Class::Ordinary | Class::Operator, _) => text,
+            Expr::Symbol(_, name) if symbol(name).text.starts_with(char::is_alphabetic) => {
+                symbol(name).text
+            }
+            Expr::Script { base, .. } if matches!(base.as_ref(), Expr::Identifier(_)) => text,
+            _ => format!("{{{text}}}"),
+        }
+    }
+
+    fn script(self, mark: &str, script: &Expr) -> String {
+        if let Expr::Symbol(Class::Operator, primes) = script {
+            match primes.as_str() {
+                "′" => return "'".into(),
+                "″" => return "''".into(),
+                "‴" => return "'''".into(),
+                _ => {}
+            }
+        }
+        let text = match script {
+            Expr::Script { .. } => format!("{{{}}}", self.render(script)),
+            _ => self.operand(script),
+        };
+        format!("{mark}{text}")
+    }
+
+    fn scripted(
+        self,
+        base: &Expr,
+        [low, high]: [&str; 2],
+        first: &Option<Box<Expr>>,
+        second: &Option<Box<Expr>>,
+    ) -> Piece {
+        let mut text = match base {
+            Expr::Identifier(name) if name.is_empty() => "{}".to_owned(),
+            Expr::Group(children) if children.is_empty() => "{}".to_owned(),
+            Expr::Function(_) | Expr::Symbol(..) => self.piece(base).text,
+            Expr::Script { .. } => format!("{{{}}}", self.render(base)),
+            _ => self.operand(base),
+        };
+        if let Some(script) = first {
+            text.push_str(&self.script(low, script));
+        }
+        if let Some(script) = second {
+            text.push_str(&self.script(high, script));
+        }
+        Piece {
+            text,
+            apart: matches!(base, Expr::Function(_)),
+            word: true,
+            operator: false,
+        }
+    }
+
+    fn styled(self, style: Style, children: &[Expr]) -> Piece {
+        let letters: Option<String> = children
+            .iter()
+            .map(|child| match child {
+                Expr::Identifier(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        if style == Style::Normal
+            && children.len() != 1
+            && let Some(letters) = letters
+        {
+            return Piece::tight(format!("\"{letters}\""));
+        }
+        let content = match style {
+            Style::DoubleStruck | Style::Script | Style::Fraktur => children
+                .iter()
+                .map(|child| match child {
+                    Expr::Identifier(text) | Expr::Number(text) => {
+                        Expr::Identifier(restyle(style, text))
+                    }
+                    other => other.clone(),
+                })
+                .collect(),
+            _ => children.to_vec(),
+        };
+        let text = self.sequence(&content);
+        let single = matches!(
+            content.as_slice(),
+            [Expr::Identifier(name) | Expr::Number(name)] if name.chars().count() == 1
+        ) && !text.starts_with('%');
+        let text = if single { text } else { format!("{{{text}}}") };
+        let command = match style {
+            Style::Normal | Style::DoubleStruck | Style::Script | Style::Fraktur => "nitalic",
+            Style::Bold => "bold nitalic",
+            Style::Italic => "ital",
+            Style::BoldItalic => "bold ital",
+            Style::Monospace => "font fixed nitalic",
+            Style::SansSerif => "font sans nitalic",
+        };
+        Piece::word(format!("{command} {text}"))
+    }
+
+    fn array(self, array: &Array) -> Piece {
+        let rows: Vec<_> = array
+            .rows
+            .iter()
+            .map(|row| {
+                let cells: Vec<_> = (0..row.len().max(array.columns.len()))
+                    .map(|index| (index, row.get(index).map_or(&[][..], Vec::as_slice)))
+                    .map(|(index, cell)| {
+                        let alignment = match array.columns.get(index) {
+                            Some(ColumnAlignment::Left) => "alignl ",
+                            Some(ColumnAlignment::Right) => "alignr ",
+                            Some(ColumnAlignment::Center) => "alignc ",
+                            None => "",
+                        };
+                        let content = self.sequence(cell);
+                        let content = if content.is_empty() { "{}" } else { &content };
+                        format!("{alignment}{content}")
+                    })
+                    .collect();
+                cells.join(" # ")
+            })
+            .collect();
+        Piece::word(format!("matrix {{ {} }}", rows.join(" ## ")))
+    }
+
+    fn piece(self, expression: &Expr) -> Piece {
+        let tex = || Piece::tight(tex_writer::render(std::slice::from_ref(expression)));
+        match expression {
+            Expr::Number(text) => Piece::tight(text),
+            Expr::Identifier(text) | Expr::Symbol(_, text) => symbol(text),
+            Expr::Function(text) if BUILT_IN_FUNCTIONS.contains(&text.as_str()) => {
+                Piece::word(text)
+            }
+            Expr::Function(text) if text.chars().all(char::is_alphanumeric) => {
+                Piece::word(format!("func {text}"))
+            }
+            Expr::Function(text) => Piece::word(format!("func \"{text}\"")),
+            Expr::Space(thousandths) => match thousandths {
+                ..=0 => Piece::tight(""),
+                1..950 => Piece::tight(" "),
+                950..1500 => Piece::word("~"),
+                _ => Piece::word("~~"),
+            },
+            Expr::Group(children) if children.is_empty() => Piece::tight("{}"),
+            Expr::Group(children) => Piece::tight(format!("{{{}}}", self.sequence(children))),
+            Expr::Delimited(open, content, close) => self.fenced(open, content, close),
+            Expr::Middle(text) => Piece::word(if text == "|" { "mline" } else { text }),
+            Expr::Script { base, sub, sup } => self.scripted(base, ["_", "^"], sub, sup),
+            Expr::Stacked {
+                limits: Limits::Movable,
+                base,
+                under,
+                over,
+            } if !self.display => self.scripted(base, ["_", "^"], under, over),
+            Expr::Stacked {
+                limits,
+                base,
+                under,
+                over,
+            } => match (base.as_ref(), under, over) {
+                (Expr::Function(_) | Expr::Symbol(Class::Relation, _), _, _)
+                    if *limits == Limits::Fixed =>
+                {
+                    let mut text = match base.as_ref() {
+                        Expr::Function(_) => format!("{{{}}}", self.piece(base).text),
+                        base => self.piece(base).text,
+                    };
+                    if text.starts_with('=') {
+                        return tex();
+                    }
+                    if let Some(under) = under {
+                        text.push_str(&format!(" csub {{{}}}", self.render(under)));
+                    }
+                    if let Some(over) = over {
+                        text.push_str(&format!(" csup {{{}}}", self.render(over)));
+                    }
+                    Piece::word(text)
+                }
+                (Expr::Function(_) | Expr::Symbol(Class::Operator, _), _, _) => {
+                    let mut piece = self.piece(base);
+                    if let Some(under) = under {
+                        piece.text.push_str(&format!(" from {}", self.operand(under)));
+                    }
+                    if let Some(over) = over {
+                        piece.text.push_str(&format!(" to {}", self.operand(over)));
+                    }
+                    piece.word = true;
+                    piece
+                }
+                (Expr::Accent { mark, base, .. }, Some(label), None) if mark == "⏟" => {
+                    self.brace(base, "underbrace", Some(label))
+                }
+                (Expr::Accent { mark, base, .. }, None, Some(label)) if mark == "⏞" => {
+                    self.brace(base, "overbrace", Some(label))
+                }
+                _ => tex(),
+            },
+            Expr::Accent { mark, base, .. } => {
+                let command = match mark.as_str() {
+                    "\u{302}" => "hat",
+                    "\u{303}" => "tilde",
+                    "\u{203e}" => "bar",
+                    "\u{307}" => "dot",
+                    "\u{308}" => "ddot",
+                    "\u{30c}" => "check",
+                    "\u{306}" => "breve",
+                    "→" => "vec",
+                    "¯" => "overline",
+                    "_" => "underline",
+                    "⏞" | "⎴" => return self.brace(base, "overbrace", None),
+                    "⏟" | "⎵" => return self.brace(base, "underbrace", None),
+                    _ => {
+                        let command = tex_writer::render(std::slice::from_ref(expression));
+                        return Piece::tight(if command.is_empty() || mark == "\u{20ee}" {
+                            format!("\\overset{{{mark}}}{{{}}}", self.render(base))
+                        } else {
+                            command
+                        });
+                    }
+                };
+                Piece::word(format!("{command} {}", self.operand(base)))
+            }
+            Expr::Fraction(FractionKind::NoLine, numerator, denominator) => Piece::word(format!(
+                "binom{{{}}}{{{}}}",
+                self.render(numerator),
+                self.render(denominator)
+            )),
+            Expr::Fraction(kind, numerator, denominator) => {
+                let small = match kind {
+                    FractionKind::Display => false,
+                    FractionKind::Text => true,
+                    _ => !self.display,
+                };
+                Piece::tight(format!(
+                    "{}{{{} over {}}}",
+                    if small { "size*0.7 " } else { "" },
+                    self.operand(numerator),
+                    self.operand(denominator)
+                ))
+            }
+            Expr::Root(None, radicand) => {
+                Piece::tight(format!("sqrt {{{}}}", self.render(radicand)))
+            }
+            Expr::Root(Some(index), radicand) => Piece::tight(format!(
+                "nroot {{{}}} {{{}}}",
+                self.render(index),
+                self.render(radicand)
+            )),
+            Expr::Scaled(_, inner) => match inner.as_ref() {
+                Expr::Symbol(_, text) if text == "|" => Piece::tight("mline"),
+                inner => self.piece(inner),
+            },
+            Expr::Array(array) => self.array(array),
+            Expr::Text(style, text) => match style {
+                Style::Bold | Style::BoldItalic => Piece::word(format!("bold {{\"{text}\"}}")),
+                Style::Italic => Piece::word(format!("ital {{{text}}}")),
+                Style::Monospace => Piece::word(format!("font fixed \"{text}\"")),
+                _ => Piece::tight(format!("\"{text}\"")),
+            },
+            Expr::Styled(style, children) => self.styled(*style, children),
+            Expr::Phantom(inner) => Piece::tight(format!("phantom {}", self.operand(inner))),
+            Expr::Boxed(_) | Expr::Struck(Strike::Up | Strike::Down | Strike::Cross, _) => tex(),
+        }
+    }
+
+    fn brace(self, base: &Expr, command: &str, label: Option<&Expr>) -> Piece {
+        let label = label.map_or_else(|| "{}".to_owned(), |label| self.operand(label));
+        Piece::tight(format!("{{{} {command} {label}}}", self.operand(base)))
+    }
+}
