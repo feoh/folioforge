@@ -800,7 +800,8 @@ impl<'a> Renderer<'a> {
         };
         let mut link = vec![("href".into(), self.url(&url))];
         link.extend(attributes(attr, self.html5));
-        if self.html5 && self.in_citation && target.url.starts_with("#ref-") {
+        if self.html5 && self.in_citation && self.book.is_none() && target.url.starts_with("#ref-")
+        {
             link.push(("role".into(), "doc-biblioref".into()));
         }
         if !target.title.is_empty() && !target.url.starts_with("mailto:") {
