@@ -509,11 +509,12 @@ impl<'p> Namesakes<'p> {
             return Some(GivenLevel::Full);
         };
         let unique = shared.initials.get(initials) == Some(&Some(person.identity.id));
-        Some(if unique || !full {
-            GivenLevel::Initials
+        if unique {
+            Some(GivenLevel::Initials)
         } else {
-            GivenLevel::Full
-        })
+            // Initials that several people have do not help.
+            full.then_some(GivenLevel::Full)
+        }
     }
 }
 

@@ -67,17 +67,24 @@ struct Named {
     warnings: Vec<String>,
 }
 
+/// What the items of a group have in common.
+#[derive(Clone, Eq, Hash, PartialEq)]
+enum GroupKey {
+    /// The people first named, and whether some are left out.
+    People(Vec<usize>, bool),
+    /// The whole text, where nobody is named.
+    Text(String),
+}
+
 /// A citation item on its way into the citation.
 struct Piece<'i> {
     item: &'i CitationItem,
     node: Node,
-    /// Names as text, for grouping. Items with neither names nor a year stay
-    /// apart.
-    names: Option<String>,
+    /// What groups the item with others. Items with neither names nor a year
+    /// stay apart.
+    group: Option<GroupKey>,
     /// The year, for collapsing suffixes.
     year: String,
-    /// The people that the citation names, and whether it leaves some out.
-    people: (Vec<usize>, bool),
     /// The citation number, if the citation shows it.
     number: Option<usize>,
     /// Whether the style shows nothing at all for the item.
@@ -258,14 +265,22 @@ impl<'a> Processor<'a> {
             // Every item takes delimiters and affixes of the layout.
             budget.copy(self.style.citation.text);
             budget.check()?;
-            let mut people = (Vec::new(), false);
+            let mut group = None;
             let (node, number) = match item.entry {
                 Some(entry) => {
                     keys.push(Rc::clone(&self.citation_keys[entry]));
                     let (node, named) = self.evaluate_citation(entry, &item.cite, None)?;
                     self.warnings.extend(named.warnings);
-                    let ids = named.people.iter().map(|person| person.identity.id);
-                    people = (ids.collect(), named.truncated);
+                    let count = node.find(Tag::Names).map_or(0, count_names);
+                    if count > 0 {
+                        let people = named.people.iter().take(count);
+                        let ids = people.map(|person| person.identity.id).collect();
+                        group = Some(GroupKey::People(ids, named.truncated));
+                    } else if node.find(Tag::Names).or(node.find(Tag::Year)).is_some() {
+                        let mut text = node.clone();
+                        text.take(Tag::Locator);
+                        group = Some(GroupKey::Text(plain(&text)));
+                    }
                     let number = node.find(Tag::CitationNumber);
                     let number = number.map(|_| self.entries[entry].number);
                     (node, number)
@@ -278,9 +293,8 @@ impl<'a> Processor<'a> {
             };
             pieces.push(Piece {
                 item,
-                names: node.find(Tag::Names).map(plain),
+                group,
                 year: String::new(),
-                people,
                 unprinted: node.is_empty(),
                 node,
                 number,
@@ -318,13 +332,6 @@ impl<'a> Processor<'a> {
                 }
             }
             piece.year = piece.node.find(Tag::Year).map(plain).unwrap_or_default();
-            if piece.names.is_none() && !piece.year.is_empty() {
-                let mut rest = piece.node.clone();
-                for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
-                    rest.take(tag);
-                }
-                piece.names = Some(plain(&rest));
-            }
         }
         let sorts = !self.style.citation.sort.is_empty() && pieces.len() > 1;
         if !author.is_empty() && sorts {
@@ -334,9 +341,8 @@ impl<'a> Processor<'a> {
             let name = Piece {
                 node: names,
                 item: pieces[0].item,
-                names: pieces[0].names.clone(),
+                group: pieces[0].group.clone(),
                 year: String::new(),
-                people: pieces[0].people.clone(),
                 number: None,
                 unprinted: false,
             };
@@ -789,20 +795,16 @@ fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
 /// Items with the same names, brought together at the first of them.
 fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
-    let mut by_names: HashMap<(String, (Vec<usize>, bool)), usize> = HashMap::new();
+    let mut known: HashMap<GroupKey, usize> = HashMap::new();
     for piece in pieces {
-        let Some(names) = piece.names.clone() else {
+        let Some(key) = piece.group.clone() else {
             groups.push(vec![piece]);
             continue;
         };
-        let key = (names, piece.people.clone());
-        let known = by_names.get(&key).copied();
-        match known {
-            Some(group) => groups[group].push(piece),
-            None => {
-                by_names.insert(key, groups.len());
-                groups.push(vec![piece]);
-            }
+        let group = *known.entry(key).or_insert(groups.len());
+        match groups.get_mut(group) {
+            Some(group) => group.push(piece),
+            None => groups.push(vec![piece]),
         }
     }
     groups

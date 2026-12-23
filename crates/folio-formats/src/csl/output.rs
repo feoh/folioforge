@@ -380,6 +380,8 @@ pub(super) fn last_character(inlines: &[Inline]) -> Option<char> {
     match inlines.last()? {
         Inline::Str(text) => text.chars().next_back(),
         Inline::Space | Inline::SoftBreak => Some(' '),
+        // Punctuation also meets across a closing quotation mark.
+        Inline::Quoted(_, children) => last_character(children),
         inline => last_character(children(inline)?),
     }
 }
@@ -428,6 +430,7 @@ pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
         Some(Inline::Space | Inline::SoftBreak) => {
             inlines.pop();
         }
+        Some(Inline::Quoted(_, children)) => remove_last(children),
         Some(inline) => {
             if let Some(children) = children_mut(inline) {
                 remove_last(children);
