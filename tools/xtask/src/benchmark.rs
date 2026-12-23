@@ -944,14 +944,13 @@ fn render(report: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Formats, MANIFEST, Route, Series, Status, Tools, build_overrides, listed_file_bytes,
-        parse_options, ratios, release_profile, routes, verify_fixtures,
+        MANIFEST, Route, Series, Status, build_overrides, listed_file_bytes, parse_options, ratios,
+        release_profile, routes, verify_fixtures,
     };
-    use crate::{Config, Scratch};
+    use crate::Scratch;
     use serde_json::{Value, json};
-    use std::collections::BTreeSet;
     use std::ffi::OsString;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     #[test]
     fn the_targets_count_each_of_the_eight_cases_once() {
@@ -1010,77 +1009,84 @@ mod tests {
         assert!(error.contains("not the manifest's"), "{error}");
     }
 
-    /// A converter that writes `body` to the path after `-o`.
     #[cfg(target_os = "linux")]
-    fn converter(path: &Path, body: &str) -> PathBuf {
-        let script = format!("#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\nout=$2\n{body}\n");
-        // A child writes the script: a descriptor opened here could be inherited
-        // by another test's spawn and make running the script fail as busy.
-        let status = std::process::Command::new("/bin/sh")
-            .args(["-c", "printf %s \"$1\" > \"$2\" && chmod 700 \"$2\"", "sh"])
-            .arg(script)
-            .arg(path)
-            .status()
-            .unwrap();
-        assert!(status.success());
-        path.to_owned()
-    }
+    mod validation {
+        use super::super::{Formats, Route, Status, Tools};
+        use crate::{Config, Scratch};
+        use std::collections::BTreeSet;
+        use std::path::{Path, PathBuf};
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn validation_separates_matching_differing_failing_and_unregistered_routes() {
-        let scratch = Scratch::new().unwrap();
-        let formats = Formats {
-            readers: BTreeSet::from(["markdown".to_owned()]),
-            writers: BTreeSet::from(["markdown".to_owned()]),
-        };
-        let route = |to: &str| Route {
-            id: "route".into(),
-            from: "markdown".into(),
-            to: to.into(),
-            size: "1mib".into(),
-            input: scratch.0.join("input"),
-            input_bytes: 1,
-            resource: scratch.0.join("media"),
-            extra_args: Vec::new(),
-            counted: true,
-            deviation: None,
-        };
-        let reference = converter(&scratch.0.join("reference"), "printf same > \"$out\"");
-        let validate = |name: &str, body: &str, to: &str| {
-            let tools = Tools {
-                config: Config {
-                    pandoc: reference.clone(),
-                    archive: PathBuf::new(),
-                    folioforge: converter(&scratch.0.join(name), body),
-                    pdf_engine: None,
-                    pdf_tools_dir: None,
-                },
-                home: scratch.0.clone(),
-                work: scratch.0.clone(),
+        /// A converter that writes `body` to the path after `-o`.
+        fn converter(path: &Path, body: &str) -> PathBuf {
+            let script =
+                format!("#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\nout=$2\n{body}\n");
+            // A child writes the script: a descriptor opened here could be inherited
+            // by another test's spawn and make running the script fail as busy.
+            let status = std::process::Command::new("/bin/sh")
+                .args(["-c", "printf %s \"$1\" > \"$2\" && chmod 700 \"$2\"", "sh"])
+                .arg(script)
+                .arg(path)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            path.to_owned()
+        }
+
+        #[test]
+        fn validation_separates_matching_differing_failing_and_unregistered_routes() {
+            let scratch = Scratch::new().unwrap();
+            let formats = Formats {
+                readers: BTreeSet::from(["markdown".to_owned()]),
+                writers: BTreeSet::from(["markdown".to_owned()]),
             };
-            tools.validate(&route(to), &formats).unwrap().0
-        };
-        assert_eq!(
-            validate("matching", "printf same > \"$out\"", "markdown"),
-            Status::Valid
-        );
-        let differing = validate("differing", "printf other > \"$out\"", "markdown");
-        assert!(matches!(differing, Status::Invalid(_)), "{differing:?}");
-        // The reference's output is still on disk; it must not count as the
-        // candidate's when the candidate writes nothing.
-        let silent = validate("silent", "exit 0", "markdown");
-        assert!(matches!(silent, Status::Failed(_)), "{silent:?}");
-        let failing = validate("failing", "echo quota >&2; exit 1", "markdown");
-        assert!(
-            matches!(&failing, Status::Failed(reason) if reason.contains("quota")),
-            "{failing:?}"
-        );
-        let unregistered = validate("unregistered", "exit 1", "html");
-        assert!(
-            matches!(unregistered, Status::NotMeasured(_)),
-            "{unregistered:?}"
-        );
+            let route = |to: &str| Route {
+                id: "route".into(),
+                from: "markdown".into(),
+                to: to.into(),
+                size: "1mib".into(),
+                input: scratch.0.join("input"),
+                input_bytes: 1,
+                resource: scratch.0.join("media"),
+                extra_args: Vec::new(),
+                counted: true,
+                deviation: None,
+            };
+            let reference = converter(&scratch.0.join("reference"), "printf same > \"$out\"");
+            let validate = |name: &str, body: &str, to: &str| {
+                let tools = Tools {
+                    config: Config {
+                        pandoc: reference.clone(),
+                        archive: PathBuf::new(),
+                        folioforge: converter(&scratch.0.join(name), body),
+                        pdf_engine: None,
+                        pdf_tools_dir: None,
+                    },
+                    home: scratch.0.clone(),
+                    work: scratch.0.clone(),
+                };
+                tools.validate(&route(to), &formats).unwrap().0
+            };
+            assert_eq!(
+                validate("matching", "printf same > \"$out\"", "markdown"),
+                Status::Valid
+            );
+            let differing = validate("differing", "printf other > \"$out\"", "markdown");
+            assert!(matches!(differing, Status::Invalid(_)), "{differing:?}");
+            // The reference's output is still on disk; it must not count as the
+            // candidate's when the candidate writes nothing.
+            let silent = validate("silent", "exit 0", "markdown");
+            assert!(matches!(silent, Status::Failed(_)), "{silent:?}");
+            let failing = validate("failing", "echo quota >&2; exit 1", "markdown");
+            assert!(
+                matches!(&failing, Status::Failed(reason) if reason.contains("quota")),
+                "{failing:?}"
+            );
+            let unregistered = validate("unregistered", "exit 1", "html");
+            assert!(
+                matches!(unregistered, Status::NotMeasured(_)),
+                "{unregistered:?}"
+            );
+        }
     }
 
     #[test]
