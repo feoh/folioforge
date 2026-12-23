@@ -167,46 +167,12 @@ fn is_rule(line: &str) -> bool {
 #[derive(Clone, Copy)]
 struct ItemStart {
     ordered: bool,
+    /// How the item is numbered, as far as the `fancy_lists` extension tells.
+    style: ListNumberStyle,
+    delimiter: ListNumberDelimiter,
     indent: usize,
     /// Columns before the text of the item.
     offset: usize,
-}
-
-fn item_start(line: &str) -> Option<ItemStart> {
-    let text = line.trim_start_matches(' ');
-    let indent = line.len() - text.len();
-    let digits = text.len()
-        - text
-            .trim_start_matches(|ch: char| ch.is_ascii_digit())
-            .len();
-    let (ordered, width) = if digits > 0 && text[digits..].starts_with(['.', ')']) {
-        (true, digits + 1)
-    } else if text.starts_with(['-', '+']) || (indent > 0 && text.starts_with('*')) {
-        (false, 1)
-    } else {
-        return None;
-    };
-    let rest = &text[width..];
-    (rest.is_empty() || rest.starts_with(' ')).then_some(ItemStart {
-        ordered,
-        indent,
-        offset: indent + width + usize::from(!rest.is_empty()),
-    })
-}
-
-/// Whether the line ends a paragraph above it.
-fn interrupts(line: &str) -> bool {
-    line.trim().is_empty()
-        || heading(line).is_some()
-        || item_start(line).is_some()
-        || is_rule(line)
-        || line.trim_start().starts_with('|')
-        || line.trim_start().starts_with(": ")
-        || line.trim() == ":"
-        || line.trim_start().starts_with("#+")
-        || line.trim_start().starts_with("# ")
-        || line.trim() == "#"
-        || drawer_start(line).is_some()
 }
 
 pub(super) fn source_language(name: &str) -> String {
@@ -222,6 +188,16 @@ pub(super) fn source_language(name: &str) -> String {
         name => name,
     }
     .to_owned()
+}
+
+/// The number that `[@counter]` sets, which can be a letter.
+fn counter(source: &str) -> Option<i64> {
+    match source.as_bytes() {
+        [letter] if letter.is_ascii_alphabetic() => {
+            Some(i64::from(letter.to_ascii_lowercase() - b'a') + 1)
+        }
+        _ => source.parse().ok(),
+    }
 }
 
 fn plain_list() -> ListAttributes {
@@ -284,7 +260,7 @@ impl State {
                 ends.pop()
             });
             // Nor does a line that a line break runs into.
-            let is_text = !interrupts(lines[at]) || item_start(lines[at]).is_some();
+            let is_text = !self.interrupts(lines[at]) || self.item_start(lines[at]).is_some();
             if is_text
                 && lines[at].trim_end().ends_with("\\\\")
                 && let Some(next) = lines.get(at + 1)
@@ -715,7 +691,7 @@ impl State {
         if text.starts_with('|') {
             return Ok(self.table(lines, out));
         }
-        if let Some(start) = item_start(line) {
+        if let Some(start) = self.item_start(line) {
             self.flush(out);
             return self.list(start, lines, out);
         }
@@ -751,14 +727,14 @@ impl State {
                 if index > 0 && lines[index - 1].trim_end().ends_with("\\\\") {
                     return line.trim().is_empty();
                 }
-                interrupts(line) || (index > 0 && line.trim_start().starts_with("\\begin{"))
+                self.interrupts(line) || (index > 0 && line.trim_start().starts_with("\\begin{"))
             })
             .unwrap_or(lines.len())
             .max(1);
         self.paragraph(&lines[..count], out);
         let list_follows = lines
             .get(count)
-            .is_some_and(|line| item_start(line).is_some());
+            .is_some_and(|line| self.item_start(line).is_some());
         if self.items > 0
             && list_follows
             && let Some(last) = out.last_mut()
@@ -958,6 +934,58 @@ impl State {
         )
     }
 
+    fn item_start(&self, line: &str) -> Option<ItemStart> {
+        let text = line.trim_start_matches(' ');
+        let indent = line.len() - text.len();
+        let digits = text.len()
+            - text
+                .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                .len();
+        let letter = text
+            .chars()
+            .next()
+            .filter(|ch| self.extensions.fancy_lists && ch.is_ascii_alphabetic());
+        let label = if letter.is_some() { 1 } else { digits };
+        let delimiter = text[label..].chars().next().filter(|_| label > 0);
+        let (ordered, width) = if matches!(delimiter, Some('.' | ')')) {
+            (true, label + 1)
+        } else if text.starts_with(['-', '+']) || (indent > 0 && text.starts_with('*')) {
+            (false, 1)
+        } else {
+            return None;
+        };
+        let rest = &text[width..];
+        (rest.is_empty() || rest.starts_with(' ')).then_some(ItemStart {
+            ordered,
+            style: match letter {
+                Some('a'..='z') => ListNumberStyle::LowerAlpha,
+                Some(_) => ListNumberStyle::UpperAlpha,
+                None => ListNumberStyle::Decimal,
+            },
+            delimiter: match delimiter {
+                Some(')') => ListNumberDelimiter::OneParen,
+                _ => ListNumberDelimiter::Period,
+            },
+            indent,
+            offset: indent + width + usize::from(!rest.is_empty()),
+        })
+    }
+
+    /// Whether the line ends a paragraph above it.
+    fn interrupts(&self, line: &str) -> bool {
+        line.trim().is_empty()
+            || heading(line).is_some()
+            || self.item_start(line).is_some()
+            || is_rule(line)
+            || line.trim_start().starts_with('|')
+            || line.trim_start().starts_with(": ")
+            || line.trim() == ":"
+            || line.trim_start().starts_with("#+")
+            || line.trim_start().starts_with("# ")
+            || line.trim() == "#"
+            || drawer_start(line).is_some()
+    }
+
     fn list(
         &mut self,
         first: ItemStart,
@@ -976,7 +1004,8 @@ impl State {
         let mut loose = false;
         let mut at = 0;
         while at < lines.len() {
-            let same = item_start(lines[at])
+            let same = self
+                .item_start(lines[at])
                 .filter(|item| item.indent == first.indent && item.ordered == first.ordered)
                 .filter(|_| !definitions || is_definition(lines[at]));
             let Some(item) = same else { break };
@@ -986,7 +1015,7 @@ impl State {
                 .strip_prefix("[@")
                 .filter(|_| first.ordered)
                 .and_then(|text| text.split_once(']'))
-                && let Ok(number) = number.parse()
+                && let Some(number) = counter(number)
             {
                 if at == 0 {
                     start = number;
@@ -1032,7 +1061,7 @@ impl State {
                 .count();
             let kept = body.len() - trailing;
             let more = lines.get(end).is_some_and(|line| {
-                item_start(line).is_some_and(|item| {
+                self.item_start(line).is_some_and(|item| {
                     item.indent == first.indent && item.ordered == first.ordered
                 })
             });
@@ -1089,9 +1118,17 @@ impl State {
         } else {
             let contents = items.into_iter().map(|(_, contents)| contents).collect();
             if first.ordered {
-                let attributes = ListAttributes {
-                    start,
-                    ..plain_list()
+                let attributes = if self.extensions.fancy_lists {
+                    ListAttributes {
+                        start,
+                        style: first.style,
+                        delimiter: first.delimiter,
+                    }
+                } else {
+                    ListAttributes {
+                        start,
+                        ..plain_list()
+                    }
                 };
                 Block::OrderedList(attributes, contents)
             } else {
