@@ -84,10 +84,8 @@ impl FrontMatter {
             Some(MetaValue::Inlines(inlines)) => {
                 writer.styled_blocks("Abstract", &[Block::Para(inlines.clone())])?
             }
-            Some(MetaValue::String(value)) => writer.styled_blocks(
-                "Abstract",
-                &[Block::Para(vec![Inline::Str(value.clone())])],
-            )?,
+            Some(MetaValue::String(value)) => writer
+                .styled_blocks("Abstract", &[Block::Para(vec![Inline::Str(value.clone())])])?,
             _ => Doc::default(),
         };
         let mut authors = Vec::new();
@@ -125,11 +123,9 @@ fn styled_line(style: &str, content: Doc) -> Doc {
 
 /// An index source editors use to build the table of contents.
 fn table_of_contents(depth: usize, title: Doc) -> Doc {
-    let mut out = cat![
-        format!(
-            "<text:table-of-content>\n  <text:table-of-content-source text:outline-level=\"{depth}\">"
-        ),
-    ];
+    let mut out = cat![format!(
+        "<text:table-of-content>\n  <text:table-of-content-source text:outline-level=\"{depth}\">"
+    ),];
     if !title.is_empty() {
         out.push("\n    <text:index-title-template text:style-name=\"Contents_20_Heading\">");
         out.push(title);

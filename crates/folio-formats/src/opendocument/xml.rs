@@ -137,11 +137,7 @@ impl Node {
 
 type Scope = HashMap<String, Ns>;
 
-fn element(
-    start: &BytesStart<'_>,
-    decoder: Decoder,
-    scope: &mut Scope,
-) -> Result<Node, String> {
+fn element(start: &BytesStart<'_>, decoder: Decoder, scope: &mut Scope) -> Result<Node, String> {
     let mut attributes = Vec::new();
     for attribute in start.attributes() {
         let attribute = attribute.map_err(|error| error.to_string())?;

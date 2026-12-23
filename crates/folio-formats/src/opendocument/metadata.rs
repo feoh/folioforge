@@ -48,7 +48,10 @@ fn block_text(block: &Block, out: &mut String) {
             blocks.iter().for_each(|block| block_text(block, out));
         }
         Block::OrderedList(_, items) | Block::BulletList(items) => {
-            items.iter().flatten().for_each(|block| block_text(block, out));
+            items
+                .iter()
+                .flatten()
+                .for_each(|block| block_text(block, out));
         }
         Block::DefinitionList(items) => {
             for (term, definitions) in items {
@@ -129,10 +132,7 @@ pub(super) fn office_meta(document: &Document) -> String {
     let mut lines = vec![
         format!("<meta:generator>{GENERATOR}</meta:generator>"),
         format!("<dc:title>{}</dc:title>", escape(&field("title"))),
-        format!(
-            "<dc:description>{}</dc:description>",
-            escape(&description)
-        ),
+        format!("<dc:description>{}</dc:description>", escape(&description)),
         format!("<dc:subject>{}</dc:subject>", escape(&field("subject"))),
         format!("<meta:keyword>{}</meta:keyword>", escape(&keywords)),
     ];

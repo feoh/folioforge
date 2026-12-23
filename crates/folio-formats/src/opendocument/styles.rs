@@ -57,10 +57,7 @@ impl TextProps {
                 },
             });
         Self {
-            italic: matches!(
-                node.attr(Ns::Fo, "font-style"),
-                Some("italic" | "oblique")
-            ),
+            italic: matches!(node.attr(Ns::Fo, "font-style"), Some("italic" | "oblique")),
             bold: matches!(
                 node.attr(Ns::Fo, "font-weight"),
                 Some("bold" | "700" | "800" | "900")

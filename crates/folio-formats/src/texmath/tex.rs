@@ -1,7 +1,7 @@
 //! Parser for the math subset of TeX.
 use super::{
-    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES,
-    Strike, Style,
+    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES, Strike,
+    Style,
     symbols::{CHARACTERS, COMMANDS, Meaning},
 };
 
@@ -195,10 +195,7 @@ fn nucleus(text: &str, meaning: Meaning) -> Nucleus {
         Meaning::Letter => (Expr::Identifier(text), None),
         Meaning::Text => (Expr::Text(Style::Normal, text), None),
         Meaning::Symbol(class) => (Expr::Symbol(class, text), None),
-        Meaning::LimitOperator => (
-            Expr::Symbol(Class::Operator, text),
-            Some(Limits::Movable),
-        ),
+        Meaning::LimitOperator => (Expr::Symbol(Class::Operator, text), Some(Limits::Movable)),
         Meaning::Function => (Expr::Function(text), None),
         Meaning::LimitFunction => (Expr::Function(text), Some(Limits::Movable)),
     };
@@ -470,7 +467,11 @@ impl Parser {
                 && CHARACTERS
                     .iter()
                     .map(|(_, symbol, meaning)| (symbol, meaning))
-                    .chain(COMMANDS.iter().map(|(_, symbol, meaning)| (symbol, meaning)))
+                    .chain(
+                        COMMANDS
+                            .iter()
+                            .map(|(_, symbol, meaning)| (symbol, meaning)),
+                    )
                     .any(|(symbol, meaning)| {
                         symbol == text && *meaning == Meaning::Symbol(Class::Binary)
                     })
@@ -948,9 +949,7 @@ impl Parser {
                     .binary_search_by(|(symbol, _, _)| symbol.cmp(&character))
                     .ok()
                     .and_then(|index| match CHARACTERS[index] {
-                        (_, text, Meaning::Symbol(class)) => {
-                            Some(Expr::Symbol(class, text.into()))
-                        }
+                        (_, text, Meaning::Symbol(class)) => Some(Expr::Symbol(class, text.into())),
                         _ => None,
                     })
                     .ok_or_else(|| "invalid TeX delimiter".to_owned())?,
@@ -1124,7 +1123,8 @@ impl Parser {
         let mut index = 0;
         while let Some(character) = source.get(index).copied() {
             index += 1;
-            let follows = |marks: &str| source[index..].starts_with(&marks.chars().collect::<Vec<_>>());
+            let follows =
+                |marks: &str| source[index..].starts_with(&marks.chars().collect::<Vec<_>>());
             match character {
                 '$' => {
                     let length = source[index..]

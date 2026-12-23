@@ -63,9 +63,7 @@ impl PackagedObjects<'_> {
         }
         match self.context.resolve(url) {
             Ok(ResolvedResource::Embedded { asset, .. }) => Ok(Ok(asset)),
-            Ok(ResolvedResource::Remote(_)) => {
-                Ok(Err("remote resources are not fetched".into()))
-            }
+            Ok(ResolvedResource::Remote(_)) => Ok(Err("remote resources are not fetched".into())),
             Err(error)
                 if matches!(
                     error.code,
@@ -194,19 +192,32 @@ impl Objects for PackagedObjects<'_> {
         let asset = match self.load(&target.url)? {
             Ok(asset) => asset,
             Err(reason) => {
-                self.warn(DiagnosticCode::ResourceNotFound, format!(
-                    "could not fetch resource {}: {reason}",
-                    if target.url.len() > 200 { "data" } else { &target.url }
-                ));
+                self.warn(
+                    DiagnosticCode::ResourceNotFound,
+                    format!(
+                        "could not fetch resource {}: {reason}",
+                        if target.url.len() > 200 {
+                            "data"
+                        } else {
+                            &target.url
+                        }
+                    ),
+                );
                 return Ok(Picture::Description);
             }
         };
         let (attributes, sized) = frame_size(attr, &asset.bytes, self.text_width);
         if !sized {
-            self.warn(DiagnosticCode::ResourceNotFound, format!(
-                "could not determine the image size of {}",
-                asset.logical_paths.first().map_or("an image", String::as_str)
-            ));
+            self.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "could not determine the image size of {}",
+                    asset
+                        .logical_paths
+                        .first()
+                        .map_or("an image", String::as_str)
+                ),
+            );
         }
         let extension = extension(&target.url, asset.media_type.as_deref());
         let media_type = media_type_for(&extension)
@@ -256,14 +267,10 @@ impl Objects for PackagedObjects<'_> {
             let directory = format!("Formula-{}/", self.entries.len());
             let is_inline = kind == MathType::InlineMath;
             for (name, bytes) in [
-                (
-                    "content.xml",
-                    format!("<?xml version='1.0' ?>\n{math}\n"),
-                ),
+                ("content.xml", format!("<?xml version='1.0' ?>\n{math}\n")),
                 (
                     "settings.xml",
-                    FORMULA_SETTINGS
-                        .replace("IS_INLINE", if is_inline { "true" } else { "false" }),
+                    FORMULA_SETTINGS.replace("IS_INLINE", if is_inline { "true" } else { "false" }),
                 ),
             ] {
                 self.entries.push(Entry {
@@ -301,11 +308,16 @@ impl Objects for PackagedObjects<'_> {
         if let Some(fragment) = url.strip_prefix('#') {
             return format!("#{}", self.identifier(fragment));
         }
-        let is_uri = url.chars().all(|character| {
-            character.is_ascii_graphic() && !"\"<>[]\\^`{|}".contains(character)
-        }) && url.split('%').skip(1).all(|escape| {
-            escape.len() >= 2 && escape.bytes().take(2).all(|digit| digit.is_ascii_hexdigit())
-        });
+        let is_uri = url
+            .chars()
+            .all(|character| character.is_ascii_graphic() && !"\"<>[]\\^`{|}".contains(character))
+            && url.split('%').skip(1).all(|escape| {
+                escape.len() >= 2
+                    && escape
+                        .bytes()
+                        .take(2)
+                        .all(|digit| digit.is_ascii_hexdigit())
+            });
         if self.embed || !is_uri || has_scheme(url) {
             return url.to_owned();
         }
@@ -337,10 +349,7 @@ impl Reference {
             order: ["manifest.rdf", "styles.xml", "meta.xml"]
                 .map(str::to_owned)
                 .to_vec(),
-            members: BTreeMap::from([(
-                "manifest.rdf".to_owned(),
-                DEFAULT_RDF.as_bytes().to_vec(),
-            )]),
+            members: BTreeMap::from([("manifest.rdf".to_owned(), DEFAULT_RDF.as_bytes().to_vec())]),
             styles: DEFAULT_STYLES.as_bytes().to_vec(),
         }
     }
@@ -357,9 +366,7 @@ impl Reference {
         }
         let order: Vec<String> = package
             .archive_order()
-            .filter(|name| {
-                !matches!(*name, "mimetype" | "content.xml" | "META-INF/manifest.xml")
-            })
+            .filter(|name| !matches!(*name, "mimetype" | "content.xml" | "META-INF/manifest.xml"))
             .map(str::to_owned)
             .collect();
         let styles = package
@@ -422,7 +429,13 @@ pub(crate) fn build(
     };
     let metadata = metadata_with_formulas(&document.metadata, &mut objects)?;
     let mut writer = ContentWriter::new(&options, &mut objects);
-    let body = standalone::body(&mut writer, &document.blocks, &metadata, &options, &includes)?;
+    let body = standalone::body(
+        &mut writer,
+        &document.blocks,
+        &metadata,
+        &options,
+        &includes,
+    )?;
     let content = standalone::document_content(&writer.automatic_styles(), &body);
     let PackagedObjects {
         entries,
@@ -473,7 +486,10 @@ fn metadata_with_formulas(
         }
         Ok(())
     }
-    fn convert(value: &mut MetaValue, objects: &mut PackagedObjects<'_>) -> Result<(), FormatError> {
+    fn convert(
+        value: &mut MetaValue,
+        objects: &mut PackagedObjects<'_>,
+    ) -> Result<(), FormatError> {
         match value {
             MetaValue::Inlines(content) => convert_inlines(content, objects)?,
             MetaValue::Blocks(blocks) => {
@@ -701,10 +717,7 @@ fn read_attributes(
 
 impl StyleSheet {
     /// Split a part, declaring `language` wherever the part sets one.
-    fn parse(
-        xml: &[u8],
-        language: Option<(String, Option<String>)>,
-    ) -> Result<Self, FormatError> {
+    fn parse(xml: &[u8], language: Option<(String, Option<String>)>) -> Result<Self, FormatError> {
         let malformed = |error: String| fail(format!("malformed OpenDocument part: {error}"));
         let mut reader = XmlReader::from_reader(xml);
         reader.config_mut().trim_text(false);

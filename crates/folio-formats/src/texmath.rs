@@ -252,6 +252,9 @@ mod tests {
                 node("mfrac", vec![leaf("mn", "1"), leaf("mi", "α")]),
             ],
         );
-        assert_eq!(mathml_to_tex(&math).unwrap(), r"x^{2} \leq \frac{1}{\alpha}");
+        assert_eq!(
+            mathml_to_tex(&math).unwrap(),
+            r"x^{2} \leq \frac{1}{\alpha}"
+        );
     }
 }

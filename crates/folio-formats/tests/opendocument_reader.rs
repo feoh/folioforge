@@ -2,8 +2,8 @@ use folio_core::{
     model::{Block, Inline},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
-use folio_formats::registry::{FormatOptions, Reader};
 use folio_formats::opendocument::OpenDocumentReader;
+use folio_formats::registry::{FormatOptions, Reader};
 use sha2::{Digest, Sha256};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -533,21 +533,36 @@ fn hostile_repetition_and_nesting_are_bounded() {
         format!("<table:table-cell {attributes}><text:p>{content}</text:p></table:table-cell>")
     };
     let table = |rows: &str| format!("<table:table>{rows}</table:table>");
-    let wide = row("", &cell(r#"table:number-columns-spanned="4000000000""#, "x"));
+    let wide = row(
+        "",
+        &cell(r#"table:number-columns-spanned="4000000000""#, "x"),
+    );
     let tall = row(r#"table:number-rows-repeated="4000000000""#, &cell("", "x"));
     let nested = table(&row(
         r#"table:number-rows-repeated="4000000000""#,
         &format!("<table:table-cell>{}</table:table-cell>", table(&tall)),
     ));
     for body in [
-        table(&row("", &cell(r#"table:number-columns-repeated="4000000000""#, &huge))),
+        table(&row(
+            "",
+            &cell(r#"table:number-columns-repeated="4000000000""#, &huge),
+        )),
         table(&format!("{wide}{tall}")),
         table(&wide).repeat(200),
         nested,
-        format!("<text:p>{}</text:p>", r#"<text:s text:c="4000000000"/>"#.repeat(1000)),
+        format!(
+            "<text:p>{}</text:p>",
+            r#"<text:s text:c="4000000000"/>"#.repeat(1000)
+        ),
         table(&format!(
             "{}{}",
-            row("", &cell(r#"table:number-columns-spanned="500000" table:number-rows-spanned="4000000000""#, "x")),
+            row(
+                "",
+                &cell(
+                    r#"table:number-columns-spanned="500000" table:number-rows-spanned="4000000000""#,
+                    "x"
+                )
+            ),
             tall
         )),
     ] {
@@ -561,7 +576,11 @@ fn hostile_repetition_and_nesting_are_bounded() {
             .unwrap();
         assert_eq!(context.take_warnings().len(), 1);
     }
-    let deep = format!("{}{}", "<text:section>".repeat(600), "</text:section>".repeat(600));
+    let deep = format!(
+        "{}{}",
+        "<text:section>".repeat(600),
+        "</text:section>".repeat(600)
+    );
     let error = OpenDocumentReader
         .read(
             flat("", &deep).as_bytes(),

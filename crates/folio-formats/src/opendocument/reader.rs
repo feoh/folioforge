@@ -155,7 +155,8 @@ impl Reader for OpenDocumentReader {
                 let bytes = package
                     .read(name)
                     .map_err(|error| fail(format!("read {name}: {error}")))?;
-                xml::parse(&bytes).map_err(|error| fail(format!("Invalid XML in '{name}': {error}")))
+                xml::parse(&bytes)
+                    .map_err(|error| fail(format!("Invalid XML in '{name}': {error}")))
             };
             let content = member("content.xml")?;
             has_styles |= styles.collect(&member("styles.xml")?);
@@ -284,7 +285,9 @@ fn register_package_images(
         if media.contains_key(path) || !is_package_path(path) || !package.contains(path) {
             continue;
         }
-        let bytes = package.read(path).map_err(|error| fail(error.to_string()))?;
+        let bytes = package
+            .read(path)
+            .map_err(|error| fail(error.to_string()))?;
         let media_type = media_types
             .get(path)
             .filter(|media_type| !media_type.is_empty())
@@ -301,18 +304,14 @@ fn register_package_images(
 fn manifest_media_types(manifest: &Node) -> Result<BTreeMap<String, String>, FormatError> {
     let mut entries = BTreeMap::new();
     for entry in manifest.children_named(Ns::Manifest, "file-entry") {
-        let path = entry
-            .attr(Ns::Manifest, "full-path")
-            .unwrap_or_default();
+        let path = entry.attr(Ns::Manifest, "full-path").unwrap_or_default();
         if path.is_empty() || path.ends_with('/') {
             continue;
         }
         if !is_package_path(path) {
             return Err(fail(format!("unsafe package member name {path:?}")));
         }
-        let media_type = entry
-            .attr(Ns::Manifest, "media-type")
-            .unwrap_or_default();
+        let media_type = entry.attr(Ns::Manifest, "media-type").unwrap_or_default();
         if entries
             .insert(path.to_owned(), media_type.to_owned())
             .is_some()
@@ -326,9 +325,7 @@ fn manifest_media_types(manifest: &Node) -> Result<BTreeMap<String, String>, For
 fn is_package_path(path: &str) -> bool {
     !path.starts_with('/')
         && !path.contains('\\')
-        && path
-            .split('/')
-            .all(|part| !matches!(part, "" | "." | ".."))
+        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
 /// Extension and media type for the image formats recognized by signature.
@@ -512,9 +509,7 @@ impl<'a> TextReader<'a> {
         let marker = self.styles.list_level(self.list_style, self.list_level);
         let items: Vec<_> = node
             .elements()
-            .filter(|child| {
-                child.is(Ns::Text, "list-item") || child.is(Ns::Text, "list-header")
-            })
+            .filter(|child| child.is(Ns::Text, "list-item") || child.is(Ns::Text, "list-header"))
             .map(|item| {
                 let mut blocks = self.unfinished_blocks(item);
                 tighten(&mut blocks);
@@ -740,10 +735,7 @@ impl<'a> TextReader<'a> {
                 let mut content = Vec::new();
                 self.inlines(node, &mut content);
                 let target = Target {
-                    url: node
-                        .attr(Ns::Xlink, "href")
-                        .unwrap_or_default()
-                        .to_owned(),
+                    url: node.attr(Ns::Xlink, "href").unwrap_or_default().to_owned(),
                     title: node
                         .attr(Ns::Office, "title")
                         .unwrap_or_default()
@@ -1050,7 +1042,8 @@ fn push_inline(out: &mut Vec<Inline>, inline: Inline) {
         | (Some(Strikeout(children)), Strikeout(more))
         | (Some(Superscript(children)), Superscript(more))
         | (Some(Subscript(children)), Subscript(more)) => children.extend(more),
-        (Some(Space | SoftBreak | LineBreak), Space) | (Some(SoftBreak | LineBreak), SoftBreak) => {}
+        (Some(Space | SoftBreak | LineBreak), Space) | (Some(SoftBreak | LineBreak), SoftBreak) => {
+        }
         (Some(last @ (Space | SoftBreak)), inline @ (SoftBreak | LineBreak)) => *last = inline,
         (_, inline) => out.push(inline),
     }

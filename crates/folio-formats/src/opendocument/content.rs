@@ -100,7 +100,12 @@ pub(crate) fn escape(text: &str) -> String {
             '>' => escaped.push_str("&gt;"),
             '"' => escaped.push_str("&quot;"),
             // Control characters have no representation in XML 1.0.
-            '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
+            '\u{0}'..='\u{8}'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{e}'..='\u{1f}'
+            | '\u{fffe}'
+            | '\u{ffff}' => {}
             character => escaped.push(character),
         }
     }
@@ -297,8 +302,7 @@ impl<'a> ContentWriter<'a> {
     fn block(&mut self, block: &Block) -> Result<Doc, FormatError> {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                if inlines.is_empty()
-                    && !(self.empty_paragraphs && matches!(block, Block::Para(_)))
+                if inlines.is_empty() && !(self.empty_paragraphs && matches!(block, Block::Para(_)))
                 {
                     return Ok(Doc::default());
                 }
@@ -536,10 +540,7 @@ impl<'a> ContentWriter<'a> {
             parts.push(paragraph(&format!("Definition_20_Term{tight}"), content));
             for definition in definitions {
                 parts.push(
-                    self.styled_blocks(
-                        &format!("Definition_20_Definition{tight}"),
-                        definition,
-                    )?,
+                    self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition)?,
                 );
             }
         }
@@ -562,13 +563,7 @@ impl<'a> ContentWriter<'a> {
         Ok(out)
     }
 
-    fn numbered(
-        label: &str,
-        sequence: &str,
-        identifier: &str,
-        index: usize,
-        caption: Doc,
-    ) -> Doc {
+    fn numbered(label: &str, sequence: &str, identifier: &str, index: usize, caption: Doc) -> Doc {
         let reference = if identifier.is_empty() {
             format!("ref{sequence}{index}")
         } else {
@@ -605,11 +600,7 @@ impl<'a> ContentWriter<'a> {
             );
             self.captioned_figures += 1;
         }
-        Ok(cat![
-            content,
-            cr(),
-            paragraph("FigureCaption", description)
-        ])
+        Ok(cat![content, cr(), paragraph("FigureCaption", description)])
     }
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Result<Doc, FormatError> {
@@ -710,7 +701,13 @@ impl<'a> ContentWriter<'a> {
             .collect();
         let width = table.columns.len();
         if !table.head.rows.is_empty() {
-            let rows = self.rows(&table.head.rows, &styles, width, width, "TableHeaderRowCell")?;
+            let rows = self.rows(
+                &table.head.rows,
+                &styles,
+                width,
+                width,
+                "TableHeaderRowCell",
+            )?;
             parts.push(element("table:table-header-rows", "", rows));
         }
         for body in &table.bodies {
@@ -867,9 +864,7 @@ impl<'a> ContentWriter<'a> {
         let lines: Vec<Doc> = match self.highlighted(attr, code) {
             Some(lines) => lines
                 .iter()
-                .map(|line| {
-                    paragraph(STYLE, cat![cr(), text(&Self::token_spans(line)), cr()])
-                })
+                .map(|line| paragraph(STYLE, cat![cr(), text(&Self::token_spans(line)), cr()]))
                 .collect(),
             None => code
                 .split('\n')
@@ -1076,7 +1071,11 @@ impl<'a> ContentWriter<'a> {
             wrap("Highlighted");
         }
         let is_point = content.is_empty();
-        Ok(bookmarked(&self.objects.identifier(&attr.identifier), content, is_point))
+        Ok(bookmarked(
+            &self.objects.identifier(&attr.identifier),
+            content,
+            is_point,
+        ))
     }
 
     /// The `style:style` and `text:list-style` elements for everything written
@@ -1114,9 +1113,7 @@ impl<'a> ContentWriter<'a> {
                 ),
                 ParagraphStyle::Aligned { parent, alignment } => (
                     parent.as_str(),
-                    format!(
-                        "fo:text-align=\"{alignment}\" style:justify-single-word=\"false\""
-                    ),
+                    format!("fo:text-align=\"{alignment}\" style:justify-single-word=\"false\""),
                 ),
             };
             let _ = writeln!(

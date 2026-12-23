@@ -148,7 +148,10 @@ fn svg(bytes: &[u8]) -> Option<ImageSize> {
             rest = &rest[position + name.len()..];
             if let Some(value) = after.strip_prefix('=').filter(|_| boundary) {
                 let value = value.trim_start();
-                let quote = value.chars().next().filter(|mark| matches!(mark, '"' | '\''))?;
+                let quote = value
+                    .chars()
+                    .next()
+                    .filter(|mark| matches!(mark, '"' | '\''))?;
                 return value[1..].split(quote).next();
             }
         }
@@ -242,12 +245,14 @@ mod tests {
 
     #[test]
     fn sizes_come_from_headers_and_declared_resolution() {
-        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x2c\0\0\0\x96\x08\x02\0\0\0CRC!".to_vec();
+        let mut png =
+            b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x2c\0\0\0\x96\x08\x02\0\0\0CRC!".to_vec();
         assert_eq!(ImageSize::read(&png).unwrap().points(), (300.0, 150.0));
         png.extend(b"\0\0\0\x09pHYs\0\0\x2e\x23\0\0\x2e\x23\x01CRC!");
         let (width, _) = ImageSize::read(&png).unwrap().points();
         assert_eq!(show_number(width), "72.24080267558529");
-        let svg = ImageSize::read(b"<svg width=\"2cm\" height='1in' viewBox=\"0 0 1 2\"/>").unwrap();
+        let svg =
+            ImageSize::read(b"<svg width=\"2cm\" height='1in' viewBox=\"0 0 1 2\"/>").unwrap();
         assert_eq!(svg.points(), (56.25, 72.0));
         assert_eq!(ImageSize::read(b"junk"), None);
         assert_eq!(ImageSize::read(b"\xff\xd8\xff\xff\xff"), None);

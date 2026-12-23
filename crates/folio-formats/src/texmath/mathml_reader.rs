@@ -1,7 +1,9 @@
 //! MathML input, producing TeX.
 use super::{
     Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, Strike, Style,
-    symbols::{ACCENTS_ABOVE, ACCENTS_BELOW, CLOSING, COMMANDS, Meaning, OPENING, SPACED, STRETCHY},
+    symbols::{
+        ACCENTS_ABOVE, ACCENTS_BELOW, CLOSING, COMMANDS, Meaning, OPENING, SPACED, STRETCHY,
+    },
     tex_writer,
 };
 
@@ -92,7 +94,14 @@ fn plain_letter(character: char) -> Option<(Style, char)> {
                 26..=50 => char::from_u32('α' as u32 + offset - 26)?,
                 _ => *GREEK_VARIANTS.get(offset as usize - 51)?,
             };
-            (if index == 1 { Style::Normal } else { Style::Bold }, letter)
+            (
+                if index == 1 {
+                    Style::Normal
+                } else {
+                    Style::Bold
+                },
+                letter,
+            )
         }
         code if code < 0x1d400 => letterlike(character)?,
         code @ 0x1d400..=0x1d6a3 => {
@@ -213,7 +222,10 @@ impl MathmlReader {
             return Err("MathML exceeds the nesting limit".into());
         }
         if let [only] = nodes
-            && matches!(only.name.as_str(), "mrow" | "semantics" | "mstyle" | "mpadded")
+            && matches!(
+                only.name.as_str(),
+                "mrow" | "semantics" | "mstyle" | "mpadded"
+            )
             && only.attribute("mathvariant").is_none()
         {
             let children = match only.name.as_str() {
@@ -225,11 +237,9 @@ impl MathmlReader {
         let mut items = Vec::new();
         for node in nodes {
             match node.name.as_str() {
-                "mmultiscripts" => items.extend(
-                    self.multiscripts(node, depth)?
-                        .into_iter()
-                        .map(Item::Plain),
-                ),
+                "mmultiscripts" => {
+                    items.extend(self.multiscripts(node, depth)?.into_iter().map(Item::Plain))
+                }
                 "merror" => {}
                 _ => items.push(self.item(node, depth)?),
             }
@@ -320,7 +330,9 @@ impl MathmlReader {
         if let (Some(character), None) = (characters.next(), characters.next()) {
             if stretchy != Some("false") {
                 match character {
-                    '(' | '[' | '{' | '⌈' | '⌊' | '⟨' | '〈' | '⟮' => return Ok(Item::Open(text)),
+                    '(' | '[' | '{' | '⌈' | '⌊' | '⟨' | '〈' | '⟮' => {
+                        return Ok(Item::Open(text));
+                    }
                     ')' | ']' | '}' | '⌉' | '⌋' | '⟩' | '〉' | '⟯' => {
                         return Ok(Item::Close(text));
                     }
@@ -351,7 +363,12 @@ impl MathmlReader {
         Ok(group_like(node, sequence))
     }
 
-    fn boxed(&self, node: Option<&MathmlNode>, role: Role, depth: usize) -> Result<Box<Expr>, String> {
+    fn boxed(
+        &self,
+        node: Option<&MathmlNode>,
+        role: Role,
+        depth: usize,
+    ) -> Result<Box<Expr>, String> {
         match node {
             Some(node) => self.argument(node, role, depth).map(Box::new),
             None => Err("MathML element lacks a required child".into()),

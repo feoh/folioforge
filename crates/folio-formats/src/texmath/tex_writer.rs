@@ -61,11 +61,11 @@ fn takes_limits(expression: &Expr) -> bool {
     match expression {
         Expr::Function(_) => true,
         Expr::Symbol(_, text) => {
-            text.chars().all(|character| {
-                matches!(character, '∫'..='∳' | '⨌')
-            }) || COMMANDS
-                .iter()
-                .any(|(_, symbol, meaning)| symbol == text && *meaning == Meaning::LimitOperator)
+            text.chars()
+                .all(|character| matches!(character, '∫'..='∳' | '⨌'))
+                || COMMANDS.iter().any(|(_, symbol, meaning)| {
+                    symbol == text && *meaning == Meaning::LimitOperator
+                })
         }
         _ => false,
     }
@@ -74,9 +74,7 @@ fn takes_limits(expression: &Expr) -> bool {
 /// Whether delimiters around this content can stay at their natural size.
 fn is_flat(content: &[Expr]) -> bool {
     content.iter().all(|expression| match expression {
-        Expr::Number(_)
-        | Expr::Identifier(_)
-        | Expr::Space(_) => true,
+        Expr::Number(_) | Expr::Identifier(_) | Expr::Space(_) => true,
         Expr::Symbol(_, text) => !text
             .chars()
             .any(|character| super::symbols::STRETCHY.contains(character)),
@@ -114,9 +112,9 @@ impl TexWriter {
         let tail = &piece[piece.rfind('\\').unwrap_or(piece.len())..];
         self.after_command = match tail.chars().nth(1) {
             None => false,
-            Some(first) if first.is_ascii_alphabetic() => {
-                tail[1..].chars().all(|character| character.is_ascii_alphabetic())
-            }
+            Some(first) if first.is_ascii_alphabetic() => tail[1..]
+                .chars()
+                .all(|character| character.is_ascii_alphabetic()),
             Some(_) => tail.chars().count() == 2 && !tail.ends_with(' '),
         };
     }

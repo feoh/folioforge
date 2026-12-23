@@ -65,13 +65,7 @@ fn latin(style: Style, letter: char) -> Option<char> {
             ('g', 'ℊ'),
             ('o', 'ℴ'),
         ],
-        Style::Fraktur => &[
-            ('C', 'ℭ'),
-            ('H', 'ℌ'),
-            ('I', 'ℑ'),
-            ('R', 'ℜ'),
-            ('Z', 'ℨ'),
-        ],
+        Style::Fraktur => &[('C', 'ℭ'), ('H', 'ℌ'), ('I', 'ℑ'), ('R', 'ℜ'), ('Z', 'ℨ')],
         Style::DoubleStruck => &[
             ('C', 'ℂ'),
             ('H', 'ℍ'),
@@ -220,10 +214,7 @@ impl Writer {
         let style = style
             .map(|style| format!(" mathvariant=\"{}\"", variant(style)))
             .unwrap_or_default();
-        out.push_str(&format!(
-            "<mi{style}{attributes}>{}</mi>",
-            escape(&text)
-        ));
+        out.push_str(&format!("<mi{style}{attributes}>{}</mi>", escape(&text)));
     }
 
     fn token(&self, tag: &str, text: &str, style: Option<Style>, out: &mut String) {
@@ -436,8 +427,9 @@ impl Writer {
             // An exclamation mark or other symbol placed over a base must not
             // be taken for an accent.
             match script.as_ref() {
-                Expr::Symbol(_, text) if tag.starts_with("mo") || tag.starts_with("mu") => out
-                    .push_str(&format!("<mo accent=\"false\">{}</mo>", escape(text))),
+                Expr::Symbol(_, text) if tag.starts_with("mo") || tag.starts_with("mu") => {
+                    out.push_str(&format!("<mo accent=\"false\">{}</mo>", escape(text)))
+                }
                 script => self.single(script, style, out),
             }
         }

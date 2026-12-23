@@ -253,8 +253,8 @@ impl StarMath {
                 push(Piece::tight("{}"));
             }
             let mut piece = self.piece(expression);
-            piece.operator = joins
-                || matches!(expression, Expr::Symbol(Class::Ordinary, text) if text == "!");
+            piece.operator =
+                joins || matches!(expression, Expr::Symbol(Class::Ordinary, text) if text == "!");
             piece.operator &= piece.apart;
             let plus = piece.text == "+";
             push(piece);
@@ -461,7 +461,9 @@ impl StarMath {
                 (Expr::Function(_) | Expr::Symbol(Class::Operator, _), _, _) => {
                     let mut piece = self.piece(base);
                     if let Some(under) = under {
-                        piece.text.push_str(&format!(" from {}", self.render(under)));
+                        piece
+                            .text
+                            .push_str(&format!(" from {}", self.render(under)));
                     }
                     if let Some(over) = over {
                         piece.text.push_str(&format!(" to {}", self.render(over)));

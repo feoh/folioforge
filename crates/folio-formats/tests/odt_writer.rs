@@ -156,7 +156,10 @@ fn combined_formatting_uses_one_automatic_style_per_combination() {
 #[test]
 fn special_characters_and_spaces_are_escaped() {
     let output = text(&document(vec![
-        Block::Para(vec![word("a<b & \"c\"\u{1}"), Inline::Code(Attr::empty(), "x  y".into())]),
+        Block::Para(vec![
+            word("a<b & \"c\"\u{1}"),
+            Inline::Code(Attr::empty(), "x  y".into()),
+        ]),
         Block::CodeBlock(Attr::empty(), "first\n  second\t<\n".into()),
         Block::Para(vec![Inline::Link(
             Attr::empty(),
@@ -193,18 +196,29 @@ fn package_holds_images_formulas_and_metadata() {
     let members = members(write(&OdtWriter, &document, &FormatOptions::default()).unwrap());
     let content = member(&members, "content.xml");
     assert!(content.contains("<text:p text:style-name=\"Title\">T&amp;C</text:p>"));
-    assert!(content.contains("svg:width=\"2.0pt\" svg:height=\"3.0pt\"><draw:image xlink:href=\"Pictures/0.png\""));
+    assert!(content.contains(
+        "svg:width=\"2.0pt\" svg:height=\"3.0pt\"><draw:image xlink:href=\"Pictures/0.png\""
+    ));
     assert!(content.contains("svg:width=\"0.13889in\" svg:height=\"0.20833333333333334in\"><draw:image xlink:href=\"Pictures/1.png\""));
     assert!(content.contains("<draw:object xlink:href=\"Formula-2/\""));
     assert!(content.contains("<text:span text:style-name=\"Emphasis\">alt</text:span>"));
     assert!(members.contains_key("Pictures/0.png"));
     assert!(
-        member(&members, "Formula-2/content.xml")
-            .contains("<msup><mi>x</mi><mn>2</mn></msup><annotation encoding=\"StarMath 5.0\">x^2\n")
+        member(&members, "Formula-2/content.xml").contains(
+            "<msup><mi>x</mi><mn>2</mn></msup><annotation encoding=\"StarMath 5.0\">x^2\n"
+        )
     );
     let manifest = member(&members, "META-INF/manifest.xml");
-    for path in ["content.xml", "Pictures/1.png", "Formula-2/content.xml", "manifest.rdf"] {
-        assert!(manifest.contains(&format!("manifest:full-path=\"{path}\"")), "{path}");
+    for path in [
+        "content.xml",
+        "Pictures/1.png",
+        "Formula-2/content.xml",
+        "manifest.rdf",
+    ] {
+        assert!(
+            manifest.contains(&format!("manifest:full-path=\"{path}\"")),
+            "{path}"
+        );
     }
     let meta = member(&members, "meta.xml");
     assert!(meta.contains("<dc:title>T&amp;C</dc:title>"));
@@ -261,7 +275,14 @@ fn bundled_styles_define_every_style_name_the_writer_uses() {
         .split('"')
         .chain(include_str!("../src/opendocument/standalone.rs").split('"'))
         .filter(|name| name.contains("_20_") && !name.contains(['{', '<', ' ']))
-        .chain(["Quotations", "Footnote", "Emphasis", "Highlighted", "Title", "Abstract"]);
+        .chain([
+            "Quotations",
+            "Footnote",
+            "Emphasis",
+            "Highlighted",
+            "Title",
+            "Abstract",
+        ]);
     for name in used {
         let name = name.trim_end_matches('\\');
         if name.starts_with("_20_") {
