@@ -153,28 +153,51 @@ pub(super) fn split(
     )
 }
 
-/// A page locator at the start of a suffix, without its label, and the rest of
-/// the suffix.
-pub(crate) fn page_locator(suffix: &[Inline]) -> Option<(String, Vec<Inline>)> {
-    const WORDS: [(&str, &str); 12] = [
+/// Split a suffix by the English words for locators, for writers that have no
+/// CSL locale.
+fn split_english(suffix: &[Inline]) -> (Option<Locator>, Vec<Inline>) {
+    const WORDS: [(&str, &str); 25] = [
         ("p.", "page"),
         ("pp.", "page"),
         ("page", "page"),
         ("pages", "page"),
         ("bk.", "book"),
+        ("book", "book"),
         ("chap.", "chapter"),
+        ("chapter", "chapter"),
+        ("col.", "column"),
         ("fig.", "figure"),
+        ("figure", "figure"),
+        ("fol.", "folio"),
         ("no.", "issue"),
-        ("sec.", "section"),
-        ("§", "section"),
+        ("l.", "line"),
+        ("line", "line"),
+        ("n.", "note"),
+        ("op.", "opus"),
+        ("para.", "paragraph"),
         ("¶", "paragraph"),
+        ("pt.", "part"),
+        ("sec.", "section"),
+        ("section", "section"),
+        ("§", "section"),
+        ("v.", "verse"),
         ("vol.", "volume"),
     ];
     let words = WORDS.map(|(word, label)| (word.to_owned(), label));
-    match split(suffix, &words) {
+    split(suffix, &words)
+}
+
+/// A page locator at the start of a suffix, without its label, and the rest of
+/// the suffix.
+pub(crate) fn page_locator(suffix: &[Inline]) -> Option<(String, Vec<Inline>)> {
+    match split_english(suffix) {
         (Some(locator), rest) if locator.label == Some("page") => Some((locator.text, rest)),
         _ => None,
     }
+}
+
+pub(crate) fn has_locator(suffix: &[Inline]) -> bool {
+    split_english(suffix).0.is_some()
 }
 
 /// The text of a locator word without the tags that markup in it left.

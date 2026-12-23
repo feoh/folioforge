@@ -764,7 +764,8 @@ impl Renderer<'_> {
 const RULE_WIDTH: usize = 20;
 
 fn script(content: Doc, convert: fn(char) -> Option<char>) -> Doc {
-    let rendered = visible(&content.render(None));
+    // Links and styles inside have no raised or lowered form.
+    let rendered = content.render(None);
     match rendered.chars().map(convert).collect::<Option<String>>() {
         Some(converted) => Doc::text(&converted),
         None => content.inside("(", ")"),

@@ -27,6 +27,7 @@ pub(crate) struct Engine<'a> {
     enumerate_depth: usize,
     in_quote: bool,
     in_note: bool,
+    in_citation: bool,
     /// Floats are not allowed here.
     in_minipage: bool,
     in_subfigure: bool,
@@ -121,6 +122,7 @@ impl<'a> Engine<'a> {
             enumerate_depth: 0,
             in_quote: false,
             in_note: false,
+            in_citation: false,
             in_minipage: false,
             in_subfigure: false,
             in_soul: false,
@@ -347,7 +349,7 @@ impl<'a> Engine<'a> {
             return target.above(content);
         }
         let hanging = u8::from(has_class(attr, "hanging-indent"));
-        let spacing = attribute(attr, "entry-spacing").unwrap_or("0");
+        let spacing = attribute(attr, "entry-spacing").unwrap_or("1");
         let spacing: String = spacing
             .chars()
             .filter(|ch| ch.is_ascii_digit() || *ch == '.')
@@ -773,7 +775,12 @@ impl<'a> Engine<'a> {
             Inline::Quoted(kind, children) => self.quoted(*kind, children),
             Inline::Cite(citations, children) => match self.options.cite_method {
                 Some(method) => self.citation(method, citations),
-                None => self.inlines(children),
+                None => {
+                    let outer = std::mem::replace(&mut self.in_citation, true);
+                    let content = self.inlines(children);
+                    self.in_citation = outer;
+                    content
+                }
             },
             Inline::Code(attr, text) => {
                 let code = self.inline_code(attr, text);
@@ -912,6 +919,9 @@ impl<'a> Engine<'a> {
         if let Some(identifier) = target.strip_prefix('#') {
             let content = self.inlines(children);
             let identifier = label(identifier);
+            if self.in_citation && identifier.starts_with("ref-") {
+                return content.inside(format!("\\citeproc{{{identifier}}}{{"), "}");
+            }
             return if self.slides.is_some() {
                 content.inside(format!("\\hyperlink{{{identifier}}}{{"), "}")
             } else {

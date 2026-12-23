@@ -555,7 +555,7 @@ impl State<'_> {
         let mut whole = text(&format!("[cite{style}:"));
         for (index, citation) in citations.iter().enumerate() {
             if index > 0 {
-                whole.push(cat![";", space()]);
+                whole.push("; ");
             }
             if !citation.prefix.is_empty() {
                 let mut prefix = self.inlines(&citation.prefix);
@@ -565,10 +565,11 @@ impl State<'_> {
             }
             whole.push(format!("@{}", citation.id));
             let mut suffix = citation.suffix.clone();
-            if let [Inline::Str(comma), ..] = suffix.as_mut_slice()
-                && let Some(rest) = comma.strip_prefix(',')
-            {
-                *comma = rest.to_owned();
+            if crate::csl::has_locator(&suffix) {
+                // Org needs neither the comma nor the braces of a locator.
+                for mark in [',', '{', '}'] {
+                    remove_mark(&mut suffix, mark);
+                }
             }
             let suffix = trim_empty(&suffix);
             if !suffix.is_empty() {
@@ -580,6 +581,27 @@ impl State<'_> {
         }
         whole.push("]");
         whole
+    }
+}
+
+/// Remove a mark once. A comma or opening brace has to start the suffix.
+fn remove_mark(suffix: &mut [Inline], mark: char) {
+    for inline in suffix {
+        match inline {
+            Inline::Str(text) => {
+                if mark == '}' || text.starts_with(mark) {
+                    if let Some(at) = text.find(mark) {
+                        text.remove(at);
+                        return;
+                    }
+                } else if !text.is_empty() {
+                    return;
+                }
+            }
+            Inline::Space | Inline::SoftBreak => {}
+            _ if mark != '}' => return,
+            _ => {}
+        }
     }
 }
 

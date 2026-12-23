@@ -569,9 +569,9 @@ fn trim_leading_comma(suffix: &[Inline]) -> Vec<Inline> {
         if text.is_empty() {
             suffix.remove(0);
         }
-    }
-    while matches!(suffix.first(), Some(Inline::Space)) {
-        suffix.remove(0);
+        while matches!(suffix.first(), Some(Inline::Space)) {
+            suffix.remove(0);
+        }
     }
     suffix
 }

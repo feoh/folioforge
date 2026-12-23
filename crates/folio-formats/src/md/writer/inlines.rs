@@ -238,10 +238,8 @@ impl Renderer<'_> {
         }
         let native = self.variant == Variant::Markua || self.on(extension);
         // These marks may not enclose an unescaped space.
-        if native || self.variant == Variant::Markdown {
-            contents = contents.nowrap();
-        }
         if self.variant == Variant::Markdown {
+            contents = contents.nowrap();
             contents.replace_in_text(" ", "\\ ");
         }
         Ok(if native {
@@ -580,7 +578,7 @@ fn semicolons(parts: Vec<Doc>) -> Doc {
     let mut out = Doc::default();
     for (index, part) in parts.into_iter().enumerate() {
         if index > 0 {
-            out.push(cat![";", space()]);
+            out.push("; ");
         }
         out.push(part);
     }
