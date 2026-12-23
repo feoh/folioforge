@@ -218,5 +218,28 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "epub-writer-extension-literate-haskell-unhighlighted",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "epub+literate_haskell",
+    "writer_options": [
+      "--css=page.css",
+      "--syntax-highlighting=none"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "feature_ids": [
+      "epub-writer",
+      "literate-haskell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

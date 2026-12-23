@@ -28,14 +28,16 @@ impl Renderer<'_> {
 
     /// Haskell code whose lines are marked as in a literate program.
     fn literate_code(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
+        // Every line is ended, and empty code has no line at all.
         let marked = source
-            .split('\n')
-            .map(|line| format!("> {line}"))
-            .collect::<Vec<_>>()
-            .join("\n");
+            .split_terminator('\n')
+            .map(|line| format!("> {line}\n"))
+            .collect::<String>();
+        let lines = source.split_terminator('\n').count();
         let highlighted = self.highlight(attr, source).map(|(_, tokens)| {
             let mut marked = Vec::new();
-            for (index, line) in token_lines(&tokens, source).into_iter().enumerate() {
+            let token_lines = token_lines(&tokens, source).into_iter().take(lines);
+            for (index, line) in token_lines.enumerate() {
                 let end = if index > 0 { "\n" } else { "" };
                 marked.extend(plain_token(end));
                 marked.push(Token {
