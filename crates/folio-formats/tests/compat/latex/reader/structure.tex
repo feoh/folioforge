@@ -1,0 +1,34 @@
+\documentclass[11pt]{report}
+\usepackage[utf8]{inputenc}
+\usepackage{amsthm}
+\newcommand{\harbour}{Gull Harbour}
+\hypersetup{pdftitle={Ignored}}
+\title{Tide tables for \emph{\harbour}\thanks{Checked twice.}}
+\subtitle{Second printing}
+\author{Ada Wrack \and Tom Kelp \\ Pier Office}
+\date{Spring 2024}
+\begin{document}
+\maketitle
+\tableofcontents
+\begin{abstract}
+High and low water at \harbour.
+
+Two stations.
+\end{abstract}
+\part{Reading}\label{part:reading}
+\chapter{Stations}\label{ch:stations}
+\section[North]{The \texttt{north} pier}\label{sec:north}
+See chapter~\ref{ch:stations}, section~\ref{sec:south} and \autoref{part:reading}.
+\section*{Unnumbered}
+\section{South pier}
+\label{sec:south}
+\subsection{Hours} % a comment
+\paragraph{Note} The office opens late.\footnote{See the \emph{board}.
+
+It is by the door.}
+\subparagraph{Finally} Go home.
+{\bf bold
+
+still here}
+\end{document}
+This is not read.

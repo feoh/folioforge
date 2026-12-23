@@ -1,40 +1,50 @@
 # LaTeX reader
 
-Folioforge's `latex` input adapter is a bounded, native, non-evaluating parser for a documented LaTeX subset. It does not invoke TeX, LaTeX, Pandoc, a shell, or a network service. The pinned Pandoc 3.14 executable is used only by the external differential test runner.
+Folioforge's `latex` input adapter is a native, non-executing parser that aims at the observed behavior of Pandoc 3.14's LaTeX reader. It does not invoke TeX, LaTeX, Pandoc, a shell, or a network service. The pinned Pandoc 3.14 executable is used only by the external differential test runner.
 
-## Supported subset
+## How it works
 
-- UTF-8 source up to 8 MiB, with CRLF/CR normalized and tabs expanded to four spaces.
-- `\\title`, `\\author`, and `\\date` metadata plus `\\maketitle`.
-- Sectioning commands `\\chapter`, `\\section`, `\\subsection`, `\\subsubsection`, and `\\paragraph`, with generated identifiers.
-- Paragraphs, nested `quote`/`quotation`, `itemize` and `enumerate` environments.
-- `tabular` and `table`/`table*` with a caption, simple `&` cells, and `\\` row separators.
-- `align`, `equation`, and `gather` display math; `$...$`/`\\(...\\)` inline math and `$$...$$`/`\\[...\\]` display math; `\\\\` hard line breaks.
-- `\\textbf`, `\\emph`, `\\textit`, `\\texttt`, `\\textsc`, `\\textsf`, `\\underline`, `\\href`, `\\url`, and `\\verb`. `\\textsf` produces a `sans-serif` span.
-- Basic escaped TeX punctuation, comments, common dashes/apostrophes, and TeX-style double quotes.
-- Simple `\\newcommand`/`\\renewcommand`/`\\providecommand` definitions with zero through nine braced arguments when `latex_macros` is enabled. Expansion is non-executing and bounded by nesting, source-size, and expansion-count quotas.
-- `\\includegraphics` references. Local files are embedded only when `ConversionContext` grants access to their canonical path; remote references remain references and are never fetched.
-- Unknown commands become opaque `RawInline` nodes only when `raw_tex` is enabled. Unknown environments become `RawBlock`s only with that extension enabled; otherwise the input is rejected.
+The source is lexed once into tokens that keep their exact text. Macros and conditionals are expanded when a token is read, so expansion applies everywhere, including tables, math and raw TeX. Constructs are tried in turn; a reading that fails is undone together with the metadata, labels, counters and local macros it set. Heading levels, identifiers, reference numbers and footnote texts are settled in a last pass over the document.
 
-The parser rejects malformed/unclosed groups, math delimiters, environments, macro definitions, denied local image paths, and unsupported environments rather than invoking a TeX engine. Missing `\\input`/`\\include` targets are reported as errors; include expansion is not implemented. This intentionally differs from Pandoc 3.14, which warns and drops a missing `\\input` target.
+The code is in `crates/folio-formats/src/latex/reader/`: `tokens` and `input` (lexing and the token stream), `macros`, `parser` (shared state), `inlines`, `blocks`, `tables`, `math`, `citations`, `units` (siunitx), `names` (what commands stand for), `finish` (the last pass).
+
+## Coverage
+
+- Preamble metadata, `abstract`, bibliography files, `\part` to `\subparagraph`, labels and numbered references.
+- `\newcommand` and its relatives, `\def` with delimited parameters, `\let`, `\DeclareMathOperator`, `\NewDocumentCommand` (`m`, `o`, `O`, `s`), `\newenvironment`, `\newif` and `\iftrue`/`\iffalse`.
+- Font commands and declarations, accents, symbols, quotes, links, notes, colors, `babel`, `polyglossia`, `csquotes`, `glossaries`, `natbib`, `biblatex` and `siunitx` commands.
+- Lists, quotations, `tabular`, `tabular*`, `tabularx`, `longtable`, `booktabs`, `\multicolumn`, `\multirow`, figures, subfigures, tables, theorems, proofs, `verbatim`, `fancyvrb`, `listings`, `minted` and `alltt`.
+- Inline and display math, kept as TeX source with the document's macros applied.
+- Unknown commands are left out and unknown environments become divisions. With `raw_tex` both are kept as raw LaTeX.
+
+`\input`, `\include`, `\lstinputlisting` and similar commands read a file only from a granted resource root. Otherwise the file is reported as a warning and left out, as in the reference. `\includegraphics` embeds granted local files and otherwise keeps the reference.
+
+## Known differences
+
+- `\expandafter`, `^^` notation, `\csname` and category codes are not evaluated as TeX would; results for macro-package source code differ from the reference in places.
+- With `raw_tex`, an unknown environment that contains `\verb` or a URL with `%` keeps its exact source; the reference repeats part of it.
+- Malformed table captions and environments that never close may be recovered differently.
+- `\today` is the UTC date, or the one in `SOURCE_DATE_EPOCH`.
+
+## Limits
+
+Input is limited to 8 MiB, nesting to 512 levels, macro expansion to 6,000,000 tokens and 10,000 expansions without a token, included files to 100, tables to 1,000 columns and 1,000,000 cells, and the parser to a number of steps proportional to the input. Exceeding a limit is an error.
 
 ## Extensions
 
 | Extension | Default | Behavior |
 | --- | --- | --- |
-| `auto_identifiers` | on | Generates section identifiers; tested on and off. |
-| `latex_macros` | on | Expands the supported simple user macros; tested on and off. |
-| `raw_tex` | off | Preserves unknown commands/environments as opaque raw LaTeX; tested on and off. |
-| `smart` | on | Enables TeX-style paired double-quote grouping. Dashes and apostrophes follow the observed LaTeX reader behavior with the extension enabled or disabled. |
-| `ascii_identifiers`, `gfm_auto_identifiers`, `east_asian_line_breaks`, `empty_paragraphs`, `literate_haskell`, `task_lists` | off | Enabling any is rejected as unimplemented. |
-
-Only the explicitly listed commands, environments and extension behavior are claimed. This is not a general TeX parser, a macro engine, or full Pandoc parity. In particular, user macro syntax beyond the supported `\\newcommand`-style form, package-defined macros, arbitrary preamble code, file inclusion, cross-references, bibliography processing, and complex tabular constructs are not supported.
+| `auto_identifiers` | on | Generates heading identifiers; `gfm_auto_identifiers` and `ascii_identifiers` change their form. |
+| `latex_macros` | on | Applies user macros. When off, definitions are kept as raw LaTeX. |
+| `raw_tex` | off | Keeps unknown commands and environments as raw LaTeX. |
+| `smart` | on | Pairs TeX quotes. Dashes and apostrophes are converted either way, as in the reference. |
+| `literate_haskell` | off | Reads `code` environments and `|code|`. |
+| `east_asian_line_breaks` | off | Drops line breaks between wide characters. |
+| `empty_paragraphs`, `task_lists` | off | Accepted; the reference shows no effect on LaTeX input. |
 
 ## Differential fixtures
 
-Independent source probes, Pandoc 3.14 snapshots, and reference diagnostics are in `crates/folio-formats/tests/compat/latex/reader/`. The `textsf.tex` probe pins `\\textsf` as a `sans-serif` span, including nested inline emphasis. The suite covers metadata, inline formatting, links, lists, nested environments, escaped percent, user macros, raw-TeX and macro extension toggles, aligned math, captioned tables, line breaks, TeX math delimiters, smart punctuation, identifiers, local images, empty/minimal input, malformed input, and unresolved includes.
-
-Run the default reader cases and extension-specific cases with:
+Independent source probes and Pandoc 3.14 snapshots are in `crates/folio-formats/tests/compat/latex/reader/`. Run them with:
 
 ```sh
 cargo run --locked --offline -p xtask -- compat reader latex \

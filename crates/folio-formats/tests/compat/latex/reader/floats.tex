@@ -1,0 +1,28 @@
+\newtheorem{claim}{Claim}
+\newtheorem{lemma}[claim]{Lemma}
+\theoremstyle{definition}
+\newtheorem{rule1}{Rule}
+\begin{figure}[htb]
+\centering
+\includegraphics[width=3cm]{gull.png}
+\caption{A gull}\label{fig:gull}
+\end{figure}
+\begin{figure}
+\begin{subfigure}{0.4\textwidth}\includegraphics{a.png}\caption{Left}\label{fig:left}\end{subfigure}
+\begin{subfigure}{0.4\textwidth}\includegraphics{b.png}\caption{Right}\end{subfigure}
+\caption{Both \textbf{sides}}\label{fig:both}
+\end{figure}
+\begin{claim}[Kelp \emph{first}]\label{cl:kelp}
+It floats.
+
+Always.
+\end{claim}
+\begin{lemma}
+So \begin{itemize}\item do gulls\end{itemize}
+\end{lemma}
+\begin{rule1}Do not feed them.\end{rule1}
+\begin{proof}
+Look up.
+\end{proof}
+\begin{proof}[Proof of Claim~\ref{cl:kelp}]Look down.\end{proof}
+Figures \ref{fig:gull}, \ref{fig:left}, \ref{fig:both}; \cref{cl:kelp} and \ref{missing}.
