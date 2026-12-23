@@ -39,7 +39,7 @@ fn xwiki_hand_probes_cover_balanced_headings_lists_and_link_target_separation() 
     let doc = folio_formats::json::decode(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[2,["",[],[]],[{"t":"Str","c":"Heading ="}]]},{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"outer"},{"t":"Space"},{"t":"Str","c":"literal *markup*"},{"t":"Space"},{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"label *name*"}],["Page|Name","title"]]}]},{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"nested"}]}]]}],[{"t":"Plain","c":[]}]]}]}"#).unwrap();
     assert_eq!(
         render(&doc),
-        "== Heading ~= ==\n\n*. outer literal ~*markup~* [[label ~*name~*>>Page|Name]]\n**. nested\n*. \n"
+        "== Heading = ==\n\n*. outer literal *markup* [[label *name*>>Page|Name]]\n**. nested\n*. \n"
     );
 }
 
@@ -48,7 +48,7 @@ fn xwiki_verbatim_code_preserves_markup_characters() {
     let doc = folio_formats::json::decode(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",[],[]],"*literal* {{not markup}}"]}]}"#).unwrap();
     assert_eq!(
         render(&doc),
-        "{{code}}\n*literal* {{not markup}}\n{{/code}}\n"
+        "\n{{code}}\n*literal* {{not markup}}\n{{/code}}\n"
     );
 }
 

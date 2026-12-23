@@ -115,12 +115,16 @@ impl Dialect {
         if matches!(self, Self::Generic | Self::Hubzilla | Self::XenForo) {
             aligned("center", &mut tags);
         }
-        self.font_tags(attr, |dialect, tags| {
-            if matches!(dialect, Self::Generic | Self::XenForo) {
-                aligned("left", tags);
-                aligned("right", tags);
-            }
-        }, &mut tags);
+        self.font_tags(
+            attr,
+            |dialect, tags| {
+                if matches!(dialect, Self::Generic | Self::XenForo) {
+                    aligned("left", tags);
+                    aligned("right", tags);
+                }
+            },
+            &mut tags,
+        );
         let spoiler = value(attr, "spoiler");
         if spoiler.is_some() || has_class("spoiler") {
             match (self, spoiler) {
@@ -138,8 +142,8 @@ impl Dialect {
     fn span_tags(self, attr: &Attr) -> Vec<(String, &'static str)> {
         let mut tags = Vec::new();
         self.font_tags(attr, |_, _| {}, &mut tags);
-        let is_spoiler = value(attr, "spoiler").is_some()
-            || attr.classes.iter().any(|class| class == "spoiler");
+        let is_spoiler =
+            value(attr, "spoiler").is_some() || attr.classes.iter().any(|class| class == "spoiler");
         if self == Self::XenForo && is_spoiler {
             tags.push(("[ispoiler]".to_owned(), "ispoiler"));
         }
@@ -521,11 +525,7 @@ impl Renderer {
             [Inline::Str(text)] if is_autolink(label, address) => {
                 self.out.text(&format!("[{tag}]{text}[/{tag}]"));
             }
-            label => self.wrapped(
-                &format!("[{tag}={address}]"),
-                label,
-                &format!("[/{tag}]"),
-            ),
+            label => self.wrapped(&format!("[{tag}={address}]"), label, &format!("[/{tag}]")),
         }
     }
 

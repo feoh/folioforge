@@ -4,12 +4,14 @@
 //! Whether a character needs escaping, and whether a style needs the `{_}`
 //! form, depends on the neighbouring tokens and is decided when printing.
 
-use crate::texmath::tex_to_inlines;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::texmath::tex_to_inlines;
 use crate::wiki::grid::{has_head, unspanned_body, unspanned_head};
 use crate::wiki::stringify;
 use crate::writer::WrapMode;
-use folio_core::model::{Attr, Block, Cell, Document, Inline, MathType, QuoteType, Table, Target};
+use folio_core::model::{
+    Attr, Block, Cell, DiagnosticCode, Document, Inline, MathType, QuoteType, Table, Target,
+};
 use folio_core::resource::ConversionContext;
 
 pub struct JiraWriter;
@@ -19,15 +21,23 @@ impl Writer for JiraWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut converter = Converter {
             keep_line_ends: options.wrap == WrapMode::Preserve,
             in_panel: false,
             notes: Vec::new(),
+            unconverted_math: Vec::new(),
         };
         let blocks = converter.blocks(&document.blocks);
+        for (formula, reason) in std::mem::take(&mut converter.unconverted_math) {
+            context.warn(
+                DiagnosticCode::MathConversionFallback,
+                format!("Could not convert TeX math {formula}, rendering as TeX"),
+                Some(reason),
+            );
+        }
         let mut output = print_blocks(&blocks, "", false);
         for (index, note) in converter.notes.iter().enumerate() {
             output.push_str(&format!("\n\n\\[{}] ", index + 1));
@@ -75,6 +85,8 @@ struct Converter {
     /// Panels do not nest; an inner one leaves only its content.
     in_panel: bool,
     notes: Vec<Vec<JiraBlock>>,
+    /// Formulas kept as TeX, with the reason.
+    unconverted_math: Vec<(String, String)>,
 }
 
 impl Converter {
@@ -254,7 +266,8 @@ impl Converter {
                 }
                 match tex_to_inlines(formula) {
                     Ok(inlines) => out.extend(self.inlines(&inlines)),
-                    Err(_) => {
+                    Err(reason) => {
+                        self.unconverted_math.push((formula.clone(), reason));
                         let mark = if is_display { "$$" } else { "$" };
                         tokenize(&format!("{mark}{formula}{mark}"), out);
                     }
@@ -299,8 +312,7 @@ impl Converter {
 }
 
 fn anchor(attr: &Attr) -> Option<Token> {
-    (!attr.identifier.is_empty())
-        .then(|| Token::Markup(format!("{{anchor:{}}}", attr.identifier)))
+    (!attr.identifier.is_empty()).then(|| Token::Markup(format!("{{anchor:{}}}", attr.identifier)))
 }
 
 fn link(attr: &Attr, plain: &str, label: &str, url: &str) -> String {
@@ -392,8 +404,23 @@ fn tokenize(text: &str, out: &mut Vec<Token>) {
 fn is_special(character: char) -> bool {
     matches!(
         character,
-        '_' | '+' | '-' | '*' | '~' | '^' | '|' | '[' | ']' | '{' | '}' | '(' | '!' | '&' | '\\'
-            | ':' | ';' | '?'
+        '_' | '+'
+            | '-'
+            | '*'
+            | '~'
+            | '^'
+            | '|'
+            | '['
+            | ']'
+            | '{'
+            | '}'
+            | '('
+            | '!'
+            | '&'
+            | '\\'
+            | ':'
+            | ';'
+            | '?'
     )
 }
 
@@ -416,9 +443,12 @@ fn print_tokens(tokens: &[Token]) -> String {
                 rest
             }
             // Between words, or alone between spaces, a character is literal.
-            [Token::Text(text), Token::Special(special), Token::Text(_), ..]
-                if !matches!(special, '{' | '}') =>
-            {
+            [
+                Token::Text(text),
+                Token::Special(special),
+                Token::Text(_),
+                ..,
+            ] if !matches!(special, '{' | '}') => {
                 out.push_str(text);
                 out.push(*special);
                 &rest[2..]

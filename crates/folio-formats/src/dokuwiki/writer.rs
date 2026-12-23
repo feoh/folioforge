@@ -78,9 +78,10 @@ impl Renderer {
                 format!("{marks} {} {marks}\n", escape(&stringify(inlines)))
             }
             Block::CodeBlock(attr, code) => {
-                let language = attr.classes.first().map_or_else(String::new, |class| {
-                    format!(" {}", geshi_language(class))
-                });
+                let language = attr
+                    .classes
+                    .first()
+                    .map_or_else(String::new, |class| format!(" {}", geshi_language(class)));
                 let end = if code.ends_with('\n') { "" } else { "\n" };
                 format!(
                     "{}<code{language}>\n{code}{end}</code>\n",
@@ -253,9 +254,9 @@ impl Renderer {
             Inline::Strikeout(children) => self.wrapped("<del>", children, "</del>"),
             Inline::Superscript(children) => self.wrapped("<sup>", children, "</sup>"),
             Inline::Subscript(children) => self.wrapped("<sub>", children, "</sub>"),
-            Inline::SmallCaps(children)
-            | Inline::Cite(_, children)
-            | Inline::Span(_, children) => self.inlines(children),
+            Inline::SmallCaps(children) | Inline::Cite(_, children) | Inline::Span(_, children) => {
+                self.inlines(children)
+            }
             Inline::Quoted(kind, children) => {
                 let (open, close) = curly_quotes(*kind);
                 self.wrapped(&open.to_string(), children, &close.to_string())
@@ -280,7 +281,11 @@ impl Renderer {
                     target.title.clone()
                 };
                 let separator = if text.is_empty() { "" } else { "|" };
-                format!("{{{{{}{}{separator}{text}}}}}", target.url, image_query(attr))
+                format!(
+                    "{{{{{}{}{separator}{text}}}}}",
+                    target.url,
+                    image_query(attr)
+                )
             }
             Inline::Note(blocks) => {
                 let quotes = std::mem::take(&mut self.quotes);
@@ -324,10 +329,7 @@ fn is_simple_item(item: &[Block]) -> bool {
     match item {
         [] => true,
         [Block::Div(_, children)] => is_simple_item(children),
-        [
-            Block::Plain(_) | Block::Para(_),
-            Block::CodeBlock(_, _),
-        ] => true,
+        [Block::Plain(_) | Block::Para(_), Block::CodeBlock(_, _)] => true,
         [Block::Plain(_) | Block::Para(_), lists @ ..] => lists.iter().all(is_simple_sublist),
         _ => false,
     }

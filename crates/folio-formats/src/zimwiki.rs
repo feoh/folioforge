@@ -1,9 +1,7 @@
 //! Writer for Zim desktop wiki syntax.
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::wiki::grid::{
-    column_alignment, has_head, pad_columns, unspanned_body, unspanned_head,
-};
+use crate::wiki::grid::{column_alignment, has_head, pad_columns, unspanned_body, unspanned_head};
 use crate::wiki::{
     blocks_to_inlines, curly_quotes, image_query, is_autolink, page_target, stringify,
     stringify_blocks,
@@ -212,9 +210,9 @@ impl Renderer {
             Inline::Strikeout(children) => self.wrapped("~~", children, "~~"),
             Inline::Superscript(children) => self.wrapped("^{", children, "}"),
             Inline::Subscript(children) => self.wrapped("_{", children, "}"),
-            Inline::SmallCaps(children)
-            | Inline::Cite(_, children)
-            | Inline::Span(_, children) => self.inlines(children),
+            Inline::SmallCaps(children) | Inline::Cite(_, children) | Inline::Span(_, children) => {
+                self.inlines(children)
+            }
             Inline::Quoted(kind, children) => {
                 let (open, close) = curly_quotes(*kind);
                 self.wrapped(&open.to_string(), children, &close.to_string())
@@ -239,7 +237,11 @@ impl Renderer {
                     target.title.clone()
                 };
                 let separator = if text.is_empty() { "" } else { "|" };
-                format!("{{{{{}{}{separator}{text}}}}}", target.url, image_query(attr))
+                format!(
+                    "{{{{{}{}{separator}{text}}}}}",
+                    target.url,
+                    image_query(attr)
+                )
             }
             Inline::Note(blocks) => {
                 let text = self.blocks(blocks);

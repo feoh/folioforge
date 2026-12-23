@@ -331,7 +331,9 @@ impl Renderer {
             for placed in grid.place(row) {
                 let head = placed.column < head_columns;
                 self.out.text(if head { "!" } else { "|" });
-                let mut attr = placed.cell.map_or_else(Attr::empty, |cell| cell.attr.clone());
+                let mut attr = placed
+                    .cell
+                    .map_or_else(Attr::empty, |cell| cell.attr.clone());
                 let alignment = match placed.cell.map(|cell| cell.alignment) {
                     None | Some(Alignment::Default) => column_alignment(table, placed.column),
                     Some(alignment) => alignment,
