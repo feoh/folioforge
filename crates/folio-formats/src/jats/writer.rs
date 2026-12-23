@@ -56,6 +56,7 @@ impl Writer for JatsWriter {
             number_sections: options.number_sections,
             notes: Vec::new(),
             identifier_prefix: &options.identifier_prefix,
+            demotes: false,
         };
         let mut variables = template::begin(document, options, &mut jats)?;
         if let Some(variables) = &mut variables
@@ -187,6 +188,8 @@ struct Jats<'a> {
     /// Rendered footnotes, for the tag sets that keep them in the back matter.
     notes: Vec<XmlDoc>,
     identifier_prefix: &'a str,
+    /// Whether headings here are paragraphs, as in lists and notes.
+    demotes: bool,
 }
 
 impl FragmentWriter for Jats<'_> {
@@ -218,7 +221,8 @@ impl Jats<'_> {
     ) -> Result<(), FormatError> {
         for block in blocks {
             self.doc.fresh_line();
-            if needs_wrapper(block) {
+            let is_paragraph = self.demotes && matches!(block, Block::Header(..));
+            if !is_paragraph && needs_wrapper(block) {
                 self.doc
                     .open_block("p", &[attribute("specific-use", "wrapper")]);
                 self.block(block)?;
@@ -229,6 +233,14 @@ impl Jats<'_> {
             self.doc.fresh_line();
         }
         Ok(())
+    }
+
+    /// Render what an element holds that cannot contain sections.
+    fn demoting<T>(&mut self, demotes: bool, render: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.demotes, demotes);
+        let result = render(self);
+        self.demotes = outer;
+        result
     }
 
     /// Blocks whose first and last lines are shared with the markup around.
@@ -245,18 +257,30 @@ impl Jats<'_> {
         result
     }
 
+    fn text_block(&mut self, inlines: &[Inline]) {
+        if let [Inline::Image(attr, alternate, target)] = inlines {
+            self.graphic("graphic", attr, alternate, target);
+        } else {
+            self.paragraph(inlines);
+        }
+    }
+
     fn paragraph(&mut self, inlines: &[Inline]) {
         self.element("p", &[], inlines);
     }
 
     fn block(&mut self, block: &Block) -> Result<(), FormatError> {
         match block {
-            Block::Plain(inlines) | Block::Para(inlines) => {
-                if let [Inline::Image(attr, alternate, target)] = inlines.as_slice() {
-                    self.graphic("graphic", attr, alternate, target);
+            Block::Plain(inlines) | Block::Para(inlines) => self.text_block(inlines),
+            Block::Header(_, _, title) if self.demotes => self.text_block(title),
+            Block::Div(attr, children) if self.demotes => {
+                let empty = Attr::empty();
+                let attr = if attr.identifier == "refs" {
+                    &empty
                 } else {
-                    self.paragraph(inlines);
-                }
+                    attr
+                };
+                self.division(attr, children)?;
             }
             Block::LineBlock(lines) => {
                 self.doc.open("p", &[]);
@@ -322,16 +346,22 @@ impl Jats<'_> {
                     self.element("term", &[], term);
                     self.doc.fresh_line();
                     self.doc.open_block("def", &[]);
-                    self.wrapped_blocks(&demoted(&definitions.concat()), |block| {
-                        !matches!(block, Block::Plain(_) | Block::Para(_))
-                    })?;
+                    for definition in definitions {
+                        self.demoting(true, |jats| {
+                            jats.wrapped_blocks(definition, |block| {
+                                !matches!(block, Block::Plain(_) | Block::Para(_))
+                            })
+                        })?;
+                    }
                     self.doc.close_block("def");
                     self.doc.close_block("def-item");
                 }
                 self.doc.close_block("def-list");
             }
-            Block::Figure(attr, caption, body) => self.figure(attr, caption, body)?,
-            Block::Table(table) => self.table(table)?,
+            Block::Figure(attr, caption, body) => {
+                self.demoting(false, |jats| jats.figure(attr, caption, body))?;
+            }
+            Block::Table(table) => self.demoting(false, |jats| jats.table(table))?,
         }
         Ok(())
     }
@@ -417,15 +447,17 @@ impl Jats<'_> {
                 self.doc
                     .element_text("label", &[], &list_marker(labels, index));
             }
-            self.wrapped_blocks(&demoted(item), |block| {
-                !matches!(
-                    block,
-                    Block::Plain(_)
-                        | Block::Para(_)
-                        | Block::BulletList(_)
-                        | Block::OrderedList(..)
-                        | Block::DefinitionList(_)
-                )
+            self.demoting(true, |jats| {
+                jats.wrapped_blocks(item, |block| {
+                    !matches!(
+                        block,
+                        Block::Plain(_)
+                            | Block::Para(_)
+                            | Block::BulletList(_)
+                            | Block::OrderedList(..)
+                            | Block::DefinitionList(_)
+                    )
+                })
             })?;
             self.doc.close_block("list-item");
         }
@@ -866,8 +898,10 @@ impl Jats<'_> {
         // written at block level.
         if self.profile == JatsProfile::ArticleAuthoring {
             self.doc.open_block("fn", &[]);
-            let _ = self.wrapped_blocks(blocks, |block| {
-                !matches!(block, Block::Plain(_) | Block::Para(_))
+            let _ = self.demoting(false, |jats| {
+                jats.wrapped_blocks(blocks, |block| {
+                    !matches!(block, Block::Plain(_) | Block::Para(_))
+                })
             });
             self.doc.close_block("fn");
             return;
@@ -883,8 +917,10 @@ impl Jats<'_> {
         let outer = std::mem::replace(&mut self.doc, empty);
         self.doc.open_block("fn", &[attribute("id", note.as_str())]);
         self.doc.element_text("label", &[], &number.to_string());
-        let _ = self.unbroken_blocks(&demoted(blocks), |block| {
-            !matches!(block, Block::Plain(_) | Block::Para(_))
+        let _ = self.demoting(true, |jats| {
+            jats.unbroken_blocks(blocks, |block| {
+                !matches!(block, Block::Plain(_) | Block::Para(_))
+            })
         });
         self.doc.close_block("fn");
         let note = std::mem::replace(&mut self.doc, outer);
@@ -1020,26 +1056,6 @@ fn nc_name(identifier: &str) -> String {
         }
     }
     name
-}
-
-/// Headings turned into paragraphs, for elements that cannot hold sections.
-fn demoted(blocks: &[Block]) -> Vec<Block> {
-    blocks
-        .iter()
-        .map(|block| match block {
-            Block::Header(_, _, title) => Block::Para(title.clone()),
-            Block::Div(attr, children) => {
-                let attr = if attr.identifier == "refs" {
-                    Attr::empty()
-                } else {
-                    attr.clone()
-                };
-                Block::Div(attr, demoted(children))
-            }
-            Block::BlockQuote(children) => Block::BlockQuote(demoted(children)),
-            other => other.clone(),
-        })
-        .collect()
 }
 
 /// Media type and subtype by file extension; the subtype is empty when the
