@@ -59,6 +59,9 @@ impl Writer for JatsWriter {
             demotes: false,
         };
         let mut variables = template::begin(document, options, &mut jats)?;
+        let mut body = sections(&document.blocks).map_err(error)?;
+        let references = take_references(&mut body);
+        jats.blocks(&body)?;
         if let Some(variables) = &mut variables
             && options.template.variables.value("title").is_none()
         {
@@ -73,13 +76,11 @@ impl Writer for JatsWriter {
             let outer = std::mem::replace(&mut jats.doc, empty);
             jats.cell_inlines(&title);
             let title = std::mem::replace(&mut jats.doc, outer);
-            // The first rendering, with the other metadata, kept its notes.
+            // The first rendering, with the other metadata, kept its notes;
+            // this one follows the text and only takes their numbers.
             jats.notes.truncate(notes);
             variables.insert("title", title.into_doc());
         }
-        let mut body = sections(&document.blocks).map_err(error)?;
-        let references = take_references(&mut body);
-        jats.blocks(&body)?;
         let output = if let Some(mut variables) = variables {
             variables.define("mathml", uses_mathml(options));
             if options.template.variables.value("date").is_none() {

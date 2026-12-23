@@ -39,6 +39,8 @@ pub(crate) struct Renderer<'a> {
     /// Notes that are written already, and in how many places.
     pub(super) written_notes: usize,
     note_places: usize,
+    /// Put before the identifier of the next place with notes.
+    pub(super) note_place_prefix: &'static str,
     /// Where notes go in what is being rendered.
     note_position: BlockPosition,
     /// The level of the section a heading without an element started.
@@ -86,6 +88,7 @@ impl<'a> Renderer<'a> {
             notes: Vec::new(),
             written_notes: 0,
             note_places: 0,
+            note_place_prefix: "",
             note_position: options.markup.reference_location,
             open_level: None,
             heading_identifier: None,
@@ -1182,6 +1185,7 @@ impl<'a> Renderer<'a> {
             1 => self.generated_identifier("footnotes"),
             place => self.generated_identifier(format_args!("footnotes-{place}")),
         };
+        let identifier = format!("{}{identifier}", self.note_place_prefix);
         let class = match self.note_position {
             BlockPosition::Block => "footnotes footnotes-end-of-block",
             BlockPosition::Section => "footnotes footnotes-end-of-section",

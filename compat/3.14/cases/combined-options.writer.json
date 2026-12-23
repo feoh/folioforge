@@ -860,5 +860,200 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "options-djot-reference-links",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/numbered-links.json",
+    "json_document": "crates/folio-formats/tests/compat/options/numbered-links.json",
+    "writer_options": [
+      "--reference-links"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-reference-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-djot-reference-links-attributes",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/many-links.json",
+    "json_document": "crates/folio-formats/tests/compat/options/many-links.json",
+    "writer_options": [
+      "--standalone",
+      "--reference-links"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-reference-links-attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-djot-heading-notes",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/heading-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-notes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-heading-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-jats-title-notes",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/options/title-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-title-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-title-notes",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/title-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-notes.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "vimdoc-title-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-metadata-links",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/metadata-links.json",
+    "json_document": "crates/folio-formats/tests/compat/options/metadata-links.json",
+    "writer_options": [
+      "--reference-links"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-metadata-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-metadata-links-standalone",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/metadata-links.json",
+    "json_document": "crates/folio-formats/tests/compat/options/metadata-links.json",
+    "writer_options": [
+      "--reference-links",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-metadata-links-standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-figures-without-html",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/figures.json",
+    "json_document": "crates/folio-formats/tests/compat/options/figures.json",
+    "writer_spec": "markdown-link_attributes-raw_html",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-figures-without-html"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-figures-as-divs",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/figures.json",
+    "json_document": "crates/folio-formats/tests/compat/options/figures.json",
+    "writer_spec": "markdown-raw_html-fenced_divs",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-figures-as-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markua-link-titles",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/options/link-titles.json",
+    "json_document": "crates/folio-formats/tests/compat/options/link-titles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-link-titles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-opml-bibliography-in-sections",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/options/bibliography-in-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/options/bibliography-in-sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opml-bibliography-in-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-revealjs-title-note-with-contents",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/slide-title-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/slide-title-note.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--reference-location=block"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "title-note-with-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

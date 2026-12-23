@@ -37,13 +37,13 @@ impl Writer for VimdocWriter {
             notes: Vec::new(),
         };
         let mut variables = template::begin(document, options, &mut renderer)?;
+        let mut body = renderer.blocks(&document.blocks);
         if let Some(variables) = &mut variables {
-            // The notes of the title are numbered once more, but not written.
+            // The notes of the title are numbered once more after the text, but not written.
             let notes = renderer.notes.len();
             renderer.define_variables(variables, document, options);
             renderer.notes.truncate(notes);
         }
-        let mut body = renderer.blocks(&document.blocks);
         body = body.above_blank(renderer.note_section());
         // A complete document is always wrapped.
         let wrapped = FormatOptions {
