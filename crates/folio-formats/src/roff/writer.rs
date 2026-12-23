@@ -70,9 +70,7 @@ const LINE_LENGTH: f64 = 70.0;
 
 impl template::FragmentWriter for Roff<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
-        let content = Roff::inlines(self, inlines);
-        let notes = self.flush_notes(Doc::empty());
-        Ok(content.then(notes).chomp().into())
+        Ok(self.line(inlines).chomp().into())
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
         Ok(Roff::blocks(self, blocks).chomp().into())
@@ -631,8 +629,11 @@ impl<'a> Roff<'a> {
 
     /// Inlines that end their line, with the notes they refer to.
     fn line(&mut self, inlines: &[Inline]) -> Doc {
-        let is_invisible =
-            |inline: &Inline| matches!(inline, Inline::Span(_, children) if children.is_empty());
+        let is_invisible = |inline: &Inline| match inline {
+            Inline::Span(_, children) => children.is_empty(),
+            Inline::Str(text) => text.is_empty(),
+            _ => false,
+        };
         let lead = inlines
             .iter()
             .take_while(|inline| is_invisible(inline))

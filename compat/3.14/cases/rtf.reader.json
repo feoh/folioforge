@@ -196,5 +196,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "rtf-reader-word-fields", "reader": "rtf", "writer": "json", "input": "crates/folio-formats/tests/compat/rtf/reader/word-fields.rtf", "json_document": "crates/folio-formats/tests/compat/rtf/reader/word-fields.expected.json", "compare_as": "json", "feature_ids": ["rtf-reader", "fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

@@ -326,6 +326,9 @@ impl From<Doc> for crate::layout::Doc {
         let mut current = Self::default();
         for token in doc.tokens {
             match token {
+                // An empty text would count as the start of the line, and what
+                // guards against roff requests there would be left out.
+                Token::Text(text, _) | Token::Control(text) if text.is_empty() => {}
                 Token::Text(text, _) | Token::Control(text) => current.push(Node::Text(text)),
                 Token::Space => current.push(Node::Space),
                 Token::CarriageReturn => current.push(Node::Cr),
