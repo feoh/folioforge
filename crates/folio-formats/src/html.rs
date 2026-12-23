@@ -248,7 +248,11 @@ impl HtmlWriter {
     ) {
         match options.math_method {
             None | Some(MathMethod::MathML) => {
-                for (source, error) in crate::math::conversion_warnings(document) {
+                for (source, error) in
+                    crate::math::conversion_warnings_with(document, |source, kind| {
+                        crate::texmath::tex_to_annotated_mathml(source, kind).map(|_| ())
+                    })
+                {
                     context.warn(
                         DiagnosticCode::MathConversionFallback,
                         format!("Could not convert TeX math {source:?}; rendering as TeX"),
@@ -257,7 +261,11 @@ impl HtmlWriter {
                 }
             }
             Some(MathMethod::Plain) => {
-                for (source, error) in crate::math::plain_html_conversion_warnings(document) {
+                for (source, error) in
+                    crate::math::conversion_warnings_with(document, |source, _| {
+                        crate::texmath::tex_to_inlines(source).map(|_| ())
+                    })
+                {
                     context.warn(
                         DiagnosticCode::MathConversionFallback,
                         format!("Could not convert TeX math {source}, rendering as TeX"),

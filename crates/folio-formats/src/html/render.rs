@@ -1020,15 +1020,9 @@ impl<'a> Renderer<'a> {
     }
 
     fn math(&mut self, source: &str, kind: MathType, out: &mut Markup) {
-        super::math_output::render(
-            source,
-            kind,
-            self.options
-                .math_method
-                .as_ref()
-                .unwrap_or(&MathMethod::MathML),
-            out,
-        );
+        let options = self.options;
+        let method = options.math_method.as_ref().unwrap_or(&MathMethod::MathML);
+        super::math_output::render(self, source, kind, method, out);
     }
 
     pub(super) fn cell_style(&self, attr: &Attr, align: Option<&str>) -> Attributes {

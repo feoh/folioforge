@@ -139,7 +139,8 @@ pub fn plain_html_conversion_warnings(document: &Document) -> Vec<(String, Strin
     conversion_warnings_with(document, |source, _| tex_to_plain_html(source).map(|_| ()))
 }
 
-fn conversion_warnings_with(
+/// Find TeX expressions that `convert` rejects, with the reasons.
+pub(crate) fn conversion_warnings_with(
     document: &Document,
     convert: fn(&str, MathType) -> Result<(), String>,
 ) -> Vec<(String, String)> {
