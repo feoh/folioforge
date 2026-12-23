@@ -24,11 +24,12 @@ fn code_span(code: &str) -> String {
 }
 
 /// Text that could start a list or quote if a line break came before it.
-fn reads_as_marker(inline: &Inline, markua: bool) -> bool {
+/// `unescaped` is for writers that print `*` and `>` as they are.
+pub(crate) fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
     match inline {
         Inline::Str(text) => {
             matches!(text.as_str(), "-" | "+" | "1." | "1)")
-                || (markua && (text == "*" || text.starts_with('>')))
+                || (unescaped && (text == "*" || text.starts_with('>')))
         }
         _ => false,
     }

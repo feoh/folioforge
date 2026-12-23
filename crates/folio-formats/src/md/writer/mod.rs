@@ -7,6 +7,8 @@ mod inlines;
 mod metadata;
 mod tables;
 
+pub(crate) use inlines::reads_as_marker;
+
 use crate::layout::{Doc, cat};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -41,6 +43,7 @@ impl MarkdownWriter {
             "commonmark_x" => ("commonmark_x", Variant::CommonMark),
             "gfm" => ("gfm", Variant::CommonMark),
             "markua" => ("markua", Variant::Markua),
+            "ipynb" => ("ipynb", Variant::Markdown),
             _ => return None,
         };
         Some(Self { format, variant })
@@ -77,23 +80,31 @@ impl Writer for MarkdownWriter {
         for value in document.metadata.values() {
             renderer.metadata_notes(value)?;
         }
-        let body = renderer.blocks(&document.blocks)?;
-        let notes = renderer.notes()?;
-        let columns = crate::layout::blocks::wrap_columns(options);
+        let body = renderer.body(&document.blocks)?;
         let mut output = String::new();
         if options.standalone {
             output = metadata::standalone(&renderer, document, &options.template.metadata)?;
         }
-        output.push_str(
-            cat![body.chomp(), notes]
-                .nestle()
-                .render(columns)
-                .trim_end_matches('\n'),
-        );
+        output.push_str(body.trim_end_matches('\n'));
         output.push('\n');
         sink.write_main(output.as_bytes())
             .map_err(|failure| error(format!("failed writing output: {failure}")))
     }
+}
+
+/// The Markdown source of blocks that are part of another format's document.
+pub(crate) fn fragment(
+    format: &str,
+    blocks: &[Block],
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> Result<String, FormatError> {
+    let writer = MarkdownWriter::new(format)
+        .ok_or_else(|| FormatError::new(format, "unknown Markdown profile"))?;
+    let extensions = MarkdownOptions::for_writer_format(writer.format)
+        .and_then(|extensions| extensions.apply_overrides(&options.extensions))
+        .map_err(|failure| FormatError::new(format, failure.to_string()))?;
+    Renderer::new(&writer, options, extensions, context).body(blocks)
 }
 
 struct Renderer<'a> {
@@ -132,6 +143,15 @@ impl<'a> Renderer<'a> {
             depth: 0,
             in_list: false,
         }
+    }
+
+    /// The blocks and the notes they collected.
+    fn body(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
+        let body = self.blocks(blocks)?;
+        let notes = self.notes()?;
+        Ok(cat![body.chomp(), notes]
+            .nestle()
+            .render(crate::layout::blocks::wrap_columns(self.options)))
     }
 
     fn metadata_notes(&mut self, value: &MetaValue) -> Result<(), FormatError> {
