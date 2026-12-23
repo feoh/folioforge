@@ -984,13 +984,14 @@ mod tests {
         cases.sort_unstable();
         assert_eq!(cases.len(), 8);
         assert_eq!(counted, cases);
+        let input = Path::new("/f").join("markdown-1mib.md");
         assert_eq!(
             routes[0].arguments(Path::new("/o")),
             [
                 "--from=markdown",
                 "--to=html",
                 "--resource-path=/f",
-                "/f/markdown-1mib.md",
+                input.to_str().unwrap(),
                 "-o",
                 "/o"
             ]
