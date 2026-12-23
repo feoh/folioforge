@@ -496,7 +496,7 @@ impl Layout {
                         .is_some_and(|limit| self.column + 1 + leading_width(rest) > limit)
                     {
                         self.newline();
-                    } else {
+                    } else if self.column > 0 {
                         self.text(" ");
                     }
                 }

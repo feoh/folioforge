@@ -7,7 +7,8 @@
 use crate::highlight::TokenKind;
 use crate::latex::engine::{attribute, has_class, token_lines};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
-use crate::tex_layout::{Doc, join, stack};
+use crate::template;
+use crate::tex_layout::{Doc, stack};
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
@@ -65,6 +66,8 @@ pub(crate) struct Roff<'a> {
 
 /// Width that relative column widths refer to, in ens.
 const LINE_LENGTH: f64 = 70.0;
+
+template::fragment_writer!(Roff<'_>);
 
 impl<'a> Roff<'a> {
     pub fn new(options: &'a FormatOptions, dialect: Dialect) -> Self {
@@ -1027,12 +1030,4 @@ pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
         result.push(cells);
     }
     result
-}
-
-/// Lines of a title page.
-pub(crate) fn inline_line(options: &FormatOptions, inlines: &[Inline]) -> Doc {
-    join(
-        [Roff::new(options, Dialect::Ms).inlines(inlines)],
-        &Doc::empty(),
-    )
 }

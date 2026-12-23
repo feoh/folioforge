@@ -456,10 +456,15 @@ fn plain_inlines(inlines: Vec<Inline>, options: &FormatOptions) -> JsonValue {
 }
 
 fn plain_text(mut blocks: Vec<Block>, options: &FormatOptions) -> String {
+    let fragment_options = FormatOptions {
+        wrap: options.wrap,
+        columns: options.columns,
+        ..FormatOptions::default()
+    };
     edit_inline_lists(&mut blocks, &mut |inlines| drop_strikeout(inlines));
     let mut document = Document::empty();
     document.blocks = blocks;
-    crate::plain::render(&document, options)
+    crate::plain::render(&document, &fragment_options).unwrap_or_default()
 }
 
 fn drop_strikeout(inlines: &mut [Inline]) {

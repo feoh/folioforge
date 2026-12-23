@@ -316,7 +316,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         book: Default::default(),
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
-            variables: vec![("title".into(), "A test".into())],
+            before_body: vec!["before".into()],
             ..Default::default()
         },
     };

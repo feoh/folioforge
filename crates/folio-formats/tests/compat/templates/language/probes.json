@@ -1,0 +1,672 @@
+{
+ "partials": {
+  "part.t": "P1 $title$\nP2\n\n",
+  "each.t": "[$it$|$name$|$title$]\n",
+  "loop.t": "x${ loop() }",
+  "short.t": "I[$num$]",
+  "pp.t": "up $title$ $^$a\nb",
+  "nn.t": "aa $^$1\n   2\n$if(num)$\n  3\n$endif$\n4\n",
+  "ln.t": "  $long$\n$num$\n"
+ },
+ "documents": {
+  "m": {
+   "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+   ],
+   "meta": {
+    "author": {
+     "t": "MetaList",
+     "c": [
+      {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Ann"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "B"
+        }
+       ]
+      },
+      {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Cy"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "D"
+        }
+       ]
+      }
+     ]
+    },
+    "empty": {
+     "t": "MetaInlines",
+     "c": []
+    },
+    "flag": {
+     "t": "MetaBool",
+     "c": true
+    },
+    "long": {
+     "t": "MetaBlocks",
+     "c": [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "para"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "one"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "is"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "here"
+        }
+       ]
+      },
+      {
+       "t": "BulletList",
+       "c": [
+        [
+         {
+          "t": "Plain",
+          "c": [
+           {
+            "t": "Str",
+            "c": "item"
+           }
+          ]
+         }
+        ],
+        [
+         {
+          "t": "Plain",
+          "c": [
+           {
+            "t": "Str",
+            "c": "more"
+           }
+          ]
+         }
+        ]
+       ]
+      }
+     ]
+    },
+    "m": {
+     "t": "MetaMap",
+     "c": {
+      "a": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "one"
+        }
+       ]
+      },
+      "b": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "two"
+        }
+       ]
+      }
+     }
+    },
+    "num": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "5"
+      }
+     ]
+    },
+    "off": {
+     "t": "MetaBool",
+     "c": false
+    },
+    "people": {
+     "t": "MetaList",
+     "c": [
+      {
+       "t": "MetaMap",
+       "c": {
+        "name": {
+         "t": "MetaInlines",
+         "c": [
+          {
+           "t": "Str",
+           "c": "Jo"
+          }
+         ]
+        },
+        "tel": {
+         "t": "MetaInlines",
+         "c": [
+          {
+           "t": "Str",
+           "c": "1"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "t": "MetaMap",
+       "c": {
+        "name": {
+         "t": "MetaInlines",
+         "c": [
+          {
+           "t": "Str",
+           "c": "Al"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "title": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "A"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Emph",
+       "c": [
+        {
+         "t": "Str",
+         "c": "title"
+        }
+       ]
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "here"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "&"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "there"
+      }
+     ]
+    },
+    "wide": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "one"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "two"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "three"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "four"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "five"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "six"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "seven"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "eight"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "nine"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "ten"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "eleven"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "twelve"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "thirteen"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "fourteen"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "fifteen"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "sixteen"
+      }
+     ]
+    }
+   },
+   "blocks": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Body"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "text."
+      }
+     ]
+    }
+   ]
+  },
+  "m2": {
+   "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+   ],
+   "meta": {
+    "big": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "4999"
+      }
+     ]
+    },
+    "el": {
+     "t": "MetaList",
+     "c": []
+    },
+    "em": {
+     "t": "MetaList",
+     "c": [
+      {
+       "t": "MetaInlines",
+       "c": []
+      },
+      {
+       "t": "MetaInlines",
+       "c": []
+      }
+     ]
+    },
+    "em2": {
+     "t": "MetaMap",
+     "c": {}
+    },
+    "fl": {
+     "t": "MetaList",
+     "c": [
+      {
+       "t": "MetaBool",
+       "c": false
+      },
+      {
+       "t": "MetaBool",
+       "c": false
+      }
+     ]
+    },
+    "mix": {
+     "t": "MetaList",
+     "c": [
+      {
+       "t": "MetaBool",
+       "c": false
+      },
+      {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "x"
+        }
+       ]
+      }
+     ]
+    },
+    "n0": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "0"
+      }
+     ]
+    },
+    "n27": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "27"
+      }
+     ]
+    },
+    "n52": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "52"
+      }
+     ]
+    },
+    "neg": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "-4"
+      }
+     ]
+    },
+    "nl": {
+     "t": "MetaList",
+     "c": [
+      {
+       "t": "MetaList",
+       "c": [
+        {
+         "t": "MetaInlines",
+         "c": [
+          {
+           "t": "Str",
+           "c": "a"
+          }
+         ]
+        },
+        {
+         "t": "MetaInlines",
+         "c": [
+          {
+           "t": "Str",
+           "c": "b"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "t": "MetaList",
+       "c": [
+        {
+         "t": "MetaInlines",
+         "c": [
+          {
+           "t": "Str",
+           "c": "c"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "r": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "1.5"
+      }
+     ]
+    },
+    "u": {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "é中b"
+      }
+     ]
+    }
+   },
+   "blocks": []
+  }
+ },
+ "probes": [
+  {
+   "document": "m",
+   "template": "$-- comment first\nx$-- comment mid\nflag=$flag$ off=[$off$] num=$num$ m=$m$ mb=$m.b$ none=$zz$ empty=[$empty$] dollar=$$\nlist=$author$ sep=$author[, ]$ people=$people$ pn=$people.name$\nif:$if(off)$OFF$else$NOTOFF$endif$ $if(m)$M$endif$ $if(zz)$Z$elseif(num)$NUM$else$E$endif$\n$if(flag)$\nmulti\n$endif$\nafter\n$for(people)$\n- $people.name$ $it.name$ $if(people.tel)$t$people.tel$$endif$ $num$\n$sep$\n---\n$endfor$\nafter for\n$for(m)$[$it$ $m.a$ $it.b$ $a$]$endfor$\n$for(title)$<$title$ $it$>$endfor$\n${ title } ${title}\n  $long$\nz $long$\n  $long$ t\nP $m/pairs$ $for(m/pairs)$$it.key$=$it.value$;$endfor$\nU $title/uppercase$ $title/lowercase$ $title/length$ $author/length$ $m/length$\nR $author/reverse$ $author/first$ $author/last$ $author/rest$ $author/allbutlast$\nC [$long/chomp$]\nA $num/alpha$ $num/roman$ $for(author/pairs)$$it.key/roman$.$it.value$ $endfor$\n|$author/first/left 10 \"\" \"|\"$ $num/right 6 \"<\" \">\"$ $title/center 40 \"|\" \"|\"$\nW $wide$\nN $wide/nowrap$\n",
+   "expected": "x\nflag=true off=[false] num=5 m=true mb=two none= empty=[] dollar=$\nlist=Ann BCy D sep=Ann B, Cy D people=truetrue pn=\nif:NOTOFF M NUM\nmulti\nafter\n- Jo Jo t1 5\n---\n- Al Al  5\nafter for\n[true one two ]\n<A title here & there A title here & there>\nA title here & there A title here & there\n  para one is here\n\n  - item\n  - more\n\nz para one is here\n\n- item\n- more\n\n  para one is here\n\n- item\n- more\n\n t\nP truetrue a=one;b=two;\nU A TITLE HERE & THERE a title here & there 20 2 2\nR Cy DAnn B Ann B Cy D Cy D Ann B\nC [para one is here\n\n- item\n- more]\nA e v i.Ann B ii.Cy D \n|Ann B     | <     5> |          A title here & there          |\nW one two three four five six seven eight nine ten eleven twelve\nthirteen fourteen fifteen sixteen\nN one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen\n"
+  },
+  {
+   "document": "m",
+   "template": "1 $title$  $^$$wide$ (more)\n           second line $num$\n             deeper\nback\n$for(author)$\n  $author$  $^$${ wide } !\n     $long$\n$endfor$\n$~$ a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v\nw x y$~$\n   $wide$\n   xx $wide$\nend\n",
+   "expected": "1 A title here & there  one two three four five six seven eight nine ten\n                        eleven twelve thirteen fourteen fifteen\n                        sixteen (more)\n                        second line 5\n                          deeper\nback\n  Ann B  one two three four five six seven eight nine ten eleven twelve\n         thirteen fourteen fifteen sixteen !\n         para one is here\n\n         - item\n         - more\n  Cy D  one two three four five six seven eight nine ten eleven twelve\n        thirteen fourteen fifteen sixteen !\n        para one is here\n\n        - item\n        - more\na b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j\nk l m n o p q r s t u v w x y\n   one two three four five six seven eight nine ten eleven twelve\n   thirteen fourteen fifteen sixteen\n   xx one two three four five six seven eight nine ten eleven twelve\nthirteen fourteen fifteen sixteen\nend\n"
+  },
+  {
+   "document": "m2",
+   "template": "$if(fl)$1$endif$ $if(em)$2$endif$ $if(mix)$3$endif$ $if(em2)$4$endif$ $if(el)$5$endif$ $nl$ $nl[;]$ $for(nl)$<$it$>$endfor$ $for(em2)$E2$endfor$ $for(em)$E$sep$|$endfor$\n$n27/alpha$ $n52/alpha$ $n0/alpha$ $neg/alpha$ $n0/roman$ $big/roman$ $neg/roman$ $r/roman$ $u/length$ $u/uppercase$ $u/reverse$ $em[,]$ $mix[,]$ $fl[,]$\n$nl/length$ $nl/uppercase$ $nl/reverse[,]$ $em2/pairs$ $mix/left 5 \"\" \"|\"$ $fl/left 5 \"\" \"|\"$ $em2/length$ $nl/pairs/first/left 4$ $nl/first$ $nl/rest$ $nl/last/first$ $fl/length$ $mix/alpha$\n$u/left 6$| $u/right 8 \"[\" \"]\"$ $u/center 6 \"[\" \"]\"$ $u/center 7 \"[\" \"]\"$ $u/left 2 \"[\" \"]\"$\n",
+   "expected": "  3 4  abc ab;c <ab><c> E2 E|E\na z 0 -4  4999 -4 1.5 3 É中B b中é , false,x false,false\n2 ABC c,ab  falsex falsefalse 0 true ab c c 2 falsex\né中b| [    é中b] [ é中b ] [ é中b  ] [é ]\n                                    [中]\n                                    [b ]\n"
+  },
+  {
+   "document": "m",
+   "template": "  $num$ abc $^$X\n     Y\nZ\n",
+   "expected": "  5 abc X\n     Y\nZ\n"
+  },
+  {
+   "document": "m",
+   "template": "$for(num)$\n  $num$ abc $^$X\n     Y\n$endfor$\nZ\n",
+   "expected": "  5 abc X\n        Y\nZ\n"
+  },
+  {
+   "document": "m",
+   "template": "$if(num)$\n  $num$ abc $^$X\n     Y\n$endif$\nZ\n",
+   "expected": "  5 abc X\n        Y\nZ\n"
+  },
+  {
+   "document": "m",
+   "template": "$if(num)$  $num$ abc $^$X\n     Y\n       W\n$endif$ Z\n Q\n",
+   "expected": "  5 abc X\n        Y\n        W\n Z\n Q\n"
+  },
+  {
+   "document": "m",
+   "template": "$if(num)$  $num$ abc $^$X\n     Y\nZ\n$endif$ Z\n",
+   "expected": "  5 abc X\n        Y\n        Z\n Z\n"
+  },
+  {
+   "document": "m",
+   "template": "$if(num)$\n  $num$ abc $^$X\nY\n$endif$\nZ\n",
+   "expected": "  5 abc X\n        Y\nZ\n"
+  },
+  {
+   "document": "m",
+   "template": "  $num$ abc $^$X\n            $num$\n              Y\n             Z\n           W\n             V\n",
+   "expected": "  5 abc X\n        5\n          Y\n         Z\n           W\n             V\n"
+  },
+  {
+   "document": "m",
+   "template": "  $num$ abc $^$X $if(num)$ x\n    y$endif$ z\n  w\n",
+   "expected": "  5 abc X  x\n        y z\n  w\n"
+  },
+  {
+   "document": "m",
+   "template": "x $num$ $^$X\n\n         Y\n\n         Z\n\n  W\n",
+   "expected": "x 5 X\n\n     Y\n\n     Z\n\n  W\n"
+  },
+  {
+   "document": "m",
+   "template": "x $num$ $^$X\n         \n         Y\nz\n",
+   "expected": "x 5 X\n     \n     Y\nz\n"
+  },
+  {
+   "document": "m",
+   "template": "x $^$${ nn() }\nz\n",
+   "expected": "x aa 1\n       2\n    3\n  4\nz\n"
+  },
+  {
+   "document": "m",
+   "template": "x $^$${ ln() }\n    ${ ln() }\nz\n",
+   "expected": "x   para one is here\n\n      - item\n      - more\n\n  5\n      para one is here\n\n        - item\n        - more\n\n    5\nz\n"
+  },
+  {
+   "document": "m",
+   "template": "x $^$a\n$if(num)$\n     b\n$endif$\n    c\nd\n",
+   "expected": "x a\n     b\n    c\nd\n"
+  },
+  {
+   "document": "m",
+   "template": "x $^$a\n    $if(num)$\n    b\n    $endif$\n    c\nd\n",
+   "expected": "x a\n      b\n      c\nd\n"
+  },
+  {
+   "document": "m",
+   "template": "$if(num)$x $^$a $if(num)$\n     b\n$endif$\n    c$endif$\nd\n",
+   "expected": "x a b\n  c\nd\n"
+  },
+  {
+   "document": "m",
+   "template": "$if(num)$\n$if(num)$\n     b\n$endif$\n  $num$$endif$\n   $num$   \n   $long$   \n $if(num)$ $long$\n $endif$\n$if(num)$$long$$endif$\n$if(num)$   $long$$endif$\nd\n",
+   "expected": "     b\n  5   5   \n   para one is here\n\n- item\n- more\n\n   \n  para one is here\n\n- item\n- more\n\n \npara one is here\n\n- item\n- more\n\n   para one is here\n\n- item\n- more\n\nd\n"
+  },
+  {
+   "document": "m",
+   "template": "$^$a\n  b\nc\n",
+   "expected": "a\n  b\nc\n"
+  },
+  {
+   "document": "m",
+   "template": "$for(author/pairs)$$author.key$ $it.key$ $key$ $endfor$ $for(people)$$for(it.name)$<$it$>$endfor$$endfor$\n$for(people)$$if(it.tel)$T$endif$$if(people.tel)$U$endif$$if(tel)$V$endif$$for(it)$$it.name$ $name$$endfor$$endfor$\n",
+   "expected": "1 1  2 2   <Jo><Al>\nTUJo Al \n"
+  },
+  {
+   "document": "m",
+   "template": "$for(m)$$for(m.b)$$m.b$ $it$$endfor$$endfor$ $for(people)$$for(author)$$people.name$/$it$ $endfor$$endfor$\n",
+   "expected": "two two Jo/Ann B Jo/Cy D Al/Ann B Al/Cy D \n"
+  },
+  {
+   "document": "m",
+   "template": "\\$num$ a$$b \\$$ $$num$$\n",
+   "expected": "\\5 a$b \\$ $num$\n"
+  },
+  {
+   "document": "m",
+   "template": "$~$aa bb  cc\n    dd $wide$\nee$~$\n  ff $~$ $if(num)$ gg\nhh$endif$ ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz aa bb cc dd ee ff gg hh ii$~$\n\n",
+   "expected": "aa bb cc dd one two three four five six seven eight nine ten eleven\ntwelve thirteen fourteen fifteen sixteen ee\n  ff  gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz aa bb\ncc dd ee ff gg hh ii\n"
+  }
+ ]
+}

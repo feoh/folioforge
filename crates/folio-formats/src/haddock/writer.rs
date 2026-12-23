@@ -2,11 +2,11 @@
 
 use crate::layout::blocks::{
     ends_in_line, escape_uri, is_tight_list, is_uri, list_markers, soft_break, stringify,
-    wrap_columns,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::writer::WrapMode;
 use folio_core::model::{
     Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
@@ -28,15 +28,10 @@ impl Writer for HaddockWriter {
             options,
             notes: Vec::new(),
         };
+        let variables = template::begin(document, options, &mut state)?;
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();
-        let mut body = vsep([body, notes]).render(wrap_columns(options));
-        body.truncate(body.trim_end_matches('\n').len());
-        let mut output = options
-            .template
-            .render(document, &body, "haddock", options.standalone, escape)
-            .map_err(|error| FormatError::new("haddock", error.to_string()))?;
-        output.push('\n');
+        let output = template::finish("haddock", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("haddock", format!("failed writing output: {error}")))
     }
@@ -46,6 +41,7 @@ struct State<'a> {
     options: &'a FormatOptions,
     notes: Vec<Vec<Block>>,
 }
+template::fragment_writer!(State<'_>);
 
 impl State<'_> {
     /// Notes are gathered in a numbered list under an anchor.

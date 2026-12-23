@@ -1,7 +1,9 @@
 //! Native Typst readers and writers for the modeled document tree.
 pub(crate) mod reader;
 
+use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::tex_layout::{Doc, concat, join, stack};
 use crate::texmath::typst::string;
 use crate::writer::WrapMode;
@@ -22,29 +24,23 @@ impl Writer for TypstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let has_template = options.template != crate::template::TemplateOptions::default();
-        if options.standalone && !has_template {
-            return Err(FormatError::new(
-                "typst",
-                "standalone output is unsupported without a template",
-            ));
-        }
-        let writer = Renderer { wrap: options.wrap };
-        let width = (options.wrap == WrapMode::Auto).then_some(options.columns);
-        let mut output = writer.blocks(&document.blocks).render(width);
-        output.truncate(output.trim_end_matches('\n').len());
-        if has_template {
-            output = options
-                .template
-                .render(document, &output, "typst", options.standalone, |text| {
-                    escape(text, Position::Inside)
-                })
-                .map_err(|error| FormatError::new("typst", error.to_string()))?;
-            output.truncate(output.trim_end_matches('\n').len());
-        }
-        output.push('\n');
+        let mut writer = Renderer { wrap: options.wrap };
+        let variables = template::begin(document, options, &mut writer)?;
+        let body = writer
+            .blocks(&document.blocks)
+            .render(wrap_columns(options));
+        let output = template::finish_text("typst", options, variables, &body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
+    }
+}
+
+impl template::FragmentWriter for Renderer {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines, Position::Inside).into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::blocks(self, blocks).into())
     }
 }
 

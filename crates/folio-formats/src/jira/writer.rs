@@ -4,7 +4,9 @@
 //! Whether a character needs escaping, and whether a style needs the `{_}`
 //! form, depends on the neighbouring tokens and is decided when printing.
 
+use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::texmath::tex_to_inlines;
 use crate::wiki::grid::{has_head, unspanned_body, unspanned_head};
 use crate::wiki::stringify;
@@ -30,6 +32,7 @@ impl Writer for JiraWriter {
             notes: Vec::new(),
             unconverted_math: Vec::new(),
         };
+        let variables = template::begin(document, options, &mut converter)?;
         let blocks = converter.blocks(&document.blocks);
         for (formula, reason) in std::mem::take(&mut converter.unconverted_math) {
             context.warn(
@@ -43,7 +46,9 @@ impl Writer for JiraWriter {
             output.push_str(&format!("\n\n\\[{}] ", index + 1));
             output.push_str(&print_blocks(note, "", false));
         }
-        if !converter.notes.is_empty() || !output.ends_with('\n') {
+        if let Some(variables) = variables {
+            output = template::finish_text("jira", options, Some(variables), &output)?;
+        } else if !converter.notes.is_empty() || !output.ends_with('\n') {
             output.push('\n');
         }
         sink.write_main(output.as_bytes())
@@ -77,6 +82,19 @@ enum Token {
     Special(char),
     Styled(char, Vec<Token>),
     Markup(String),
+}
+
+impl template::FragmentWriter for Converter {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let blocks = Converter::blocks(self, &[Block::Plain(inlines.to_vec())]);
+        Ok(text(
+            print_blocks(&blocks, "", false).trim_end_matches('\n'),
+        ))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let blocks = Converter::blocks(self, blocks);
+        Ok(text(&print_blocks(&blocks, "", false)))
+    }
 }
 
 struct Converter {

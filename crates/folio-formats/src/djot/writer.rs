@@ -3,10 +3,11 @@
 use super::reader::identifier;
 use crate::layout::blocks::{
     all_rows, breaks_lines, children_mut, edit_inline_lists, full_rows, is_tight_list,
-    list_markers, soft_break, stays_in_section, stringify, wrap_columns,
+    list_markers, soft_break, stays_in_section, stringify,
 };
 use crate::layout::{Doc, blankline, cat, cr, hang, prefixed, space, text, vcat, vsep, width};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Document, Inline, MathType, QuoteType, Row, Table,
     Target,
@@ -31,6 +32,7 @@ impl Writer for DjotWriter {
             open_marks: Vec::new(),
             outermost: true,
         };
+        let variables = template::begin(document, options, &mut state)?;
         let body = state.blocks(&document.blocks);
         state.outermost = false;
         let mut notes = Vec::new();
@@ -43,10 +45,8 @@ impl Writer for DjotWriter {
                 hang(4, format!("{marker} "), contents)
             });
         }
-        let notes = vsep(notes);
-        let mut output = vsep([body, notes]).render(wrap_columns(options));
-        output.truncate(output.trim_end_matches('\n').len());
-        output.push('\n');
+        let body = vsep([body, vsep(notes)]);
+        let output = template::finish("djot", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("djot", format!("failed writing output: {error}")))
     }
@@ -61,6 +61,7 @@ struct State<'a> {
     /// Only divs surround the current block.
     outermost: bool,
 }
+template::fragment_writer!(State<'_>);
 
 fn class_attr(class: &str) -> Attr {
     Attr {

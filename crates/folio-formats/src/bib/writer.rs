@@ -7,7 +7,9 @@ use crate::csl::item::{Date, Item, Name, Variable, items};
 use crate::csl::text_inlines;
 use crate::latex::engine::Engine;
 use crate::layout::blocks::{stringify, wrap_columns};
+use crate::layout::text;
 use crate::registry::{ArtifactSink, ExtensionOverride, FormatError, FormatOptions, Writer};
+use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat};
 use crate::writer::WrapMode;
 use folio_core::model::{Document, Inline};
@@ -129,6 +131,10 @@ fn write_bibliography(
             });
         }
         output.push_str("}\n");
+    }
+    if template::is_wanted(options) {
+        let variables = template::with_user_variables(TemplateContext::new(), options)?;
+        output = template::fill(profile.name(), options, variables, text(&output))?;
     }
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new("bib", format!("failed writing output: {error}")))

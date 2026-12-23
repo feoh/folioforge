@@ -250,7 +250,6 @@ impl FormatOptions {
     /// Pandoc does, and name the first one that Pandoc honors for this writer
     /// but Folioforge does not implement yet.
     pub fn project_section_options(&mut self, writer: &str) -> Result<(), &'static str> {
-        let standalone = self.standalone;
         let html = matches!(writer, "html" | "html4" | "html5" | "chunkedhtml" | "json");
         let epub = matches!(writer, "epub" | "epub2" | "epub3");
         let slides = matches!(
@@ -258,6 +257,9 @@ impl FormatOptions {
             "dzslides" | "revealjs" | "s5" | "slideous" | "slidy"
         );
         let docx = writer == "docx";
+        // Templates can use these settings in any format.
+        let template =
+            crate::template::is_wanted(self) && !matches!(writer, "odt" | "fodt" | "opendocument");
         let jats = writer.starts_with("jats");
         let beamer = writer == "beamer";
         let latex = writer == "latex";
@@ -273,15 +275,12 @@ impl FormatOptions {
             return Err("section and list-of-figures/tables options");
         }
         if self.number_sections {
-            if standalone && matches!(writer, "beamer" | "context" | "typst") {
-                return Err("--number-sections/--number-offset");
-            }
             self.number_sections = html
+                || template
                 || slides
                 || epub
                 || jats
-                || matches!(writer, "ansi" | "ms" | "docx")
-                || (standalone && matches!(writer, "latex" | "rst"));
+                || matches!(writer, "ansi" | "ms" | "docx");
         }
         if !self.number_sections {
             self.number_offset.clear();
@@ -301,10 +300,7 @@ impl FormatOptions {
             self.incremental = None;
         }
         if self.list_of_figures || self.list_of_tables {
-            if standalone && writer == "context" {
-                return Err("--list-of-figures/--list-of-tables");
-            }
-            if !(docx || (standalone && (latex || beamer))) {
+            if !(docx || template) {
                 self.list_of_figures = false;
                 self.list_of_tables = false;
             }

@@ -1,9 +1,0 @@
-\setupinteraction[state=start]
-\setuppagenumbering[location={footer,middle}]
-\defineitemgroup[enumerate]
-\setupenumerate[each][fit][itemalign=left,distance=.5em]
-\setuphead[chapter,section,subsection,subsubsection,subsubsubsection,subsubsubsubsection][number=no]
-\starttext
-$if(title)$\title{$title$}\stop
-$endif$$body$
-\stoptext

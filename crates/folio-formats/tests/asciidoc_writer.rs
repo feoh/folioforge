@@ -1472,9 +1472,11 @@ fn typed_writers_apply_custom_templates_variables_and_includes() {
     let document = json::decode(CUSTOM_TEMPLATE_PROBE).expect("valid custom-template probe");
     let fixture_dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compat/asciidoc/writer");
+    let mut variables = folio_formats::template::TemplateContext::new();
+    variables.append("series", "Field Guide");
     let template = folio_formats::template::TemplateOptions {
         template: Some(fixture_dir.join("custom-asciidoc.template")),
-        variables: vec![("series".to_owned(), "Field Guide".to_owned())],
+        variables,
         before_body: vec![fixture_dir.join("custom-before.asciidoc")],
         after_body: vec![fixture_dir.join("custom-after.asciidoc")],
         ..Default::default()

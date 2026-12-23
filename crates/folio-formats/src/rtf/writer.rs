@@ -7,13 +7,15 @@ use super::FORMAT;
 use crate::html::without_links_and_notes;
 use crate::image_size::{ImageSize, Length};
 use crate::layout::blocks::list_markers;
+use crate::layout::{Doc, text};
 use crate::passes::{build_section_outline, outline_to_toc};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::expand_spans;
+use crate::template;
 use crate::wiki::blocks_to_inlines;
 use folio_core::model::{
     Alignment, Attr, Block, DiagnosticCode, Document, Inline, ListAttributes, ListNumberDelimiter,
-    ListNumberStyle, MathType, MetaValue, QuoteType, Row, Table, Target,
+    ListNumberStyle, MathType, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::fmt::Write as _;
@@ -41,38 +43,31 @@ impl Writer for RtfWriter {
             unnumbered: false,
         };
         let place = Place::default();
+        let mut variables = template::begin(document, options, &mut renderer)?;
         let mut body = renderer.blocks(&document.blocks, place);
-        let template = &options.template;
-        let mut output = if template.template.is_some()
-            || !template.before_body.is_empty()
-            || !template.after_body.is_empty()
-        {
-            template
-                .render(document, &body, FORMAT, options.standalone, escape)
-                .map_err(|error| FormatError::new(FORMAT, error.to_string()))?
-        } else if options.standalone {
-            if !body.ends_with('\n') {
-                body.push('\n');
-            }
-            let list_tables = list_tables(&renderer.lists);
-            renderer.unnumbered = true;
-            let title = renderer.title_block(document);
-            let contents = if options.table_of_contents {
-                renderer.table_of_contents(document, options.toc_depth)
-            } else {
-                String::new()
-            };
-            format!(
-                "{{\\rtf1\\ansi\\deff0{{\\fonttbl{{\\f0 \\fswiss Helvetica;}}{{\\f1 \\fmodern Courier;}}}}\n\
-                 {{\\colortbl;\\red255\\green0\\blue0;\\red0\\green0\\blue255;}}\n\
-                 {list_tables}\\widowctrl\\hyphauto\n\n{title}{contents}{body}}}"
-            )
-        } else {
-            body
-        };
-        if !output.ends_with('\n') {
-            output.push('\n');
+        if !body.ends_with('\n') {
+            body.push('\n');
         }
+        if let Some(variables) = &mut variables {
+            let list_tables = list_tables(&renderer.lists);
+            variables.define("listtable", list_tables);
+            renderer.unnumbered = true;
+            if ["title", "author", "date"]
+                .iter()
+                .any(|name| variables.is_set(name))
+            {
+                variables.define("spacer", true);
+            }
+            if options.table_of_contents {
+                let contents = renderer.table_of_contents(document, options.toc_depth);
+                variables.define("table-of-contents", contents);
+                variables.define("toc", true);
+            }
+        }
+        let output = match variables {
+            Some(variables) => template::finish_text(FORMAT, options, Some(variables), &body)?,
+            None => body,
+        };
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new(FORMAT, format!("failed writing output: {error}")))
     }
@@ -108,6 +103,16 @@ struct NumberedList {
     depth: usize,
     /// `None` for bullets.
     attributes: Option<ListAttributes>,
+}
+
+impl template::FragmentWriter for Renderer<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(text(&Renderer::inlines(self, inlines)))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let source = Renderer::blocks(self, blocks, Place::default());
+        Ok(text(&source.replace("\\fs24", "\\fs12")))
+    }
 }
 
 struct Renderer<'a> {
@@ -455,46 +460,6 @@ impl Renderer<'_> {
         }
     }
 
-    /// The title, authors and date of a standalone document.
-    fn title_block(&mut self, document: &Document) -> String {
-        let mut output = String::new();
-        let field = |name: &str| {
-            let value = document.metadata.get(name);
-            value.filter(|value| **value != MetaValue::Bool(false))
-        };
-        if let Some(title) = field("title") {
-            let _ = writeln!(
-                output,
-                "{{\\pard \\qc \\f0 \\sa180 \\li0 \\fi0 \\b \\fs36 {}\\par}}",
-                self.meta_text(title)
-            );
-        }
-        let authors = match field("author") {
-            Some(MetaValue::List(authors)) => authors.iter().collect(),
-            author => Vec::from_iter(author),
-        };
-        for line in authors.into_iter().chain(field("date")) {
-            let _ = writeln!(
-                output,
-                "{{\\pard \\qc \\f0 \\sa180 \\li0 \\fi0  {}\\par}}",
-                self.meta_text(line)
-            );
-        }
-        let has_text = ["title", "author", "date"]
-            .into_iter()
-            .any(|name| match field(name) {
-                Some(MetaValue::List(authors)) if name == "author" => {
-                    authors.iter().any(is_line_of_text)
-                }
-                Some(value) => is_line_of_text(value),
-                None => false,
-            });
-        if has_text {
-            output.push_str("{\\pard \\ql \\f0 \\sa180 \\li0 \\fi0 \\par}\n");
-        }
-        output
-    }
-
     fn table_of_contents(&mut self, document: &Document, depth: usize) -> String {
         let mut entries = build_section_outline(document, false);
         entries.retain(|entry| usize::try_from(entry.level).is_ok_and(|level| level <= depth));
@@ -504,34 +469,6 @@ impl Renderer<'_> {
         outline_to_toc(&entries)
             .map(|contents| self.block(&contents, Place::default()))
             .unwrap_or_default()
-    }
-
-    fn meta_text(&mut self, value: &MetaValue) -> String {
-        match value {
-            MetaValue::String(text) => escape(text),
-            MetaValue::Inlines(inlines) => self.inlines(inlines),
-            MetaValue::Blocks(blocks) => {
-                let text = self.blocks(blocks, Place::default());
-                let text = text.replace("\\fs24", "\\fs12");
-                text.trim_end_matches('\n').to_owned()
-            }
-            MetaValue::List(values) => values.iter().map(|value| self.meta_text(value)).collect(),
-            MetaValue::Bool(true) | MetaValue::Map(_) => "true".to_owned(),
-            MetaValue::Bool(false) => String::new(),
-        }
-    }
-}
-
-/// Whether a metadata value is text that fits on one line.
-fn is_line_of_text(value: &MetaValue) -> bool {
-    match value {
-        MetaValue::String(text) => !text.is_empty(),
-        MetaValue::Inlines(inlines) => !inlines.is_empty(),
-        MetaValue::Blocks(blocks) => matches!(
-            blocks.as_slice(),
-            [Block::Plain(inlines) | Block::Para(inlines)] if !inlines.is_empty()
-        ),
-        _ => false,
     }
 }
 

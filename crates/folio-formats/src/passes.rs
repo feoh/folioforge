@@ -21,6 +21,8 @@ pub struct SectionEntry {
     pub title: Vec<Inline>,
     /// Whether the heading carries the `unnumbered` class.
     pub unnumbered: bool,
+    /// Whether the heading carries the `unlisted` class.
+    pub unlisted: bool,
     /// Number components are present only when requested and within the
     /// bounded section-depth budget.
     pub number: Option<Vec<i64>>,
@@ -372,6 +374,7 @@ fn collect_outline(blocks: &[Block], entries: &mut Vec<SectionEntry>) {
                 identifier: attr.identifier.clone(),
                 title: title.clone(),
                 unnumbered: attr.classes.iter().any(|class| class == "unnumbered"),
+                unlisted: attr.classes.iter().any(|class| class == "unlisted"),
                 number: None,
             }),
             Block::Div(_, children) => collect_outline(children, entries),

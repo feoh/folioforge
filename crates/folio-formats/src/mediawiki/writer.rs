@@ -4,7 +4,9 @@
 //! an item that does not is written with HTML tags, together with everything
 //! nested in it.
 
+use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::wiki::grid::{SectionGrid, column_alignment};
 use crate::wiki::html::{add_style, attributes, escape};
 use crate::wiki::languages::highlighted_language;
@@ -30,17 +32,16 @@ impl Writer for MediaWikiWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut output = options
-            .template
-            .render(
-                document,
-                &render(&document.blocks, options.wrap == WrapMode::Preserve),
-                "mediawiki",
-                options.standalone && options.template.template.is_some(),
-                escape,
-            )
-            .map_err(|error| FormatError::new("mediawiki", error.to_string()))?;
-        if !output.ends_with('\n') {
+        let keep_line_ends = options.wrap == WrapMode::Preserve;
+        let mut renderer = Renderer {
+            keep_line_ends,
+            ..Renderer::default()
+        };
+        let variables = template::begin(document, options, &mut renderer)?;
+        let mut output = render(&document.blocks, keep_line_ends);
+        if let Some(variables) = variables {
+            output = template::fill("mediawiki", options, variables, text(&output))?;
+        } else if !output.ends_with('\n') {
             output.push('\n');
         }
         sink.write_main(output.as_bytes()).map_err(|error| {
@@ -60,6 +61,19 @@ fn render(blocks: &[Block], keep_line_ends: bool) -> String {
         renderer.out.text("<references />");
     }
     renderer.out.finish()
+}
+
+impl template::FragmentWriter for Renderer {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let outer = std::mem::take(&mut self.out);
+        Renderer::inlines(self, inlines);
+        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let outer = std::mem::take(&mut self.out);
+        Renderer::blocks(self, blocks);
+        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
+    }
 }
 
 #[derive(Default)]

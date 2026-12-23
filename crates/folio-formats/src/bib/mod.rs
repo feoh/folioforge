@@ -23,6 +23,15 @@ enum Profile {
     Biblatex,
 }
 
+impl Profile {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Bibtex => "bibtex",
+            Self::Biblatex => "biblatex",
+        }
+    }
+}
+
 /// A person in plain text, as `First von Last`, `von Last, First` or
 /// `von Last, Jr, First`.
 pub(crate) fn person_name(text: &str) -> MetaValue {

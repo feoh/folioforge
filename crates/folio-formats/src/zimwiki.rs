@@ -1,6 +1,8 @@
 //! Writer for Zim desktop wiki syntax.
 
+use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::wiki::grid::{column_alignment, has_head, pad_columns, unspanned_body, unspanned_head};
 use crate::wiki::{
     blocks_to_inlines, curly_quotes, image_query, is_autolink, page_target, stringify,
@@ -24,14 +26,19 @@ impl Writer for ZimWikiWriter {
             keep_line_ends: options.wrap == WrapMode::Preserve,
             ..Renderer::default()
         };
+        let variables = template::begin(document, options, &mut renderer)?;
         let mut output = renderer.blocks(&document.blocks);
-        if !output.ends_with('\n') {
+        if let Some(variables) = variables {
+            output = template::fill("zimwiki", options, variables, text(&output))?;
+        } else if !output.ends_with('\n') {
             output.push('\n');
         }
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("zimwiki", format!("failed writing output: {error}")))
     }
 }
+
+template::fragment_writer!(Renderer, text);
 
 #[derive(Default)]
 struct Renderer {

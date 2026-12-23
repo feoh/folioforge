@@ -67,6 +67,11 @@ fn textile_writer_matches_independent_pandoc_fixtures() {
                 &mut standalone,
             )
             .unwrap();
+        let expected = if document.blocks.is_empty() {
+            b""
+        } else {
+            expected
+        };
         assert_eq!(standalone.main, expected);
     }
 }

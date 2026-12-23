@@ -5,14 +5,16 @@
 //! turns into complete style settings wherever the visible style changes.
 
 use crate::highlight::{Token, TokenKind};
+use crate::layout::blocks::wrap_columns;
 use crate::layout::width as text_width;
 use crate::plain::{quotation_marks, subscript, superscript};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
+use crate::template;
 use crate::tex_layout::{Doc, join, stack};
 use crate::writer::{OrderedListCounter, WrapMode, sanitize_terminal_text};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
-    MathType, Row, Table,
+    MathType, MetaValue, Row, Table,
 };
 
 const RESET: &str = "\x1b[0m";
@@ -46,6 +48,11 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         in_cell: false,
         error: None,
     };
+    let mut variables = template::begin(document, options, &mut renderer)?;
+    if let Some(variables) = &mut variables {
+        let title_block = renderer.title_block(document);
+        variables.define("titleblock", title_block);
+    }
     let mut body = renderer.blocks(&document.blocks);
     let note_section = renderer.note_section();
     if !note_section.is_empty() {
@@ -55,10 +62,14 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         return Err(error);
     }
     let ends_line = body.ends_line();
-    let columns = (options.wrap == WrapMode::Auto).then_some(options.columns);
-    let mut marked = body.render_with(columns, PREFIX_START, PREFIX_END);
+    let mut marked = body.render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
     let text_end = marked.trim_end_matches('\n').len();
     marked.truncate(text_end);
+    if let Some(variables) = variables {
+        marked = template::fill("ansi", options, variables, crate::layout::text(&marked))?;
+        let output = apply(&marked, &renderer.changes);
+        return Ok(format!("{output}{RESET}{LINK_END}"));
+    }
     if ends_line {
         marked.push('\n');
     }
@@ -73,6 +84,18 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     }
     output.push('\n');
     Ok(output)
+}
+
+/// Metadata laid out with its style markers still in place.
+impl template::FragmentWriter for Renderer<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines).into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        let body = Renderer::blocks(self, blocks);
+        let marked = body.render_with(wrap_columns(self.options), PREFIX_START, PREFIX_END);
+        Ok(crate::layout::text(&marked))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -342,6 +365,58 @@ struct Renderer<'a> {
 }
 
 impl Renderer<'_> {
+    /// The title, subtitle, authors and date, centered above a rule.
+    fn title_block(&mut self, document: &Document) -> crate::layout::Doc {
+        let mut field = |name: &str| match document.metadata.get(name) {
+            Some(MetaValue::List(values)) => {
+                let lines = values.iter().map(|value| self.meta_text(value));
+                stack(lines.collect::<Vec<_>>())
+            }
+            Some(value) => self.meta_text(value),
+            None => Doc::empty(),
+        };
+        let (title, subtitle) = (field("title"), field("subtitle"));
+        let (authors, date) = (field("author"), field("date"));
+        let title = if title.is_empty() {
+            title
+        } else {
+            self.styled(Change::Bold, title)
+        };
+        let date = if date.is_empty() {
+            date
+        } else {
+            self.styled(Change::Italic, date)
+        };
+        let columns = self.options.columns;
+        let mut lines = Vec::new();
+        for part in [title.above(subtitle), authors, date] {
+            if part.is_empty() {
+                continue;
+            }
+            let marked = part.render_with(Some(columns), PREFIX_START, PREFIX_END);
+            lines.extend(marked.trim_end_matches('\n').split('\n').map(str::to_owned));
+            lines.push(String::new());
+        }
+        if lines.is_empty() {
+            return crate::layout::Doc::default();
+        }
+        lines.push("─".repeat(RULE_WIDTH));
+        for line in &mut lines {
+            let margin = columns.saturating_sub(marked_line(line).offset()) / 2;
+            line.insert_str(0, &" ".repeat(margin));
+        }
+        crate::layout::text(&lines.join("\n"))
+    }
+
+    fn meta_text(&mut self, value: &MetaValue) -> Doc {
+        match value {
+            MetaValue::String(text) => self.inlines(&template::words(text)),
+            MetaValue::Inlines(inlines) => self.inlines(inlines),
+            MetaValue::Blocks(blocks) => self.blocks(blocks),
+            MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => Doc::empty(),
+        }
+    }
+
     fn styled(&mut self, change: Change, content: Doc) -> Doc {
         let number = u32::try_from(self.changes.len())
             .ok()
