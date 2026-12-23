@@ -1,13 +1,21 @@
 //! The `cs:names` element.
 
 use super::evaluate::{Evaluator, Mode};
-use super::item::Name;
+use super::item::{Item, Name, Variable};
 use super::output::{Node, Tag};
 use super::style::{
     And, DemoteParticle, Element, Format, Kind, NameForm, NameOptions, Names, Position, Precedes,
     SortOrder, TermForm,
 };
+use std::collections::HashMap;
 use std::rc::Rc;
+
+/// Budget units for a names element with output, apart from the names in it.
+const NAMES: u64 = 4000;
+/// Budget units for a name that is looked at but not shown.
+const LISTED: u64 = 16;
+/// Budget units for a name that is shown, apart from its text.
+const SHOWN: u64 = 1500;
 
 /// How much of a given name disambiguation adds to a short name.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -16,31 +24,78 @@ pub(super) enum GivenLevel {
     Full,
 }
 
+/// Who a name belongs to. The same name has the same number everywhere.
+#[derive(Debug)]
+pub(super) struct Identity {
+    pub(super) id: usize,
+    /// The same for all names with the same short form.
+    pub(super) short: usize,
+    pub(super) given: Option<String>,
+    /// Bytes in all parts of the name.
+    text: usize,
+}
+
+/// The people that the references of a document name.
+#[derive(Default)]
+pub(super) struct Identities {
+    known: HashMap<String, Rc<Identity>>,
+    short: HashMap<String, usize>,
+}
+
+impl Identities {
+    /// The people in each variable of an item.
+    pub(super) fn of(&mut self, item: &Item) -> HashMap<String, Vec<Rc<Identity>>> {
+        let mut identities = HashMap::new();
+        for (variable, value) in &item.variables {
+            if let Variable::Names(names) = value {
+                let people = names.iter().map(|name| self.identity(name)).collect();
+                identities.insert(variable.clone(), people);
+            }
+        }
+        identities
+    }
+
+    fn identity(&mut self, name: &Name) -> Rc<Identity> {
+        let key = name_key(name);
+        if let Some(known) = self.known.get(&key) {
+            return Rc::clone(known);
+        }
+        let count = self.short.len();
+        let identity = Rc::new(Identity {
+            id: self.known.len(),
+            short: *self.short.entry(short_key(name)).or_insert(count),
+            given: name.given.clone(),
+            text: key.len(),
+        });
+        self.known.insert(key, Rc::clone(&identity));
+        identity
+    }
+}
+
 /// Someone a citation names, with the initials the name would show.
 #[derive(Clone, Debug)]
 pub(super) struct Person {
-    pub(super) name: Name,
+    pub(super) identity: Rc<Identity>,
     pub(super) initials: Option<String>,
     /// How often the citation named the same person before.
     pub(super) repeated: usize,
 }
 
 /// Text that tells two people apart.
-pub(super) fn name_key(name: &Name) -> String {
-    let part = |part: &Option<String>| part.clone().unwrap_or_default();
+fn name_key(name: &Name) -> String {
     [
-        part(&name.family),
-        part(&name.given),
-        part(&name.non_dropping_particle),
-        part(&name.dropping_particle),
-        part(&name.suffix),
-        part(&name.literal),
+        text(&name.family),
+        text(&name.given),
+        text(&name.non_dropping_particle),
+        text(&name.dropping_particle),
+        text(&name.suffix),
+        text(&name.literal),
     ]
     .join("\u{1}")
 }
 
 /// The part of a name that its short form shows.
-pub(super) fn short_key(name: &Name) -> String {
+fn short_key(name: &Name) -> String {
     match &name.literal {
         Some(literal) => literal.clone(),
         None => join(&[text(&name.non_dropping_particle), text(&name.family)]),
@@ -135,6 +190,13 @@ pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) 
     output.trim_end().to_owned()
 }
 
+/// The names of one variable.
+struct List<'a> {
+    variable: String,
+    names: &'a [Name],
+    people: &'a [Rc<Identity>],
+}
+
 fn merged(own: &Format, outer: &Format) -> Format {
     Format {
         italic: own.italic.or(outer.italic),
@@ -150,6 +212,10 @@ impl Evaluator<'_> {
     pub(super) fn names(&mut self, names: &Names, format: &Format) -> Node {
         // Names without instructions of their own take those of the element
         // that they substitute.
+        let inherited_text = self.inherited_names.as_ref().map_or(0, |names| names.text);
+        if !self.budget.copy(inherited_text) {
+            return Node::Empty;
+        }
         let inherited = self.inherited_names.clone().map(|inherited| {
             let (label, label_first) = match &names.label {
                 Some(label) => (Some(label.clone()), names.label_first),
@@ -167,6 +233,7 @@ impl Evaluator<'_> {
                 label,
                 label_first,
                 et_al: names.et_al.clone().or_else(|| inherited.et_al.clone()),
+                text: names.text + inherited.text,
                 ..base.clone()
             }
         });
@@ -177,45 +244,55 @@ impl Evaluator<'_> {
             options.sort_separator = Some(" ".to_owned());
             options.and = None;
         }
+        if !self.budget.copy(options.text()) {
+            return Node::Empty;
+        }
         let entry = self.entry;
-        let mut lists: Vec<(String, &[Name])> = Vec::new();
+        let mut lists: Vec<List<'_>> = Vec::new();
         for variable in &names.variables {
             let list = entry.item.names(variable).unwrap_or_default();
             let done = self.substituted.contains(variable);
             let filled = !list.is_empty() && !done;
             self.count(filled);
-            if filled {
-                lists.push((variable.clone(), list));
+            if filled && self.budget.spend_each(list.len(), LISTED) {
+                lists.push(List {
+                    variable: variable.clone(),
+                    names: list,
+                    people: entry.identities.get(variable).map_or(&[], Vec::as_slice),
+                });
             }
         }
         if self.substituting {
             self.substituted
-                .extend(lists.iter().map(|(variable, _)| variable.clone()));
+                .extend(lists.iter().map(|list| list.variable.clone()));
         }
         if lists.is_empty() {
             return self.substitute(names, format);
+        }
+        if !self.budget.spend(NAMES) {
+            return Node::Empty;
         }
         self.merge_editor_and_translator(&mut lists);
         let name_format = merged(&names.name_format, format);
         if options.form == Some(NameForm::Count) {
             let count: usize = lists
                 .iter()
-                .map(|(_, list)| self.visible(list.len(), &options).0)
+                .map(|list| self.visible(list.names.len(), &options).0)
                 .sum();
             return self
-                .styled(Node::text(&count.to_string()), format)
+                .styled(self.text(&count.to_string()), format)
                 .tagged(Tag::Names);
         }
         let mut nodes = Vec::new();
-        for (variable, list) in lists {
-            let mut parts = vec![self.name_list(names, &options, &name_format, list)];
+        for list in lists {
+            let mut parts = vec![self.name_list(names, &options, &name_format, &list)];
             if let Some(label) = names.label.as_ref().filter(|_| self.mode != Mode::Sort) {
-                let label = self.term_label(label, &variable, list.len() > 1);
+                let label = self.term_label(label, &list.variable, list.names.len() > 1);
                 let at = if names.label_first { 0 } else { 1 };
                 parts.insert(at, label);
             }
             let mut node = Node::Join(String::new(), parts);
-            let lowercase = list.iter().any(|name| {
+            let lowercase = list.names.iter().any(|name| {
                 let shown = name.literal.as_ref().or(name.family.as_ref());
                 shown.is_some_and(|shown| shown.chars().next().is_some_and(|c| !c.is_uppercase()))
             });
@@ -236,13 +313,13 @@ impl Evaluator<'_> {
     }
 
     /// The same people as editors and translators are named once.
-    fn merge_editor_and_translator(&self, lists: &mut Vec<(String, &[Name])>) {
-        let find = |wanted: &str| lists.iter().position(|(variable, _)| variable == wanted);
+    fn merge_editor_and_translator(&self, lists: &mut Vec<List<'_>>) {
+        let find = |wanted: &str| lists.iter().position(|list| list.variable == wanted);
         let (Some(editor), Some(translator)) = (find("editor"), find("translator")) else {
             return;
         };
-        let keys = |index: usize| lists[index].1.iter().map(name_key).collect::<Vec<_>>();
-        if keys(editor) != keys(translator) {
+        let ids = |index: usize| lists[index].people.iter().map(|person| person.id);
+        if !ids(editor).eq(ids(translator)) {
             return;
         }
         let Some(term) = ["editortranslator", "editor-translator"]
@@ -251,17 +328,16 @@ impl Evaluator<'_> {
         else {
             return;
         };
-        let people = lists[editor].1;
-        lists.retain(|(variable, _)| variable != "editor" && variable != "translator");
-        lists.insert(0, (term.to_owned(), people));
+        let merged = List {
+            variable: term.to_owned(),
+            ..lists[editor]
+        };
+        lists.retain(|list| list.variable != "editor" && list.variable != "translator");
+        lists.insert(0, merged);
     }
 
     fn substitute(&mut self, names: &Names, format: &Format) -> Node {
-        let outer_names = self.inherited_names.replace(Rc::new(Names {
-            variables: Vec::new(),
-            substitute: Vec::new(),
-            ..names.clone()
-        }));
+        let outer_names = self.inherited_names.replace(Rc::new(names.clone()));
         let was = std::mem::replace(&mut self.substituting, true);
         let node = self.first_filled(&names.substitute);
         self.substituting = was;
@@ -296,7 +372,7 @@ impl Evaluator<'_> {
             };
             if !node.is_empty() {
                 if let Kind::Macro(name) = &element.kind {
-                    self.substituted_macros.push(name.clone());
+                    self.substituted_macros.insert(name.clone());
                 }
                 return node;
             }
@@ -329,41 +405,57 @@ impl Evaluator<'_> {
         names: &Names,
         options: &NameOptions,
         format: &Format,
-        list: &[Name],
+        list: &List<'_>,
     ) -> Node {
+        let List {
+            names: list,
+            people,
+            ..
+        } = *list;
         let (shown, truncated) = self.visible(list.len(), options);
         self.truncated |= truncated;
+        let text = people[..shown].iter().map(|person| person.text);
+        let text = text.sum::<usize>() + shown * (names.text + options.text());
+        if !self.budget.copy(text) || !self.budget.hold(shown as u64 * SHOWN) {
+            return Node::Empty;
+        }
         let first = self.people.len();
-        for name in &list[..shown] {
+        // Only citations are compared with each other.
+        let compared = self.mode == Mode::Citation;
+        let mark = options.initialize_with.as_deref().filter(|_| compared);
+        for (name, identity) in list[..shown].iter().zip(people) {
             let given = name.given.as_deref().unwrap_or_default();
             let hyphen = self.style.initialize_with_hyphen;
-            let key = name_key(name);
-            let before = self.people.iter();
-            let repeated = before
-                .filter(|person| name_key(&person.name) == key)
-                .count();
+            let named = self.named.entry(identity.id).or_default();
             self.people.push(Person {
-                repeated,
-                name: name.clone(),
-                initials: options
-                    .initialize_with
-                    .as_deref()
-                    .map(|mark| initials(given, mark, hyphen, true)),
+                repeated: *named,
+                identity: Rc::clone(identity),
+                initials: mark.map(|mark| initials(given, mark, hyphen, true)),
             });
+            *named += 1;
         }
         let inverted = |index: usize| match options.sort_order {
             Some(SortOrder::All) => true,
             Some(SortOrder::First) => index == 0,
             None => false,
         };
+        let given_names = &self.entry.disambiguation.given;
+        let level =
+            |person: &Identity, repeated: usize| given_names.get(&(person.id, repeated)).copied();
         let rendered = list[..shown]
             .iter()
             .enumerate()
             .map(|(index, name)| {
                 (
-                    self.name(names, options, name, inverted(index), first + index)
-                        .formatted(format)
-                        .tagged(Tag::Name),
+                    self.name(
+                        names,
+                        options,
+                        name,
+                        inverted(index),
+                        level(&people[index], self.people[first + index].repeated),
+                    )
+                    .formatted(format, self.budget)
+                    .tagged(Tag::Name),
                     index,
                 )
             })
@@ -404,7 +496,7 @@ impl Evaluator<'_> {
                     }
                     None => delimiter.to_owned(),
                 };
-                parts.push(Node::text(&separator));
+                parts.push(self.text(&separator));
             }
             parts.push(name);
         }
@@ -415,7 +507,7 @@ impl Evaluator<'_> {
                 " "
             };
             let space = if before.ends_with(' ') { "" } else { " " };
-            let separator = Node::text(&format!("{before}{space}"));
+            let separator = self.text(&format!("{before}{space}"));
             if options.et_al_use_last == Some(true) {
                 parts.push(separator);
                 parts.push(Node::text("…"));
@@ -423,9 +515,15 @@ impl Evaluator<'_> {
                     parts.push(Node::text(" "));
                     let last = list.len() - 1;
                     parts.push(
-                        self.name(names, options, &list[last], inverted(last), usize::MAX)
-                            .formatted(format)
-                            .tagged(Tag::Name),
+                        self.name(
+                            names,
+                            options,
+                            &list[last],
+                            inverted(last),
+                            level(&people[last], 0),
+                        )
+                        .formatted(format, self.budget)
+                        .tagged(Tag::Name),
                     );
                 }
             } else {
@@ -440,7 +538,7 @@ impl Evaluator<'_> {
                 if !text.is_empty() {
                     parts.push(separator);
                 }
-                parts.push(self.styled(Node::text(text), &format));
+                parts.push(self.styled(self.text(text), &format));
             }
         }
         Node::Join(String::new(), parts)
@@ -452,7 +550,7 @@ impl Evaluator<'_> {
         options: &NameOptions,
         name: &Name,
         inverted: bool,
-        person: usize,
+        level: Option<GivenLevel>,
     ) -> Node {
         let family_format = names.family.clone().unwrap_or_default();
         let given_format = names.given.clone().unwrap_or_default();
@@ -461,20 +559,15 @@ impl Evaluator<'_> {
             suffix: String::new(),
             ..format.clone()
         };
-        let family_node = |value: &str| {
-            self.styled(
-                Node::Text(super::text_inlines(value)),
-                &bare(&family_format),
-            )
-        };
-        let given_node =
-            |value: &str| self.styled(Node::Text(super::text_inlines(value)), &bare(&given_format));
+        let family_node = |value: &str| self.styled(self.literal(value), &bare(&family_format));
+        let given_node = |value: &str| self.styled(self.literal(value), &bare(&given_format));
         let affixed = |node: Node, format: &Format| {
-            node.formatted(&Format {
+            let affixes = Format {
                 prefix: format.prefix.clone(),
                 suffix: format.suffix.clone(),
                 ..Format::default()
-            })
+            };
+            node.formatted(&affixes, self.budget)
         };
         if let Some(literal) = name
             .literal
@@ -483,9 +576,6 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        let repeated = self.people.get(person).map_or(0, |person| person.repeated);
-        let given_names = &self.entry.disambiguation.given;
-        let level = given_names.get(&(name_key(name), repeated)).copied();
         let short = options.form == Some(NameForm::Short) && level.is_none();
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
@@ -519,10 +609,7 @@ impl Evaluator<'_> {
             );
             if !suffix.is_empty() {
                 let separator = if name.comma_suffix { ", " } else { " " };
-                family = Node::Join(
-                    separator.into(),
-                    vec![family, Node::Text(super::text_inlines(suffix))],
-                );
+                family = Node::Join(separator.into(), vec![family, self.literal(suffix)]);
             }
             let family = affixed(family, &family_format);
             return spaced(vec![given, family], dropping);
@@ -547,7 +634,7 @@ impl Evaluator<'_> {
         let separator = options.sort_separator.as_deref().unwrap_or(", ");
         Node::Join(
             separator.to_owned(),
-            vec![family, given, Node::Text(super::text_inlines(suffix))],
+            vec![family, given, self.literal(suffix)],
         )
     }
 }

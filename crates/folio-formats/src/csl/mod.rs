@@ -6,6 +6,7 @@
 //! [`reader`].
 
 mod abbreviations;
+mod budget;
 pub mod citeproc;
 mod collation;
 pub(crate) mod date;

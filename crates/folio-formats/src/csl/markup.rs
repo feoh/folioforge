@@ -62,9 +62,10 @@ fn closer_index(closer: &str) -> usize {
         .expect("every construct closer is tabulated")
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Element {
-    Text(String),
+    /// The characters up to the next element.
+    Text,
     Wrapped {
         wrapper: Wrapper,
         content_start: usize,
@@ -74,6 +75,12 @@ enum Element {
 
 fn is_special(c: char) -> bool {
     matches!(c, '<' | '>' | '\'' | '"' | '’' | '‘' | '“' | '”')
+}
+
+/// Whether text can mean anything but itself. Without these characters,
+/// [`inlines`] only splits it at spaces and narrows some of them.
+pub(super) fn has_markup(text: &str) -> bool {
+    text.contains(is_special)
 }
 
 /// Haskell's `isAlphaNum`: letters and numbers.
@@ -89,8 +96,8 @@ fn is_quote_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r')
 }
 
-fn add_narrow_space(text: String) -> String {
-    if !text.contains(' ') {
+pub(super) fn add_narrow_space(text: String) -> String {
+    if !text.contains(' ') || !text.contains(['«', '»', '!', '?', ';']) {
         return text;
     }
     text.replace("« ", "«\u{202f}")
@@ -102,6 +109,9 @@ fn add_narrow_space(text: String) -> String {
 
 struct Parser<'a> {
     chars: &'a [char],
+    /// Where the run of letters and numbers, or of other characters without
+    /// a meaning, ends that starts at each position.
+    run_ends: Vec<usize>,
     /// Parsed element starting at each position and the position after it.
     elements: Vec<Option<(Element, usize)>>,
     /// For each closer, the first position on the element chain starting at
@@ -114,10 +124,21 @@ impl<'a> Parser<'a> {
         let len = chars.len();
         let mut parser = Self {
             chars,
+            run_ends: vec![len; len],
             elements: vec![None; len],
             closer_hits: vec![vec![None; len + 1]; CLOSERS.len()],
         };
         for position in (0..len).rev() {
+            let same = chars.get(position + 1).is_some_and(|next| {
+                !is_special(*next)
+                    && !is_special(chars[position])
+                    && is_alpha_num(*next) == is_alpha_num(chars[position])
+            });
+            parser.run_ends[position] = if same {
+                parser.run_ends[position + 1]
+            } else {
+                position + 1
+            };
             let (element, end) = parser.element_at(position);
             for (closer, text) in CLOSERS.iter().enumerate() {
                 parser.closer_hits[closer][position] = if parser.starts_with(position, text) {
@@ -143,30 +164,17 @@ impl<'a> Parser<'a> {
     fn element_at(&self, position: usize) -> (Element, usize) {
         let chars = self.chars;
         let first = chars[position];
-        if is_alpha_num(first) && !is_special(first) {
-            let mut end = position;
-            while end < chars.len() && is_alpha_num(chars[end]) && !is_special(chars[end]) {
-                end += 1;
-            }
-            let mut text: String = chars[position..end].iter().collect();
-            if end + 1 < chars.len() && is_apostrophe(chars[end]) && is_alpha_num(chars[end + 1]) {
-                let mut tail = end + 1;
-                while tail < chars.len() && is_alpha_num(chars[tail]) {
-                    tail += 1;
-                }
-                text.push('’');
-                text.extend(&chars[end + 1..tail]);
-                end = tail;
-            }
-            return (Element::Text(text), end);
-        }
-        if !is_alpha_num(first) && !is_special(first) {
-            let mut end = position;
-            while end < chars.len() && !is_alpha_num(chars[end]) && !is_special(chars[end]) {
-                end += 1;
-            }
-            let text = chars[position..end].iter().collect();
-            return (Element::Text(add_narrow_space(text)), end);
+        if !is_special(first) {
+            let end = self.run_ends[position];
+            let has_tail = is_alpha_num(first)
+                && chars.get(end).is_some_and(|next| is_apostrophe(*next))
+                && chars.get(end + 1).is_some_and(|next| is_alpha_num(*next));
+            let end = if has_tail {
+                self.run_ends[end + 1]
+            } else {
+                end
+            };
+            return (Element::Text, end);
         }
         for (open, close) in QUOTES {
             if first != open {
@@ -192,12 +200,14 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        let text = if first == '\'' {
-            "’".to_owned()
-        } else {
-            first.to_string()
-        };
-        (Element::Text(text), position + 1)
+        (Element::Text, position + 1)
+    }
+
+    /// The text of an element without markup.
+    fn text(&self, start: usize, end: usize) -> String {
+        let characters = self.chars[start..end].iter();
+        let text = characters.map(|c| if *c == '\'' { '’' } else { *c });
+        add_narrow_space(text.collect())
     }
 
     fn wrapped(
@@ -217,10 +227,8 @@ impl<'a> Parser<'a> {
         ))
     }
 
-    fn element(&self, position: usize) -> &(Element, usize) {
-        self.elements[position]
-            .as_ref()
-            .expect("every position before the end has a parsed element")
+    fn element(&self, position: usize) -> (Element, usize) {
+        self.elements[position].expect("every position before the end has a parsed element")
     }
 }
 
@@ -255,11 +263,12 @@ pub(super) fn inlines(text: &str) -> Result<Vec<Inline>, TooDeep> {
             push_inline(&mut parent.inlines, inline);
             continue;
         }
-        let (element, next) = parser.element(frame.position);
-        frame.position = *next;
+        let start = frame.position;
+        let (element, next) = parser.element(start);
+        frame.position = next;
         match element {
-            Element::Text(text) => {
-                for inline in text_inlines(text) {
+            Element::Text => {
+                for inline in text_inlines(&parser.text(start, next)) {
                     push_inline(&mut frame.inlines, inline);
                 }
             }
@@ -272,10 +281,10 @@ pub(super) fn inlines(text: &str) -> Result<Vec<Inline>, TooDeep> {
                     return Err(TooDeep);
                 }
                 stack.push(Frame {
-                    wrapper: Some(*wrapper),
+                    wrapper: Some(wrapper),
                     inlines: Vec::new(),
-                    position: *content_start,
-                    end: *content_end,
+                    position: content_start,
+                    end: content_end,
                 });
             }
         }
@@ -327,6 +336,18 @@ pub(crate) fn text_inlines(text: &str) -> Vec<Inline> {
         rest = tail;
     }
     inlines
+}
+
+/// Whether [`push_inline`] could merge two neighbours.
+pub(super) fn may_merge(left: &Inline, right: &Inline) -> bool {
+    let is_space = |inline: &Inline| {
+        matches!(
+            inline,
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak
+        )
+    };
+    std::mem::discriminant(left) == std::mem::discriminant(right)
+        || (is_space(left) && is_space(right))
 }
 
 /// Append one inline with the boundary merging of Pandoc's `Inlines` monoid.
@@ -439,6 +460,41 @@ mod tests {
         assert_eq!(read("a « b » c"), r#""a" Sp "«\u{202f}b\u{202f}»" Sp "c""#);
         assert_eq!(read("a\n\nb\tc"), r#""a" SB "b" Sp "c""#);
         assert_eq!(read(" lead "), r#"Sp "lead" Sp"#);
+    }
+
+    #[test]
+    fn text_without_markup_needs_no_parser() {
+        for text in [
+            "",
+            " ",
+            ", ",
+            "« a » b ! c ? d ; e: f.  g\n h\t\ti",
+            "« » !x ; ;",
+            "é—1½ ٣\u{301} & co. (a b) \r\n [z]",
+        ] {
+            assert!(!has_markup(text));
+            let direct = text_inlines(&add_narrow_space(text.to_owned()));
+            assert_eq!(direct, inlines(text).unwrap(), "{text:?}");
+        }
+        for text in ["it's", "<i>a</i>", "“a”"] {
+            assert!(has_markup(text));
+        }
+    }
+
+    #[test]
+    fn long_words_are_read_once() {
+        // Keeping the rest of the word for every character would take
+        // hundreds of gigabytes.
+        let word = "x".repeat(1_000_000);
+        let text = format!("<i>{word}</i>'{word}");
+        let read = inlines(&text).unwrap();
+        assert_eq!(
+            read,
+            [
+                Inline::Emph(vec![Inline::Str(word.clone())]),
+                Inline::Str(format!("’{word}"))
+            ]
+        );
     }
 
     #[test]

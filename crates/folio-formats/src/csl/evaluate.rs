@@ -1,25 +1,29 @@
 //! Evaluation of CSL rendering elements for one reference.
 
 use super::abbreviations::Abbreviations;
+use super::budget::Budget;
 use super::disambiguate::Disambiguation;
 use super::item::{Item, Variable};
 use super::locale::Locales;
 use super::locator::Locator;
 use super::number;
 use super::output::{Node, Tag};
-use super::render_names::Person;
+use super::render_names::{Identity, Person};
 use super::style::{
     Area, Branch, Condition, Element, Format, Kind, Label, Match, NameOptions, Names, NumberForm,
     Plural, Position, Style, TermForm,
 };
 use super::text_case;
 use folio_core::model::Inline;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Deepest macro and element nesting that is evaluated.
 const MAX_DEPTH: usize = 200;
-/// Most elements evaluated to render one reference once.
-const MAX_STEPS: usize = 200_000;
+/// Budget units for evaluating an element, apart from the text it handles.
+const ELEMENT: u64 = 400;
+/// Budget units for a condition or for a look at a part of the output.
+const LOOK: u64 = 32;
 
 /// What a citation adds to the variables of its reference.
 #[derive(Clone, Debug)]
@@ -56,11 +60,26 @@ pub(super) struct Entry {
     pub(super) number: usize,
     pub(super) disambiguation: Disambiguation,
     pub(super) abbreviations: Rc<Abbreviations>,
+    /// Who the names in each variable of the item are.
+    pub(super) identities: HashMap<String, Vec<Rc<Identity>>>,
+    /// Whether the reference is in English, which title case depends on.
+    pub(super) english: bool,
+}
+
+/// Whether an item is in English, if it says so.
+pub(super) fn is_english(item: &Item) -> Option<bool> {
+    let language = match item.variables.get("language")? {
+        Variable::Text(language) => language.to_lowercase(),
+        Variable::Rich(inlines) => crate::layout::blocks::stringify(inlines).to_lowercase(),
+        Variable::Names(_) | Variable::Date(_) => return None,
+    };
+    Some(language.starts_with("en"))
 }
 
 pub(super) struct Evaluator<'a> {
     pub(super) style: &'a Style,
     pub(super) locales: &'a Locales,
+    pub(super) budget: &'a Budget,
     pub(super) entry: &'a Entry,
     pub(super) cite: &'a Cite,
     pub(super) mode: Mode,
@@ -75,20 +94,21 @@ pub(super) struct Evaluator<'a> {
     pub(super) explicit_year_suffix: bool,
     pub(super) year_suffix_done: bool,
     /// Variables that a substitution already rendered.
-    pub(super) substituted: Vec<String>,
+    pub(super) substituted: HashSet<String>,
     /// Macros whose output stood in for missing names.
-    pub(super) substituted_macros: Vec<String>,
+    pub(super) substituted_macros: HashSet<String>,
     pub(super) substituting: bool,
     /// The names element whose substitutes are evaluated.
     pub(super) inherited_names: Option<Rc<Names>>,
     /// Everyone named so far.
     pub(super) people: Vec<Person>,
+    /// How often each of them was named.
+    pub(super) named: HashMap<usize, usize>,
     /// Whether any list of names was cut short.
     pub(super) truncated: bool,
     called: usize,
     filled: usize,
     depth: usize,
-    steps: usize,
     pub(super) warnings: Vec<String>,
     pub(super) error: Option<String>,
 }
@@ -129,14 +149,18 @@ impl<'a> Evaluator<'a> {
     pub(super) fn new(
         style: &'a Style,
         locales: &'a Locales,
+        budget: &'a Budget,
         entry: &'a Entry,
         cite: &'a Cite,
         mode: Mode,
         area: &'a Area,
     ) -> Self {
+        budget.spend(ELEMENT);
+        budget.copy(area.text);
         Self {
             style,
             locales,
+            budget,
             entry,
             cite,
             mode,
@@ -146,16 +170,16 @@ impl<'a> Evaluator<'a> {
             names_only: false,
             explicit_year_suffix: false,
             year_suffix_done: false,
-            substituted: Vec::new(),
-            substituted_macros: Vec::new(),
+            substituted: HashSet::new(),
+            substituted_macros: HashSet::new(),
             substituting: false,
             inherited_names: None,
             people: Vec::new(),
+            named: HashMap::new(),
             truncated: false,
             called: 0,
             filled: 0,
             depth: 0,
-            steps: 0,
             warnings: Vec::new(),
             error: None,
         }
@@ -164,10 +188,13 @@ impl<'a> Evaluator<'a> {
     pub(super) fn sequence(&mut self, elements: &[Element]) -> Vec<Node> {
         let mut nodes = Vec::with_capacity(elements.len());
         for element in elements {
+            if self.error.is_some() {
+                break;
+            }
             // A delimiter also separates the elements that a choice renders.
             if let Kind::Choose(branches) = &element.kind {
                 self.depth += 1;
-                if self.within_limits() {
+                if self.within_limits(element.text) {
                     nodes.extend(self.choose(branches));
                 }
                 self.depth -= 1;
@@ -183,24 +210,47 @@ impl<'a> Evaluator<'a> {
         self.filled += usize::from(filled);
     }
 
-    fn within_limits(&mut self) -> bool {
-        self.steps += 1;
-        let within = self.depth < MAX_DEPTH && self.steps <= MAX_STEPS;
-        if !within {
-            self.error
-                .get_or_insert_with(|| "the style is nested too deeply or refers to itself".into());
+    /// Whether another element with so much text may be evaluated.
+    fn within_limits(&mut self, text: usize) -> bool {
+        if self.error.is_none() && self.depth >= MAX_DEPTH {
+            self.error = Some("the style is nested too deeply or refers to itself".into());
         }
-        within
+        let node = size_of::<Node>() as u64;
+        if self.error.is_none()
+            && !(self.budget.spend(ELEMENT) && self.budget.hold(node) && self.budget.copy(text))
+        {
+            self.error = self.budget.check().err();
+        }
+        self.error.is_none()
     }
 
     pub(super) fn element(&mut self, element: &Element) -> Node {
-        if !self.within_limits() {
+        if !self.within_limits(element.text) {
             return Node::Empty;
         }
         self.depth += 1;
         let node = self.evaluate(element);
         self.depth -= 1;
-        node
+        // Parts without output are not looked at again from further out.
+        if node.is_empty() { Node::Empty } else { node }
+    }
+
+    /// Text of the style, a locale or a variable.
+    pub(super) fn text(&self, text: &str) -> Node {
+        if self.budget.text(text) {
+            Node::text(text)
+        } else {
+            Node::Empty
+        }
+    }
+
+    /// Text without markup.
+    pub(super) fn literal(&self, text: &str) -> Node {
+        if self.budget.text(text) {
+            Node::Text(super::text_inlines(text))
+        } else {
+            Node::Empty
+        }
     }
 
     fn evaluate(&mut self, element: &Element) -> Node {
@@ -232,7 +282,7 @@ impl<'a> Evaluator<'a> {
             }
             Kind::Term { name, form, plural } => {
                 let text = self.locales.text(name, *form, *plural).unwrap_or_default();
-                let mut node = Node::text(text);
+                let mut node = self.text(text);
                 if name == "no date"
                     && self.mode != Mode::Sort
                     && !self.explicit_year_suffix
@@ -244,7 +294,7 @@ impl<'a> Evaluator<'a> {
                 }
                 self.styled(node, format)
             }
-            Kind::Value(text) => self.styled(Node::text(text), format),
+            Kind::Value(text) => self.styled(self.text(text), format),
             Kind::Number { variable, form } => self.number(variable, *form, format),
             Kind::Label(label) => self.label(label),
             Kind::Date(date) => {
@@ -264,14 +314,18 @@ impl<'a> Evaluator<'a> {
             return Node::Empty;
         }
         if format.text_case.is_none() && !format.strip_periods {
-            return node.formatted(format);
+            return node.formatted(format, self.budget);
         }
         let mut node = node;
         self.recase(&mut node, format);
-        node.formatted(format)
+        node.formatted(format, self.budget)
     }
 
     fn recase(&self, node: &mut Node, format: &Format) {
+        if !self.budget.spend_each(node.size(), LOOK) {
+            *node = Node::Empty;
+            return;
+        }
         // Text case looks at the whole text, so tags inside it cannot stay.
         let tagged = matches!(node, Node::Tagged(..) | Node::Join(..))
             && [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber]
@@ -294,25 +348,17 @@ impl<'a> Evaluator<'a> {
             }
             return;
         }
-        let mut inlines = node.render();
+        let mut inlines = node.render(self.budget);
+        if !self.budget.inlines(&inlines) {
+            inlines.clear();
+        }
         if format.strip_periods {
             strip_periods(&mut inlines);
         }
         if let Some(case) = format.text_case {
-            inlines = text_case::apply(case, inlines, self.english());
+            inlines = text_case::apply(case, inlines, self.entry.english);
         }
         *node = Node::Text(inlines);
-    }
-
-    /// Whether the reference is in English, which title case depends on.
-    fn english(&self) -> bool {
-        match self.entry.item.variables.get("language") {
-            Some(Variable::Text(language)) => language.to_lowercase().starts_with("en"),
-            Some(Variable::Rich(inlines)) => crate::layout::blocks::stringify(inlines)
-                .to_lowercase()
-                .starts_with("en"),
-            _ => self.locales.is_english(),
-        }
     }
 
     fn group(&mut self, children: &[Element], format: &Format) -> Node {
@@ -327,7 +373,7 @@ impl<'a> Evaluator<'a> {
                 return Node::Empty;
             }
         }
-        Node::Join(format.delimiter.clone(), nodes).formatted(format)
+        Node::Join(format.delimiter.clone(), nodes).formatted(format, self.budget)
     }
 
     fn choose(&mut self, branches: &[Branch]) -> Vec<Node> {
@@ -341,6 +387,10 @@ impl<'a> Evaluator<'a> {
     pub(super) fn branch<'b>(&self, branches: &'b [Branch]) -> Option<&'b [Element]> {
         branches
             .iter()
+            .take_while(|branch| {
+                self.budget.copy(branch.text)
+                    && self.budget.spend_each(1 + branch.conditions.len(), LOOK)
+            })
             .find(|branch| {
                 let met = |condition: &Condition| self.condition(condition);
                 match branch.matching {
@@ -426,31 +476,38 @@ impl<'a> Evaluator<'a> {
             _ => {}
         }
         match self.entry.item.variables.get(&item_name(name))? {
-            Variable::Text(text) => Some(text.clone()),
-            Variable::Rich(inlines) => Some(crate::layout::blocks::stringify(inlines)),
-            Variable::Names(_) | Variable::Date(_) => None,
+            Variable::Text(text) if self.budget.copy(text.len()) => Some(text.clone()),
+            Variable::Rich(inlines) if self.budget.inlines(inlines) => {
+                Some(crate::layout::blocks::stringify(inlines))
+            }
+            _ => None,
         }
     }
 
     fn variable(&mut self, name: &str, short: bool, format: &Format) -> Node {
-        if self.substituted.iter().any(|done| done == name) {
+        if self.substituted.contains(name) {
             self.count(false);
             return Node::Empty;
         }
         let node = match name {
             "year-suffix" => self.year_suffix(),
-            "citation-number" => {
-                Node::text(&self.entry.number.to_string()).tagged(Tag::CitationNumber)
-            }
+            "citation-number" => self
+                .text(&self.entry.number.to_string())
+                .tagged(Tag::CitationNumber),
             "citation-label" => {
-                let label = super::label::label(&self.entry.item);
-                if label.is_none() {
+                let size = super::label::text_size(&self.entry.item);
+                let label = if self.budget.copy(size) {
+                    super::label::label(&self.entry.item)
+                } else {
+                    None
+                };
+                if label.is_none() && self.budget.copy(self.entry.item.id.len()) {
                     self.warnings.push(format!(
                         "citation-label of unknown type for {}",
                         self.entry.item.id
                     ));
                 }
-                let label = Node::text(&label.unwrap_or_default());
+                let label = self.text(&label.unwrap_or_default());
                 let suffix = if self.explicit_year_suffix || label.is_empty() {
                     Node::Empty
                 } else {
@@ -464,16 +521,16 @@ impl<'a> Evaluator<'a> {
                         Some("page") => self.page_ranges(&locator.text, self.style.page_range),
                         _ => self.page_ranges(&locator.text, None),
                     };
-                    Node::text(&text).tagged(Tag::Locator)
+                    self.text(&text).tagged(Tag::Locator)
                 }
                 None => Node::Empty,
             },
-            "page" => Node::text(&self.page_ranges(
+            "page" => self.text(&self.page_ranges(
                 &self.value("page").unwrap_or_default(),
                 self.style.page_range,
             )),
             "page-first" | "first-reference-note-number" => {
-                Node::text(&self.value(name).unwrap_or_default())
+                self.text(&self.value(name).unwrap_or_default())
             }
             _ => self.plain_variable(name, short),
         };
@@ -481,36 +538,46 @@ impl<'a> Evaluator<'a> {
             self.count(!node.is_empty());
         }
         if self.substituting && !node.is_empty() {
-            self.substituted.push(name.to_owned());
+            self.substituted.insert(name.to_owned());
         }
         let mut node = node;
         if !node.is_empty() && (format.text_case.is_some() || format.strip_periods) {
             self.recase(&mut node, format);
         }
         if name == "title" {
-            return node.tagged(Tag::Title).formatted(format);
+            return node.tagged(Tag::Title).formatted(format, self.budget);
         }
         let url = self
             .links
             .then(|| identifier_url(&item_name(name), &self.value(name)?))
             .flatten();
         match url {
-            Some(url) if !node.is_empty() => Node::Link(url, Box::new(node)).formatted(format),
-            _ => node.formatted(format),
+            Some(url) if !node.is_empty() => {
+                Node::Link(url, Box::new(node)).formatted(format, self.budget)
+            }
+            _ => node.formatted(format, self.budget),
         }
     }
 
     fn page_ranges(&self, text: &str, format: Option<super::style::PageRange>) -> String {
         let delimiter = self
             .locales
-            .text("page-range-delimiter", TermForm::Long, false);
-        number::page_ranges(text, format, delimiter.unwrap_or("–"))
+            .text("page-range-delimiter", TermForm::Long, false)
+            .unwrap_or("–");
+        let items = 1 + text.matches(',').count();
+        if !self.budget.copy(text.len()) || !self.budget.copy(items.saturating_mul(delimiter.len()))
+        {
+            return String::new();
+        }
+        number::page_ranges(text, format, delimiter)
     }
 
     fn plain_variable(&self, name: &str, short: bool) -> Node {
         let find = |name: &str| match self.entry.item.variables.get(name)? {
-            Variable::Text(text) if !text.is_empty() => Some(Node::Text(super::text_inlines(text))),
-            Variable::Rich(inlines) if !inlines.is_empty() => Some(Node::Text(inlines.clone())),
+            Variable::Text(text) if !text.is_empty() => Some(self.literal(text)),
+            Variable::Rich(inlines) if !inlines.is_empty() && self.budget.inlines(inlines) => {
+                Some(Node::Text(inlines.clone()))
+            }
             _ => None,
         };
         let name = item_name(name);
@@ -521,7 +588,7 @@ impl<'a> Evaluator<'a> {
                 .value(base)
                 .and_then(|value| self.entry.abbreviations.find(base, &value))
             {
-                return Node::Text(super::text_inlines(text));
+                return self.literal(text);
             }
             let found = find(&format!("{base}-short")).or_else(|| match base {
                 "container-title" => {
@@ -549,7 +616,7 @@ impl<'a> Evaluator<'a> {
     }
 
     fn number(&mut self, variable: &str, form: NumberForm, format: &Format) -> Node {
-        if self.substituted.iter().any(|done| done == variable) {
+        if self.substituted.contains(variable) {
             self.count(false);
             return Node::Empty;
         }
@@ -559,9 +626,17 @@ impl<'a> Evaluator<'a> {
             return Node::Empty;
         }
         if self.substituting {
-            self.substituted.push(variable.to_owned());
+            self.substituted.insert(variable.to_owned());
         }
         let gender = self.locales.gender(variable);
+        let ordinal = |word: &str, number: i64| {
+            let suffix = self.locales.ordinal_suffix(number, gender);
+            if self.budget.copy(word.len() + suffix.len()) {
+                format!("{word}{suffix}")
+            } else {
+                String::new()
+            }
+        };
         let text = number::words(&value)
             .into_iter()
             .map(|word| match word.parse::<i64>() {
@@ -571,18 +646,18 @@ impl<'a> Evaluator<'a> {
                         number::to_roman(number).unwrap_or_else(|| word.to_owned())
                     }
                     NumberForm::LongOrdinal => match self.locales.long_ordinal(number) {
-                        Some(ordinal) if number <= 10 => ordinal.to_owned(),
-                        _ => format!("{word}{}", self.locales.ordinal_suffix(number, gender)),
+                        Some(long) if number <= 10 && self.budget.copy(long.len()) => {
+                            long.to_owned()
+                        }
+                        _ => ordinal(word, number),
                     },
-                    NumberForm::Ordinal => {
-                        format!("{word}{}", self.locales.ordinal_suffix(number, gender))
-                    }
+                    NumberForm::Ordinal => ordinal(word, number),
                 },
                 _ if word.contains('-') => en_dashes(word),
                 _ => word.to_owned(),
             })
             .collect::<String>();
-        let mut node = Node::text(&text);
+        let mut node = self.text(&text);
         if variable == "citation-number" {
             node = node.tagged(Tag::CitationNumber);
         }
@@ -625,7 +700,7 @@ impl<'a> Evaluator<'a> {
             .locales
             .text(term, label.form, plural)
             .unwrap_or_default();
-        self.styled(Node::text(text), &label.format)
+        self.styled(self.text(text), &label.format)
     }
 
     pub(super) fn term(&self, name: &str, form: TermForm) -> &str {
