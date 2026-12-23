@@ -3,7 +3,7 @@
 use crate::layout::{Doc, cr, space};
 use crate::registry::FormatOptions;
 use crate::writer::{OrderedListCounter, WrapMode};
-use folio_core::model::{Block, Inline, ListAttributes, ListNumberStyle, Row, Table};
+use folio_core::model::{Block, Cell, Inline, ListAttributes, ListNumberStyle, Row, Table};
 
 /// Whether no item of the list starts with a paragraph. An item that starts
 /// with another list is as tight as that list.
@@ -56,6 +56,37 @@ pub(crate) fn all_rows(table: &Table) -> impl Iterator<Item = &Row> {
         .iter()
         .chain(body_rows(table))
         .chain(&table.foot.rows)
+}
+
+/// The rows as a full grid, with `None` where a span covers a slot.
+pub(crate) fn full_rows<'a>(
+    count: usize,
+    rows: impl IntoIterator<Item = &'a Row>,
+) -> Vec<Vec<Option<&'a Cell>>> {
+    let mut covered = vec![0_i64; count];
+    let mut result = Vec::new();
+    for row in rows {
+        let mut line = vec![None; count];
+        let mut column = 0;
+        for cell in &row.cells {
+            while column < count && covered[column] > 0 {
+                column += 1;
+            }
+            if column >= count {
+                break;
+            }
+            line[column] = Some(cell);
+            let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+            let end = column.saturating_add(span).min(count);
+            covered[column..end].fill(cell.row_span.max(1));
+            column = end;
+        }
+        for remaining in &mut covered {
+            *remaining = (*remaining - 1).max(0);
+        }
+        result.push(line);
+    }
+    result
 }
 
 pub(crate) fn body_rows(table: &Table) -> impl Iterator<Item = &Row> {

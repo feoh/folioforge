@@ -2,7 +2,7 @@
 
 use super::reader::identifier;
 use crate::layout::blocks::{
-    all_rows, breaks_lines, children_mut, edit_inline_lists, is_tight_list, list_markers, stays_in_section, soft_break, stringify, wrap_columns,
+    all_rows, breaks_lines, children_mut, edit_inline_lists, full_rows, is_tight_list, list_markers, stays_in_section, soft_break, stringify, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, hang, prefixed, space, text, vcat, vsep, width};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -552,34 +552,6 @@ fn is_simple_cell(cell: &Cell) -> bool {
         }
         _ => false,
     }
-}
-
-/// The rows as a full grid, with `None` where a span covers a slot.
-fn full_rows(count: usize, rows: &[Row]) -> Vec<Vec<Option<&Cell>>> {
-    let mut covered = vec![0_i64; count];
-    let mut result = Vec::new();
-    for row in rows {
-        let mut line = vec![None; count];
-        let mut column = 0;
-        for cell in &row.cells {
-            while column < count && covered[column] > 0 {
-                column += 1;
-            }
-            if column >= count {
-                break;
-            }
-            line[column] = Some(cell);
-            let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
-            let end = column.saturating_add(span).min(count);
-            covered[column..end].fill(cell.row_span.max(1));
-            column = end;
-        }
-        for remaining in &mut covered {
-            *remaining = (*remaining - 1).max(0);
-        }
-        result.push(line);
-    }
-    result
 }
 
 fn item(marker: &str, contents: Doc) -> Doc {
