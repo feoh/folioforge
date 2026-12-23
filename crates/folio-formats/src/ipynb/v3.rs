@@ -32,7 +32,9 @@ fn cell(old: &Object) -> Result<Object, FormatError> {
             .ok_or_else(|| invalid("heading cell needs an integer level"))?;
             let marker = JsonValue::String(format!("{} ", "#".repeat(level as usize)));
             let source = match old.get("source") {
-                Some(JsonValue::Array(lines)) => std::iter::once(marker).chain(lines.iter().cloned()).collect(),
+                Some(JsonValue::Array(lines)) => std::iter::once(marker)
+                    .chain(lines.iter().cloned())
+                    .collect(),
                 Some(line) => vec![marker, line.clone()],
                 None => return Err(invalid("missing source")),
             };

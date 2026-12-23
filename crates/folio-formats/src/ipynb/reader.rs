@@ -153,11 +153,7 @@ impl CellReader<'_> {
         Ok(Block::Div(attr, blocks))
     }
 
-    fn markdown_cell(
-        &mut self,
-        identifier: &str,
-        source: &str,
-    ) -> Result<Vec<Block>, FormatError> {
+    fn markdown_cell(&mut self, identifier: &str, source: &str) -> Result<Vec<Block>, FormatError> {
         if self.markdown.extension_enabled("raw_markdown") {
             return Ok(vec![Block::RawBlock(
                 "markdown".to_owned(),

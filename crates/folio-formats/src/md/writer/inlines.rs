@@ -547,7 +547,11 @@ impl Renderer<'_> {
             return Ok(cat!["[", contents, "]", escape::breakable_attributes(attr)]);
         }
         if self.on("raw_html") || self.on("native_spans") {
-            return Ok(cat![html::open_tag_doc("span", attr, false), contents, "</span>"]);
+            return Ok(cat![
+                html::open_tag_doc("span", attr, false),
+                contents,
+                "</span>"
+            ]);
         }
         Ok(contents)
     }

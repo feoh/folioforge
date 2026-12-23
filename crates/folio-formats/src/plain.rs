@@ -298,7 +298,12 @@ impl Renderer<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut result = Doc::default();
         for (index, inline) in inlines.iter().enumerate() {
-            if let [Inline::Space | Inline::SoftBreak, marker, Inline::Space | Inline::SoftBreak, ..] = &inlines[index..]
+            if let [
+                Inline::Space | Inline::SoftBreak,
+                marker,
+                Inline::Space | Inline::SoftBreak,
+                ..,
+            ] = &inlines[index..]
                 && reads_as_marker(marker, true)
             {
                 result.push(" ");

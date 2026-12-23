@@ -79,7 +79,7 @@ fn ipynb_writer_emits_empty_and_minimal_notebooks() {
     assert_eq!(minimal["cells"][0]["cell_type"], "markdown");
     assert_eq!(
         minimal["cells"][0]["source"],
-        serde_json::json!(["One line.\n"])
+        serde_json::json!(["One line."])
     );
     assert_eq!(minimal["cells"][0]["metadata"], serde_json::json!({}));
     assert!(minimal["cells"][0]["id"].as_str().unwrap().contains('-'));
@@ -87,7 +87,31 @@ fn ipynb_writer_emits_empty_and_minimal_notebooks() {
     let (raw_only, _) = write(
         br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["ipynb","ignored"]}]}"#,
     );
-    assert_eq!(raw_only["cells"], serde_json::json!([]));
+    assert_eq!(raw_only["cells"][0]["source"], serde_json::json!([]));
+}
+
+#[test]
+fn cells_outputs_and_metadata_match_pandoc_314() {
+    for name in [
+        "code-cells",
+        "cell-divisions",
+        "loose-blocks",
+        "raw-cells",
+        "nested-outputs",
+        "metadata",
+    ] {
+        let path = |suffix: &str| format!("tests/compat/ipynb/writer/{name}{suffix}");
+        let (mut notebook, _) = write(&std::fs::read(path(".json")).unwrap());
+        for cell in notebook["cells"].as_array_mut().unwrap() {
+            let id = cell["id"].as_str().unwrap();
+            if id.len() == 36 && id.as_bytes()[14] == b'4' {
+                cell["id"] = "generated".into();
+            }
+        }
+        let expected: Value =
+            serde_json::from_slice(&std::fs::read(path(".expected.ipynb")).unwrap()).unwrap();
+        assert_eq!(notebook, expected, "{name}");
+    }
 }
 
 #[test]

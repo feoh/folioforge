@@ -1,5 +1,15 @@
 # ipynb writer fixtures
 
-`independent-probe.json` is an independently authored Pandoc 1.23.1.2 AST, not generated from a notebook. It covers document metadata, ordered prose/code/prose blocks, a code language, and an attachment URL. The pinned Pandoc 3.14 writer renders the AST into one Markdown cell; it drops document metadata and does not generate notebook code cells, outputs, execution counts, or attachments. These omissions are differential-reference behavior, not claims that Folioforge can preserve notebook-only state: those fields are absent from the Pandoc AST model. The writer emits nbformat 4.5, empty notebook/cell metadata, and generated cell IDs, without executing code. Notebook cell IDs are nondeterministic in Pandoc, so compatibility comparison ignores IDs while checking all other JSON fields.
+All inputs are Folioforge-authored Pandoc JSON documents, not taken from notebooks or from Pandoc's tests. The `*.expected.ipynb` files are the output of the checksum-pinned Pandoc 3.14 binary recorded in `compat/3.14/manifest.json`, with randomly generated cell ids replaced by `generated`; the comparator applies the same rule and compares every other id.
 
-The required notebook-output probe uses input source arrays, a stream output, an `image/png` plus `text/plain` display bundle, and an attachment link. Its notebook-only fields cannot be expressed in the Folioforge AST. Tests therefore check the pinned writer's omission of those fields and verify that input media digests remain unchanged; they do not fabricate preservation behavior. `minimal.json` is a separate one-paragraph document and the empty case verifies that empty documents produce no cells. Runtime conversion does not invoke Pandoc.
+| Probe | Covers |
+| --- | --- |
+| `minimal.json`, `independent-probe.json` | A document without cells becomes one Markdown cell |
+| `loose-blocks.json` | Code blocks with the class `code` end a Markdown cell and become code cells |
+| `cell-divisions.json` | Cell divisions, their identifiers and metadata values, unknown and empty cells |
+| `code-cells.json` | Execution counts, code cells without code, blocks that are not outputs |
+| `nested-outputs.json` | Output divisions of every type and which contents they accept |
+| `raw-cells.json` | Raw formats and their MIME types, joined and mixed raw blocks |
+| `metadata.json` | `jupyter` metadata written as plain text |
+
+`notebook-only-lossy-probe.ipynb` and the media test check that a document's stored media are not changed by writing.
