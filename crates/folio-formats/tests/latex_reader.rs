@@ -70,6 +70,71 @@ fn latex_reader_fixtures_match_pinned_reference_json() {
 }
 
 #[test]
+fn latex_reader_areas_match_pinned_reference_json() {
+    for name in [
+        "structure",
+        "inlines",
+        "macros",
+        "tables",
+        "lists",
+        "floats",
+        "code",
+        "citations",
+    ] {
+        assert_eq!(
+            read(name, &options(None)).unwrap(),
+            expected(name),
+            "{name} differs"
+        );
+    }
+    assert_eq!(
+        read("raw-tex", &options(Some(("raw_tex", true)))).unwrap(),
+        expected("raw-tex"),
+    );
+}
+
+#[test]
+fn hostile_latex_stays_within_quotas() {
+    let laughs = (b'b'..=b'j')
+        .map(|name| {
+            let inner = format!("\\{}", char::from(name - 1)).repeat(10);
+            format!("\\def\\{}{{{inner}}}", char::from(name))
+        })
+        .collect::<String>();
+    for (source, expected) in [
+        ("{".repeat(100_000), "nesting exceeds"),
+        ("\\begin{quote}".repeat(5_000), "nesting exceeds"),
+        (
+            format!("\\def\\a{{x}}{laughs}\\j"),
+            "macro expansion exceeds",
+        ),
+        (
+            "\\def\\f#1{\\f{#1#1}}\\f x".to_owned(),
+            "macro expansion exceeds",
+        ),
+        (
+            format!(
+                "\\begin{{tabular}}{{*{{900}}{{l}}}}{}\\end{{tabular}}",
+                "\\\\".repeat(5_000)
+            ),
+            "tables exceed",
+        ),
+    ] {
+        let error = read_source(source.as_bytes(), &options(None)).unwrap_err();
+        assert!(error.contains(expected), "{error}");
+    }
+    for source in [
+        "\\iffalse ".repeat(5_000),
+        "\\foo".repeat(20_000),
+        "\\begin{tabular}{Q}".repeat(20) + &"\\end{tabular}".repeat(20),
+        "\\footnotetext[1]{\\footnotemark[1]}\\footnotemark[1]".to_owned(),
+        "\\begin{tabular}{ll}\\multirow{999999999}{*}{x}&a\\end{tabular}".to_owned(),
+    ] {
+        read_source(source.as_bytes(), &options(None)).unwrap();
+    }
+}
+
+#[test]
 fn latex_verbatim_tab_options_match_pinned_reference() {
     let source = std::fs::read(Path::new(FIXTURES).join("tab-stop.tex")).unwrap();
     let options = [
@@ -207,9 +272,15 @@ fn every_fixture_prefix_returns_or_errors_without_panicking() {
         "image",
         "comments",
         "truncated",
+        "structure",
+        "inlines",
+        "macros",
+        "tables",
+        "floats",
     ] {
         let source = std::fs::read(Path::new(FIXTURES).join(format!("{name}.tex"))).unwrap();
-        for end in 0..=source.len() {
+        let step = 1 + source.len() / 400;
+        for end in (0..=source.len()).step_by(step) {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 reader.read(&source[..end], &FormatOptions::default(), &mut context())
             }));

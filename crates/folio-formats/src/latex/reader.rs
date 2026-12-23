@@ -60,6 +60,7 @@ impl Reader for LatexReader {
     ) -> Result<Document, FormatError> {
         let text = decode(source)?;
         let mut extensions = Extensions::default();
+        let mut joins_wide_lines = false;
         for item in &options.extensions {
             match item.name.as_str() {
                 "raw_tex" => extensions.raw_tex = item.enabled,
@@ -68,15 +69,11 @@ impl Reader for LatexReader {
                 "auto_identifiers" => extensions.identifiers.auto = item.enabled,
                 "gfm_auto_identifiers" => extensions.identifiers.gfm = item.enabled,
                 "ascii_identifiers" => extensions.identifiers.ascii = item.enabled,
-                name if !EXTENSIONS.contains(&name) => {
-                    return Err(error(format!("unknown extension {name:?}")));
-                }
-                name if item.enabled => {
-                    return Err(error(format!(
-                        "extension {name:?} is not implemented by this reader"
-                    )));
-                }
-                _ => {}
+                "literate_haskell" => extensions.literate_haskell = item.enabled,
+                "east_asian_line_breaks" => joins_wide_lines = item.enabled,
+                // The reference reads LaTeX alike with and without these.
+                "empty_paragraphs" | "task_lists" => {}
+                name => return Err(error(format!("unknown extension {name:?}"))),
             }
         }
         let tab_stop = options.tab_stop.unwrap_or(4);
@@ -88,7 +85,7 @@ impl Reader for LatexReader {
         let mut media = MediaStore::with_limit(128 * 1024 * 1024);
         let mut media_references = Vec::new();
         media::resolve(&mut blocks, context, &mut media, &mut media_references)?;
-        let document = Document {
+        let mut document = Document {
             api_version: vec![1, 23, 1, 2],
             metadata,
             blocks,
@@ -96,6 +93,9 @@ impl Reader for LatexReader {
             media_references,
             ..Document::empty()
         };
+        if joins_wide_lines {
+            crate::common::east_asian::remove_soft_breaks(&mut document);
+        }
         if let Some(diagnostic) = context.validate_document(&document).into_iter().next() {
             return Err(error(diagnostic.to_string()));
         }
@@ -224,6 +224,7 @@ struct Extensions {
     raw_tex: bool,
     macros: bool,
     smart: bool,
+    literate_haskell: bool,
     identifiers: IdentifierOptions,
 }
 
@@ -233,6 +234,7 @@ impl Default for Extensions {
             raw_tex: false,
             macros: true,
             smart: true,
+            literate_haskell: false,
             identifiers: IdentifierOptions {
                 auto: true,
                 gfm: false,

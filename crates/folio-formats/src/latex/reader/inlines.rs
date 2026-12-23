@@ -170,6 +170,16 @@ impl Parser<'_> {
                 out.push(math);
                 return Ok(true);
             }
+            '|' if self.extensions.literate_haskell => {
+                let code = self.attempt(|parser| {
+                    parser.next_raw()?;
+                    parser.verbatim_until(None, '|', true)
+                })?;
+                if let Some(code) = code {
+                    out.push(Inline::Code(class("haskell"), code));
+                    return Ok(true);
+                }
+            }
             '`' | '\'' | '“' | '”' | '‘' | '’' => return self.quote(ch, out),
             _ => {}
         }

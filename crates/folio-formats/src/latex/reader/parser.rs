@@ -189,8 +189,11 @@ impl<'a> Parser<'a> {
     /// The error for input that could not be read to its end.
     pub(super) fn failure(&mut self) -> FormatError {
         let (at, expected) = self.failure.take().unwrap_or_default();
-        let at = at.min(self.source_len);
-        let before = &self.text[..self.text.floor_char_boundary(at)];
+        let mut at = at.min(self.source_len);
+        while !self.text.is_char_boundary(at) {
+            at -= 1;
+        }
+        let before = &self.text[..at];
         let line = before.matches('\n').count() + 1;
         let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
         error(format!("{expected} at line {line} column {column}"))

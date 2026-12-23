@@ -665,6 +665,12 @@ impl Parser<'_> {
                 let code = self.verbatim_body(&name)?;
                 vec![Block::CodeBlock(listing_attributes(options, None), code)]
             }
+            "code" if self.extensions.literate_haskell => {
+                let code = self.verbatim_body(&name)?;
+                let mut attr = class("haskell");
+                attr.classes.push("literate".to_owned());
+                vec![Block::CodeBlock(attr, code)]
+            }
             "minted" => {
                 let options = self.option_pairs()?;
                 let language = self.group_text()?;
