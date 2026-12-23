@@ -222,7 +222,7 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          reports=("$RUNNER_TEMP"/benchmark/{final,provisional}.json)
+          reports=("$RUNNER_TEMP"/benchmark/*.json)
           test "${#reports[@]}" -eq 1
           {
             echo "## Benchmark report"
