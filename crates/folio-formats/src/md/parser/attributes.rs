@@ -94,7 +94,7 @@ fn item(text: &str) -> Option<(Item, usize)> {
             let length = text[1..]
                 .char_indices()
                 .find(|(_, ch)| {
-                    ch.is_whitespace() || matches!(ch, '}' | '{' | '"' | '\'' | '#' | '=')
+                    super::scan::is_space(*ch) || matches!(ch, '}' | '{' | '"' | '\'' | '#' | '=')
                 })
                 .map_or(text.len() - 1, |(index, _)| index);
             (length > 0).then(|| (Item::Identifier(text[1..=length].to_owned()), 1 + length))

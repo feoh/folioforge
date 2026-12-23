@@ -90,7 +90,7 @@ impl Parser<'_> {
             }
             let key: String = key
                 .chars()
-                .filter(|ch| !ch.is_whitespace())
+                .filter(|ch| !scan::is_space(*ch))
                 .flat_map(char::to_lowercase)
                 .collect();
             fields.push((key, value));
