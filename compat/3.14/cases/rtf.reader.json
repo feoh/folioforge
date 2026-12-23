@@ -133,5 +133,68 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-orchard-lists",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/orchard-lists.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/orchard-lists.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rtf-reader",
+      "list-table",
+      "list-override-start",
+      "list-levels",
+      "list-item-continuation",
+      "note-with-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-orchard-tables",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/orchard-tables.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/orchard-tables.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rtf-reader",
+      "table-rows",
+      "merged-cell-marks",
+      "short-rows",
+      "nested-table",
+      "note-in-cell",
+      "heading-in-cell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-signal-text",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/signal-text.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/signal-text.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rtf-reader",
+      "stylesheet",
+      "outline-level",
+      "bookmark",
+      "code-page",
+      "unicode-fallback",
+      "character-formatting",
+      "monospace-font",
+      "fields",
+      "picture-sizes",
+      "ignored-destinations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

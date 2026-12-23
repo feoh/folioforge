@@ -4,7 +4,9 @@
 //! document shell; it does not attempt to reproduce every Pandoc template
 //! variable or destination.
 
+mod charset;
 mod reader;
+mod tokens;
 pub use reader::RtfReader;
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -14,6 +16,8 @@ use folio_core::model::{
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::fmt::Write as _;
+
+const FORMAT: &str = "rtf";
 
 pub struct RtfWriter;
 
