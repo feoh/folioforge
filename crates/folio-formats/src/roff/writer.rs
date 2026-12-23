@@ -62,12 +62,29 @@ pub(crate) struct Roff<'a> {
     pending_notes: Vec<Vec<Block>>,
     heading_number: usize,
     error: Option<FormatError>,
+    features: Features,
 }
 
 /// Width that relative column widths refer to, in ens.
 const LINE_LENGTH: f64 = 70.0;
 
-template::fragment_writer!(Roff<'_>);
+impl template::FragmentWriter for Roff<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        let content = Roff::inlines(self, inlines);
+        let notes = self.flush_notes(Doc::empty());
+        Ok(content.then(notes).chomp().into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Roff::blocks(self, blocks).chomp().into())
+    }
+}
+
+/// Constructs in the output that need definitions in the template.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Features {
+    pub highlighting: bool,
+    pub inline_math: bool,
+}
 
 impl<'a> Roff<'a> {
     pub fn new(options: &'a FormatOptions, dialect: Dialect) -> Self {
@@ -82,10 +99,27 @@ impl<'a> Roff<'a> {
             pending_notes: Vec::new(),
             heading_number: 0,
             error: None,
+            features: Features::default(),
         }
     }
 
-    pub fn render(mut self, blocks: &[Block]) -> Result<String, FormatError> {
+    pub fn render(self, blocks: &[Block]) -> Result<String, FormatError> {
+        self.render_with(blocks, &mut Features::default())
+    }
+
+    /// Number notes from one again and leave out those so far.
+    pub fn forget_notes(&mut self) {
+        self.end_notes.clear();
+        self.end_note_count = 0;
+    }
+
+    /// Render and tell what the output needs, including what was rendered
+    /// before.
+    pub fn render_with(
+        mut self,
+        blocks: &[Block],
+        features: &mut Features,
+    ) -> Result<String, FormatError> {
         let mut document = self.blocks(blocks);
         let notes = std::mem::take(&mut self.end_notes);
         if !notes.is_empty() {
@@ -99,6 +133,7 @@ impl<'a> Roff<'a> {
                 .above(content);
         }
         let width = (self.options.wrap == WrapMode::Auto).then_some(self.options.columns);
+        *features = self.features;
         match self.error {
             Some(error) => Err(error),
             None => Ok(document.render(width)),
@@ -288,7 +323,10 @@ impl<'a> Roff<'a> {
             .iter()
             .find(|class| crate::highlight::reference_language(class).is_some())?;
         match crate::highlight::tokenize(language, text) {
-            Ok(tokens) => tokens,
+            Ok(tokens) => {
+                self.features.highlighting |= tokens.is_some() && !text.is_empty();
+                tokens
+            }
             Err(message) => {
                 let format = if self.is_man() { "man" } else { "ms" };
                 self.error
@@ -635,7 +673,8 @@ impl<'a> Roff<'a> {
             return otherwise;
         }
         let mut result = Doc::cr();
-        for note in notes {
+        // As in Pandoc, the last note comes first.
+        for note in notes.into_iter().rev() {
             let content = match note.split_first() {
                 Some((Block::Para(first), rest)) => {
                     let first = self.sentences(first);
@@ -662,6 +701,7 @@ impl<'a> Roff<'a> {
         match inline {
             Inline::Str(text) => self.string(text),
             Inline::Space => self.flush_notes(Doc::space()),
+            Inline::SoftBreak if self.is_man() => Doc::space(),
             Inline::SoftBreak => {
                 let space = match self.options.wrap {
                     WrapMode::Preserve => Doc::cr(),
@@ -715,7 +755,10 @@ impl<'a> Roff<'a> {
             }
             Inline::Cite(_, children) | Inline::Span(_, children) => self.inlines(children),
             Inline::Code(attr, text) => self.inline_code(attr, text),
-            Inline::Math(kind, source) => self.math(*kind, source),
+            Inline::Math(kind, source) => {
+                self.features.inline_math |= *kind == MathType::InlineMath;
+                self.math(*kind, source)
+            }
             Inline::RawInline(format, text) => {
                 let name = if self.is_man() { "man" } else { "ms" };
                 if format == name {
@@ -873,7 +916,7 @@ impl<'a> Roff<'a> {
 
     /// Escape text. A period after a line break inside the text would start a
     /// request, such as `.so`, which includes a file.
-    fn escape(&self, text: &str) -> String {
+    pub(crate) fn escape(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         for ch in text.chars() {
             out.push_str(match ch {

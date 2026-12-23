@@ -1,0 +1,1021 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "abstract": {
+   "t": "MetaBlocks",
+   "c": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "First"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "para"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "with"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Emph",
+       "c": [
+        {
+         "t": "Str",
+         "c": "emph"
+        }
+       ]
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "and"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "a"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "line"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "long"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "enough"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "to"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "need"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "wrapping"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "in"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "most"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "of"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "the"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "formats"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "that"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "wrap"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "text"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "at"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "all."
+      }
+     ]
+    },
+    {
+     "t": "BulletList",
+     "c": [
+      [
+       {
+        "t": "Plain",
+        "c": [
+         {
+          "t": "Str",
+          "c": "item"
+         }
+        ]
+       }
+      ],
+      [
+       {
+        "t": "Plain",
+        "c": [
+         {
+          "t": "Str",
+          "c": "more"
+         }
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Last."
+      }
+     ]
+    }
+   ]
+  },
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Ann"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Emph",
+       "c": [
+        {
+         "t": "Str",
+         "c": "B"
+        }
+       ]
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "O’Neil"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Cy_D"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "&"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Co"
+      }
+     ]
+    }
+   ]
+  },
+  "date": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "2020-01-02"
+    }
+   ]
+  },
+  "description": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Desc"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "x"
+      }
+     ]
+    }
+   ]
+  },
+  "header-includes": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaBlocks",
+     "c": [
+      {
+       "t": "RawBlock",
+       "c": [
+        "latex",
+        "\\\\usepackage{x}"
+       ]
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "plain"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "&"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "text"
+      }
+     ]
+    }
+   ]
+  },
+  "include-after": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "after"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "1"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "after"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "2"
+      }
+     ]
+    }
+   ]
+  },
+  "include-before": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "before"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "it"
+      }
+     ]
+    }
+   ]
+  },
+  "keywords": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "one"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "two"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Emph",
+       "c": [
+        {
+         "t": "Str",
+         "c": "b"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "c_d"
+      }
+     ]
+    }
+   ]
+  },
+  "lang": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "en-GB"
+    }
+   ]
+  },
+  "subject": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "S"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "&"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "T"
+    }
+   ]
+  },
+  "subtitle": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Sub"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Strong",
+     "c": [
+      {
+       "t": "Str",
+       "c": "title"
+      }
+     ]
+    }
+   ]
+  },
+  "thanks": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Thank"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "you"
+      }
+     ]
+    }
+   ]
+  },
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "A"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "long"
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "title"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "with"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Code",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      "code"
+     ]
+    },
+    {
+     "t": "Str",
+     "c": ","
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Quoted",
+     "c": [
+      {
+       "t": "DoubleQuote"
+      },
+      [
+       {
+        "t": "Str",
+        "c": "quotes"
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Str",
+     "c": ","
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "x_1"
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "&"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "a"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "link"
+       }
+      ],
+      [
+       "http://x.y/z_1",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "that"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "wraps"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Strikeout",
+     "c": [
+      {
+       "t": "Str",
+       "c": "over"
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "the"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "line"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "width"
+    },
+    {
+     "t": "Note",
+     "c": [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "A"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "note."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "one",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "One"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Text^[note"
+    },
+    {
+     "t": "SoftBreak"
+    },
+    {
+     "t": "Str",
+     "c": "with"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Code",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      "code"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [],
+     []
+    ],
+    "verb"
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "]"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "here."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "two",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Two"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "python"
+     ],
+     []
+    ],
+    "x = 1  # c"
+   ]
+  },
+  {
+   "t": "Table",
+   "c": [
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     null,
+     []
+    ],
+    [
+     [
+      {
+       "t": "AlignLeft"
+      },
+      {
+       "t": "ColWidthDefault"
+      }
+     ],
+     [
+      {
+       "t": "AlignRight"
+      },
+      {
+       "t": "ColWidthDefault"
+      }
+     ]
+    ],
+    [
+     [
+      "",
+      [],
+      []
+     ],
+     [
+      [
+       [
+        "",
+        [],
+        []
+       ],
+       [
+        [
+         [
+          "",
+          [],
+          []
+         ],
+         {
+          "t": "AlignDefault"
+         },
+         1,
+         1,
+         [
+          {
+           "t": "Plain",
+           "c": [
+            {
+             "t": "Str",
+             "c": "a"
+            }
+           ]
+          }
+         ]
+        ],
+        [
+         [
+          "",
+          [],
+          []
+         ],
+         {
+          "t": "AlignDefault"
+         },
+         1,
+         1,
+         [
+          {
+           "t": "Plain",
+           "c": [
+            {
+             "t": "Str",
+             "c": "b"
+            }
+           ]
+          }
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       "",
+       [],
+       []
+      ],
+      0,
+      [],
+      [
+       [
+        [
+         "",
+         [],
+         []
+        ],
+        [
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Str",
+              "c": "1"
+             }
+            ]
+           }
+          ]
+         ],
+         [
+          [
+           "",
+           [],
+           []
+          ],
+          {
+           "t": "AlignDefault"
+          },
+          1,
+          1,
+          [
+           {
+            "t": "Plain",
+            "c": [
+             {
+              "t": "Str",
+              "c": "2"
+             }
+            ]
+           }
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     [
+      "",
+      [],
+      []
+     ],
+     []
+    ]
+   ]
+  },
+  {
+   "t": "OrderedList",
+   "c": [
+    [
+     1,
+     {
+      "t": "Decimal"
+     },
+     {
+      "t": "Period"
+     }
+    ],
+    [
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "x"
+        }
+       ]
+      }
+     ],
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "y"
+        }
+       ]
+      }
+     ]
+    ]
+   ]
+  }
+ ]
+}

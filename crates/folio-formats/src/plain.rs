@@ -49,10 +49,14 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         capitals: false,
         notes: Vec::new(),
     };
-    let mut variables = template::begin(document, options, &mut renderer)?;
-    if let Some(variables) = &mut variables {
+    // The notes of the metadata are written even if the rest is not.
+    let metadata = template::metadata_context(document, options, &mut renderer)?;
+    let mut variables = None;
+    if template::is_wanted(options) {
+        let title_block = title_block(&metadata);
+        let variables = variables.insert(template::with_user_variables(metadata, options)?);
         if !document.metadata.is_empty() {
-            variables.define("titleblock", title_block(variables));
+            variables.define("titleblock", title_block);
         }
         if options.table_of_contents {
             variables.define("toc", true);
@@ -91,16 +95,30 @@ fn title_block(variables: &TemplateContext) -> Doc {
         }
         authors.push(author);
     }
+    let has_authors = !authors.is_empty();
+    let date = variables.text("date").unwrap_or_default();
+    // Without a date the line of the authors ends with a break of its own.
+    let ending = (has_authors && date.is_empty())
+        .then(cr)
+        .unwrap_or_default();
     cat![
         variables.text("title").unwrap_or_default(),
         cr(),
         authors,
         cr(),
-        variables.text("date").unwrap_or_default(),
+        date,
+        ending,
     ]
 }
 
-template::fragment_writer!(Renderer<'_>);
+impl template::FragmentWriter for Renderer<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        Ok(Renderer::blocks(self, blocks).nestle())
+    }
+}
 
 struct Renderer<'a> {
     options: &'a FormatOptions,

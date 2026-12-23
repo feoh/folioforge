@@ -290,6 +290,8 @@ impl Doc {
 
     /// Forbid line breaks at the spaces outside nested prefixes.
     pub fn nowrap(mut self) -> Doc {
+        self.0
+            .dedup_by(|next, node| *next == Node::Space && *node == Node::Space);
         for node in &mut self.0 {
             if *node == Node::Space {
                 *node = Node::Text(" ".into());
@@ -443,8 +445,8 @@ fn leading_width(nodes: &[Cow<'_, Node>]) -> usize {
     for node in nodes {
         match node.as_ref() {
             Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => break,
-            Node::Text(text) | Node::Fill(text) => total += width(text),
-            Node::Rect(size, _) => total += size,
+            Node::Text(text) => total += width(text),
+            Node::Rect(..) | Node::Fill(_) => break,
             Node::Prefixed(..) | Node::BeforeNonBlank(_) | Node::Flush(_) | Node::AfterBreak(_) => {
             }
         }

@@ -33,19 +33,10 @@ impl Writer for DjotWriter {
             outermost: true,
         };
         let variables = template::begin(document, options, &mut state)?;
+        state.notes.clear();
+        state.outermost = true;
         let body = state.blocks(&document.blocks);
-        state.outermost = false;
-        let mut notes = Vec::new();
-        for (number, blocks) in std::mem::take(&mut state.notes) {
-            let marker = format!("[^{number}]:");
-            let contents = state.blocks(&blocks);
-            notes.push(if contents.is_empty() {
-                text(&marker)
-            } else {
-                hang(4, format!("{marker} "), contents)
-            });
-        }
-        let body = vsep([body, vsep(notes)]);
+        let body = vsep([body, state.note_definitions()]);
         let output = template::finish("djot", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("djot", format!("failed writing output: {error}")))
@@ -61,7 +52,19 @@ struct State<'a> {
     /// Only divs surround the current block.
     outermost: bool,
 }
-template::fragment_writer!(State<'_>);
+impl template::FragmentWriter for State<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let content = State::inlines(self, inlines);
+        Ok(vsep([content, self.note_definitions().chomp()]))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        self.plus_bullet = false;
+        let content = State::blocks(self, blocks);
+        let notes = self.note_definitions();
+        self.plus_bullet = false;
+        Ok(vsep([content, notes.chomp()]))
+    }
+}
 
 fn class_attr(class: &str) -> Attr {
     Attr {
@@ -71,6 +74,22 @@ fn class_attr(class: &str) -> Attr {
 }
 
 impl State<'_> {
+    /// The notes collected so far, which are then forgotten.
+    fn note_definitions(&mut self) -> Doc {
+        self.outermost = false;
+        let mut notes = Vec::new();
+        for (number, blocks) in std::mem::take(&mut self.notes) {
+            let marker = format!("[^{number}]:");
+            let contents = self.blocks(&blocks);
+            notes.push(if contents.is_empty() {
+                text(&marker)
+            } else {
+                hang(4, format!("{marker} "), contents)
+            });
+        }
+        vsep(notes)
+    }
+
     /// The contents of a block other than a div.
     fn inner_blocks(&mut self, blocks: &[Block]) -> Doc {
         let outer = std::mem::replace(&mut self.outermost, false);

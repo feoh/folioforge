@@ -1,0 +1,514 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "CJKmainfont": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Noto"
+    }
+   ]
+  },
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaMap",
+     "c": {
+      "affiliation": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Inst"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Emph",
+         "c": [
+          {
+           "t": "Str",
+           "c": "I"
+          }
+         ]
+        }
+       ]
+      },
+      "email": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "a@b.c"
+        }
+       ]
+      },
+      "name": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Ann"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "B"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": "MetaMap",
+     "c": {
+      "name": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Cy"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "bar": {
+   "t": "MetaBool",
+   "c": false
+  },
+  "classoption": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "twocolumn"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "draft"
+      }
+     ]
+    }
+   ]
+  },
+  "date": {
+   "t": "MetaBlocks",
+   "c": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "May"
+      }
+     ]
+    }
+   ]
+  },
+  "documentclass": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "report"
+    }
+   ]
+  },
+  "filename": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "f.txt"
+    }
+   ]
+  },
+  "fontfamily": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "libertine"
+    }
+   ]
+  },
+  "fontfamilyoptions": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "osf"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "p"
+      }
+     ]
+    }
+   ]
+  },
+  "fontsize": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "11pt"
+    }
+   ]
+  },
+  "foo": {
+   "t": "MetaBool",
+   "c": true
+  },
+  "footer": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "F"
+    }
+   ]
+  },
+  "geometry": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "margin=1in"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "a4paper"
+      }
+     ]
+    }
+   ]
+  },
+  "header": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "H"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "&"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "x"
+    }
+   ]
+  },
+  "indent": {
+   "t": "MetaBool",
+   "c": true
+  },
+  "institute": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "I1"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "I2"
+      }
+     ]
+    }
+   ]
+  },
+  "linestretch": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "1.5"
+    }
+   ]
+  },
+  "linkcolor": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "blue"
+    }
+   ]
+  },
+  "lof": {
+   "t": "MetaBool",
+   "c": true
+  },
+  "mainfont": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "DejaVu"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "Serif"
+    }
+   ]
+  },
+  "mainfontoptions": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Numbers=Lowercase"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Scale=1.1"
+      }
+     ]
+    }
+   ]
+  },
+  "margin-left": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "2cm"
+    }
+   ]
+  },
+  "margin-top": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "3cm"
+    }
+   ]
+  },
+  "monofont": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Mono"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "X"
+    }
+   ]
+  },
+  "numbersections": {
+   "t": "MetaBool",
+   "c": true
+  },
+  "papersize": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "a5"
+    }
+   ]
+  },
+  "sansfont": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Arial"
+    }
+   ]
+  },
+  "secnumdepth": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "2"
+    }
+   ]
+  },
+  "section": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "7"
+    }
+   ]
+  },
+  "title": {
+   "t": "MetaBlocks",
+   "c": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Block"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "title"
+      }
+     ]
+    },
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Second"
+      }
+     ]
+    }
+   ]
+  },
+  "toc": {
+   "t": "MetaBool",
+   "c": true
+  },
+  "urlcolor": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "0000FF"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Para"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "one."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "h1",
+     [
+      "unnumbered"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "H1"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "h2-x",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "H2"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "x"
+     }
+    ]
+   ]
+  }
+ ]
+}

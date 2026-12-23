@@ -38,7 +38,12 @@ impl Writer for MediaWikiWriter {
             ..Renderer::default()
         };
         let variables = template::begin(document, options, &mut renderer)?;
-        let mut output = render(&document.blocks, keep_line_ends);
+        renderer.blocks(&document.blocks);
+        if renderer.has_notes {
+            renderer.out.line();
+            renderer.out.text("<references />");
+        }
+        let mut output = renderer.out.finish();
         if let Some(variables) = variables {
             output = template::fill("mediawiki", options, variables, text(&output))?;
         } else if !output.ends_with('\n') {
@@ -48,19 +53,6 @@ impl Writer for MediaWikiWriter {
             FormatError::new("mediawiki", format!("failed writing output: {error}"))
         })
     }
-}
-
-fn render(blocks: &[Block], keep_line_ends: bool) -> String {
-    let mut renderer = Renderer {
-        keep_line_ends,
-        ..Renderer::default()
-    };
-    renderer.blocks(blocks);
-    if renderer.has_notes {
-        renderer.out.line();
-        renderer.out.text("<references />");
-    }
-    renderer.out.finish()
 }
 
 impl template::FragmentWriter for Renderer {

@@ -20,6 +20,7 @@ impl Writer for BeamerWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         validate_options(options)?;
+        let options = &crate::latex::variables::effective_options(document, options);
         let level = i64::from(effective_slide_level(document, options.slide_level));
         let mut engine = Engine::new(
             options,
@@ -28,12 +29,16 @@ impl Writer for BeamerWriter {
                 incremental: options.incremental.unwrap_or(false),
             }),
         );
-        let variables = template::begin(document, options, &mut engine)?;
+        let mut variables = template::begin(document, options, &mut engine)?;
         let body = engine
             .slide_show(&document.blocks)
             .render(wrap_columns(options));
+        if let Some(variables) = &mut variables {
+            crate::latex::variables::define(variables, document, options, &engine);
+        }
         engine.finish()?;
-        let output = template::finish_text("beamer", options, variables, &body)?;
+        let output =
+            template::finish_text("beamer", options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("beamer", format!("failed writing output: {error}")))
     }

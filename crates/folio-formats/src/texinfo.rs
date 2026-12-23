@@ -27,23 +27,29 @@ impl Writer for TexinfoWriter {
     ) -> Result<(), FormatError> {
         let mut writer = Renderer::new(&document.blocks, options.wrap);
         let mut variables = template::begin(document, options, &mut writer)?;
-        let title = writer
-            .inlines(&template::line_field(document, "title"))
-            .render(None);
-        let top = if title.is_empty() { "Top" } else { &title };
-        let body = Doc::from(format!("@node Top\n@top {top}"))
+        let title = writer.inlines(&template::line_field(document, "title"));
+        let top = if title.is_empty() {
+            "Top".into()
+        } else {
+            title.clone()
+        };
+        let body = Doc::from("@node Top\n@top ")
+            .then(top)
             .above_blank(writer.section(&document.blocks, Some(1)));
+        let ending = body.trailing_blank_line();
         let mut body = body.render(wrap_columns(options));
         body.truncate(body.trim_end_matches('\n').len());
         if let Some(variables) = &mut variables {
-            if !title.is_empty() {
-                variables.define("titlepage", true);
-            }
-        } else if document.blocks.is_empty() {
-            body.push('\n');
+            let has_title_page = !title.is_empty()
+                || !template::line_field(document, "date").is_empty()
+                || !template::authors(document).is_empty();
+            variables.define("titlepage", has_title_page);
+            variables.define("strikeout", writer.strikes_out);
         }
         let output = match variables {
-            Some(variables) => template::finish_text("texinfo", options, Some(variables), &body)?,
+            Some(variables) => {
+                template::finish_text("texinfo", options, Some(variables), &body, ending)?
+            }
             None => format!("{body}\n"),
         };
         sink.write_main(output.as_bytes())
@@ -56,7 +62,22 @@ struct Node {
     name: String,
 }
 
-template::fragment_writer!(Renderer);
+impl template::FragmentWriter for Renderer {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines).into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        // Headings in metadata are no nodes of the document.
+        let blocks = blocks
+            .iter()
+            .map(|block| match block {
+                Block::Header(_, _, title) => Block::Plain(title.clone()),
+                block => block.clone(),
+            })
+            .collect::<Vec<_>>();
+        Ok(Renderer::blocks(self, &blocks).into())
+    }
+}
 
 struct Renderer {
     wrap: WrapMode,
@@ -67,6 +88,8 @@ struct Renderer {
     /// Commas separate the arguments of links and images.
     in_argument: bool,
     in_node_name: bool,
+    /// Whether the macro for deleted text is used.
+    strikes_out: bool,
 }
 
 /// Headings below this level have no Texinfo counterpart.
@@ -81,6 +104,7 @@ impl Renderer {
             by_identifier: BTreeMap::new(),
             in_argument: false,
             in_node_name: false,
+            strikes_out: false,
         };
         let mut headings = Vec::new();
         collect_headings(blocks, &mut headings);
@@ -407,7 +431,10 @@ impl Renderer {
             Inline::LineBreak => Doc::from("@*").then(Doc::cr()),
             Inline::Emph(children) | Inline::Underline(children) => self.command("emph", children),
             Inline::Strong(children) => self.command("strong", children),
-            Inline::Strikeout(children) => self.command("textstrikeout", children),
+            Inline::Strikeout(children) => {
+                self.strikes_out = true;
+                self.command("textstrikeout", children)
+            }
             Inline::Superscript(children) => self.command("sup", children),
             Inline::Subscript(children) => self.command("sub", children),
             Inline::SmallCaps(children) => self.command("sc", children),

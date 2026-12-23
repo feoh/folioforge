@@ -1,6 +1,6 @@
 //! Writer for Zim desktop wiki syntax.
 
-use crate::layout::text;
+use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::wiki::grid::{column_alignment, has_head, pad_columns, unspanned_body, unspanned_head};
@@ -38,7 +38,15 @@ impl Writer for ZimWikiWriter {
     }
 }
 
-template::fragment_writer!(Renderer, text);
+impl template::FragmentWriter for Renderer {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(text(&Renderer::inlines(self, inlines)))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let source = Renderer::blocks(self, blocks);
+        Ok(text(source.strip_suffix('\n').unwrap_or(&source)))
+    }
+}
 
 #[derive(Default)]
 struct Renderer {

@@ -6,7 +6,7 @@ use crate::layout::blocks::{
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
-    Doc, blankline, blanklines, cat, cr, hang, nest, space, text, vcat, vsep, width,
+    Doc, blankline, blanklines, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -46,7 +46,10 @@ impl Writer for MuseWriter {
         let body = state.blocks(&document.blocks);
         state.top_level = false;
         state.outside_lists = false;
-        let notes = state.note_definitions();
+        let mut notes = state.note_definitions();
+        if !notes.is_empty() {
+            notes.push(blankline());
+        }
         let output = template::finish("muse", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("muse", format!("failed writing output: {error}")))
@@ -56,7 +59,19 @@ impl Writer for MuseWriter {
 /// Keeps a marker or a space at the start of a line from being read as such.
 const GUARD: &str = "<verbatim></verbatim>";
 
-template::fragment_writer!(State<'_>);
+impl template::FragmentWriter for State<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(State::inlines(self, inlines))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let mut content = State::blocks(self, blocks);
+        if matches!(blocks.last(), Some(Block::Table(_) | Block::Figure(..))) {
+            // A line end that the template cannot take away.
+            content.push(prefixed("", cr()));
+        }
+        Ok(content)
+    }
+}
 
 struct State<'a> {
     options: &'a FormatOptions,

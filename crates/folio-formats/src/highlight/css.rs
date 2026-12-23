@@ -35,12 +35,12 @@ const LINE_ANCHORS: &str = r#"@media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }"#;
 
-struct Style {
-    name: &'static str,
-    text: Option<&'static str>,
-    background: Option<&'static str>,
-    line_number: Option<&'static str>,
-    line_number_background: Option<&'static str>,
+pub(super) struct Style {
+    pub(super) name: &'static str,
+    pub(super) text: Option<&'static str>,
+    pub(super) background: Option<&'static str>,
+    pub(super) line_number: Option<&'static str>,
+    pub(super) line_number_background: Option<&'static str>,
     /// Tokens that have a rule although it sets nothing.
     plain_tokens: &'static [&'static str],
     /// Whether the color table repeats the text color for tokens without one.
@@ -139,12 +139,17 @@ const TOKENS: [(&str, &str); 31] = [
     ("wa", "Warning"),
 ];
 
-/// The rules for one of the built-in styles, or for the default one.
-pub(crate) fn rules(name: &str) -> String {
-    let style = STYLES
+/// One of the built-in styles, or the default one.
+pub(super) fn style_named(name: &str) -> &'static Style {
+    STYLES
         .iter()
         .find(|style| style.name == name)
-        .unwrap_or(&STYLES[0]);
+        .unwrap_or(&STYLES[0])
+}
+
+/// The rules for one of the built-in styles, or for the default one.
+pub(crate) fn rules(name: &str) -> String {
+    let style = style_named(name);
     let mut css = format!("{LAYOUT}\n");
     for (property, color) in [
         ("background-color", style.line_number_background),

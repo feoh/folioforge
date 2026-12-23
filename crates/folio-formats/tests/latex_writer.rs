@@ -59,8 +59,8 @@ fn latex_code_blocks_use_native_tokens_and_listings_modes() {
             ..FormatOptions::default()
         },
     );
-    assert!(standalone.contains("\\usepackage{xcolor,fancyvrb}"));
-    assert!(standalone.contains("\\newenvironment{Highlighting}["));
+    assert!(standalone.contains("\\usepackage{fancyvrb}\n"));
+    assert!(standalone.contains("\\DefineVerbatimEnvironment{Highlighting}{Verbatim}{"));
 }
 
 #[test]
@@ -313,9 +313,12 @@ fn latex_writer_minimal_and_standalone_are_well_formed_fragments() {
             ..FormatOptions::default()
         },
     );
-    assert!(output.starts_with("\\documentclass{article}\n"));
-    assert!(output.contains("soul"));
-    assert!(output.contains("\\begin{document}\nhello\n"), "{output:?}");
+    assert!(output.starts_with("% Options for packages loaded elsewhere\n"));
+    assert!(output.contains("\n]{article}\n"));
+    assert!(
+        output.contains("\\begin{document}\n\nhello\n"),
+        "{output:?}"
+    );
     assert!(output.contains("\\providecommand{\\tightlist}"));
     assert!(output.ends_with("\\end{document}\n"));
 }

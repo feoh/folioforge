@@ -50,7 +50,12 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     };
     let mut variables = template::begin(document, options, &mut renderer)?;
     if let Some(variables) = &mut variables {
+        let json = variables.text("meta-json").unwrap_or_default();
+        variables.insert("meta-json", without_markers(&json.render(None)));
+        // The notes of the title are numbered again, but written once.
+        let notes = std::mem::take(&mut renderer.notes);
         let title_block = renderer.title_block(document);
+        renderer.notes = notes;
         variables.define("titleblock", title_block);
     }
     let mut body = renderer.blocks(&document.blocks);
@@ -84,6 +89,27 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     }
     output.push('\n');
     Ok(output)
+}
+
+/// JSON with the escaped markers of styles taken out.
+fn without_markers(json: &str) -> String {
+    let mut output = String::with_capacity(json.len());
+    let mut rest = json;
+    while let Some(start) = rest.find("\\u000") {
+        output.push_str(&rest[..start]);
+        let marker = rest[start..].chars().nth(5);
+        rest = &rest[(start + 6).min(rest.len())..];
+        match marker {
+            Some('1') => {
+                let mut characters = rest.chars();
+                characters.next();
+                rest = characters.as_str();
+            }
+            Some('3') => rest = rest.split_once("\\u0004").map_or("", |(_, rest)| rest),
+            _ => {}
+        }
+    }
+    output + rest
 }
 
 /// Metadata laid out with its style markers still in place.
@@ -367,13 +393,32 @@ struct Renderer<'a> {
 impl Renderer<'_> {
     /// The title, subtitle, authors and date, centered above a rule.
     fn title_block(&mut self, document: &Document) -> crate::layout::Doc {
+        let options = self.options;
+        let user = &options.template.variables;
         let mut field = |name: &str| match document.metadata.get(name) {
             Some(MetaValue::List(values)) => {
+                let is_text = |value: &MetaValue| {
+                    !matches!(
+                        value,
+                        MetaValue::Map(_) | MetaValue::List(_) | MetaValue::Bool(_)
+                    )
+                };
+                if !values.iter().all(is_text) {
+                    return Doc::empty();
+                }
                 let lines = values.iter().map(|value| self.meta_text(value));
                 stack(lines.collect::<Vec<_>>())
             }
             Some(value) => self.meta_text(value),
             None => Doc::empty(),
+        };
+        let mut field = |name: &str| {
+            let own = user.texts(name).into_iter();
+            if user.value(name).is_some() {
+                stack(own.map(|text| Doc::from(text.render(None))))
+            } else {
+                field(name)
+            }
         };
         let (title, subtitle) = (field("title"), field("subtitle"));
         let (authors, date) = (field("author"), field("date"));
@@ -393,7 +438,7 @@ impl Renderer<'_> {
             if part.is_empty() {
                 continue;
             }
-            let marked = part.render_with(Some(columns), PREFIX_START, PREFIX_END);
+            let marked = part.render_with(wrap_columns(self.options), PREFIX_START, PREFIX_END);
             lines.extend(marked.trim_end_matches('\n').split('\n').map(str::to_owned));
             lines.push(String::new());
         }
@@ -401,9 +446,16 @@ impl Renderer<'_> {
             return crate::layout::Doc::default();
         }
         lines.push("─".repeat(RULE_WIDTH));
+        if self.options.wrap != WrapMode::Auto {
+            return crate::layout::text(&lines.join("\n"));
+        }
         for line in &mut lines {
             let margin = columns.saturating_sub(marked_line(line).offset()) / 2;
-            line.insert_str(0, &" ".repeat(margin));
+            // The margin goes before the marker that turns the style on.
+            line.insert_str(
+                0,
+                &format!("{PREFIX_START}{}{PREFIX_END}", " ".repeat(margin)),
+            );
         }
         crate::layout::text(&lines.join("\n"))
     }
@@ -589,7 +641,10 @@ impl Renderer<'_> {
                 content.hang(widest + 1, format!("{marker:>widest$} "))
             })
             .collect();
-        let indent = self.options.columns.saturating_sub(RULE_WIDTH) / 2;
+        let indent = match self.options.wrap {
+            WrapMode::None | WrapMode::Preserve => 0,
+            WrapMode::Auto => self.options.columns.saturating_sub(RULE_WIDTH) / 2,
+        };
         Doc::text(&format!("{}{}", " ".repeat(indent), "─".repeat(RULE_WIDTH)))
             .above_blank(join(items, &Doc::blank()).nest(2))
     }
@@ -760,11 +815,7 @@ impl Renderer<'_> {
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
             Inline::Str(text) => Doc::text(&self.text(text)),
-            Inline::Space => Doc::space(),
-            Inline::SoftBreak => match self.options.wrap {
-                WrapMode::Preserve => Doc::cr(),
-                WrapMode::Auto | WrapMode::None => Doc::space(),
-            },
+            Inline::Space | Inline::SoftBreak => Doc::space(),
             Inline::LineBreak => Doc::cr(),
             Inline::Emph(children) => self.wrapped(Change::Italic, children),
             Inline::Strong(children) => self.wrapped(Change::Bold, children),

@@ -2,11 +2,11 @@
 
 use crate::highlight::{Token, TokenKind};
 use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
-use crate::layout::blocks::wrap_columns;
+use crate::layout::blocks::{extension, wrap_columns};
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
 };
-use crate::template;
+use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat};
 use crate::writer::WrapMode;
 use folio_core::model::{
@@ -30,20 +30,27 @@ impl Writer for ContextWriter {
             urls: 0,
             enumerations: 0,
             error: None,
+            highlights: false,
         };
-        let variables = template::begin(document, options, &mut renderer)?;
+        let mut variables = template::begin(document, options, &mut renderer)?;
         let body = renderer.sections(&document.blocks);
+        if let Some(variables) = &mut variables {
+            define_variables(variables, document, options, renderer.highlights);
+        }
         if let Some(error) = renderer.error {
             return Err(error);
         }
+        let ending = body.trailing_blank_line();
         let body = body.render(wrap_columns(options));
-        let output = template::finish_text("context", options, variables, &body)?;
+        let output = template::finish_text("context", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))
     }
 }
 
 struct Renderer<'a> {
+    /// Whether there is highlighted code.
+    highlights: bool,
     options: &'a FormatOptions,
     urls: usize,
     /// Enclosing ordered lists, which pick the default numbering.
@@ -231,6 +238,7 @@ impl Renderer<'_> {
                 .then(Doc::blank());
         }
         let options = if is_numbered { "[numbering=line]" } else { "" };
+        self.highlights = true;
         let mut body = format!("\\starthighlighting{options}\n");
         for line in token_lines(tokens, text) {
             body.push_str(&highlighted_line(&line));
@@ -246,7 +254,11 @@ impl Renderer<'_> {
             .iter()
             .find(|class| crate::highlight::reference_language(class).is_some())?;
         match crate::highlight::tokenize(language, text) {
-            Ok(tokens) => tokens,
+            Ok(tokens) => {
+                self.highlights |= tokens.is_some()
+                    && self.options.syntax_highlighting != SyntaxHighlighting::None;
+                tokens
+            }
             Err(message) => {
                 self.error
                     .get_or_insert_with(|| FormatError::new("context", message));
@@ -523,6 +535,80 @@ fn direction(attr: &Attr) -> Option<&'static str> {
     }
 }
 
+fn define_variables(
+    variables: &mut TemplateContext,
+    document: &Document,
+    options: &FormatOptions,
+    highlights: bool,
+) {
+    variables.define("number-sections", options.number_sections);
+    variables.define("lof", options.list_of_figures);
+    variables.define("lot", options.list_of_tables);
+    variables.define("tagging", extension(options, "tagging", false));
+    let references = references(&document.blocks);
+    variables.define("csl-refs", references.is_some());
+    variables.define(
+        "csl-hanging-indent",
+        references.is_some_and(|attr| has_class(attr, "hanging-indent")),
+    );
+    if highlights {
+        let style = options.syntax_highlighting.style_name();
+        let commands = crate::highlight::preamble::context(style);
+        variables.define("highlighting-commands", commands);
+    }
+    let text = |name: &str| variables.text(name).map(|value| value.render(None));
+    let language = text("lang").and_then(|tag| language(&tag));
+    let direction = text("dir").and_then(|direction| match direction.as_str() {
+        "rtl" => Some("r2l"),
+        "ltr" => Some("l2r"),
+        _ => None,
+    });
+    let margins = [
+        ("leftmargin", "margin-left"),
+        ("rightmargin", "margin-right"),
+        ("top", "margin-top"),
+        ("bottom", "margin-bottom"),
+    ]
+    .into_iter()
+    .filter_map(|(key, name)| Some(format!("{key}={}", text(name)?)))
+    .collect::<Vec<_>>();
+    let paper = text("papersize").filter(|size| {
+        size.strip_prefix(['A', 'B', 'a', 'b'])
+            .is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+    });
+    if let Some(size) = paper {
+        variables.insert("papersize", size.to_uppercase());
+    }
+    if let Some(language) = language {
+        variables.define("context-lang", language);
+    }
+    if let Some(direction) = direction {
+        variables.define("context-dir", direction);
+    }
+    if !margins.is_empty() {
+        variables.define("layout", margins.join(","));
+    }
+}
+
+/// The attributes of the bibliography.
+fn references(blocks: &[Block]) -> Option<&Attr> {
+    let mut found = None;
+    crate::xml_doc::walk_blocks(
+        blocks,
+        &mut |block| {
+            if let Block::Div(attr, _) = block
+                && (attr.identifier == "refs" || has_class(attr, "csl-bib-body"))
+            {
+                found.get_or_insert(attr);
+            }
+        },
+        &mut |_| {},
+    );
+    found
+}
+
 /// ConTeXt's name for a language tag.
 fn language(tag: &str) -> Option<String> {
     let is_tag = !tag.is_empty()
@@ -722,7 +808,12 @@ fn highlighted_line(tokens: &[Token]) -> String {
     out.push_str("/BTEX");
     for token in rest {
         if token.kind == TokenKind::Normal && token.text.chars().all(char::is_whitespace) {
-            out.push_str(&token.text);
+            // TeX would take several spaces for one.
+            if token.text.chars().nth(1).is_some() {
+                out.push_str(&format!("/ETEX{}/BTEX", token.text));
+            } else {
+                out.push_str(&token.text);
+            }
             continue;
         }
         out.push('\\');

@@ -126,20 +126,6 @@ impl Writer for PdfWriter {
                 "PDF writer extensions are not supported",
             ));
         }
-        if options.template.template.is_some()
-            || options.template.data_dir.is_some()
-            || !options.template.variables.is_empty()
-            || !options.template.metadata.is_empty()
-            || !options.template.before_body.is_empty()
-            || !options.template.after_body.is_empty()
-            || options.template.language.is_some()
-        {
-            return Err(FormatError::new(
-                "pdf",
-                "PDF template options are not supported by this writer",
-            ));
-        }
-
         let mut has_image = false;
         let mut has_raw_inline = false;
         let mut has_math = false;
@@ -276,46 +262,13 @@ fn render_intermediate(
     };
     let registry = FormatRegistry::builtins();
     let mut intermediate_options = options.clone();
-    // The native Typst adapter intentionally emits fragments only; Typst's
-    // compiler supplies the document page context for top-level markup.
-    intermediate_options.standalone = route.intermediate != Intermediate::Typst;
+    intermediate_options.standalone = true;
     intermediate_options.pdf_engine =
         (route.intermediate == Intermediate::Ms).then(|| route.engine.to_owned());
     let mut output = BufferedOutput::default();
     registry
         .writer(name)?
         .write(document, &intermediate_options, context, &mut output)?;
-    if route.intermediate == Intermediate::Latex {
-        let source = String::from_utf8(output.main).map_err(|error| {
-            FormatError::new(
-                "pdf",
-                format!("LaTeX writer returned invalid UTF-8: {error}"),
-            )
-        })?;
-        let marker = "\\begin{document}";
-        if !source.contains(marker) {
-            return Err(FormatError::new(
-                "pdf",
-                "standalone LaTeX intermediate has no document body",
-            ));
-        }
-        output.main = source
-            .replacen(
-                marker,
-                "\\setcounter{secnumdepth}{-\\maxdimen}\n\\begin{document}",
-                1,
-            )
-            .into_bytes();
-    }
-    if route.intermediate == Intermediate::Typst {
-        let source = String::from_utf8(output.main).map_err(|error| {
-            FormatError::new(
-                "pdf",
-                format!("Typst writer returned invalid UTF-8: {error}"),
-            )
-        })?;
-        output.main = format!("#set page(paper: \"us-letter\")\n{source}").into_bytes();
-    }
     if !output.named.is_empty() {
         return Err(FormatError::new(
             "pdf",

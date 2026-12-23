@@ -880,12 +880,12 @@ fn standalone_metadata_matches_markdown_and_multimarkdown_profiles() {
     for (format, expected) in [
         (
             "markdown",
-            "---\nauthor: Folioforge\ntitle: A title\n---\n\n\n",
+            "---\nauthor: Folioforge\ntitle: A title\n---\n\n",
         ),
-        ("markdown_mmd", "author: Folioforge\ntitle: A title\n\n\n"),
-        ("markdown_strict", "\n"),
-        ("markdown_phpextra", "\n"),
-        ("markdown_github", "\n"),
+        ("markdown_mmd", "author: Folioforge\ntitle: A title\n\n"),
+        ("markdown_strict", ""),
+        ("markdown_phpextra", ""),
+        ("markdown_github", ""),
     ] {
         let mut output = BufferedOutput::default();
         MarkdownWriter::new(format)

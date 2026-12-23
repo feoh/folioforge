@@ -87,5 +87,47 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "gfm-writer-raw-blocks-and-figures", "reader": "json", "writer": "gfm", "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "compare_as": "text", "feature_ids": ["gfm-writer", "raw-blocks", "figures", "bibliography"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "gfm-writer-raw-blocks-and-figures", "reader": "json", "writer": "gfm", "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "compare_as": "text", "feature_ids": ["gfm-writer", "raw-blocks", "figures", "bibliography"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "gfm-default-template-rich",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "rendered-metadata",
+      "table-of-contents"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-default-template-structured",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "structured-metadata",
+      "template-variables"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--variable=header-includes=EXTRA",
+      "--variable=lang=en"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

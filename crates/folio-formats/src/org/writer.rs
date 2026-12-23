@@ -8,7 +8,7 @@ use crate::layout::{
     vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::template;
+use crate::template::{self, TemplateValue};
 use crate::tiki::identifiers::haskell_is_space;
 use folio_core::model::{
     Attr, Block, Caption, Citation, CitationMode, Document, Inline, ListAttributes,
@@ -35,7 +35,10 @@ impl Writer for OrgWriter {
             citations: extension(options, "citations", true),
             notes: Vec::new(),
         };
-        let variables = template::begin(document, options, &mut state)?;
+        let mut variables = template::begin(document, options, &mut state)?;
+        if let Some(variables) = &mut variables {
+            variables.define("options", TemplateValue::Map(Default::default()));
+        }
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();
         let output = template::finish("org", options, variables, vsep([body, notes]))?;
@@ -556,7 +559,7 @@ impl State<'_> {
         let mut whole = text(&format!("[cite{style}:"));
         for (index, citation) in citations.iter().enumerate() {
             if index > 0 {
-                whole.push(cat![";", space()]);
+                whole.push("; ");
             }
             if !citation.prefix.is_empty() {
                 let mut prefix = self.inlines(&citation.prefix);

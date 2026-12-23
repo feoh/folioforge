@@ -186,6 +186,10 @@ pub(crate) fn label(identifier: &str) -> String {
 /// The `babel` name of an element's `lang` attribute.
 pub(crate) fn babel_language(attr: &Attr) -> Option<&'static str> {
     let (_, tag) = attr.key_values.iter().find(|(key, _)| key == "lang")?;
+    babel_name(tag)
+}
+
+pub(crate) fn babel_name(tag: &str) -> Option<&'static str> {
     let mut parts = tag.split('-');
     let language = parts.next()?;
     let rest: Vec<&str> = parts.collect();
@@ -208,6 +212,7 @@ pub(crate) fn babel_language(attr: &Attr) -> Option<&'static str> {
         "sr" if has("Cyrl") => "serbianc",
         "sr" => "serbian",
         "zh" if has("Hans") => "chinese-hans",
+        "zh" if has("Hant") && has("HK") => "chinese-hant-hk",
         "zh" if has("Hant") => "chinese-hant",
         "zh" => "chinese",
         "el" if has("polyton") => "polytonicgreek",
@@ -271,6 +276,7 @@ pub(crate) fn babel_language(attr: &Attr) -> Option<&'static str> {
         "or" => "oriya",
         "pa" => "punjabi",
         "pl" => "polish",
+        "pms" => "piedmontese",
         "rm" => "romansh",
         "ro" => "romanian",
         "ru" => "russian",

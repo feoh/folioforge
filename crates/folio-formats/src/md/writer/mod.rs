@@ -10,7 +10,7 @@ mod tables;
 pub(crate) use inlines::reads_as_marker;
 
 use crate::layout::blocks::edit_inline_lists;
-use crate::layout::{Doc, blankline, cat};
+use crate::layout::{Doc, blankline, cat, cr, prefixed};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
@@ -117,7 +117,17 @@ impl Writer for MarkdownWriter {
             _ => &document.blocks,
         };
         let body = renderer.body(blocks)?;
-        let output = template::finish_text(self.format, options, variables, &body)?;
+        let ending = if document.blocks.is_empty() && renderer.notes.is_empty() {
+            Doc::default()
+        } else if renderer.notes.is_empty()
+            || !(renderer.on("footnotes") || renderer.variant == Variant::Markua)
+        {
+            blankline()
+        } else {
+            // A line end that the template cannot take away.
+            prefixed("", cr())
+        };
+        let output = template::finish_text(self.format, options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|failure| error(format!("failed writing output: {failure}")))
     }
@@ -157,7 +167,14 @@ impl FragmentWriter for Renderer<'_> {
         Renderer::inlines(self, inlines)
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        Ok(cat![Renderer::blocks(self, blocks)?, blankline()])
+        let content = Renderer::blocks(self, blocks)?;
+        if content.is_empty() {
+            return Ok(content);
+        }
+        if matches!(blocks.last(), Some(Block::RawBlock(..))) {
+            return Ok(cat![content.chomp(), cr()]);
+        }
+        Ok(cat![content, blankline()])
     }
 }
 

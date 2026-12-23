@@ -9,7 +9,7 @@ use folio_formats::registry::{
     ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, MathMethod, OutputKind,
     PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
 };
-use folio_formats::template::TemplateContext;
+use folio_formats::template::{TemplateContext, TemplateValue};
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::collections::BTreeMap;
 use std::env;
@@ -91,6 +91,8 @@ struct Cli {
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
     metadata_files: Vec<PathBuf>,
+    /// Metadata from files, for fields that the document does not set.
+    file_metadata: std::collections::BTreeMap<String, folio_formats::MetaValue>,
     variables: TemplateContext,
     include_in_header: Vec<PathBuf>,
     title_prefix: Option<String>,
@@ -413,6 +415,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         data_dir: None,
         metadata: Vec::new(),
         metadata_files: Vec::new(),
+        file_metadata: Default::default(),
         variables: TemplateContext::new(),
         include_in_header: Vec::new(),
         title_prefix: None,
@@ -1090,30 +1093,6 @@ fn push_syntax_definition(paths: &mut Vec<PathBuf>, path: PathBuf) -> Result<(),
     Ok(())
 }
 
-fn supports_highlighting_options(writer: &str) -> bool {
-    matches!(
-        writer,
-        "html"
-            | "html4"
-            | "html5"
-            | "latex"
-            | "dzslides"
-            | "revealjs"
-            | "s5"
-            | "slideous"
-            | "slidy"
-            | "docx"
-            | "pptx"
-            | "opendocument"
-            | "odt"
-            | "fodt"
-            | "epub"
-            | "epub2"
-            | "epub3"
-            | "chunkedhtml"
-    )
-}
-
 fn load_syntax_definition(
     path: &Path,
 ) -> Result<folio_formats::highlight::CustomSyntaxDefinition, String> {
@@ -1237,7 +1216,7 @@ fn parse_assignment<'a>(
     option: &str,
 ) -> Result<(&'a str, Option<&'a str>), String> {
     let (key, value) = value
-        .split_once('=')
+        .split_once(['=', ':'])
         .map_or((value, None), |(key, value)| (key, Some(value)));
     if key.is_empty() {
         return Err(format!("{option} requires a non-empty key"));
@@ -1245,9 +1224,10 @@ fn parse_assignment<'a>(
     Ok((key, value))
 }
 
-fn parse_variable(value: &str) -> Result<(String, String), String> {
+fn parse_variable(value: &str) -> Result<(String, TemplateValue), String> {
     let (key, value) = parse_assignment(value, "--variable")?;
-    Ok((key.to_owned(), value.unwrap_or_default().to_owned()))
+    let value = value.map_or(TemplateValue::Bool(true), TemplateValue::from);
+    Ok((key.to_owned(), value))
 }
 
 fn parse_metadata(value: &str) -> Result<(String, folio_formats::MetaValue), String> {
@@ -1729,7 +1709,6 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
         .chain(cli.metadata_files.iter())
         .cloned()
         .collect::<Vec<_>>();
-    let mut metadata = std::collections::BTreeMap::new();
     if !metadata_paths.is_empty() {
         let current_dir = env::current_dir().map_err(|error| error.to_string())?;
         let mut context = ConversionContext::new(ResourceOptions {
@@ -1753,30 +1732,25 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
         for path in metadata_paths {
             for (key, value) in defaults::load_metadata_file(&path, &mut context)? {
-                metadata.insert(key, value);
+                cli.file_metadata.insert(key, value);
             }
         }
     }
-    let default_metadata_keys = defaults
-        .metadata
-        .keys()
-        .cloned()
-        .collect::<std::collections::BTreeSet<_>>();
-    metadata.extend(defaults.metadata);
+    // Values for the same field add up to a list.
+    let mut metadata = defaults.metadata;
     for (key, value) in std::mem::take(&mut cli.metadata) {
-        if default_metadata_keys.contains(&key) {
-            let existing = metadata
-                .remove(&key)
-                .expect("defaults metadata key is present");
-            let mut values = match existing {
-                folio_formats::MetaValue::List(values) => values,
-                value => vec![value],
-            };
-            values.push(value);
-            metadata.insert(key, folio_formats::MetaValue::List(values));
-        } else {
-            metadata.insert(key, value);
-        }
+        let value = match metadata.remove(&key) {
+            None => value,
+            Some(existing) => {
+                let mut values = match existing {
+                    folio_formats::MetaValue::List(values) => values,
+                    value => vec![value],
+                };
+                values.push(value);
+                folio_formats::MetaValue::List(values)
+            }
+        };
+        metadata.insert(key, value);
     }
     cli.metadata = metadata.into_iter().collect();
     let mut variables = defaults.variables;
@@ -1899,24 +1873,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
     to.1.slide_level = cli.slide_level;
-    if !cli.syntax_definition.is_empty() && !supports_highlighting_options(&to.0) {
-        return Err(format!(
-            "--syntax-definition is not supported by the {} writer",
-            to.0
-        ));
-    }
     if !cli.syntax_definition.is_empty()
         && matches!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic))
     {
         return Err(
             "--syntax-definition cannot be combined with --listings/idiomatic highlighting".into(),
         );
-    }
-    if cli.syntax_highlighting.is_some() && !supports_highlighting_options(&to.0) {
-        return Err(format!(
-            "syntax-highlighting options are not supported by the {} writer",
-            to.0
-        ));
     }
     to.1.math_method = cli.math_method.clone();
     if let Some(highlighting) = cli.syntax_highlighting {
@@ -2253,6 +2215,9 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
             *failure_status = reader_failure_status(&from.0);
             error.to_string()
         })?;
+    for (key, value) in cli.file_metadata {
+        document.metadata.entry(key).or_insert(value);
+    }
     for (key, value) in document_metadata {
         document.metadata.insert(key, value);
     }

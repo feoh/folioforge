@@ -136,5 +136,5 @@ fn mediawiki_writer_supports_template_options() {
         .unwrap()
         .write(&document, &options, &mut context, &mut output)
         .unwrap();
-    assert_eq!(output.main, b"||en-US|||\n");
+    assert_eq!(output.main, b"|||||");
 }

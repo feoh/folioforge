@@ -11,7 +11,7 @@ pub(super) fn yaml_block(metadata: &TemplateContext) -> Doc {
 }
 
 fn yaml_fields(fields: &BTreeMap<String, TemplateValue>) -> Doc {
-    vcat(fields.iter().filter_map(|(name, value)| {
+    vcat(sorted(fields).into_iter().filter_map(|(name, value)| {
         let marker = format!("{}:", yaml_scalar(text(name)).render(None));
         Some(match value {
             TemplateValue::Null => return None,
@@ -24,6 +24,13 @@ fn yaml_fields(fields: &BTreeMap<String, TemplateValue>) -> Doc {
             _ => hang(2, cat![marker, " "], yaml_value(value)),
         })
     }))
+}
+
+/// The fields in the order of their names, whatever their case.
+fn sorted(fields: &BTreeMap<String, TemplateValue>) -> Vec<(&String, &TemplateValue)> {
+    let mut fields = Vec::from_iter(fields);
+    fields.sort_by_cached_key(|(name, _)| name.to_lowercase());
+    fields
 }
 
 fn yaml_value(value: &TemplateValue) -> Doc {
@@ -115,36 +122,42 @@ pub(super) fn percent_block(metadata: &TemplateContext) -> Doc {
 
 /// The key-value pairs of MultiMarkdown, where a dot stands for a blank line.
 pub(super) fn multimarkdown_block(metadata: &TemplateContext) -> Doc {
-    vcat(metadata.fields().iter().filter_map(|(name, value)| {
-        let marker = format!("{name}: ");
-        match value {
-            TemplateValue::Text(doc) if !doc.is_empty() => {
-                Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
-            }
-            TemplateValue::List(_) => {
-                let mut authors = Doc::from(marker);
-                for (index, author) in metadata.texts(name).into_iter().enumerate() {
-                    if index > 0 {
-                        authors.push("; ");
+    vcat(
+        sorted(metadata.fields())
+            .into_iter()
+            .filter_map(|(name, value)| {
+                let marker = format!("{name}: ");
+                match value {
+                    TemplateValue::Text(doc) if !doc.is_empty() => {
+                        Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
                     }
-                    authors.push(author);
+                    TemplateValue::List(values) => {
+                        let mut texts = Doc::default();
+                        for value in values {
+                            let TemplateValue::Text(text) = value else {
+                                continue;
+                            };
+                            if !texts.is_empty() {
+                                texts.push("; ");
+                            }
+                            texts.push(text.clone());
+                        }
+                        let gap = if texts.is_empty() { "" } else { " " };
+                        Some(cat![format!("{name}:{gap}"), texts])
+                    }
+                    _ => None,
                 }
-                Some(authors)
-            }
-            _ => None,
-        }
-    }))
+            }),
+    )
 }
 
 fn with_dotted_blank_lines(doc: Doc) -> Doc {
-    let doc = doc.chomp();
-    if !doc
-        .nodes()
-        .iter()
-        .any(|node| matches!(node, Node::Blank(_)))
-    {
-        return doc;
+    let mut result = Doc::default();
+    for node in doc.chomp().nodes() {
+        match node {
+            Node::Blank(_) => result.push(cat![cr(), ".", cr()]),
+            node => result.push(node.clone()),
+        }
     }
-    let source = doc.render(None);
-    text(&source.replace("\n\n", "\n.\n"))
+    result
 }
