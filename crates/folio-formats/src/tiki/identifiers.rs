@@ -3,7 +3,7 @@
 use super::categories::{LETTER, MARK, NUMBER};
 use super::nfd_ascii::NFD_ASCII;
 use folio_core::model::Inline;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct IdentifierOptions {
@@ -16,6 +16,8 @@ pub(crate) struct IdentifierOptions {
 #[derive(Debug, Default)]
 pub(crate) struct IdentifierRegistry {
     used: HashSet<String>,
+    /// Per base, the first suffix not yet known to be used.
+    next: HashMap<String, u32>,
 }
 
 impl IdentifierRegistry {
@@ -35,10 +37,12 @@ impl IdentifierRegistry {
             base = "section".to_owned();
         }
         let identifier = if self.used.contains(&base) {
-            (1..=60000)
-                .map(|number| format!("{base}-{number}"))
-                .find(|candidate| !self.used.contains(candidate))
-                .unwrap_or(base)
+            let next = self.next.entry(base.clone()).or_insert(1);
+            let free = (*next..=60000)
+                .map(|number| (number, format!("{base}-{number}")))
+                .find(|(_, candidate)| !self.used.contains(candidate));
+            *next = free.as_ref().map_or(60001, |(number, _)| *number);
+            free.map_or(base, |(_, candidate)| candidate)
         } else {
             base
         };
