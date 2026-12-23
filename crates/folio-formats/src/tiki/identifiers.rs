@@ -3,7 +3,7 @@
 use super::categories::{LETTER, MARK, NUMBER};
 use super::nfd_ascii::NFD_ASCII;
 use folio_core::model::Inline;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct IdentifierOptions {
@@ -16,6 +16,8 @@ pub(crate) struct IdentifierOptions {
 #[derive(Debug, Default)]
 pub(crate) struct IdentifierRegistry {
     used: HashSet<String>,
+    /// The number each repeated name was last given; lower ones are taken.
+    numbers: HashMap<String, u32>,
 }
 
 impl IdentifierRegistry {
@@ -35,10 +37,20 @@ impl IdentifierRegistry {
             base = "section".to_owned();
         }
         let identifier = if self.used.contains(&base) {
-            (1..=60000)
-                .map(|number| format!("{base}-{number}"))
-                .find(|candidate| !self.used.contains(candidate))
-                .unwrap_or(base)
+            let last = self.numbers.entry(base.clone()).or_insert(1);
+            match (*last..=60000)
+                .map(|number| (number, format!("{base}-{number}")))
+                .find(|(_, candidate)| !self.used.contains(candidate))
+            {
+                Some((number, candidate)) => {
+                    *last = number;
+                    candidate
+                }
+                None => {
+                    *last = 60001;
+                    base
+                }
+            }
         } else {
             base
         };
