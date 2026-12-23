@@ -190,7 +190,7 @@ impl Renderer<'_> {
                 heading_tag(section.heading.level)
             };
             self.section_heading(section, heading, out);
-            self.heading_notes(out);
+            self.block_notes(out);
         }
         if is_title_slide {
             out.newline();

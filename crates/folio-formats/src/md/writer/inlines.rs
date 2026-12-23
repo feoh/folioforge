@@ -185,11 +185,17 @@ impl Renderer<'_> {
             Inline::Code(attr, code) => {
                 let mut out = text(&code_span(code));
                 if markua {
-                    out.push(escape::markua_attributes(attr));
+                    out.push(escape::markua_attributes(
+                        attr,
+                        &self.options.identifier_prefix,
+                    ));
                 } else if !is_empty_attr(attr)
                     && (self.on("inline_code_attributes") || self.on("attributes"))
                 {
-                    out.push(escape::breakable_attributes(attr));
+                    out.push(escape::breakable_attributes(
+                        attr,
+                        &self.options.identifier_prefix,
+                    ));
                 }
                 out
             }
@@ -203,11 +209,12 @@ impl Renderer<'_> {
             }
             Inline::Note(blocks) => {
                 self.notes.push(blocks.clone());
+                let prefix = &self.options.identifier_prefix;
                 let number = self.notes.len();
                 text(&if self.on("footnotes") || markua {
-                    format!("[^{number}]")
+                    format!("[^{prefix}{number}]")
                 } else {
-                    format!("[{number}]")
+                    format!("[{prefix}{number}]")
                 })
             }
             Inline::Span(attr, inner) => self.span(attr, inner)?,
@@ -445,7 +452,10 @@ impl Renderer<'_> {
         if is_empty_attr(attr) {
             Some(Doc::default())
         } else if self.on("link_attributes") || self.on("attributes") {
-            Some(escape::breakable_attributes(attr))
+            Some(escape::breakable_attributes(
+                attr,
+                &self.options.identifier_prefix,
+            ))
         } else {
             None
         }
@@ -481,7 +491,7 @@ impl Renderer<'_> {
                 "[",
                 contents,
                 format!("]({})", target.url),
-                escape::markua_attributes(&attr),
+                escape::markua_attributes(&attr, &self.options.identifier_prefix),
             ]);
         }
         if self.options.markup.reference_links {
@@ -520,7 +530,8 @@ impl Renderer<'_> {
         let contents = self.inlines(label)?;
         let shown = contents.render(None);
         let name = self.references.label(&shown, target, attr);
-        let suffix = if name != shown {
+        // Labels are the same in either case.
+        let suffix = if name.to_lowercase() != shown.to_lowercase() {
             format!("[{name}]")
         } else if self.shortcut {
             String::new()
@@ -550,7 +561,7 @@ impl Renderer<'_> {
             }
             keys.append(&mut attr.key_values);
             attr.key_values = keys;
-            let before = escape::markua_attributes(&attr);
+            let before = escape::markua_attributes(&attr, &self.options.identifier_prefix);
             return Ok(cat![cr(), before, cr(), format!("![]({})", target.url)]);
         }
         let Some(suffix) = self
@@ -584,7 +595,12 @@ impl Renderer<'_> {
         }
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
-            return Ok(cat!["`", contents, "`", escape::markua_attributes(attr)]);
+            return Ok(cat![
+                "`",
+                contents,
+                "`",
+                escape::markua_attributes(attr, &self.options.identifier_prefix)
+            ]);
         }
         let contents = self.inlines(inner)?;
         if is_empty_attr(attr) {
@@ -594,7 +610,12 @@ impl Renderer<'_> {
             return Ok(cat!["==", contents, "=="]);
         }
         if self.on("bracketed_spans") {
-            return Ok(cat!["[", contents, "]", escape::breakable_attributes(attr)]);
+            return Ok(cat![
+                "[",
+                contents,
+                "]",
+                escape::breakable_attributes(attr, &self.options.identifier_prefix)
+            ]);
         }
         if self.on("raw_html") || self.on("native_spans") {
             return Ok(cat![

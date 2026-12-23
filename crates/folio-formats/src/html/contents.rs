@@ -78,6 +78,8 @@ pub(crate) fn render(renderer: &mut Renderer<'_>, outline: &[Entry]) -> Option<M
     let outer = std::mem::replace(&mut renderer.identifier_prefix, prefix);
     toc_list(renderer, &sections, &mut out);
     renderer.identifier_prefix = outer;
+    // The list is the first block after the notes of the metadata.
+    renderer.block_notes(&mut out);
     Some(out)
 }
 

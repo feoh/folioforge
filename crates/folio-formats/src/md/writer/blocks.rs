@@ -473,7 +473,10 @@ impl Renderer<'_> {
         if self.on("fenced_code_attributes") || self.on("attributes") {
             return match (attr.classes.as_slice(), attr.identifier.is_empty()) {
                 ([class], true) if attr.key_values.is_empty() => format!(" {class}"),
-                _ => format!(" {}", escape::attributes(attr)),
+                _ => format!(
+                    " {}",
+                    escape::attributes(attr, &self.options.identifier_prefix)
+                ),
             };
         }
         match attr.classes.iter().find(|class| is_known_language(class)) {
@@ -712,11 +715,14 @@ impl Renderer<'_> {
         let plain = attr.classes.is_empty() && attr.key_values.is_empty();
         let implied = plain && automatic;
         let suffix = if self.variant == Variant::Markua && setext {
-            escape::markua_attributes(attr)
+            escape::markua_attributes(attr, &self.options.identifier_prefix)
         } else if is_empty_attr(attr) || implied || self.variant == Variant::Markua {
             String::new()
         } else if self.on("header_attributes") || self.on("attributes") {
-            format!(" {}", escape::attributes(attr))
+            format!(
+                " {}",
+                escape::attributes(attr, &self.options.identifier_prefix)
+            )
         } else if self.on("mmd_header_identifiers") {
             format!(" [{}]", attr.identifier)
         } else {
@@ -841,7 +847,7 @@ impl Renderer<'_> {
                 {
                     class.clone()
                 }
-                _ => escape::attributes(attr),
+                _ => escape::attributes(attr, &self.options.identifier_prefix),
             };
             return Ok(cat![
                 format!("{fence} {info}"),
@@ -877,6 +883,7 @@ impl Renderer<'_> {
         while let Some(note) = self.notes.get(self.written_notes).cloned() {
             self.written_notes += 1;
             let index = self.written_notes;
+            let prefix = &self.options.identifier_prefix;
             let contents = self.blocks(&note)?.chomp();
             let code = matches!(note.first(), Some(Block::CodeBlock(..)));
             let gap = if !code {
@@ -888,9 +895,13 @@ impl Renderer<'_> {
             };
             if self.on("footnotes") || self.variant == Variant::Markua {
                 let tab = self.tab_stop();
-                out.push(cat![format!("[^{index}]:"), gap, nest(tab, contents)]);
+                out.push(cat![
+                    format!("[^{prefix}{index}]:"),
+                    gap,
+                    nest(tab, contents)
+                ]);
             } else {
-                out.push(cat![format!("[{index}]"), gap, contents]);
+                out.push(cat![format!("[{prefix}{index}]"), gap, contents]);
             }
             out.push(blankline());
         }

@@ -798,21 +798,7 @@ fn html_page(writer: &str) -> bool {
 /// does not yet.
 fn unimplemented_option(cli: &Cli, writer: &str) -> Option<&'static str> {
     let latex = matches!(writer, "latex" | "beamer" | "pdf");
-    let markdown = writer.starts_with("markdown")
-        || matches!(
-            writer,
-            "commonmark" | "commonmark_x" | "gfm" | "markua" | "ipynb"
-        );
-    [
-        (
-            "--natbib/--biblatex",
-            latex && cli.cite_method != CiteMethod::Citeproc,
-        ),
-        ("--id-prefix", markdown && !cli.identifier_prefix.is_empty()),
-    ]
-    .into_iter()
-    .find(|(_, requested)| *requested)
-    .map(|(option, _)| option)
+    (latex && cli.cite_method != CiteMethod::Citeproc).then_some("--natbib/--biblatex")
 }
 
 /// Send what `write` produces to a file that appears when it is complete, or

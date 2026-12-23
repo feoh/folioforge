@@ -91,8 +91,13 @@ impl References {
             } else {
                 text(" ")
             };
-            let definition = cat![label, gap, text(&reference.target.url), title, attributes];
-            list.push(cat!["  ", nest(2 * INDENT, definition), cr()]);
+            let definition = cat![label, gap, text(&reference.target.url), title];
+            list.push(cat![
+                "  ",
+                nest(2 * INDENT, definition),
+                nest(INDENT, attributes),
+                cr()
+            ]);
         }
         if list.is_empty() {
             list

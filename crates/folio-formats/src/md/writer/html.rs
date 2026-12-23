@@ -21,6 +21,9 @@ fn render(
         syntax_definition: options.syntax_definition.clone(),
         math_method: options.math_method.clone(),
         markup: options.markup.clone(),
+        identifier_prefix: options.identifier_prefix.clone(),
+        email_obfuscation: options.email_obfuscation,
+        html_q_tags: options.html_q_tags,
         ..FormatOptions::default()
     };
     let mut output = BufferedOutput::default();

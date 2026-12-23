@@ -9,11 +9,11 @@ mod tables;
 
 pub(crate) use inlines::reads_as_marker;
 
-use crate::layout::blocks::edit_inline_lists;
+use crate::layout::blocks::clear_link_identifiers;
 use crate::layout::references::References;
 use crate::layout::{Doc, blankline, cat, cr, prefixed};
 use crate::markdown::MarkdownOptions;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, BlockPosition, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use crate::writer::WrapMode;
@@ -94,15 +94,12 @@ impl Writer for MarkdownWriter {
                 if renderer.variant != Variant::Markdown && !renderer.on("attributes")
                     || !(renderer.on("attributes") || renderer.on("link_attributes"))
                 {
-                    edit_inline_lists(&mut contents, &mut |inlines| {
-                        for inline in inlines {
-                            if let Inline::Link(attr, _, _) = inline {
-                                attr.identifier.clear();
-                            }
-                        }
-                    });
+                    clear_link_identifiers(&mut contents);
                 }
-                let contents = cat![renderer.blocks(&contents)?, blankline()];
+                let mut contents = cat![renderer.blocks(&contents)?, blankline()];
+                if options.markup.reference_location == BlockPosition::Block {
+                    contents.push(renderer.notes_and_links()?);
+                }
                 context.define("toc", true);
                 context.define("table-of-contents", contents);
             }
@@ -232,7 +229,7 @@ impl<'a> Renderer<'a> {
         for range in crate::layout::blocks::note_ranges(blocks, position) {
             let end = range.end;
             let part = self.blocks_in(blocks, range)?;
-            let after = cat![self.notes()?, self.link_definitions()];
+            let after = self.notes_and_links()?;
             body.push(if after.is_empty() {
                 part
             } else {
@@ -248,12 +245,17 @@ impl<'a> Renderer<'a> {
             .render(crate::layout::blocks::wrap_columns(self.options)))
     }
 
+    /// The notes and link targets since the last call.
+    fn notes_and_links(&mut self) -> Result<Doc, FormatError> {
+        Ok(cat![self.notes()?, self.link_definitions()])
+    }
+
     fn link_definitions(&mut self) -> Doc {
         let keeps_attributes = self.on("link_attributes") || self.on("attributes");
         let columns = (self.options.wrap != WrapMode::None).then_some(self.options.columns);
         self.references.definitions(columns, |attr| {
             if keeps_attributes && !blocks::is_empty_attr(attr) {
-                escape::breakable_attributes(attr)
+                escape::breakable_attributes(attr, &self.options.identifier_prefix)
             } else {
                 Doc::default()
             }
@@ -296,6 +298,9 @@ impl<'a> Renderer<'a> {
     }
 
     fn markua_attr(&self, attr: &folio_core::model::Attr) -> Doc {
-        crate::layout::text(&escape::markua_attributes(attr))
+        crate::layout::text(&escape::markua_attributes(
+            attr,
+            &self.options.identifier_prefix,
+        ))
     }
 }

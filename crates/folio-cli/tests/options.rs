@@ -200,3 +200,40 @@ fn formats_and_options_fail_with_their_own_statuses() {
     // It is not even opened when the output has no use for it.
     files.text(&["a.md", "-t", "html", "--reference-doc=none.docx"]);
 }
+
+#[test]
+fn page_options_work_in_defaults_files_and_repeated_variables_are_lists() {
+    let workspace = Workspace::new(
+        "page-defaults",
+        &[
+            ("a.md", "# Quay\n\n\"low\" <me@x.org>[^1]\n\n[^1]: note\n"),
+            (
+                "page.html",
+                "$for(css)$<$css$>$endfor$$for(x)$[$x$]$endfor$$for(sourcefile)$($sourcefile$)$endfor$\n$title-prefix$ $header-includes$$include-before$$include-after$$body$\n",
+            ),
+            ("head.html", "HEAD\n"),
+            ("before.html", "BEFORE\n"),
+            ("after.html", "AFTER\n"),
+            (
+                "page.yaml",
+                "template: page.html\nstandalone: true\ncss: [a.css, b.css]\nidentifier-prefix: q-\nhtml-q-tags: true\nemail-obfuscation: references\ntitle-prefix: Pre\ninclude-in-header: head.html\ninclude-before-body: [before.html]\ninclude-after-body: after.html\nvariables:\n  x: [one, two]\n",
+            ),
+        ],
+    );
+    let output = workspace.text(&["a.md", "a.md", "-d", "page.yaml", "-Vx=three"]);
+    assert!(output.starts_with(
+        "<a.css><b.css>[one][two][three](a.md)(a.md)\nPre HEADBEFOREAFTER<h1 id=\"q-quay\">Quay</h1>\n<p><q>low</q> <a\n"
+    ), "{output}");
+    for expected in [
+        "href=\"&#x6d;&#x61;",
+        "id=\"q-footnotes\"",
+        "href=\"#q-fnref1\"",
+    ] {
+        assert!(output.contains(expected), "{expected}: {output}");
+    }
+    for unknown in ["id-prefix", "log"] {
+        fs::write(workspace.path("wrong.yaml"), format!("{unknown}: x\n")).unwrap();
+        let refused = workspace.run(&["a.md", "-d", "wrong.yaml"]);
+        assert_eq!(refused.status.code(), Some(64), "{unknown}");
+    }
+}

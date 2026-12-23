@@ -14,7 +14,7 @@ pub(crate) mod render;
 mod self_contained;
 mod table;
 mod tags;
-mod terms;
+pub(crate) mod terms;
 
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, MathMethod, SyntaxHighlighting, Writer,
@@ -132,8 +132,6 @@ impl HtmlWriter {
             }
         };
         let mut out = Markup::default();
-        renderer.flows(&flows(section_level).map_err(fail)?, &mut out);
-        renderer.append_footnotes(&mut out);
         // S5 has a menu of its own.
         let contents = if wants_contents && self.slides != Some(SlideFormat::S5) {
             let outline = contents::outline(&flows(i64::MAX).map_err(fail)?);
@@ -141,6 +139,8 @@ impl HtmlWriter {
         } else {
             None
         };
+        renderer.flows(&flows(section_level).map_err(fail)?, &mut out);
+        renderer.append_footnotes(&mut out);
         if let Some(error) = renderer.error.take() {
             return Err(error);
         }

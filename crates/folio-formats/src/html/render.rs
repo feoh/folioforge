@@ -150,8 +150,8 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    /// The notes of a heading that starts an element.
-    pub(crate) fn heading_notes(&mut self, out: &mut Markup) {
+    /// The notes of a block that is not rendered as an item of its container.
+    pub(crate) fn block_notes(&mut self, out: &mut Markup) {
         if self.note_position == BlockPosition::Block {
             self.notes_after(out);
         }
@@ -491,7 +491,7 @@ impl<'a> Renderer<'a> {
         out.open(tag, &attributes);
         out.newline();
         self.section_heading(section, heading_tag(section.heading.level), out);
-        self.heading_notes(out);
+        self.block_notes(out);
         self.lines_after(&section.children, out);
         self.section_notes(out);
         out.newline();

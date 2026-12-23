@@ -1,7 +1,7 @@
 //! Native Typst readers and writers for the modeled document tree.
 pub(crate) mod reader;
 
-use crate::highlight::Token;
+use crate::highlight::{CustomSyntaxDefinition, Token};
 use crate::latex::engine::{attribute, has_class, token_lines};
 use crate::layout::blocks::{extension, wrap_columns};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
@@ -31,6 +31,7 @@ impl Writer for TypstWriter {
         let mut writer = Renderer {
             wrap: options.wrap,
             highlighting: options.syntax_highlighting.clone(),
+            syntax_definition: options.syntax_definition.clone(),
             error: RefCell::new(None),
         };
         let mut variables = template::begin(document, options, &mut writer)?;
@@ -97,8 +98,9 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
     // Pandoc translates the word for the language in the metadata.
     let language = template::line_field(document, "lang");
     let language = crate::layout::blocks::stringify(&language);
-    if language.is_empty() || language.split('-').next() == Some("en") {
-        variables.define("abstract-title", "Abstract");
+    let abstract_title = crate::html::terms::abstract_title(&language);
+    if !abstract_title.is_empty() {
+        variables.define("abstract-title", abstract_title);
     }
     let mut cited = Vec::new();
     let mut cites_all = false;
@@ -152,6 +154,7 @@ impl template::FragmentWriter for Renderer {
 struct Renderer {
     wrap: WrapMode,
     highlighting: SyntaxHighlighting,
+    syntax_definition: Vec<CustomSyntaxDefinition>,
     error: RefCell<Option<String>>,
 }
 
@@ -190,14 +193,13 @@ impl Renderer {
     }
 
     fn tokens(&self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some())?;
-        crate::highlight::tokenize(language, text).unwrap_or_else(|message| {
-            self.error.borrow_mut().get_or_insert(message);
-            None
-        })
+        let definitions = &self.syntax_definition;
+        crate::highlight::tokenize_classes(definitions, &attr.classes, text).unwrap_or_else(
+            |message| {
+                self.error.borrow_mut().get_or_insert(message);
+                None
+            },
+        )
     }
 
     fn highlighted(&self, attr: &Attr, text: &str) -> Doc {
@@ -627,7 +629,7 @@ impl Renderer {
                     .key_values
                     .iter()
                     .any(|(key, value)| key == "reference-type" && value == "ref");
-                let link = match target.url.strip_prefix('#') {
+                match target.url.strip_prefix('#') {
                     Some(identifier) if is_reference && is_plain_label(identifier) => {
                         format!("@{identifier}").into()
                     }
@@ -635,8 +637,7 @@ impl Renderer {
                         format!("#ref(label({}))", string(identifier)).into()
                     }
                     _ => self.link(children, &target.url),
-                };
-                link.then(label(&attr.identifier))
+                }
             }
             Inline::Image(attr, alt, target) => {
                 Doc::text(&format!("#box({})", image(attr, alt, &target.url)))

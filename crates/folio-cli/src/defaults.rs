@@ -199,6 +199,7 @@ const STRINGS: &[&str] = &[
     "figure-caption-position",
     "from",
     "highlight-style",
+    "id-prefix",
     "ipynb-output",
     "markdown-headings",
     "pdf-engine",
@@ -272,13 +273,18 @@ fn option_for(key: &str) -> &str {
         "metadata-files" => "metadata-file",
         "syntax-definitions" => "syntax-definition",
         "html-math-method" => "math-method",
+        "identifier-prefix" => "id-prefix",
         "pdf-engine-opts" => "pdf-engine-opt",
         key => key,
     }
 }
 
 fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(), Failure> {
-    let key = option_for(given);
+    // These options have a longer name in defaults files.
+    let key = match given {
+        "id-prefix" | "log" => "",
+        given => option_for(given),
+    };
     if value.is_null() && NULLABLE.contains(&key) {
         clear(cli, key);
         return Ok(());

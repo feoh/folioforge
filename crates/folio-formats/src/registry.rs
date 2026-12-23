@@ -231,7 +231,8 @@ pub struct FormatOptions {
     pub template: crate::template::TemplateOptions,
     /// Settings of the formats that divide a document into several pages.
     pub book: BookOptions,
-    /// Put before the identifiers in HTML, DocBook, JATS and TEI output.
+    /// Put before the identifiers in HTML, DocBook, JATS, TEI and Markdown
+    /// output, and before the note labels of plain text and Haddock.
     pub identifier_prefix: String,
     pub email_obfuscation: EmailObfuscation,
     /// Mark quotations up as `<q>` elements.

@@ -491,7 +491,19 @@ pub fn is_punctuation(ch: char) -> bool {
     }
 }
 
-/// Parts of a document after each of which its notes are written.
+/// Leave out the identifiers of links in a table of contents.
+pub(crate) fn clear_link_identifiers(contents: &mut [Block]) {
+    edit_inline_lists(contents, &mut |inlines| {
+        for inline in inlines {
+            if let Inline::Link(attr, _, _) = inline {
+                attr.identifier.clear();
+            }
+        }
+    });
+}
+
+/// Parts of a document after each of which its notes are written. The first is
+/// empty if a heading comes first: what the front matter left is written there.
 pub(crate) fn note_ranges(
     blocks: &[Block],
     position: crate::registry::BlockPosition,
@@ -499,9 +511,9 @@ pub(crate) fn note_ranges(
     use crate::registry::BlockPosition;
     let mut ranges = Vec::new();
     let mut start = 0;
-    for (index, block) in blocks.iter().enumerate().skip(1) {
+    for (index, block) in blocks.iter().enumerate() {
         let ends = match position {
-            BlockPosition::Block => true,
+            BlockPosition::Block => index > 0,
             BlockPosition::Section => matches!(block, Block::Header(..)),
             BlockPosition::Document => false,
         };

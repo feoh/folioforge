@@ -43,7 +43,10 @@ impl Renderer<'_> {
         let notes = self.notes.len();
         let mut caption = self.inlines(&caption_inlines)?;
         if !is_empty_attr(&table.attr) && !caption.is_empty() {
-            caption.push(cat![" ", escape::attributes(&table.attr)]);
+            caption.push(cat![
+                " ",
+                escape::attributes(&table.attr, &self.options.identifier_prefix)
+            ]);
         }
         let caption = if caption.is_empty() {
             caption

@@ -41,10 +41,10 @@ pub(super) fn escape_marker(marker: &str) -> String {
 }
 
 /// `{#id .class key="value"}`.
-pub(super) fn attributes(attr: &Attr) -> String {
+pub(super) fn attributes(attr: &Attr, prefix: &str) -> String {
     let mut parts = Vec::new();
     if !attr.identifier.is_empty() {
-        parts.push(format!("#{}", attr.identifier));
+        parts.push(format!("#{prefix}{}", attr.identifier));
     }
     for class in &attr.classes {
         parts.push(format!(".{class}"));
@@ -57,12 +57,12 @@ pub(super) fn attributes(attr: &Attr) -> String {
 }
 
 /// Attributes that may be broken over lines between their parts.
-pub(super) fn breakable_attributes(attr: &Attr) -> Doc {
+pub(super) fn breakable_attributes(attr: &Attr, prefix: &str) -> Doc {
     let mut out = Doc::default();
     let mut quoted = false;
     let mut word = String::new();
     let mut escaped = false;
-    for ch in attributes(attr).chars() {
+    for ch in attributes(attr, prefix).chars() {
         quoted ^= ch == '"' && !escaped;
         escaped = ch == '\\' && !escaped;
         if ch == ' ' && !quoted {
@@ -77,10 +77,10 @@ pub(super) fn breakable_attributes(attr: &Attr) -> Doc {
 }
 
 /// `{id: x, class: y, key: value}`.
-pub(super) fn markua_attributes(attr: &Attr) -> String {
+pub(super) fn markua_attributes(attr: &Attr, prefix: &str) -> String {
     let mut parts = Vec::new();
     if !attr.identifier.is_empty() {
-        parts.push(format!("id: {}", attr.identifier));
+        parts.push(format!("id: {prefix}{}", attr.identifier));
     }
     for class in &attr.classes {
         parts.push(format!("class: {class}"));

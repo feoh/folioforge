@@ -5,7 +5,7 @@ use crate::layout::{
     Doc, Justify, blankline, blocks as shared, cat, cr, hang, nest, rect, space, text, vcat, vsep,
 };
 use crate::md::writer::reads_as_marker;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, BlockPosition, FormatError, FormatOptions, Writer};
 use crate::template::{self, TemplateContext};
 use crate::writer::{WrapMode, sanitize_terminal_text};
 use folio_core::model::{
@@ -63,8 +63,12 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         }
         if options.table_of_contents {
             variables.define("toc", true);
-            let contents = template::table_of_contents(document, options);
-            let contents = cat![renderer.blocks(&[contents]), blankline()];
+            let mut contents = [template::table_of_contents(document, options)];
+            shared::clear_link_identifiers(&mut contents);
+            let mut contents = cat![renderer.blocks(&contents), blankline()];
+            if options.markup.reference_location == BlockPosition::Block {
+                contents.push(renderer.notes_and_links());
+            }
             variables.define("table-of-contents", contents);
         }
     }
@@ -72,10 +76,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     let blocks = &document.blocks;
     for range in shared::note_ranges(blocks, options.markup.reference_location) {
         let part = renderer.blocks(&blocks[range]);
-        let notes = renderer.notes();
-        let columns = (options.wrap != WrapMode::None).then_some(options.columns);
-        let links = renderer.links.definitions(columns, |_| Doc::default());
-        body.push(cat![part, notes, links]);
+        body.push(cat![part, renderer.notes_and_links()]);
     }
     template::finish("plain", options, variables, body.nestle())
 }
@@ -141,6 +142,13 @@ struct Renderer<'a> {
 }
 
 impl Renderer<'_> {
+    /// The notes and link targets since the last call.
+    fn notes_and_links(&mut self) -> Doc {
+        let notes = self.notes();
+        let columns = (self.options.wrap != WrapMode::None).then_some(self.options.columns);
+        cat![notes, self.links.definitions(columns, |_| Doc::default())]
+    }
+
     /// The notes since the last call.
     fn notes(&mut self) -> Doc {
         let mut notes = Doc::default();
@@ -155,13 +163,17 @@ impl Renderer<'_> {
             let content = self.blocks(&content);
             notes.push(cat![
                 blankline(),
-                format!("[{index}]"),
+                self.note_label(index),
                 gap,
                 content,
                 blankline()
             ]);
         }
         notes
+    }
+
+    fn note_label(&self, number: usize) -> String {
+        format!("[{}{number}]", self.options.identifier_prefix)
     }
 
     fn list_link(&mut self, content: &Doc, target: &Target, attr: &Attr) {
@@ -393,7 +405,7 @@ impl Renderer<'_> {
             return Doc::default();
         }
         let mut caption = cat![": ", self.inlines(&joined)];
-        if let Some(attributes) = attributes(&table.attr) {
+        if let Some(attributes) = attributes(&table.attr, &self.options.identifier_prefix) {
             caption.push(space());
             caption.push(attributes);
         }
@@ -498,7 +510,7 @@ impl Renderer<'_> {
             }
             Inline::Note(content) => {
                 self.notes.push(content.clone());
-                format!("[{}]", self.notes.len()).into()
+                self.note_label(self.notes.len()).into()
             }
         }
     }
@@ -594,10 +606,10 @@ fn is_tight(item: &[Block]) -> bool {
     }
 }
 
-fn attributes(attr: &Attr) -> Option<Doc> {
+fn attributes(attr: &Attr, prefix: &str) -> Option<Doc> {
     let mut parts = Vec::new();
     if !attr.identifier.is_empty() {
-        parts.push(format!("#{}", attr.identifier));
+        parts.push(format!("#{prefix}{}", attr.identifier));
     }
     parts.extend(attr.classes.iter().map(|class| format!(".{class}")));
     parts.extend(attr.key_values.iter().map(|(key, value)| {

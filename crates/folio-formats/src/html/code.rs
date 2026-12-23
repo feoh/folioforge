@@ -26,8 +26,15 @@ impl Renderer<'_> {
                 language.insert_str(0, "language-");
             }
             out.raw("<pre>");
-            out.open("code", &attributes(&attr, self.naming()));
-            out.verbatim(&format!("{}</code></pre>", escape_attribute(source)));
+            let mut opening = "<code".to_owned();
+            for (name, value) in attributes(&attr, self.naming()) {
+                opening.push_str(&format!(" {name}=\"{}\"", escape_attribute(&value)));
+            }
+            // The attributes stay on one line, unlike those of other elements.
+            out.verbatim(&format!(
+                "{opening}>{}</code></pre>",
+                escape_attribute(source)
+            ));
             return;
         }
         let number_lines = attr

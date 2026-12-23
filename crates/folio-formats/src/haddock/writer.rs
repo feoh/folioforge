@@ -207,7 +207,11 @@ impl State<'_> {
             Inline::Image(_, alt, target) => cat!["<", link(alt, target), ">"],
             Inline::Note(blocks) => {
                 self.notes.push(blocks.clone());
-                text(&format!("<#notes [{}]>", self.notes.len()))
+                text(&format!(
+                    "<#notes [{}{}]>",
+                    self.options.identifier_prefix,
+                    self.notes.len()
+                ))
             }
             Inline::Span(attr, inner) => {
                 if *attr != Attr::empty() && !attr.identifier.is_empty() && inner.is_empty() {
