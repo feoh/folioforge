@@ -37,6 +37,13 @@ pub(super) fn sentence_case(mut inlines: Vec<Inline>) -> Vec<Inline> {
     inlines
 }
 
+/// Mark the protected groups of a title whose case is kept.
+pub(super) fn mark_protected(mut inlines: Vec<Inline>) -> Vec<Inline> {
+    protect(&mut inlines);
+    unprotect(&mut inlines);
+    inlines
+}
+
 fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     match inline {
         Inline::Emph(children)
@@ -138,7 +145,11 @@ fn transform(inlines: &mut [Inline], state: &mut State) {
                 }
                 advance(&super::latex::stringify(children), state)
             }
-            Inline::SmallCaps(children) => advance(&super::latex::stringify(children), state),
+            Inline::SmallCaps(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children) => {
+                advance(&super::latex::stringify(children), state);
+            }
             Inline::Code(_, text) | Inline::Math(_, text) => advance(text, state),
             Inline::RawInline(..) | Inline::Note(_) => {}
             other => {

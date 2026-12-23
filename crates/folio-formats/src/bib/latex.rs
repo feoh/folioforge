@@ -12,8 +12,11 @@
 //! bracket and brace arguments, becomes a `latex` `RawInline`. Unclosed math
 //! or groups, a stray `}` and `#1` parameters make the field unparseable.
 
+mod citations;
+mod languages;
+
 use super::compose::compose;
-use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
+use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 
 const NBSP: &str = "\u{a0}";
 
@@ -26,6 +29,7 @@ pub(super) fn paragraphs(text: &str) -> Option<Vec<Vec<Inline>>> {
         chars: &chars,
         pos: 0,
         depth: 0,
+        quotes: 0,
         missing_close: Vec::new(),
         failed: false,
     };
@@ -103,7 +107,7 @@ impl Inlines {
             (Inline::Space, Inline::Space) => self.0.push(Inline::Space),
             (Inline::Space | Inline::SoftBreak, Inline::SoftBreak)
             | (Inline::SoftBreak, Inline::Space) => self.0.push(Inline::SoftBreak),
-            (Inline::Space | Inline::SoftBreak | Inline::LineBreak, Inline::LineBreak)
+            (Inline::Space | Inline::SoftBreak, Inline::LineBreak)
             | (Inline::LineBreak, Inline::Space | Inline::SoftBreak) => {
                 self.0.push(Inline::LineBreak)
             }
@@ -122,6 +126,9 @@ impl Inlines {
             }
             (Inline::Superscript(left), Inline::Superscript(right)) => {
                 self.0.push(Inline::Superscript(meld(left, right)))
+            }
+            (Inline::Underline(left), Inline::Underline(right)) => {
+                self.0.push(Inline::Underline(meld(left, right)))
             }
             (Inline::Strikeout(left), Inline::Strikeout(right)) => {
                 self.0.push(Inline::Strikeout(meld(left, right)))
@@ -143,10 +150,10 @@ impl Inlines {
     }
 }
 
-fn meld(left: Vec<Inline>, right: Vec<Inline>) -> Vec<Inline> {
-    let mut joined = Inlines(left);
-    joined.append(right);
-    joined.0
+/// The contents of two like elements side by side, not merged further.
+fn meld(mut left: Vec<Inline>, right: Vec<Inline>) -> Vec<Inline> {
+    left.extend(right);
+    left
 }
 
 /// Wrap the trimmed inlines, keeping a leading and trailing space outside.
@@ -208,6 +215,10 @@ enum Context {
     DoubleQuote,
     /// Inside `` ` ``; stops before a `'` not followed by a letter.
     SingleQuote,
+    /// Inside `“`; stops before `”`.
+    CurlyDoubleQuote,
+    /// Inside `‘`; stops before a `’` not followed by a letter.
+    CurlySingleQuote,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -226,6 +237,8 @@ struct Parser<'a> {
     chars: &'a [char],
     pos: usize,
     depth: usize,
+    /// Number of `\enquote` commands around the current position.
+    quotes: usize,
     /// Closing delimiters already known to be missing from a position on,
     /// so that repeated unclosed math does not rescan the field.
     missing_close: Vec<(&'static str, usize)>,
@@ -236,7 +249,22 @@ struct Parser<'a> {
 fn is_ordinary(c: char) -> bool {
     !matches!(
         c,
-        ' ' | '\t' | '\n' | '%' | '{' | '}' | '$' | '~' | '-' | '`' | '\'' | '\\' | '#'
+        ' ' | '\t'
+            | '\n'
+            | '%'
+            | '{'
+            | '}'
+            | '$'
+            | '~'
+            | '-'
+            | '`'
+            | '\''
+            | '\\'
+            | '#'
+            | '‘'
+            | '’'
+            | '“'
+            | '”'
     )
 }
 
@@ -298,10 +326,22 @@ impl Parser<'_> {
                     return Stop::Brace;
                 }
                 // A closing brace ends an open quote without closing it.
-                Context::DoubleQuote | Context::SingleQuote if c == '}' => return Stop::End,
+                Context::DoubleQuote
+                | Context::SingleQuote
+                | Context::CurlyDoubleQuote
+                | Context::CurlySingleQuote
+                    if c == '}' =>
+                {
+                    return Stop::End;
+                }
                 Context::DoubleQuote if self.starts_with("''") => return Stop::Quote,
-                Context::SingleQuote
-                    if c == '\'' && !self.peek_at(1).is_some_and(char::is_alphabetic) =>
+                Context::CurlyDoubleQuote if c == '”' => return Stop::Quote,
+                Context::SingleQuote | Context::CurlySingleQuote
+                    if c == (if context == Context::SingleQuote {
+                        '\''
+                    } else {
+                        '’'
+                    }) && !self.peek_at(1).is_some_and(char::is_alphabetic) =>
                 {
                     return Stop::Quote;
                 }
@@ -351,8 +391,10 @@ impl Parser<'_> {
                 if self.inlines(&mut group, Context::Group) != Stop::Brace {
                     self.fail();
                 }
-                if !group.0.is_empty() {
-                    out.push(Inline::Span(Attr::empty(), group.0));
+                match single_group(group.0) {
+                    Ok(inner) => out.push(Inline::Span(Attr::empty(), inner)),
+                    Err(group) if group.is_empty() => {}
+                    Err(group) => out.push(Inline::Span(Attr::empty(), group)),
                 }
             }
             // An unbalanced closing brace (a comment hid its opener).
@@ -375,7 +417,7 @@ impl Parser<'_> {
                 };
                 out.push(Inline::Str(dash.into()));
             }
-            '`' => self.quoted(out),
+            '`' | '“' | '‘' => self.quoted(out),
             '\'' => {
                 if self.starts_with("''") {
                     self.pos += 2;
@@ -402,20 +444,19 @@ impl Parser<'_> {
 
     fn quoted(&mut self, out: &mut Inlines) {
         let (context, open, kind, width) = if self.starts_with("``") {
-            ("``", "“", QuoteType::DoubleQuote, 2)
+            (Context::DoubleQuote, "“", QuoteType::DoubleQuote, 2)
+        } else if self.starts_with("“") {
+            (Context::CurlyDoubleQuote, "“", QuoteType::DoubleQuote, 1)
+        } else if self.starts_with("‘") {
+            (Context::CurlySingleQuote, "‘", QuoteType::SingleQuote, 1)
         } else {
-            ("`", "‘", QuoteType::SingleQuote, 1)
-        };
-        let context = if context == "``" {
-            Context::DoubleQuote
-        } else {
-            Context::SingleQuote
+            (Context::SingleQuote, "‘", QuoteType::SingleQuote, 1)
         };
         self.pos += width;
         let mut inner = Inlines::default();
         if self.inlines(&mut inner, context) == Stop::Quote {
             self.pos += width;
-            out.push(Inline::Quoted(kind, trim(inner.0)));
+            out.push(Inline::Quoted(kind, inner.0));
         } else {
             out.push(Inline::Str(open.into()));
             out.append(inner.0);
@@ -465,10 +506,33 @@ impl Parser<'_> {
             return;
         }
         self.pos += 1;
-        match self.raw_until("$") {
+        match self.inline_math().or_else(|| self.raw_until("$")) {
             Some(math) => out.push(Inline::Math(MathType::InlineMath, math.trim().to_owned())),
             None => self.fail(),
         }
+    }
+
+    /// Source up to a `$` outside braces.
+    fn inline_math(&mut self) -> Option<String> {
+        let start = self.pos;
+        let mut depth = 0usize;
+        while let Some(c) = self.peek() {
+            match c {
+                '\\' => self.pos += 1,
+                '{' => depth += 1,
+                '}' if depth == 0 => break,
+                '}' => depth -= 1,
+                '$' if depth == 0 => {
+                    let math = self.chars[start..self.pos].iter().collect();
+                    self.pos += 1;
+                    return Some(math);
+                }
+                _ => {}
+            }
+            self.pos += 1;
+        }
+        self.pos = start;
+        None
     }
 
     fn fail(&mut self) {
@@ -497,6 +561,7 @@ impl Parser<'_> {
                 if self.inlines(&mut out, Context::Group) != Stop::Brace {
                     self.fail();
                 }
+                out.0 = single_group(out.0).unwrap_or_else(|group| group);
             }
             Some('\\') => self.command(&mut out),
             Some(c) if c.is_alphanumeric() => {
@@ -575,6 +640,22 @@ impl Parser<'_> {
             self.pos += 1;
         }
         let name: String = self.chars[name_start..self.pos].iter().collect();
+        if self.typeset_verbatim(&name, out) {
+            return;
+        }
+        let starred = self.peek() == Some('*');
+        if let Some(command) = citations::command(&name, starred) {
+            self.pos += usize::from(starred);
+            match self.citation(&command, start) {
+                Some(citation) => out.push(citation),
+                None => self.raw_command(start, out),
+            }
+            return;
+        }
+        if starred && name != "enquote" {
+            self.raw_command(start, out);
+            return;
+        }
         self.skip_blanks();
         if let Some(mark) = accent_mark(&name) {
             self.accent(mark, mark, out);
@@ -591,14 +672,18 @@ impl Parser<'_> {
             "textsuperscript" => Some(Inline::Superscript),
             "textsubscript" => Some(Inline::Subscript),
             "underline" => Some(Inline::Underline),
-            "sout" => Some(Inline::Strikeout),
+            "uline" => Some(Inline::Underline),
+            "sout" | "st" => Some(Inline::Strikeout),
+            "hl" => Some(|inlines| Inline::Span(class("mark"), inlines)),
+            "autocap" => Some(|inlines| Inline::Span(Attr::empty(), inlines)),
+            "mkbibparens" => Some(|inlines| enclosed("(", inlines, ")")),
+            "mkbibbrackets" => Some(|inlines| enclosed("[", inlines, "]")),
             "textsf" => Some(|inlines| Inline::Span(class("sans-serif"), inlines)),
             "textrm" => Some(|inlines| Inline::Span(class("roman"), inlines)),
             "textup" => Some(|inlines| Inline::Span(class("upright"), inlines)),
             "textmd" => Some(|inlines| Inline::Span(class("medium"), inlines)),
             "textnormal" => Some(|inlines| Inline::Span(class("nodecor"), inlines)),
             "textsl" => Some(Inline::Emph),
-            "enquote" => Some(|inlines| Inline::Quoted(QuoteType::DoubleQuote, inlines)),
             "mkbibquote" => Some(|inlines| {
                 Inline::Span(
                     Attr::empty(),
@@ -618,7 +703,16 @@ impl Parser<'_> {
             // Font commands move edge spaces outside the formatted text.
             let spaces_outside = !matches!(
                 name.as_str(),
-                "underline" | "enquote" | "mkbibquote" | "mkbibemph" | "mkbibitalic" | "mkbibbold"
+                "underline"
+                    | "uline"
+                    | "hl"
+                    | "autocap"
+                    | "mkbibparens"
+                    | "mkbibbrackets"
+                    | "mkbibquote"
+                    | "mkbibemph"
+                    | "mkbibitalic"
+                    | "mkbibbold"
             );
             if spaces_outside {
                 out.append(extract_spaces(wrap, argument));
@@ -632,7 +726,74 @@ impl Parser<'_> {
                 let argument = self.token();
                 out.push(Inline::Code(Attr::empty(), stringify(&argument)));
             }
-            "em" | "it" | "itshape" | "slshape" | "bf" | "bfseries" | "scshape" => {
+            "enquote" => {
+                let single = self.peek() == Some('*');
+                self.pos += usize::from(single);
+                let kind = if single || self.quotes % 2 == 1 {
+                    QuoteType::SingleQuote
+                } else {
+                    QuoteType::DoubleQuote
+                };
+                self.quotes += 1;
+                let argument = self.token();
+                self.quotes -= 1;
+                out.push(Inline::Quoted(kind, argument));
+            }
+            "bibstring" => {
+                let key = self.braced_text();
+                out.push(Inline::Str(super::reference::resolve_key(&key).to_owned()));
+            }
+            "foreignlanguage" if self.peek() == Some('{') => {
+                let name = self.braced_text();
+                let text = self.token();
+                out.push(match languages::tag(name.trim()) {
+                    Some(tag) => styled("lang", tag, text),
+                    None => Inline::Span(Attr::empty(), text),
+                });
+            }
+            _ if self.peek() == Some('{')
+                && name.strip_prefix("text").and_then(languages::tag).is_some() =>
+            {
+                let tag = name.strip_prefix("text").and_then(languages::tag);
+                let text = self.token();
+                out.push(styled("lang", tag.unwrap_or_default(), text));
+            }
+            "textcolor" | "colorbox" if matches!(self.peek(), Some('{' | '[')) => {
+                self.raw_group('[', ']');
+                let color = self.braced_text();
+                let text = self.token();
+                let property = if name == "textcolor" {
+                    "color"
+                } else {
+                    "background-color"
+                };
+                out.push(styled("style", &format!("{property}: {color}"), text));
+            }
+            "footnote" | "thanks" if self.peek() == Some('{') => {
+                let content = trim(self.token());
+                let blocks = if content.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Block::Para(content)]
+                };
+                out.push(Inline::Note(blocks));
+            }
+            "nocite" | "footnotetext" => {
+                self.braced_text();
+            }
+            "footnotemark" => {}
+            // At the start of a field these are read as blocks and dropped.
+            "hspace" | "newcommand" | "renewcommand" | "providecommand" if out.0.is_empty() => {
+                self.macro_name();
+                self.raw_command(start, &mut Inlines::default());
+                self.skip_blanks();
+            }
+            "newcommand" | "renewcommand" | "providecommand" | "def" => {
+                self.macro_name();
+                self.raw_command(start, out);
+            }
+            "em" | "it" | "sl" | "itshape" | "slshape" | "bf" | "bfseries" | "scshape" | "tt"
+            | "ttfamily" | "rm" => {
                 // A declaration applies to the rest of the enclosing group,
                 // whose closing brace is left for the caller.
                 let mut rest = Inlines::default();
@@ -640,11 +801,15 @@ impl Parser<'_> {
                     self.pos -= 1;
                 }
                 let rest = rest.0;
-                out.push(match name.as_str() {
-                    "bf" | "bfseries" => Inline::Strong(rest),
-                    "scshape" => Inline::SmallCaps(rest),
-                    _ => Inline::Emph(rest),
-                });
+                match name.as_str() {
+                    "bf" | "bfseries" => out.push(Inline::Strong(rest)),
+                    "scshape" => out.push(Inline::SmallCaps(rest)),
+                    "tt" | "ttfamily" => {
+                        out.push(Inline::Code(Attr::empty(), stringify(&rest)));
+                    }
+                    "rm" => out.append(rest),
+                    _ => out.push(Inline::Emph(rest)),
+                }
             }
             "uppercase" | "MakeUppercase" | "lowercase" | "MakeLowercase" => {
                 let mut argument = self.token();
@@ -686,13 +851,55 @@ impl Parser<'_> {
                 let url = self.braced_text();
                 out.push(Inline::Code(Attr::empty(), url));
             }
-            _ => {
-                while self.raw_group('[', ']').is_some() {}
-                while self.raw_group('{', '}').is_some() {}
-                let raw = self.chars[start..self.pos].iter().collect();
-                out.push(Inline::RawInline("latex".into(), raw));
+            _ => self.raw_command(start, out),
+        }
+    }
+
+    /// The unbraced name of a macro that is being defined.
+    fn macro_name(&mut self) {
+        if self.peek() == Some('\\') {
+            self.pos += 1;
+            while self.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+                self.pos += 1;
             }
         }
+    }
+
+    /// Keep an unknown command, whose name has been read, with a star and its
+    /// bracket and brace arguments.
+    fn raw_command(&mut self, start: usize, out: &mut Inlines) {
+        if self.peek() == Some('*') {
+            self.pos += 1;
+        }
+        self.skip_blanks();
+        loop {
+            let before = self.pos;
+            self.skip_blanks();
+            if self.raw_group('[', ']').is_none() && self.raw_group('{', '}').is_none() {
+                self.pos = before;
+                break;
+            }
+        }
+        let raw = self.chars[start..self.pos].iter().collect();
+        out.push(Inline::RawInline("latex".into(), raw));
+    }
+
+    /// `\verb` and `\lstinline` with their own delimiters.
+    fn typeset_verbatim(&mut self, name: &str, out: &mut Inlines) -> bool {
+        if !matches!(name, "verb" | "lstinline") {
+            return false;
+        }
+        let Some(open) = self.peek().filter(|open| !open.is_whitespace()) else {
+            return false;
+        };
+        let close = if open == '{' { '}' } else { open };
+        let rest = &self.chars[self.pos + 1..];
+        let Some(length) = rest.iter().position(|c| *c == close) else {
+            return false;
+        };
+        out.push(Inline::Code(Attr::empty(), rest[..length].iter().collect()));
+        self.pos += length + 2;
+        true
     }
 
     fn control_symbol(&mut self, c: char, start: usize, out: &mut Inlines) {
@@ -700,7 +907,8 @@ impl Parser<'_> {
             '&' | '%' | '$' | '#' | '_' | '{' | '}' => Some(c.to_string()),
             ',' => Some("\u{2006}".into()),
             ' ' | '\n' => Some(NBSP.into()),
-            '/' | '-' | '@' => Some(String::new()),
+            '-' => Some("\u{ad}".into()),
+            '/' | '@' => Some(String::new()),
             _ => None,
         };
         if let Some(literal) = literal {
@@ -721,7 +929,10 @@ impl Parser<'_> {
             return;
         }
         match c {
-            '\\' => out.push(Inline::LineBreak),
+            '\\' => {
+                self.raw_group('[', ']');
+                out.push(Inline::LineBreak);
+            }
             '(' | '[' => {
                 let (close, kind) = if c == '(' {
                     ("\\)", MathType::InlineMath)
@@ -788,6 +999,27 @@ fn change_case(inlines: &mut [Inline], upper: bool) {
     }
 }
 
+/// The contents of a brace group that holds nothing but another group.
+fn single_group(mut inlines: Vec<Inline>) -> Result<Vec<Inline>, Vec<Inline>> {
+    match inlines.as_mut_slice() {
+        [Inline::Span(attr, children)] if *attr == Attr::empty() => Ok(std::mem::take(children)),
+        _ => Err(inlines),
+    }
+}
+
+fn enclosed(open: &str, inlines: Vec<Inline>, close: &str) -> Inline {
+    let mut content = Inlines(vec![Inline::Str(open.to_owned())]);
+    content.append(inlines);
+    content.push(Inline::Str(close.to_owned()));
+    Inline::Span(Attr::empty(), content.0)
+}
+
+fn styled(key: &str, value: &str, inlines: Vec<Inline>) -> Inline {
+    let mut attr = Attr::empty();
+    attr.key_values.push((key.to_owned(), value.to_owned()));
+    Inline::Span(attr, inlines)
+}
+
 fn class(name: &str) -> Attr {
     Attr {
         identifier: String::new(),
@@ -842,6 +1074,19 @@ fn letter(name: &str) -> Option<&'static str> {
         "textquoteright" => "’",
         "guillemotleft" => "«",
         "guillemotright" => "»",
+        "guilsinglleft" => "‹",
+        "guilsinglright" => "›",
+        "quotedblbase" => "„",
+        "quotesinglbase" => ",",
+        "textquotesingle" => "'",
+        "textquotedbl" => "\"",
+        "textbullet" => "•",
+        "textonehalf" => "½",
+        "textmu" => "μ",
+        "textyen" => "¥",
+        "textsection" => "§",
+        "textparagraph" => "¶",
+        "textsterling" => "£",
         "S" => "§",
         "P" => "¶",
         "copyright" => "©",

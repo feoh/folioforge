@@ -241,5 +241,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "bibtex-reader-commands", "reader": "bibtex", "writer": "json", "input": "crates/folio-formats/tests/compat/bib/reader/commands.bib", "json_document": "crates/folio-formats/tests/compat/bib/reader/commands.bibtex.expected.json", "compare_as": "json", "feature_ids": ["bibtex-reader", "latex-commands", "citations-in-fields", "unicode-quotes", "unspecified-dates"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
