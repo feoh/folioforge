@@ -52,7 +52,12 @@ impl Writer for VimdocWriter {
         };
         let output = match variables {
             // Breaks before the first block merge with those of the template.
-            Some(variables) => template::fill("vimdoc", &wrapped, variables, body)?,
+            Some(variables) => {
+                if body.is_empty() {
+                    body.push(Doc::blank());
+                }
+                template::fill("vimdoc", &wrapped, variables, body)?
+            }
             None => {
                 let body = body.render(wrap_columns(options));
                 template::finish_text("vimdoc", options, None, &body, Default::default())?

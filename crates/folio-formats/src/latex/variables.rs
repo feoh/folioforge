@@ -214,6 +214,9 @@ fn define_languages(variables: &mut TemplateContext, document: &Document) {
     }
     if let Some(name) = main {
         variables.define("babel-lang", name);
+        if is_one_of(name, &[&LOADED_ON_DEMAND, &MORE_LOADED_ON_DEMAND]) {
+            variables.define("babeloptions", "provide=*");
+        }
     }
     variables.define("babel-otherlangs", others);
 }

@@ -41,7 +41,9 @@ impl Writer for RtfWriter {
             list_depth: 0,
             unnumbered: false,
         };
+        renderer.unnumbered = true;
         let mut variables = template::begin(document, options, &mut renderer)?;
+        renderer.unnumbered = false;
         if let Some(variables) = &mut variables {
             for name in ["title", "date"] {
                 let text = template::line_field(document, name);
@@ -56,7 +58,6 @@ impl Writer for RtfWriter {
             }
         }
         let place = renderer.place();
-        renderer.lists.clear();
         let mut body = renderer.blocks(&document.blocks, place);
         if !body.ends_with('\n') {
             body.push('\n');
@@ -73,8 +74,8 @@ impl Writer for RtfWriter {
             }
             if options.table_of_contents {
                 let contents = renderer.table_of_contents(document, options);
+                variables.define("toc", !contents.is_empty());
                 variables.define("table-of-contents", contents);
-                variables.define("toc", true);
             }
         }
         let output = match variables {

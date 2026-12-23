@@ -92,12 +92,14 @@ enum Token {
 
 impl template::FragmentWriter for Converter {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        self.notes.clear();
         let blocks = Converter::blocks(self, &[Block::Plain(inlines.to_vec())]);
         Ok(text(
             print_blocks(&blocks, "", false).trim_end_matches('\n'),
         ))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        self.notes.clear();
         let blocks = Converter::blocks(self, blocks);
         Ok(text(&print_blocks(&blocks, "", false)))
     }

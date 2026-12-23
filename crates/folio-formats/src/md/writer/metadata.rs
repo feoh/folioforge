@@ -131,15 +131,19 @@ pub(super) fn multimarkdown_block(metadata: &TemplateContext) -> Doc {
                     TemplateValue::Text(doc) if !doc.is_empty() => {
                         Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
                     }
-                    TemplateValue::List(_) => {
-                        let mut authors = Doc::from(marker);
-                        for (index, author) in metadata.texts(name).into_iter().enumerate() {
-                            if index > 0 {
-                                authors.push("; ");
+                    TemplateValue::List(values) => {
+                        let mut texts = Doc::default();
+                        for value in values {
+                            let TemplateValue::Text(text) = value else {
+                                continue;
+                            };
+                            if !texts.is_empty() {
+                                texts.push("; ");
                             }
-                            authors.push(author);
+                            texts.push(text.clone());
                         }
-                        Some(authors)
+                        let gap = if texts.is_empty() { "" } else { " " };
+                        Some(cat![format!("{name}:{gap}"), texts])
                     }
                     _ => None,
                 }

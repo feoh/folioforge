@@ -50,7 +50,11 @@ impl Writer for RstWriter {
         } else {
             Doc::default()
         };
-        let mut variables = template::begin(document, options, &mut state)?;
+        // The notes of the metadata are written even if the rest is not.
+        let metadata = template::metadata_context(document, options, &mut state)?;
+        let mut variables = template::is_wanted(options)
+            .then(|| template::with_user_variables(metadata, options))
+            .transpose()?;
         let mut blocks = document.blocks.clone();
         if variables.is_some() {
             close_level_gaps(&mut blocks);

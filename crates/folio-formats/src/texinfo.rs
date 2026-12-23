@@ -64,7 +64,22 @@ struct Node {
     name: String,
 }
 
-template::fragment_writer!(Renderer);
+impl template::FragmentWriter for Renderer {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines).into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        // Headings in metadata are no nodes of the document.
+        let blocks = blocks
+            .iter()
+            .map(|block| match block {
+                Block::Header(_, _, title) => Block::Plain(title.clone()),
+                block => block.clone(),
+            })
+            .collect::<Vec<_>>();
+        Ok(Renderer::blocks(self, &blocks).into())
+    }
+}
 
 struct Renderer {
     wrap: WrapMode,

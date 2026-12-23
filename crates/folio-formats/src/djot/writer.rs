@@ -55,11 +55,14 @@ struct State<'a> {
 impl template::FragmentWriter for State<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let content = State::inlines(self, inlines);
-        Ok(vsep([content, self.note_definitions()]))
+        Ok(vsep([content, self.note_definitions().chomp()]))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        self.plus_bullet = false;
         let content = State::blocks(self, blocks);
-        Ok(vsep([content, self.note_definitions()]))
+        let notes = self.note_definitions();
+        self.plus_bullet = false;
+        Ok(vsep([content, notes.chomp()]))
     }
 }
 

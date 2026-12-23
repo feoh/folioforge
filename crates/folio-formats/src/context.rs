@@ -255,7 +255,8 @@ impl Renderer<'_> {
             .find(|class| crate::highlight::reference_language(class).is_some())?;
         match crate::highlight::tokenize(language, text) {
             Ok(tokens) => {
-                self.highlights |= tokens.is_some();
+                self.highlights |= tokens.is_some()
+                    && self.options.syntax_highlighting != SyntaxHighlighting::None;
                 tokens
             }
             Err(message) => {

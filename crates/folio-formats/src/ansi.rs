@@ -49,9 +49,13 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         error: None,
     };
     let mut variables = template::begin(document, options, &mut renderer)?;
-    renderer.notes.clear();
     if let Some(variables) = &mut variables {
+        let json = variables.text("meta-json").unwrap_or_default();
+        variables.insert("meta-json", without_markers(&json.render(None)));
+        // The notes of the title are numbered again, but written once.
+        let notes = std::mem::take(&mut renderer.notes);
         let title_block = renderer.title_block(document);
+        renderer.notes = notes;
         variables.define("titleblock", title_block);
     }
     let mut body = renderer.blocks(&document.blocks);
@@ -85,6 +89,27 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     }
     output.push('\n');
     Ok(output)
+}
+
+/// JSON with the escaped markers of styles taken out.
+fn without_markers(json: &str) -> String {
+    let mut output = String::with_capacity(json.len());
+    let mut rest = json;
+    while let Some(start) = rest.find("\\u000") {
+        output.push_str(&rest[..start]);
+        let marker = rest[start..].chars().nth(5);
+        rest = &rest[(start + 6).min(rest.len())..];
+        match marker {
+            Some('1') => {
+                let mut characters = rest.chars();
+                characters.next();
+                rest = characters.as_str();
+            }
+            Some('3') => rest = rest.split_once("\\u0004").map_or("", |(_, rest)| rest),
+            _ => {}
+        }
+    }
+    output + rest
 }
 
 /// Metadata laid out with its style markers still in place.
@@ -372,6 +397,15 @@ impl Renderer<'_> {
         let user = &options.template.variables;
         let mut field = |name: &str| match document.metadata.get(name) {
             Some(MetaValue::List(values)) => {
+                let is_text = |value: &MetaValue| {
+                    !matches!(
+                        value,
+                        MetaValue::Map(_) | MetaValue::List(_) | MetaValue::Bool(_)
+                    )
+                };
+                if !values.iter().all(is_text) {
+                    return Doc::empty();
+                }
                 let lines = values.iter().map(|value| self.meta_text(value));
                 stack(lines.collect::<Vec<_>>())
             }
@@ -412,7 +446,7 @@ impl Renderer<'_> {
             return crate::layout::Doc::default();
         }
         lines.push("─".repeat(RULE_WIDTH));
-        if self.options.wrap == WrapMode::None {
+        if self.options.wrap != WrapMode::Auto {
             return crate::layout::text(&lines.join("\n"));
         }
         for line in &mut lines {
@@ -607,10 +641,10 @@ impl Renderer<'_> {
                 content.hang(widest + 1, format!("{marker:>widest$} "))
             })
             .collect();
-        if self.options.wrap == WrapMode::None {
-            return "─".repeat(RULE_WIDTH).into();
-        }
-        let indent = self.options.columns.saturating_sub(RULE_WIDTH) / 2;
+        let indent = match self.options.wrap {
+            WrapMode::None | WrapMode::Preserve => 0,
+            WrapMode::Auto => self.options.columns.saturating_sub(RULE_WIDTH) / 2,
+        };
         Doc::text(&format!("{}{}", " ".repeat(indent), "─".repeat(RULE_WIDTH)))
             .above_blank(join(items, &Doc::blank()).nest(2))
     }
@@ -781,11 +815,7 @@ impl Renderer<'_> {
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
             Inline::Str(text) => Doc::text(&self.text(text)),
-            Inline::Space => Doc::space(),
-            Inline::SoftBreak => match self.options.wrap {
-                WrapMode::Preserve => Doc::cr(),
-                WrapMode::Auto | WrapMode::None => Doc::space(),
-            },
+            Inline::Space | Inline::SoftBreak => Doc::space(),
             Inline::LineBreak => Doc::cr(),
             Inline::Emph(children) => self.wrapped(Change::Italic, children),
             Inline::Strong(children) => self.wrapped(Change::Bold, children),

@@ -49,9 +49,10 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         capitals: false,
         notes: Vec::new(),
     };
+    // The notes of the metadata are written even if the rest is not.
+    let metadata = template::metadata_context(document, options, &mut renderer)?;
     let mut variables = None;
     if template::is_wanted(options) {
-        let metadata = template::metadata_context(document, options, &mut renderer)?;
         let title_block = title_block(&metadata);
         let variables = variables.insert(template::with_user_variables(metadata, options)?);
         if !document.metadata.is_empty() {
@@ -103,7 +104,14 @@ fn title_block(variables: &TemplateContext) -> Doc {
     ]
 }
 
-template::fragment_writer!(Renderer<'_>);
+impl template::FragmentWriter for Renderer<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        Ok(Renderer::blocks(self, blocks).nestle())
+    }
+}
 
 struct Renderer<'a> {
     options: &'a FormatOptions,

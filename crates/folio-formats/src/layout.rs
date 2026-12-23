@@ -443,8 +443,8 @@ fn leading_width(nodes: &[Node]) -> usize {
     for node in nodes {
         match node {
             Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => break,
-            Node::Text(text) | Node::Fill(text) => total += width(text),
-            Node::Rect(size, _) => total += size,
+            Node::Text(text) => total += width(text),
+            Node::Rect(..) | Node::Fill(_) => break,
             Node::Prefixed(..) | Node::BeforeNonBlank(_) | Node::Flush(_) | Node::AfterBreak(_) => {
             }
         }
