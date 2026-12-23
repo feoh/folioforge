@@ -1,13 +1,14 @@
 //! Rendering of whole citations and of the bibliography.
 
 use super::Abbreviations;
+use super::budget::{self, Budget};
 use super::collation::CollationKey;
 use super::disambiguate::Disambiguation;
-use super::evaluate::{Cite, Entry, Evaluator, Mode, identifier_url};
+use super::evaluate::{Cite, Entry, Evaluator, Mode, identifier_url, is_english};
 use super::item::Item;
 use super::locale::{self, Locales};
 use super::output::{self, Node, Tag, append, link, span};
-use super::render_names::{Person, name_key};
+use super::render_names::{Identities, Person};
 use super::sort;
 use super::style::{Area, Collapse, Display, Format, Position, Style, SubstituteRule};
 use folio_core::model::{CitationMode, Inline};
@@ -38,9 +39,13 @@ pub(super) struct RenderedEntry {
     pub(super) inlines: Vec<Inline>,
 }
 
+/// What an entry sorts by.
+type Keys = Rc<[Option<sort::Key>]>;
+
 pub(super) struct Processor<'a> {
     pub(super) style: &'a Style,
     pub(super) locales: &'a Locales,
+    pub(super) budget: &'a Budget,
     pub(super) entries: Vec<Entry>,
     /// Position of each entry for assigning year suffixes.
     pub(super) order: Vec<usize>,
@@ -49,10 +54,8 @@ pub(super) struct Processor<'a> {
     pub(super) link_citations: bool,
     pub(super) link_bibliography: bool,
     pub(super) warnings: Vec<String>,
-    /// Compare citations by the names they show, without "et al.".
-    pub(super) names_only: bool,
     /// Sort keys of the entries inside a citation.
-    citation_keys: Vec<Vec<Option<sort::Key>>>,
+    citation_keys: Vec<Keys>,
     explicit_suffix_in_citation: bool,
     explicit_suffix_in_bibliography: bool,
 }
@@ -72,8 +75,8 @@ struct Piece<'i> {
     names: String,
     /// The year, for collapsing suffixes.
     year: String,
-    /// The people that the citation names.
-    people: Vec<String>,
+    /// The people that the citation names, and whether it leaves some out.
+    people: (Vec<usize>, bool),
     number: Option<usize>,
 }
 
@@ -92,30 +95,31 @@ impl Piece<'_> {
     }
 }
 
-fn plain(node: &Node) -> String {
-    crate::layout::blocks::stringify(&node.render())
-}
-
 impl<'a> Processor<'a> {
     /// Number the cited references and put them in bibliography order.
     pub(super) fn new(
         style: &'a Style,
         locales: &'a Locales,
+        budget: &'a Budget,
         items: Vec<(usize, Item)>,
         abbreviations: Rc<Abbreviations>,
     ) -> Result<Self, String> {
         let explicit = |area: &super::style::Area| {
             locale::mentions(&area.children, &style.macros, "year-suffix")
         };
+        let mut identities = Identities::default();
         let mut processor = Self {
             style,
             locales,
+            budget,
             order: (0..items.len()).collect(),
             listed: (0..items.len()).collect(),
             entries: items
                 .into_iter()
                 .enumerate()
                 .map(|(index, (source, item))| Entry {
+                    identities: identities.of(&item),
+                    english: is_english(&item).unwrap_or_else(|| locales.is_english()),
                     item,
                     source,
                     number: index + 1,
@@ -126,7 +130,6 @@ impl<'a> Processor<'a> {
             link_citations: false,
             link_bibliography: true,
             warnings: Vec::new(),
-            names_only: false,
             citation_keys: Vec::new(),
             explicit_suffix_in_citation: explicit(&style.citation),
             explicit_suffix_in_bibliography: style.bibliography.as_ref().is_some_and(explicit),
@@ -160,28 +163,36 @@ impl<'a> Processor<'a> {
         Ok(())
     }
 
-    fn keys(&self, area: &Area) -> Result<Vec<Vec<Option<sort::Key>>>, String> {
-        let cite = Cite::default();
+    fn keys(&self, area: &Area) -> Result<Vec<Keys>, String> {
         self.entries
             .iter()
-            .map(|entry| sort::keys(self.style, self.locales, area, entry, &cite))
+            .map(|entry| {
+                sort::keys(self.style, self.locales, self.budget, area, entry).map(Rc::from)
+            })
             .collect()
     }
 
-    fn evaluate_citation(&self, entry: usize, cite: &Cite) -> Result<(Node, Named), String> {
+    fn evaluate_citation(
+        &self,
+        entry: usize,
+        cite: &Cite,
+        names_only: bool,
+    ) -> Result<(Node, Named), String> {
         let area = &self.style.citation;
         let mut evaluator = Evaluator::new(
             self.style,
             self.locales,
+            self.budget,
             &self.entries[entry],
             cite,
             Mode::Citation,
             area,
         );
         evaluator.links = self.link_bibliography;
-        evaluator.names_only = self.names_only;
+        evaluator.names_only = names_only;
         evaluator.explicit_year_suffix = self.explicit_suffix_in_citation;
         let nodes = evaluator.sequence(&area.children);
+        self.budget.check()?;
         match evaluator.error {
             Some(error) => Err(error),
             None => Ok((
@@ -195,54 +206,62 @@ impl<'a> Processor<'a> {
         }
     }
 
-    /// The text of a citation without locators and affixes.
+    /// The text of a citation without locators and affixes, and who it names.
     pub(super) fn plain_citation(
         &self,
         entry: usize,
         position: Position,
-    ) -> Result<String, String> {
+        names_only: bool,
+    ) -> Result<(String, Vec<Person>), String> {
         let cite = Cite {
             position,
             ..Cite::default()
         };
-        let (node, named) = self.evaluate_citation(entry, &cite)?;
+        let held = self.budget.held();
+        let (node, named) = self.evaluate_citation(entry, &cite, names_only)?;
         // Leaving names out counts even where the style does not show it.
-        let mark = if named.truncated && !self.names_only {
+        let mark = if named.truncated && !names_only {
             "\u{1}"
         } else {
             ""
         };
-        Ok(plain(&node) + mark)
-    }
-
-    pub(super) fn people(&self, entry: usize, position: Position) -> Result<Vec<Person>, String> {
-        let cite = Cite {
-            position,
-            ..Cite::default()
-        };
-        Ok(self.evaluate_citation(entry, &cite)?.1.people)
+        let text = node.plain(self.budget) + mark;
+        self.budget.check()?;
+        let people = named.people.len() * (size_of::<Person>() + size_of::<usize>());
+        self.budget.release(held, (text.len() + people) as u64);
+        Ok((text, named.people))
     }
 
     pub(super) fn citation(&mut self, items: &[CitationItem]) -> Result<RenderedCitation, String> {
+        let held = self.budget.held();
+        let rendered = self.rendered_citation(items)?;
+        self.budget.check()?;
+        let left = budget::weight(&rendered.author) + budget::weight(&rendered.body);
+        self.budget.release(held, left);
+        Ok(rendered)
+    }
+
+    fn rendered_citation(&mut self, items: &[CitationItem]) -> Result<RenderedCitation, String> {
+        let budget = self.budget;
+        let plain = |node: &Node| node.plain(budget);
         let mut pieces = Vec::with_capacity(items.len());
-        let mut keys = Vec::with_capacity(items.len());
+        let mut keys: Vec<Keys> = Vec::with_capacity(items.len());
         for item in items {
-            let mut people = Vec::new();
+            // Every item takes delimiters and affixes of the layout.
+            budget.copy(self.style.citation.text);
+            budget.check()?;
+            let mut people = (Vec::new(), false);
             let (node, number) = match item.entry {
                 Some(entry) => {
-                    keys.push(self.citation_keys[entry].clone());
-                    let (node, named) = self.evaluate_citation(entry, &item.cite)?;
+                    keys.push(Rc::clone(&self.citation_keys[entry]));
+                    let (node, named) = self.evaluate_citation(entry, &item.cite, false)?;
                     self.warnings.extend(named.warnings);
-                    people = named
-                        .people
-                        .iter()
-                        .map(|person| name_key(&person.name))
-                        .chain(named.truncated.then(String::new))
-                        .collect();
+                    let ids = named.people.iter().map(|person| person.identity.id);
+                    people = (ids.collect(), named.truncated);
                     (node, Some(self.entries[entry].number))
                 }
                 None => {
-                    keys.push(vec![None; self.style.citation.sort.len()]);
+                    keys.push(vec![None; self.style.citation.sort.len()].into());
                     let text = Inline::Str(format!("{}?", item.id));
                     (Node::Text(vec![Inline::Strong(vec![text])]), None)
                 }
@@ -271,7 +290,7 @@ impl<'a> Processor<'a> {
                         Some(entry) if names.is_empty() => {
                             piece.node = whole.clone();
                             let first = Cite::default();
-                            let mut first = self.evaluate_citation(entry, &first)?.0;
+                            let mut first = self.evaluate_citation(entry, &first, false)?.0;
                             first.take_leading_names().unwrap_or_default()
                         }
                         _ => names,
@@ -279,7 +298,8 @@ impl<'a> Processor<'a> {
                     if names.is_empty() {
                         piece.node = whole;
                     } else if index == 0 {
-                        author = output::mark_quotations(names.render(), self.locales);
+                        author =
+                            output::mark_quotations(names.render(budget), self.locales, budget);
                     }
                 }
             }
@@ -305,13 +325,13 @@ impl<'a> Processor<'a> {
                 people: pieces[0].people.clone(),
                 number: None,
             };
-            let mut name_keys = keys[0].clone();
+            let mut name_keys = keys[0].to_vec();
             name_keys
                 .iter_mut()
                 .skip(1)
                 .for_each(|key| *key = Some(sort::Key::Text(CollationKey::default())));
             pieces.insert(0, name);
-            keys.insert(0, name_keys);
+            keys.insert(0, name_keys.into());
         }
         let mut chunks = self.sorted_chunks(pieces.into_iter().zip(keys).collect());
         if !author.is_empty()
@@ -372,10 +392,7 @@ impl<'a> Processor<'a> {
 
     /// Sort the items. One with a prefix or suffix stays where it is and
     /// divides those around it.
-    fn sorted_chunks<'i>(
-        &self,
-        pieces: Vec<(Piece<'i>, Vec<Option<sort::Key>>)>,
-    ) -> Vec<Vec<Piece<'i>>> {
+    fn sorted_chunks<'i>(&self, pieces: Vec<(Piece<'i>, Keys)>) -> Vec<Vec<Piece<'i>>> {
         let area = &self.style.citation;
         let mut chunks: Vec<Vec<_>> = Vec::new();
         let mut open = false;
@@ -555,7 +572,8 @@ impl<'a> Processor<'a> {
 
     /// An item with its prefix and suffix.
     fn finished(&self, piece: &Piece<'_>) -> Vec<Inline> {
-        let core = output::mark_quotations(piece.node.render(), self.locales);
+        let core = piece.node.render(self.budget);
+        let core = output::mark_quotations(core, self.locales, self.budget);
         if piece.is_name() {
             return core;
         }
@@ -582,14 +600,17 @@ impl<'a> Processor<'a> {
             return Ok(Vec::new());
         };
         let options = &self.style.bibliography_options;
+        let budget = self.budget;
         let cite = Cite::default();
         let mut rendered = Vec::new();
         let mut before = Repeated::default();
         for &index in &self.listed {
             let entry = &self.entries[index];
+            let held = budget.held();
             let mut evaluator = Evaluator::new(
                 self.style,
                 self.locales,
+                budget,
                 entry,
                 &cite,
                 Mode::Bibliography,
@@ -613,9 +634,12 @@ impl<'a> Processor<'a> {
                     Some(target) => {
                         let count = count_names(target);
                         let people = evaluator.people.iter().take(count);
-                        let names = people.map(|person| name_key(&person.name)).collect();
+                        let names = people.map(|person| person.identity.id).collect();
+                        let text = target.plain(budget);
+                        budget.texts(1 + count, substitute);
+                        budget.check()?;
                         let rule = options.substitute_rule;
-                        substitute_names(target, names, &mut before, substitute, rule);
+                        substitute_names(target, text, names, &mut before, substitute, rule);
                     }
                     None => before = Repeated::default(),
                 }
@@ -625,13 +649,15 @@ impl<'a> Processor<'a> {
             }
             let format = &area.format;
             let inlines = if options.second_field_align {
-                aligned(nodes, format)
+                aligned(nodes, format, budget)
             } else {
-                let mut inlines = Node::Join(format.delimiter.clone(), nodes).render();
-                finish_displayed(&mut inlines, format, parts == 1)
+                let mut inlines = Node::Join(format.delimiter.clone(), nodes).render(budget);
+                finish_displayed(&mut inlines, format, parts == 1, budget)
             };
-            let mut inlines = output::mark_quotations(trimmed(inlines), self.locales);
+            let mut inlines = output::mark_quotations(trimmed(inlines), self.locales, budget);
+            budget.check()?;
             output::move_punctuation(&mut inlines, self.locales);
+            budget.release(held, budget::weight(&inlines));
             rendered.push(RenderedEntry {
                 id: entry.item.id.clone(),
                 inlines,
@@ -649,15 +675,20 @@ fn trimmed(mut inlines: Vec<Inline>) -> Vec<Inline> {
 }
 
 /// Add the affixes of the layout. A suffix goes into the last displayed part.
-fn finish_displayed(inlines: &mut Vec<Inline>, format: &Format, alone: bool) -> Vec<Inline> {
+fn finish_displayed(
+    inlines: &mut Vec<Inline>,
+    format: &Format,
+    alone: bool,
+    budget: &Budget,
+) -> Vec<Inline> {
     let displayed = |inline: &Inline| {
         matches!(inline, Inline::Span(attr, _)
             if attr.classes.iter().any(|class| class.starts_with("csl-")))
     };
     if !inlines.last().is_some_and(displayed) {
         return Node::Text(std::mem::take(inlines))
-            .formatted(format)
-            .render();
+            .formatted(format, budget)
+            .render(budget);
     }
     if let Some(Inline::Span(attr, children)) = inlines.first_mut()
         && attr.classes == ["csl-left-margin"]
@@ -673,16 +704,16 @@ fn finish_displayed(inlines: &mut Vec<Inline>, format: &Format, alone: bool) -> 
             ..format.clone()
         };
         return Node::Text(std::mem::take(inlines))
-            .formatted(&prefix)
-            .render();
+            .formatted(&prefix, budget)
+            .render(budget);
     }
     Node::Text(std::mem::take(inlines))
-        .formatted(format)
-        .render()
+        .formatted(format, budget)
+        .render(budget)
 }
 
 /// The first field in the margin and the rest beside it.
-fn aligned(nodes: Vec<Node>, format: &Format) -> Vec<Inline> {
+fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
     let mut nodes = nodes.into_iter().skip_while(Node::is_empty);
     let first = nodes.next().unwrap_or_default();
     let rest = nodes.collect::<Vec<_>>();
@@ -691,17 +722,20 @@ fn aligned(nodes: Vec<Node>, format: &Format) -> Vec<Inline> {
         ..Format::default()
     };
     let mut margin = output::style_text(&format.prefix);
-    append(&mut margin, first.render());
+    append(&mut margin, first.render(budget));
     append(&mut margin, vec![Inline::Space]);
     let body = Node::Join(format.delimiter.clone(), rest)
-        .formatted(&Format {
-            prefix: String::new(),
-            ..format.clone()
-        })
-        .render();
+        .formatted(
+            &Format {
+                prefix: String::new(),
+                ..format.clone()
+            },
+            budget,
+        )
+        .render(budget);
     let mut output = Node::Text(margin)
-        .formatted(&display(Display::LeftMargin))
-        .render();
+        .formatted(&display(Display::LeftMargin), budget)
+        .render(budget);
     let body = trimmed(body);
     if !body.is_empty() {
         output.push(span("csl-right-inline", body));
@@ -728,7 +762,7 @@ fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
 /// Items with the same names, brought together at the first of them.
 fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
-    let mut by_names: HashMap<(String, Vec<String>), usize> = HashMap::new();
+    let mut by_names: HashMap<(String, (Vec<usize>, bool)), usize> = HashMap::new();
     for piece in pieces {
         let key = (piece.names.clone(), piece.people.clone());
         let known = by_names.get(&key).copied();
@@ -759,18 +793,18 @@ fn count_names(node: &Node) -> usize {
 #[derive(Default)]
 struct Repeated {
     text: String,
-    names: Vec<String>,
+    names: Vec<usize>,
 }
 
 /// Replace names that repeat those of the entries before.
 fn substitute_names(
     target: &mut Node,
-    names: Vec<String>,
+    text: String,
+    names: Vec<usize>,
     before: &mut Repeated,
     substitute: &str,
     rule: SubstituteRule,
 ) {
-    let text = plain(target);
     let same = if names.is_empty() {
         before.names.is_empty() && text == before.text
     } else {
@@ -816,8 +850,8 @@ fn substitute_names(
 fn replace_names(
     node: &mut Node,
     text: &Node,
-    names: &mut std::slice::Iter<'_, String>,
-    accept: &dyn Fn(&String) -> bool,
+    names: &mut std::slice::Iter<'_, usize>,
+    accept: &dyn Fn(&usize) -> bool,
 ) {
     match node {
         Node::Tagged(Tag::Name, child) => {

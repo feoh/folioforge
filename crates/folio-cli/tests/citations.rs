@@ -42,7 +42,7 @@ fn assert_matches(arguments: &[&str], expected: &str) {
 
 #[test]
 fn the_default_style_groups_sorts_and_disambiguates() {
-    for name in ["grouping", "types", "names", "people"] {
+    for name in ["grouping", "types", "names", "people", "given"] {
         let source = format!("{name}.md");
         assert_matches(
             &["-t", "html", "--wrap=none", "-C", &source],
@@ -85,6 +85,56 @@ fn numeric_styles_collapse_ranges_and_link() {
         ];
         assert_matches(&arguments, &format!("{name}.numbers.html"));
     }
+}
+
+#[test]
+fn given_names_tell_apart_lists_that_are_already_complete() {
+    assert_matches(
+        &[
+            "-t",
+            "html",
+            "--wrap=none",
+            "-C",
+            "--csl=full-names.csl",
+            "given.md",
+        ],
+        "given.full-names.html",
+    );
+}
+
+#[test]
+fn a_style_that_repeats_a_long_text_is_refused() {
+    let root = temp_path("citations-repeats");
+    fs::create_dir_all(&root).unwrap();
+    let long = "x".repeat(100_000);
+    let title = format!(r#"[{{"id": "k", "type": "book", "title": "{long}"}}]"#);
+    fs::write(root.join("refs.json"), title).unwrap();
+    let document = "---\nbibliography: refs.json\ncsl: repeats.csl\n---\n[@k]\n";
+    fs::write(root.join("doc.md"), document).unwrap();
+    let mut macros = String::new();
+    for depth in 0..15 {
+        let call = format!(r#"<text macro="m{}"/>"#, depth + 1);
+        macros += &format!(r#"<macro name="m{depth}">{call}{call}</macro>"#);
+    }
+    for leaf in [
+        r#"<text variable="title"/>"#.to_owned(),
+        format!(r#"<text value="{long}"/>"#),
+    ] {
+        let style = format!(
+            r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">{macros}<macro name="m15">{leaf}</macro><citation><layout><text macro="m0"/></layout></citation></style>"#
+        );
+        fs::write(root.join("repeats.csl"), style).unwrap();
+        let output = isolated_command(&root)
+            .current_dir(&root)
+            .args(["-f", "markdown", "-t", "html", "-C", "doc.md"])
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{error}");
+        assert!(error.contains("too much work or memory"), "{error}");
+        assert!(output.stdout.is_empty());
+    }
+    fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]

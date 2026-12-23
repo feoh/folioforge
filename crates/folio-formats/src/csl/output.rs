@@ -1,8 +1,9 @@
 //! Rendered citation text: joining with CSL's punctuation rules, formatting
 //! and quotation marks.
 
+use super::budget::Budget;
 use super::locale::Locales;
-use super::markup::push_inline;
+use super::markup::{may_merge, push_inline};
 use super::style::{Display, Format, Vertical};
 use folio_core::model::{Attr, Inline};
 
@@ -47,6 +48,9 @@ pub(super) fn span(class: &str, inlines: Vec<Inline>) -> Inline {
 
 /// Text of a style or locale, which may hold CSL JSON markup.
 pub(super) fn style_text(text: &str) -> Vec<Inline> {
+    if !super::markup::has_markup(text) {
+        return super::text_inlines(&super::markup::add_narrow_space(text.to_owned()));
+    }
     super::markup::inlines(text).unwrap_or_else(|_| super::text_inlines(text))
 }
 
@@ -59,13 +63,17 @@ impl Node {
         }
     }
 
-    pub(super) fn formatted(self, format: &Format) -> Self {
-        if self.is_empty() {
+    pub(super) fn formatted(self, format: &Format, budget: &Budget) -> Self {
+        if self.is_empty() || !budget.format(format) {
             return Self::Empty;
         }
         match self.only_link() {
             // An address that the affixes complete is linked with them.
-            Some(url) if format!("{}{}", format.prefix, self.plain()).eq_ignore_ascii_case(url) => {
+            Some(url)
+                if budget.copy(url.len())
+                    && format!("{}{}", format.prefix, self.plain(budget))
+                        .eq_ignore_ascii_case(url) =>
+            {
                 let url = url.to_owned();
                 let inner = Self::Format(Box::new(format.clone()), Box::new(self.without_links()));
                 Self::Link(url, Box::new(inner))
@@ -74,8 +82,20 @@ impl Node {
         }
     }
 
-    pub(super) fn plain(&self) -> String {
-        crate::layout::blocks::stringify(&self.render())
+    pub(super) fn plain(&self, budget: &Budget) -> String {
+        crate::layout::blocks::stringify(&self.render(budget))
+    }
+
+    /// The number of parts in the output.
+    pub(super) fn size(&self) -> usize {
+        1 + match self {
+            Self::Empty | Self::Text(_) => 0,
+            Self::Join(_, children) => children.iter().map(Self::size).sum(),
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::NoCase(child) => child.size(),
+        }
     }
 
     /// The address when the whole output is one link.
@@ -176,31 +196,53 @@ impl Node {
         self.find_mut(tag).map(std::mem::take)
     }
 
-    pub(super) fn render(&self) -> Vec<Inline> {
+    pub(super) fn render(&self, budget: &Budget) -> Vec<Inline> {
         match self {
             Self::Empty => Vec::new(),
-            Self::Text(inlines) => inlines.clone(),
+            Self::Text(inlines) if budget.inlines(inlines) => inlines.clone(),
+            Self::Text(_) => Vec::new(),
             Self::Join(delimiter, children) => {
+                if !budget.text(delimiter) {
+                    return Vec::new();
+                }
                 let delimiter = style_text(delimiter);
                 let mut output = Vec::new();
                 for child in children {
-                    let child = child.render();
+                    let child = child.render(budget);
+                    if !budget.append(&child) {
+                        return Vec::new();
+                    }
                     if child.is_empty() {
                         continue;
                     }
                     let separated = matches!(first_character(&child), Some(',' | ';' | '.'));
                     if !output.is_empty() && !separated {
+                        if !budget.inlines(&delimiter) {
+                            return Vec::new();
+                        }
                         append(&mut output, delimiter.clone());
                     }
                     append(&mut output, child);
                 }
                 output
             }
-            Self::Format(format, child) => apply_format(format, child.render()),
-            Self::Tagged(_, child) => child.render(),
-            Self::NoCase(child) => vec![span("nocase", child.render())],
+            Self::Format(format, child) => {
+                let content = child.render(budget);
+                if !budget.append(&content)
+                    || !budget.text(&format.prefix)
+                    || !budget.text(&format.suffix)
+                {
+                    return Vec::new();
+                }
+                apply_format(format, content)
+            }
+            Self::Tagged(_, child) => child.render(budget),
+            Self::NoCase(child) => vec![span("nocase", child.render(budget))],
             Self::Link(url, child) => {
-                let children = child.render();
+                let children = child.render(budget);
+                if !budget.copy(url.len()) {
+                    return Vec::new();
+                }
                 // An entry without output still links to its address.
                 if children.is_empty() && !matches!(**child, Self::Empty) {
                     children
@@ -235,9 +277,15 @@ fn apply_format(format: &Format, content: Vec<Inline>) -> Vec<Inline> {
             content,
         )];
     }
-    let mut output = style_text(&format.prefix);
-    append(&mut output, content);
-    append(&mut output, style_text(&format.suffix));
+    let bare = format.prefix.is_empty() && format.suffix.is_empty() && content.len() == 1;
+    let output = if bare {
+        content
+    } else {
+        let mut output = style_text(&format.prefix);
+        append(&mut output, content);
+        append(&mut output, style_text(&format.suffix));
+        output
+    };
     match format.display {
         None => output,
         Some(display) => vec![span(
@@ -277,10 +325,15 @@ pub(super) fn decorated(format: &Format, mut content: Vec<Inline>) -> Vec<Inline
 
 /// Append inlines, resolving the punctuation that meets at the boundary.
 pub(super) fn append(output: &mut Vec<Inline>, mut next: Vec<Inline>) {
+    let merges = |pair: &[Inline]| may_merge(&pair[0], &pair[1]);
+    if output.is_empty() && !next.windows(2).any(merges) {
+        *output = next;
+        return;
+    }
     while let (Some(left), Some(right)) = (last_character(output), first_character(&next)) {
         match meet(left, right) {
             Meeting::Keep => break,
-            Meeting::DropRight => remove_first(&mut next),
+            Meeting::DropRight => remove_first(&mut next, left),
             Meeting::DropLeft => remove_last(output),
         }
     }
@@ -355,13 +408,15 @@ pub(super) fn first_character(inlines: &[Inline]) -> Option<char> {
     }
 }
 
-/// Remove the first character. Markup that becomes empty stays.
-fn remove_first(inlines: &mut Vec<Inline>) {
+/// Remove the first character and those directly after it that also give way
+/// to the character on the left. Markup that becomes empty stays.
+fn remove_first(inlines: &mut Vec<Inline>, left: char) {
     match inlines.first_mut() {
         Some(Inline::Str(text)) => {
-            let mut characters = text.chars();
-            characters.next();
-            *text = characters.as_str().to_owned();
+            let end = text
+                .find(|right| !matches!(meet(left, right), Meeting::DropRight))
+                .unwrap_or(text.len());
+            text.drain(..end);
             if text.is_empty() {
                 inlines.remove(0);
             }
@@ -371,7 +426,7 @@ fn remove_first(inlines: &mut Vec<Inline>) {
         }
         Some(inline) => {
             if let Some(children) = children_mut(inline) {
-                remove_first(children);
+                remove_first(children, left);
             }
         }
         None => {}
@@ -400,11 +455,20 @@ pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
 
 /// Turn quotations into the locale's quotation marks. Quotations inside
 /// others take the inner marks.
-pub(super) fn mark_quotations(inlines: Vec<Inline>, locales: &Locales) -> Vec<Inline> {
-    mark_quotes(inlines, &locales.quotes(), false)
+pub(super) fn mark_quotations(
+    inlines: Vec<Inline>,
+    locales: &Locales,
+    budget: &Budget,
+) -> Vec<Inline> {
+    mark_quotes(inlines, &locales.quotes(), false, budget)
 }
 
-fn mark_quotes(inlines: Vec<Inline>, marks: &[&str; 4], inside: bool) -> Vec<Inline> {
+fn mark_quotes(
+    inlines: Vec<Inline>,
+    marks: &[&str; 4],
+    inside: bool,
+    budget: &Budget,
+) -> Vec<Inline> {
     let mut output = Vec::with_capacity(inlines.len());
     for mut inline in inlines {
         if let Inline::Quoted(_, children) = inline {
@@ -413,14 +477,17 @@ fn mark_quotes(inlines: Vec<Inline>, marks: &[&str; 4], inside: bool) -> Vec<Inl
             } else {
                 (marks[0], marks[1])
             };
+            if !budget.copy(open.len() + close.len()) {
+                return Vec::new();
+            }
             let mut quoted = vec![Inline::Str(open.to_owned())];
-            quoted.extend(mark_quotes(children, marks, !inside));
+            quoted.extend(mark_quotes(children, marks, !inside, budget));
             quoted.push(Inline::Str(close.to_owned()));
             output.push(Inline::Span(Attr::empty(), quoted));
             continue;
         }
         if let Some(children) = children_mut(&mut inline) {
-            *children = mark_quotes(std::mem::take(children), marks, inside);
+            *children = mark_quotes(std::mem::take(children), marks, inside, budget);
         }
         output.push(inline);
     }
@@ -472,30 +539,24 @@ fn move_inside(inlines: &mut Vec<Inline>, close: &str) {
             }
         }
     }
-    let mut index = 1;
-    while index < inlines.len() {
-        let (before, after) = inlines.split_at_mut(index);
-        let moved = match (before.last_mut(), after.first_mut()) {
-            (Some(quotation), Some(Inline::Str(text))) if text.starts_with(['.', ',']) => {
-                match closing_quotation(quotation, close) {
-                    Some((children, end)) => {
-                        let mark = text.remove(0);
-                        if !ends_with_stop(&children[..end]) {
-                            children.insert(end, Inline::Str(mark.to_string()));
-                        }
-                        text.is_empty()
-                    }
-                    None => false,
-                }
+    let mut output: Vec<Inline> = Vec::with_capacity(inlines.len());
+    for mut inline in inlines.drain(..) {
+        if let Inline::Str(text) = &mut inline
+            && text.starts_with(['.', ','])
+            && let Some(quotation) = output.last_mut()
+            && let Some((children, end)) = closing_quotation(quotation, close)
+        {
+            let mark = text.remove(0);
+            if !ends_with_stop(&children[..end]) {
+                children.insert(end, Inline::Str(mark.to_string()));
             }
-            _ => false,
-        };
-        if moved {
-            inlines.remove(index);
-        } else {
-            index += 1;
+            if text.is_empty() {
+                continue;
+            }
         }
+        output.push(inline);
     }
+    *inlines = output;
 }
 
 fn ends_with_stop(inlines: &[Inline]) -> bool {

@@ -2,6 +2,7 @@
 //! by a CSL style without any network access.
 
 use super::Abbreviations;
+use super::budget::Budget;
 use super::evaluate::Cite;
 use super::item::{self, Item};
 use super::locale::Locales;
@@ -33,6 +34,16 @@ pub fn process(
     style: Option<&str>,
     abbreviations: Abbreviations,
 ) -> Result<CiteprocReport, String> {
+    process_within(document, style, abbreviations, &Budget::default())
+}
+
+/// [`process`] with an allowance for the work and memory of the whole run.
+fn process_within(
+    document: &mut Document,
+    style: Option<&str>,
+    abbreviations: Abbreviations,
+    budget: &Budget,
+) -> Result<CiteprocReport, String> {
     let style = parse_style(style.unwrap_or(DEFAULT_STYLE))?;
     let language = text_option(document, "lang")
         .filter(|language| !language.is_empty())
@@ -44,7 +55,7 @@ pub fn process(
     let mut report = CiteprocReport::default();
 
     let (items, by_id) = cited_items(document, &collected, &mut report);
-    let mut processor = Processor::new(&style, &locales, items, Rc::new(abbreviations))?;
+    let mut processor = Processor::new(&style, &locales, budget, items, Rc::new(abbreviations))?;
     processor.link_citations = flag(document, "link-citations").unwrap_or(false);
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 
@@ -848,5 +859,149 @@ fn find_references(blocks: &mut [Block]) -> Option<(&mut Attr, &mut Vec<Block>)>
         }
         Block::BlockQuote(children) => find_references(children),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// A document that cites papers from one year, each on its own. The given
+    /// names depend on the paper and on the place in its list of authors.
+    fn papers(count: usize, authors: usize, given: impl Fn(usize, usize) -> String) -> Document {
+        let text = |text: String| MetaValue::String(text);
+        let mut document = Document::empty();
+        let mut references = Vec::new();
+        for paper in 0..count {
+            let author = |place: usize| {
+                MetaValue::Map(BTreeMap::from([
+                    ("family".into(), text(format!("Fam{place}"))),
+                    ("given".into(), text(given(paper, place))),
+                ]))
+            };
+            references.push(MetaValue::Map(BTreeMap::from([
+                ("id".into(), text(format!("p{paper}"))),
+                ("type".into(), text("book".into())),
+                ("title".into(), text(format!("Title {paper:02}"))),
+                ("issued".into(), text("2012".into())),
+                (
+                    "author".into(),
+                    MetaValue::List((0..authors).map(author).collect()),
+                ),
+            ])));
+            let citation = Citation {
+                id: format!("p{paper}"),
+                mode: CitationMode::NormalCitation,
+                prefix: Vec::new(),
+                suffix: Vec::new(),
+                note_number: 0,
+                hash: 0,
+            };
+            let cite = Inline::Cite(vec![citation], Vec::new());
+            document.blocks.push(Block::Para(vec![cite]));
+        }
+        let references = MetaValue::List(references);
+        document.metadata.insert("references".into(), references);
+        document
+    }
+
+    fn run(document: &mut Document, style: Option<&str>, budget: &Budget) -> Result<(), String> {
+        process_within(document, style, Abbreviations::default(), budget).map(|_| ())
+    }
+
+    fn citation(document: &Document, index: usize) -> String {
+        match &document.blocks[index] {
+            Block::Para(inlines) => match &inlines[0] {
+                Inline::Cite(_, content) => crate::layout::blocks::stringify(content),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A style whose citations call a macro with this content many times.
+    fn repeating(depth: usize, content: &str) -> String {
+        let mut macros = String::new();
+        for level in 0..depth {
+            let call = format!(r#"<text macro="m{}"/>"#, level + 1);
+            macros += &format!(r#"<macro name="m{level}">{call}{call}</macro>"#);
+        }
+        format!(
+            r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">{macros}<macro name="m{depth}">{content}</macro><citation><layout><text macro="m0"/></layout></citation></style>"#
+        )
+    }
+
+    #[test]
+    fn long_lists_with_the_same_authors_take_little_work() {
+        for count in [3, 10, 40] {
+            let budget = Budget::default();
+            let mut document = papers(count, 100, |_, _| "A. B.".into());
+            run(&mut document, None, &budget).unwrap();
+            assert_eq!(citation(&document, 0), "(Fam0 et al. 2012a)");
+            assert_eq!(citation(&document, 2), "(Fam0 et al. 2012c)");
+            // One rendering for every number of names would take a hundred
+            // times as much.
+            let work = budget.work() / count as u64;
+            assert!(work < 3_000_000, "{work} units for each of {count}");
+        }
+    }
+
+    #[test]
+    fn long_lists_with_different_given_names_take_little_work() {
+        // Paper N differs from all others in author N only.
+        let given = |paper, place| if paper == place { "B." } else { "A." }.to_owned();
+        for (count, most) in [(3, 3_000_000), (10, 5_000_000), (40, 15_000_000)] {
+            let budget = Budget::default();
+            let mut document = papers(count, 100, given);
+            run(&mut document, None, &budget).unwrap();
+            assert_eq!(citation(&document, 0), "(B. Fam0 et al. 2012)");
+            let work = budget.work() / count as u64;
+            assert!(work < most, "{work} units for each of {count}");
+        }
+        // Only the last author differs.
+        let given = |paper: usize, place| match place {
+            99 => format!("{}ob", ['B', 'C', 'D'][paper]),
+            _ => "A.".to_owned(),
+        };
+        let budget = Budget::default();
+        let mut document = papers(3, 100, given);
+        run(&mut document, None, &budget).unwrap();
+        assert!(citation(&document, 1).ends_with("Fam98, and C. Fam99 2012)"));
+        assert!(budget.work() < 60_000_000, "{}", budget.work());
+    }
+
+    #[test]
+    fn the_allowance_covers_all_references_together() {
+        let style = repeating(8, r#"<text value="a"/>"#);
+        let budget = Budget::new(5_000_000, u64::MAX);
+        run(&mut papers(1, 1, |_, _| "A.".into()), Some(&style), &budget).unwrap();
+        assert!(budget.work() < 5_000_000);
+        let budget = Budget::new(5_000_000, u64::MAX);
+        let mut document = papers(50, 1, |_, _| "A.".into());
+        let error = run(&mut document, Some(&style), &budget).unwrap_err();
+        assert!(error.contains("too much work or memory"), "{error}");
+        assert!(budget.work() < 5_100_000, "{}", budget.work());
+    }
+
+    #[test]
+    fn text_is_charged_before_it_is_repeated() {
+        let long = "x".repeat(20_000);
+        let style = repeating(15, &format!(r#"<text value="{long}"/>"#));
+        let budget = Budget::new(u64::MAX, 10_000_000);
+        let mut document = papers(1, 1, |_, _| "A.".into());
+        let error = run(&mut document, Some(&style), &budget).unwrap_err();
+        assert!(error.contains("too much work or memory"), "{error}");
+        assert!(budget.held() < 11_000_000, "{}", budget.held());
+    }
+
+    #[test]
+    fn a_macro_that_calls_itself_is_named_as_the_cause() {
+        let style = repeating(1, r#"<text macro="m0"/><text macro="m0"/>"#);
+        let budget = Budget::default();
+        let mut document = papers(1, 1, |_, _| "A.".into());
+        let error = run(&mut document, Some(&style), &budget).unwrap_err();
+        assert!(error.contains("refers to itself"), "{error}");
+        assert!(budget.work() < 1_000_000, "{}", budget.work());
     }
 }
