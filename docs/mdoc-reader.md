@@ -4,7 +4,7 @@
 
 ## Layout
 
-- `mdoc/mod.rs` is the `Reader` adapter. It handles UTF-8 decoding, prepares input the way the reference CLI does (BOM and carriage returns removed, tabs expanded at a configurable width with a four-column default or preserved literally), bounds source and normalized input to 32 MiB, and handles extensions.
+- `mdoc/mod.rs` is the `Reader` adapter. It handles UTF-8 decoding, prepares input the way the reference CLI does (BOM and carriage returns removed, tabs expanded at a configurable width with a four-column default or preserved literally), bounds source and normalized input to 128 MiB, and handles extensions.
 - `mdoc/lex.rs` splits the source into text, blank and control lines. It splits control-line arguments on unescaped blanks, honouring `"..."` quoting, and strips `\"` comments. A single-character argument is a delimiter: `(` and `[` open, `. , : ; ) ] ? !` close, and `|` is a middle delimiter. An argument naming a callable macro is a macro call. Quoting does not change either rule, but `\&` does.
 - `mdoc/escape.rs` handles roff escapes: glyph names (`\(em`, `\[u00E9]`, ...), `\e`, `\-`, the space escapes, and the font, size, motion and string escapes that the reference drops. Unknown glyphs become U+FFFD, as in the reference.
 - `mdoc/macros.rs` parses the inline macros on one control line, using the spacing rules described below.

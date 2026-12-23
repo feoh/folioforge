@@ -93,11 +93,11 @@ impl NodeAllowance {
     }
 
     /// Nodes for a table whose short rows are filled up. A sheet with one
-    /// value in its last row already has a million cells. Each cell counts in
-    /// addition to its content, which doubles what a byte can ask for.
+    /// value in its last row already has a million cells. Cells, their blocks
+    /// and rows count too, so two bytes of a CSV file can be five nodes.
     pub fn for_filled_table(self) -> usize {
         self.for_bytes(FILLED_TABLE_SHARES * BYTES_PER_NODE_SHARE)
-            .max(self.for_text().saturating_mul(2))
+            .max(self.for_text().saturating_mul(3))
     }
 }
 

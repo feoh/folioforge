@@ -2,7 +2,7 @@
 
 Folioforge reads UTF-8 HTML using `scraper`'s HTML5 tree builder and converts the
 parsed document into the internal Pandoc-types 1.23.1.2 model. Input is bounded
-to 32 MiB, recursive model conversion is bounded to 512 levels, and embedded
+to 128 MiB, recursive model conversion is bounded to 512 levels, and embedded
 image resolution uses the normal conversion resource context. HTML reader
 support is registered for `html`; writer-only variants such as `html4` and
 `html5` are not registered as readers.
