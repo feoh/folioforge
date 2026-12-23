@@ -6,6 +6,7 @@ pub(crate) mod emoji;
 mod entities;
 pub(crate) use entities::named_entity;
 mod inlines;
+pub(crate) mod media;
 mod reader;
 mod scan;
 

@@ -13,16 +13,24 @@ pub(super) fn is_empty_attr(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
 }
 
-pub(super) fn is_markdown(format: &str) -> bool {
-    format.starts_with("markdown") || format.starts_with("commonmark") || format == "gfm"
+/// Raw content in the writer's own family passes through.
+pub(super) fn is_markdown(format: &str, variant: Variant) -> bool {
+    let format = format.to_ascii_lowercase();
+    format == "markdown"
+        || (variant != Variant::CommonMark && format.starts_with("markdown_"))
+        || (variant != Variant::Markdown && (format.starts_with("commonmark") || format == "gfm"))
 }
 
 pub(super) fn is_html(format: &str) -> bool {
-    matches!(format, "html" | "html4" | "html5")
+    ["html", "html4", "html5"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
 }
 
 pub(super) fn is_tex(format: &str) -> bool {
-    matches!(format, "tex" | "latex")
+    ["tex", "latex"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
 }
 
 fn longest_run(source: &str, mark: char) -> usize {
@@ -457,19 +465,16 @@ impl Renderer<'_> {
                 _ => format!(" {}", escape::attributes(attr)),
             };
         }
-        match attr.classes.first() {
-            Some(class) if is_known_language(class) => {
-                format!(" {class}")
-            }
-            Some(class) => class.clone(),
-            None => String::new(),
+        match attr.classes.iter().find(|class| is_known_language(class)) {
+            Some(language) => format!(" {language}"),
+            None => attr.classes.first().cloned().unwrap_or_default(),
         }
     }
 
     /// Whether raw content is kept only through the `raw_attribute` syntax.
     fn fences_raw(&self, format: &str) -> bool {
         self.on("raw_attribute")
-            && !is_markdown(format)
+            && !is_markdown(format, self.variant)
             && !(is_html(format) && self.on("raw_html"))
             && !(is_tex(format) && self.on("raw_tex"))
     }
@@ -488,7 +493,7 @@ impl Renderer<'_> {
                 Doc::default()
             };
         }
-        if is_markdown(format) {
+        if is_markdown(format, self.variant) {
             return cat![text(raw), cr(), after];
         }
         if is_html(format) && self.on("raw_html") {
@@ -827,7 +832,7 @@ impl Renderer<'_> {
             || (self.on("raw_html")
                 && (self.variant == Variant::CommonMark || self.on("markdown_attribute")));
         if tagged && self.variant != Variant::Markua {
-            let open = html::open_tag("div", attr, self.on("markdown_attribute"));
+            let open = html::open_tag_doc("div", attr, self.on("markdown_attribute"));
             return Ok(cat![
                 open,
                 blankline(),

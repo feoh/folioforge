@@ -13,8 +13,10 @@ use crate::layout::{Doc, cat};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
+use crate::writer::WrapMode;
 use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
+use std::borrow::Cow;
 
 const MAX_DEPTH: usize = 512;
 
@@ -51,6 +53,11 @@ impl MarkdownWriter {
 }
 
 impl Writer for MarkdownWriter {
+    fn supports_extension(&self, name: &str) -> bool {
+        MarkdownOptions::for_writer_format(self.format)
+            .is_ok_and(|options| options.supports_extension(name))
+    }
+
     fn write(
         &self,
         document: &Document,
@@ -75,6 +82,7 @@ impl Writer for MarkdownWriter {
                     .into(),
             ));
         }
+        let options = &effective_options(options, &extensions);
         let mut renderer = Renderer::new(self, options, extensions, context);
         // Notes in metadata are numbered first, even when it is not printed.
         for value in document.metadata.values() {
@@ -104,7 +112,21 @@ pub(crate) fn fragment(
     let extensions = MarkdownOptions::for_writer_format(writer.format)
         .and_then(|extensions| extensions.apply_overrides(&options.extensions))
         .map_err(|failure| FormatError::new(format, failure.to_string()))?;
+    let options = &effective_options(options, &extensions);
     Renderer::new(&writer, options, extensions, context).body(blocks)
+}
+
+/// With `hard_line_breaks` a line break added by wrapping would be a hard one.
+fn effective_options<'a>(
+    options: &'a FormatOptions,
+    extensions: &MarkdownOptions,
+) -> Cow<'a, FormatOptions> {
+    if !extensions.extension_enabled("hard_line_breaks") || options.wrap == WrapMode::None {
+        return Cow::Borrowed(options);
+    }
+    let mut options = options.clone();
+    options.wrap = WrapMode::None;
+    Cow::Owned(options)
 }
 
 struct Renderer<'a> {

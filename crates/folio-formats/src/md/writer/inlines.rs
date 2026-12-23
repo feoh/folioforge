@@ -104,7 +104,7 @@ impl Renderer<'_> {
                 }
             }
             Inline::LineBreak => {
-                let mark = if markua {
+                let mark = if markua || self.on("hard_line_breaks") {
                     ""
                 } else if self.variant == Variant::CommonMark || self.on("escaped_line_breaks") {
                     "\\"
@@ -359,7 +359,7 @@ impl Renderer<'_> {
                 Doc::default()
             };
         }
-        if is_markdown(format) {
+        if is_markdown(format, self.variant) {
             return text(raw);
         }
         if self.on("raw_attribute") {
@@ -547,7 +547,7 @@ impl Renderer<'_> {
             return Ok(cat!["[", contents, "]", escape::breakable_attributes(attr)]);
         }
         if self.on("raw_html") || self.on("native_spans") {
-            return Ok(cat![html::open_tag_doc("span", attr), contents, "</span>"]);
+            return Ok(cat![html::open_tag_doc("span", attr, false), contents, "</span>"]);
         }
         Ok(contents)
     }

@@ -5,7 +5,9 @@
 use super::images::for_each_image;
 use super::json::{self, JsonValue};
 use super::reader::invalid;
+use crate::common::media::stored;
 use crate::layout::blocks::{children_mut, edit_inline_lists, is_uri};
+use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use base64::Engine;
 use folio_core::model::{Attr, Block, Document, Inline, MediaAsset, MetaValue};
@@ -24,6 +26,11 @@ type Object = BTreeMap<String, JsonValue>;
 pub struct IpynbWriter;
 
 impl Writer for IpynbWriter {
+    fn supports_extension(&self, name: &str) -> bool {
+        MarkdownOptions::for_writer_format("ipynb")
+            .is_ok_and(|options| options.supports_extension(name))
+    }
+
     fn write(
         &self,
         document: &Document,
@@ -300,13 +307,7 @@ impl CellWriter<'_> {
 
     /// The MIME type and base64 text of an image the document refers to.
     fn media(&mut self, url: &str) -> Result<(Option<String>, JsonValue), FormatError> {
-        let stored = self
-            .document
-            .media_references
-            .iter()
-            .find(|reference| reference.logical_path == url)
-            .and_then(|reference| self.document.media.get(&reference.digest));
-        let asset: MediaAsset = match stored {
+        let asset: MediaAsset = match stored(self.document, url) {
             Some(asset) => asset.clone(),
             None => match self
                 .context
