@@ -814,30 +814,41 @@ fn inline_text(inlines: &[Inline], output: &mut String) {
 }
 
 /// Blocks for writers whose sections are containers. Heading levels become
-/// depths below the top-level division. Headings that cannot open a section,
+/// depths below the top-level division, counted from the shallowest heading
+/// anywhere in the document. Headings that cannot open a section,
 /// because they sit in a list, quotation, figure or table, are dropped, as
 /// Pandoc's XML writers do.
 pub(crate) fn section_blocks(
     document: &Document,
     division: crate::registry::TopLevelDivision,
 ) -> Vec<Block> {
-    fn drop_headings(blocks: &mut Vec<Block>) {
-        blocks.retain(|block| !matches!(block, Block::Header(..)));
+    fn drop_headings(blocks: &mut Vec<Block>, shallowest: &mut i64) {
+        blocks.retain(|block| {
+            if let Block::Header(level, _, _) = block {
+                *shallowest = (*shallowest).min(*level);
+                return false;
+            }
+            true
+        });
         for block in blocks {
-            nested(block);
+            nested(block, shallowest);
         }
     }
-    fn nested(block: &mut Block) {
+    fn nested(block: &mut Block, shallowest: &mut i64) {
         match block {
-            Block::Div(_, children) | Block::BlockQuote(children) => drop_headings(children),
+            Block::Div(_, children) | Block::BlockQuote(children) => {
+                drop_headings(children, shallowest)
+            }
             Block::BulletList(items) | Block::OrderedList(_, items) => {
-                items.iter_mut().for_each(drop_headings);
+                for item in items {
+                    drop_headings(item, shallowest);
+                }
             }
             Block::DefinitionList(items) => items
                 .iter_mut()
                 .flat_map(|(_, definitions)| definitions)
-                .for_each(drop_headings),
-            Block::Figure(_, _, content) => drop_headings(content),
+                .for_each(|definition| drop_headings(definition, shallowest)),
+            Block::Figure(_, _, content) => drop_headings(content, shallowest),
             Block::Table(table) => {
                 table
                     .head
@@ -848,22 +859,35 @@ pub(crate) fn section_blocks(
                     }))
                     .chain(&mut table.foot.rows)
                     .flat_map(|row| &mut row.cells)
-                    .for_each(|cell| drop_headings(&mut cell.blocks))
+                    .for_each(|cell| drop_headings(&mut cell.blocks, shallowest))
             }
             _ => {}
         }
     }
-    fn sections(blocks: &mut [Block], division: crate::registry::TopLevelDivision) {
+    fn drop_unsectioned(blocks: &mut [Block], shallowest: &mut i64) {
         for block in blocks {
             match block {
-                Block::Header(level, _, _) => *level = division.depth(*level),
-                Block::Div(_, children) => sections(children, division),
-                other => nested(other),
+                Block::Header(level, _, _) => *shallowest = (*shallowest).min(*level),
+                Block::Div(_, children) => drop_unsectioned(children, shallowest),
+                other => nested(other, shallowest),
+            }
+        }
+    }
+    fn set_depths(blocks: &mut [Block], depth: &impl Fn(i64) -> i64) {
+        for block in blocks {
+            match block {
+                Block::Header(level, _, _) => *level = depth(*level),
+                Block::Div(_, children) => set_depths(children, depth),
+                _ => {}
             }
         }
     }
     let mut blocks = document.blocks.clone();
-    sections(&mut blocks, division);
+    let mut shallowest = i64::MAX;
+    drop_unsectioned(&mut blocks, &mut shallowest);
+    set_depths(&mut blocks, &|level| {
+        division.depth(level.saturating_sub(shallowest).saturating_add(1))
+    });
     blocks
 }
 

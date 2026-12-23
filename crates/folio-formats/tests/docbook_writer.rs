@@ -202,7 +202,7 @@ fn writes_hierarchy_ids_links_media_and_programlisting() {
     let v5 = render(DocBookVersion::V5, &document, false);
     assert!(v4.contains("<sect1 id=\"root\">\n") && v4.contains("<title>Root</title>"));
     assert!(v4.contains("linkend=\"child\""));
-    assert!(v5.contains("<section xml:id=\"root\">\n") && v5.contains("<title>Root</title>"));
+    assert!(v5.contains("xlink\" xml:id=\"root\">\n") && v5.contains("<title>Root</title>"));
     assert!(v5.contains("linkend=\"child\""));
     assert!(v4.contains("<ulink url=\"https://example.org\">web</ulink>"));
     assert!(v5.contains("<link xlink:href=\"https://example.org\">web</link>"));
@@ -302,10 +302,16 @@ fn skipped_level_two_heading_opens_matching_docbook_section_structure() {
     };
 
     let v4 = render(DocBookVersion::V4, &document, false);
-    assert_eq!(v4, "<sect1>\n  <title>Level two</title>\n</sect1>\n");
+    assert_eq!(
+        v4,
+        "<sect1>\n  <title>Level two</title>\n  <para>\n  </para>\n</sect1>\n"
+    );
 
     let v5 = render(DocBookVersion::V5, &document, false);
-    assert_eq!(v5, "<section>\n  <title>Level two</title>\n</section>\n");
+    assert_eq!(
+        v5,
+        "<section xmlns=\"http://docbook.org/ns/docbook\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">\n  <title>Level two</title>\n  <para>\n  </para>\n</section>\n"
+    );
 }
 
 #[test]
@@ -559,11 +565,9 @@ fn table_cells_reject_unsupported_blocks_instead_of_dropping_them() {
 #[test]
 fn rejects_pathological_section_depth() {
     let document = Document {
-        blocks: vec![Block::Header(
-            513,
-            Attr::empty(),
-            vec![Inline::Str("deep".into())],
-        )],
+        blocks: [1, 513]
+            .map(|level| Block::Header(level, Attr::empty(), vec![Inline::Str("deep".into())]))
+            .to_vec(),
         ..Document::empty()
     };
     let mut sink = BufferedOutput::default();

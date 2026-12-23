@@ -1,6 +1,6 @@
 # Section and slide option cases
 
-`sections.md`, `lists.md` and `slides.md` were written for Folioforge and are
+The Markdown files here were written for Folioforge and are
 covered by the repository license. The JSON files are the same documents read
 by the pinned Pandoc 3.14 (`-f markdown -t json`), so that both tools receive
 identical input.

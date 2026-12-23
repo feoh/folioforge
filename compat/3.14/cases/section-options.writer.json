@@ -594,6 +594,150 @@
     "expected_warnings": []
   },
   {
+    "id": "section-options-docbook4-low-start-top-level-division-default",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook4-low-start-top-level-division-chapter",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook5-low-start-top-level-division-default",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook5-low-start-top-level-division-chapter",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-tei-low-start-top-level-division-default",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-tei-low-start-top-level-division-chapter",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-low-start-top-level-division-default",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-low-start-top-level-division-chapter",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/low-start.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "section-options-html-lists-incremental",
     "reader": "json",
     "writer": "html",

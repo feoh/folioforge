@@ -112,7 +112,7 @@ fn tei_writer_matches_pandoc_table_omissions_for_caption_spans_and_alignment() {
             .unwrap();
     assert_eq!(
         render(&document, false),
-        "<table><row><cell><p>span</p>\n</cell></row></table>\n"
+        "<table>\n  <row>\n    <cell><p>span</p></cell>\n  </row>\n</table>\n"
     );
 }
 
