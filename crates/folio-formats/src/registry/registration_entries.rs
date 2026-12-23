@@ -622,7 +622,15 @@ mod dokuwiki {
             .register(
                 "dokuwiki",
                 &[],
-                &[],
+                &[
+                    "ascii_identifiers",
+                    "auto_identifiers",
+                    "east_asian_line_breaks",
+                    "gfm_auto_identifiers",
+                    "raw_html",
+                    "smart",
+                    "tex_math_dollars",
+                ],
                 Some(Box::new(crate::dokuwiki::DokuWikiReader)),
                 Some(Box::new(crate::dokuwiki::DokuWikiWriter)),
             )
@@ -638,7 +646,13 @@ mod mediawiki {
             .register(
                 "mediawiki",
                 &[],
-                &[],
+                &[
+                    "ascii_identifiers",
+                    "auto_identifiers",
+                    "east_asian_line_breaks",
+                    "gfm_auto_identifiers",
+                    "smart",
+                ],
                 Some(Box::new(crate::mediawiki::MediaWikiReader)),
                 Some(Box::new(crate::mediawiki::MediaWikiWriter)),
             )
@@ -654,7 +668,7 @@ mod jira {
             .register(
                 "jira",
                 &[],
-                &[],
+                &["east_asian_line_breaks"],
                 Some(Box::new(crate::jira::JiraReader)),
                 Some(Box::new(crate::jira::JiraWriter)),
             )
@@ -670,7 +684,7 @@ mod xwiki {
             .register(
                 "xwiki",
                 &[],
-                &[],
+                &["east_asian_line_breaks"],
                 None,
                 Some(Box::new(crate::xwiki::XwikiWriter)),
             )
@@ -686,7 +700,7 @@ mod zimwiki {
             .register(
                 "zimwiki",
                 &[],
-                &[],
+                &["east_asian_line_breaks"],
                 None,
                 Some(Box::new(crate::zimwiki::ZimWikiWriter)),
             )
@@ -839,7 +853,7 @@ mod bbcode_profiles {
                 .register(
                     name,
                     &[],
-                    &[],
+                    &["east_asian_line_breaks"],
                     None,
                     Some(Box::new(crate::bbcode::BbcodeWriter::for_name(name))),
                 )

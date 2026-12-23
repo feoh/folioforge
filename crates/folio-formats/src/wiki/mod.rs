@@ -10,20 +10,26 @@ use folio_core::model::{Attr, Block, Inline, QuoteType};
 
 /// Visible text of `inlines` with markup, notes and raw spans dropped.
 pub(crate) fn stringify(inlines: &[Inline]) -> String {
+    stringify_with(inlines, " ")
+}
+
+/// Like [`stringify`], with the text to use for soft breaks.
+pub(crate) fn stringify_with(inlines: &[Inline], soft_break: &str) -> String {
     let mut out = String::new();
-    stringify_into(inlines, &mut out);
+    stringify_into(inlines, soft_break, &mut out);
     out
 }
 
-fn stringify_into(inlines: &[Inline], out: &mut String) {
+fn stringify_into(inlines: &[Inline], soft_break: &str, out: &mut String) {
     for inline in inlines {
         match inline {
             Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => out.push_str(text),
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
+            Inline::Space | Inline::LineBreak => out.push(' '),
+            Inline::SoftBreak => out.push_str(soft_break),
             Inline::Quoted(kind, children) => {
                 let (open, close) = curly_quotes(*kind);
                 out.push(open);
-                stringify_into(children, out);
+                stringify_into(children, soft_break, out);
                 out.push(close);
             }
             Inline::Emph(children)
@@ -36,7 +42,7 @@ fn stringify_into(inlines: &[Inline], out: &mut String) {
             | Inline::Cite(_, children)
             | Inline::Span(_, children)
             | Inline::Link(_, children, _)
-            | Inline::Image(_, children, _) => stringify_into(children, out),
+            | Inline::Image(_, children, _) => stringify_into(children, soft_break, out),
             Inline::RawInline(_, _) | Inline::Note(_) => {}
         }
     }
@@ -48,7 +54,7 @@ pub(crate) fn stringify_blocks(blocks: &[Block]) -> String {
     for block in blocks {
         if !matches!(block, Block::CodeBlock(_, _) | Block::RawBlock(_, _)) {
             let separated = blocks_to_inlines(std::slice::from_ref(block));
-            stringify_into(&separated, &mut out);
+            stringify_into(&separated, " ", &mut out);
         }
     }
     out

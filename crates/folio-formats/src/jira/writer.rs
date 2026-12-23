@@ -453,10 +453,14 @@ fn print_tokens(tokens: &[Token]) -> String {
                 out.push(*special);
                 &rest[2..]
             }
-            [Token::Space, Token::Special(special), Token::Space, ..]
-                if !matches!(special, '{' | '}') =>
-            {
-                out.push(' ');
+            [
+                before @ (Token::Space | Token::LineEnd),
+                Token::Special(special),
+                Token::Space,
+                ..,
+            ] if !matches!(special, '{' | '}') => {
+                let is_space = matches!(before, Token::Space);
+                out.push(if is_space { ' ' } else { '\n' });
                 out.push(*special);
                 &rest[2..]
             }

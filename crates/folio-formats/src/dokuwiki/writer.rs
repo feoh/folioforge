@@ -6,7 +6,7 @@
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::wiki::grid::{has_head, pad_columns, unspanned_body, unspanned_head};
 use crate::wiki::{
-    blocks_to_inlines, curly_quotes, image_query, is_autolink, page_target, stringify,
+    blocks_to_inlines, curly_quotes, image_query, is_autolink, page_target, stringify_with,
 };
 use crate::writer::WrapMode;
 use folio_core::model::{Block, Cell, Document, Inline, MathType, Table};
@@ -24,6 +24,11 @@ impl Writer for DokuWikiWriter {
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
             keep_line_ends: options.wrap == WrapMode::Preserve,
+            keep_html: options
+                .extensions
+                .iter()
+                .rfind(|extension| extension.name == "raw_html")
+                .is_some_and(|extension| extension.enabled),
             ..Renderer::default()
         };
         let mut output = renderer.blocks(&document.blocks);
@@ -40,6 +45,8 @@ impl Writer for DokuWikiWriter {
 struct Renderer {
     /// Write soft breaks as line ends.
     keep_line_ends: bool,
+    /// The `raw_html` extension: keep raw HTML in `<html>` tags.
+    keep_html: bool,
     /// Number of enclosing block quotes.
     quotes: usize,
     /// Number of enclosing lists.
@@ -75,7 +82,9 @@ impl Renderer {
             }
             Block::Header(level, _, inlines) => {
                 let marks = "=".repeat(usize::try_from(7 - *level).unwrap_or(0));
-                format!("{marks} {} {marks}\n", escape(&stringify(inlines)))
+                let soft_break = if self.keep_line_ends { "\n" } else { " " };
+                let text = stringify_with(inlines, soft_break);
+                format!("{marks} {} {marks}\n", escape(&text))
             }
             Block::CodeBlock(attr, code) => {
                 let language = attr
@@ -89,6 +98,11 @@ impl Renderer {
                 )
             }
             Block::RawBlock(format, text) if format == "dokuwiki" => text.clone(),
+            Block::RawBlock(format, text)
+                if self.keep_html && format.eq_ignore_ascii_case("html") =>
+            {
+                format!("<HTML>\n{text}\n</HTML>")
+            }
             Block::RawBlock(_, _) => String::new(),
             Block::BlockQuote(children) => {
                 self.quotes += 1;
@@ -265,6 +279,11 @@ impl Renderer {
             Inline::Math(MathType::InlineMath, formula) => format!("${formula}$"),
             Inline::Math(MathType::DisplayMath, formula) => format!("$${formula}$$"),
             Inline::RawInline(format, text) if format == "dokuwiki" => text.clone(),
+            Inline::RawInline(format, text)
+                if self.keep_html && format.eq_ignore_ascii_case("html") =>
+            {
+                format!("<html>{text}</html>")
+            }
             Inline::RawInline(_, _) => String::new(),
             Inline::Link(_, label, target) => match label.as_slice() {
                 [Inline::Str(text)] if target.url.starts_with("mailto:") => format!("<{text}>"),
