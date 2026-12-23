@@ -146,7 +146,7 @@ impl Lattice {
                     .clamp(1, rows.len() - offset);
                 let number = self.cells.len();
                 self.cells.push(Rendered {
-                    contents: render(&cell.blocks).chomp(),
+                    contents: render(&cell.blocks),
                     column,
                     span,
                 });
@@ -300,7 +300,16 @@ impl Lattice {
             }
             let alignment = aligned.map(|table| table.columns[column].alignment);
             let left = matches!(alignment, Some(Alignment::Left | Alignment::Center));
-            let right = matches!(alignment, Some(Alignment::Right | Alignment::Center));
+            let closes_right = |alignment| matches!(alignment, Alignment::Right | Alignment::Center);
+            // A spanning cell shows its alignment at both of its ends.
+            let right = aligned.is_some_and(|table| {
+                closes_right(table.columns[column].alignment)
+                    || self.cells.iter().any(|cell| {
+                        cell.span > 1
+                            && cell.column + cell.span == column + 1
+                            && closes_right(table.columns[cell.column].alignment)
+                    })
+            });
             line.push(if left { ':' } else { mark });
             line.extend(std::iter::repeat_n(mark, *size));
             line.push(if right { ':' } else { mark });

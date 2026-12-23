@@ -20,6 +20,17 @@ pub(crate) fn ends_with_plain(blocks: &[Block]) -> bool {
     matches!(blocks.last(), Some(Block::Plain(_)))
 }
 
+/// Whether a tight list goes on right after the item.
+pub(crate) fn ends_in_line(blocks: &[Block]) -> bool {
+    match blocks.last() {
+        Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+            is_tight_list(items) && items.last().is_none_or(|item| ends_in_line(item))
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn list_markers(mut attributes: ListAttributes, count: usize) -> Vec<String> {
     if attributes.style == ListNumberStyle::Example {
         attributes.style = ListNumberStyle::Decimal;

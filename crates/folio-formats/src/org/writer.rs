@@ -1,7 +1,7 @@
 //! Native Org mode writer.
 
 use crate::layout::blocks::{
-    escape_uri, extension, is_tight_list, list_markers, soft_break, task_item, wrap_columns,
+    ends_in_line, escape_uri, extension, is_tight_list, list_markers, soft_break, task_item, wrap_columns,
 };
 use crate::layout::{
     Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text, vcat, vsep,
@@ -639,17 +639,6 @@ fn drawer(attr: &Attr) -> Doc {
     }
     lines.push(text(":END:"));
     vcat(lines)
-}
-
-/// Whether a tight list goes on right after the item.
-fn ends_in_line(blocks: &[Block]) -> bool {
-    match blocks.last() {
-        Some(Block::Plain(_)) => true,
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
-            is_tight_list(items) && items.last().is_none_or(|item| ends_in_line(item))
-        }
-        _ => false,
-    }
 }
 
 fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {

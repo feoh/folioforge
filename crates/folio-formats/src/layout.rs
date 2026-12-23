@@ -350,7 +350,7 @@ impl Measure {
             match node {
                 Node::Text(text) | Node::Fill(text) => self.advance(width(text)),
                 Node::Rect(size, _) => self.advance(*size),
-                Node::Space if !self.break_at_spaces => self.advance(1),
+                Node::Space if !self.break_at_spaces || self.column == 0 => self.advance(1),
                 Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => self.column = 0,
                 Node::Prefixed(prefix, inner) => {
                     self.prefix += width(prefix);
