@@ -4,18 +4,18 @@
 //! The semantics follow the `doclayout` library, because Pandoc's writers
 //! state their output in those terms.
 
-pub(crate) mod blocks;
-pub(crate) mod grid;
+pub mod blocks;
+pub mod grid;
 
 use unicode_width::UnicodeWidthStr;
 
 /// Columns occupied by one line of text.
-pub(crate) fn width(text: &str) -> usize {
+pub fn width(text: &str) -> usize {
     UnicodeWidthStr::width(text)
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Node {
+pub enum Node {
     /// Text without line breaks.
     Text(String),
     /// A rectangle placed beside neighbouring rectangles.
@@ -41,7 +41,7 @@ pub(crate) enum Node {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Doc(Vec<Node>);
+pub struct Doc(Vec<Node>);
 
 /// Concatenate documents and string slices.
 macro_rules! cat {
@@ -80,7 +80,7 @@ impl From<char> for Doc {
 }
 
 /// Literal text; its line breaks are kept.
-pub(crate) fn text(source: &str) -> Doc {
+pub fn text(source: &str) -> Doc {
     let mut nodes = Vec::new();
     for (index, line) in source.split('\n').enumerate() {
         if index > 0 {
@@ -92,55 +92,55 @@ pub(crate) fn text(source: &str) -> Doc {
     }
     Doc(nodes)
 }
-pub(crate) fn space() -> Doc {
+pub fn space() -> Doc {
     Node::Space.into()
 }
-pub(crate) fn cr() -> Doc {
+pub fn cr() -> Doc {
     Node::Cr.into()
 }
-pub(crate) fn blankline() -> Doc {
+pub fn blankline() -> Doc {
     Node::Blank(1).into()
 }
-pub(crate) fn blanklines(count: usize) -> Doc {
+pub fn blanklines(count: usize) -> Doc {
     Node::Blank(count).into()
 }
-pub(crate) fn prefixed(prefix: &str, contents: impl Into<Doc>) -> Doc {
+pub fn prefixed(prefix: &str, contents: impl Into<Doc>) -> Doc {
     let contents = contents.into();
     if contents.is_empty() {
         return contents;
     }
     Node::Prefixed(prefix.to_owned(), contents).into()
 }
-pub(crate) fn nest(columns: usize, contents: impl Into<Doc>) -> Doc {
+pub fn nest(columns: usize, contents: impl Into<Doc>) -> Doc {
     prefixed(&" ".repeat(columns), contents)
 }
 /// `marker` followed by contents whose later lines are indented.
-pub(crate) fn hang(columns: usize, marker: impl Into<Doc>, contents: impl Into<Doc>) -> Doc {
+pub fn hang(columns: usize, marker: impl Into<Doc>, contents: impl Into<Doc>) -> Doc {
     cat![marker, nest(columns, contents)]
 }
-pub(crate) fn flush(contents: impl Into<Doc>) -> Doc {
+pub fn flush(contents: impl Into<Doc>) -> Doc {
     Node::Flush(contents.into()).into()
 }
-pub(crate) fn before_non_blank(contents: impl Into<Doc>) -> Doc {
+pub fn before_non_blank(contents: impl Into<Doc>) -> Doc {
     Node::BeforeNonBlank(contents.into()).into()
 }
-pub(crate) fn after_break(contents: &str) -> Doc {
+pub fn after_break(contents: &str) -> Doc {
     Node::AfterBreak(contents.to_owned()).into()
 }
-pub(crate) fn fill(contents: &str) -> Doc {
+pub fn fill(contents: &str) -> Doc {
     Node::Fill(contents.to_owned()).into()
 }
 
 /// Join the non-empty documents with a line break.
-pub(crate) fn vcat(docs: impl IntoIterator<Item = Doc>) -> Doc {
+pub fn vcat(docs: impl IntoIterator<Item = Doc>) -> Doc {
     join(docs, &cr())
 }
 /// Join the non-empty documents with a blank line.
-pub(crate) fn vsep(docs: impl IntoIterator<Item = Doc>) -> Doc {
+pub fn vsep(docs: impl IntoIterator<Item = Doc>) -> Doc {
     join(docs, &blankline())
 }
 /// Join the non-empty documents with a space.
-pub(crate) fn hsep(docs: impl IntoIterator<Item = Doc>) -> Doc {
+pub fn hsep(docs: impl IntoIterator<Item = Doc>) -> Doc {
     join(docs, &space())
 }
 fn join(docs: impl IntoIterator<Item = Doc>, separator: &Doc) -> Doc {
@@ -158,14 +158,14 @@ fn join(docs: impl IntoIterator<Item = Doc>, separator: &Doc) -> Doc {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Justify {
+pub enum Justify {
     Left,
     Right,
     Center,
 }
 
 /// A rectangle of the given width; longer lines are wrapped, then cut.
-pub(crate) fn rect(justify: Justify, columns: usize, contents: &Doc) -> Doc {
+pub fn rect(justify: Justify, columns: usize, contents: &Doc) -> Doc {
     let columns = if columns == 0 && !contents.is_empty() {
         1
     } else {
@@ -210,21 +210,21 @@ fn chop(columns: usize, line: &str) -> Vec<&str> {
 }
 
 impl Doc {
-    pub(crate) fn push(&mut self, part: impl Into<Doc>) {
+    pub fn push(&mut self, part: impl Into<Doc>) {
         self.0.extend(part.into().0);
     }
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-    pub(crate) fn nodes(&self) -> &[Node] {
+    pub fn nodes(&self) -> &[Node] {
         &self.0
     }
-    pub(crate) fn nodes_mut(&mut self) -> &mut Vec<Node> {
+    pub fn nodes_mut(&mut self) -> &mut Vec<Node> {
         &mut self.0
     }
 
     /// Drop trailing spaces and breaks.
-    pub(crate) fn chomp(mut self) -> Doc {
+    pub fn chomp(mut self) -> Doc {
         while let Some(last) = self.0.last_mut() {
             match last {
                 Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => {
@@ -245,7 +245,7 @@ impl Doc {
     }
 
     /// Drop leading breaks.
-    pub(crate) fn nestle(mut self) -> Doc {
+    pub fn nestle(mut self) -> Doc {
         let leading = self
             .0
             .iter()
@@ -256,7 +256,7 @@ impl Doc {
     }
 
     /// Whether the document ends by closing a line.
-    pub(crate) fn ends_line(&self) -> bool {
+    pub fn ends_line(&self) -> bool {
         self.0
             .iter()
             .rev()
@@ -265,7 +265,7 @@ impl Doc {
     }
 
     /// Drop leading spaces.
-    pub(crate) fn trim_start(&mut self) {
+    pub fn trim_start(&mut self) {
         let leading = self
             .0
             .iter()
@@ -275,7 +275,7 @@ impl Doc {
     }
 
     /// Rewrite the text itself, leaving the layout alone.
-    pub(crate) fn replace_in_text(&mut self, from: &str, to: &str) {
+    pub fn replace_in_text(&mut self, from: &str, to: &str) {
         for node in &mut self.0 {
             match node {
                 Node::Text(text) => *text = text.replace(from, to),
@@ -288,7 +288,7 @@ impl Doc {
     }
 
     /// Forbid line breaks at the spaces outside nested prefixes.
-    pub(crate) fn nowrap(mut self) -> Doc {
+    pub fn nowrap(mut self) -> Doc {
         for node in &mut self.0 {
             if *node == Node::Space {
                 *node = Node::Text(" ".into());
@@ -299,11 +299,11 @@ impl Doc {
 
     /// Width of the widest line when nothing is wrapped. Spaces that a break
     /// would swallow still count.
-    pub(crate) fn offset(&self) -> usize {
+    pub fn offset(&self) -> usize {
         self.measure(false)
     }
     /// Width of the widest line when every space is a break.
-    pub(crate) fn min_offset(&self) -> usize {
+    pub fn min_offset(&self) -> usize {
         self.measure(true)
     }
     fn measure(&self, break_at_spaces: bool) -> usize {
@@ -318,7 +318,7 @@ impl Doc {
     }
 
     /// Lay the document out, wrapping at `columns` when given.
-    pub(crate) fn render(&self, columns: Option<usize>) -> String {
+    pub fn render(&self, columns: Option<usize>) -> String {
         let mut state = Layout {
             output: String::new(),
             prefix: String::new(),
@@ -443,10 +443,8 @@ fn leading_width(nodes: &[Node]) -> usize {
             Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => break,
             Node::Text(text) | Node::Fill(text) => total += width(text),
             Node::Rect(size, _) => total += size,
-            Node::Prefixed(..)
-            | Node::BeforeNonBlank(_)
-            | Node::Flush(_)
-            | Node::AfterBreak(_) => {}
+            Node::Prefixed(..) | Node::BeforeNonBlank(_) | Node::Flush(_) | Node::AfterBreak(_) => {
+            }
         }
     }
     total
@@ -583,7 +581,16 @@ mod tests {
 
     #[test]
     fn breaks_collapse_and_spaces_wrap() {
-        let doc = cat!["one", space(), "two", space(), "three", cr(), blankline(), "x"];
+        let doc = cat![
+            "one",
+            space(),
+            "two",
+            space(),
+            "three",
+            cr(),
+            blankline(),
+            "x"
+        ];
         assert_eq!(doc.render(Some(7)), "one two\nthree\n\nx");
         assert_eq!(doc.render(None), "one two three\n\nx");
     }

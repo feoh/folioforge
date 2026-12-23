@@ -7,7 +7,7 @@ use folio_core::model::{Block, Cell, Inline, ListAttributes, ListNumberStyle, Ro
 
 /// Whether no item of the list starts with a paragraph. An item that starts
 /// with another list is as tight as that list.
-pub(crate) fn is_tight_list(items: &[Vec<Block>]) -> bool {
+pub fn is_tight_list(items: &[Vec<Block>]) -> bool {
     items.iter().all(|item| match item.first() {
         None | Some(Block::Plain(_)) => true,
         Some(Block::BulletList(inner) | Block::OrderedList(_, inner)) => is_tight_list(inner),
@@ -16,12 +16,12 @@ pub(crate) fn is_tight_list(items: &[Vec<Block>]) -> bool {
 }
 
 /// Whether the blocks end in text that does not close its own paragraph.
-pub(crate) fn ends_with_plain(blocks: &[Block]) -> bool {
+pub fn ends_with_plain(blocks: &[Block]) -> bool {
     matches!(blocks.last(), Some(Block::Plain(_)))
 }
 
 /// Whether a tight list goes on right after the item.
-pub(crate) fn ends_in_line(blocks: &[Block]) -> bool {
+pub fn ends_in_line(blocks: &[Block]) -> bool {
     match blocks.last() {
         Some(Block::Plain(_)) => true,
         Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
@@ -33,7 +33,7 @@ pub(crate) fn ends_in_line(blocks: &[Block]) -> bool {
 
 /// Whether the blocks after a section's heading hold no other heading that
 /// would end the section.
-pub(crate) fn stays_in_section(level: i64, blocks: &[Block]) -> bool {
+pub fn stays_in_section(level: i64, blocks: &[Block]) -> bool {
     blocks.iter().all(|block| match block {
         Block::Header(other, _, _) => *other > level,
         Block::Div(_, inner) => stays_in_section(level, inner),
@@ -41,7 +41,7 @@ pub(crate) fn stays_in_section(level: i64, blocks: &[Block]) -> bool {
     })
 }
 
-pub(crate) fn list_markers(mut attributes: ListAttributes, count: usize) -> Vec<String> {
+pub fn list_markers(mut attributes: ListAttributes, count: usize) -> Vec<String> {
     if attributes.style == ListNumberStyle::Example {
         attributes.style = ListNumberStyle::Decimal;
     }
@@ -49,7 +49,7 @@ pub(crate) fn list_markers(mut attributes: ListAttributes, count: usize) -> Vec<
     (0..count).map(|_| counter.next_marker()).collect()
 }
 
-pub(crate) fn all_rows(table: &Table) -> impl Iterator<Item = &Row> {
+pub fn all_rows(table: &Table) -> impl Iterator<Item = &Row> {
     table
         .head
         .rows
@@ -59,7 +59,7 @@ pub(crate) fn all_rows(table: &Table) -> impl Iterator<Item = &Row> {
 }
 
 /// The rows as a full grid, with `None` where a span covers a slot.
-pub(crate) fn full_rows<'a>(
+pub fn full_rows<'a>(
     count: usize,
     rows: impl IntoIterator<Item = &'a Row>,
 ) -> Vec<Vec<Option<&'a Cell>>> {
@@ -89,7 +89,7 @@ pub(crate) fn full_rows<'a>(
     result
 }
 
-pub(crate) fn body_rows(table: &Table) -> impl Iterator<Item = &Row> {
+pub fn body_rows(table: &Table) -> impl Iterator<Item = &Row> {
     table
         .bodies
         .iter()
@@ -97,7 +97,7 @@ pub(crate) fn body_rows(table: &Table) -> impl Iterator<Item = &Row> {
 }
 
 /// Whether every cell holds at most one run of text without line breaks.
-pub(crate) fn has_simple_cells(table: &Table) -> bool {
+pub fn has_simple_cells(table: &Table) -> bool {
     all_rows(table)
         .flat_map(|row| &row.cells)
         .all(|cell| match cell.blocks.as_slice() {
@@ -107,7 +107,7 @@ pub(crate) fn has_simple_cells(table: &Table) -> bool {
         })
 }
 
-pub(crate) fn contains_line_break(inlines: &[Inline]) -> bool {
+pub fn contains_line_break(inlines: &[Inline]) -> bool {
     inlines.iter().any(|inline| match inline {
         Inline::LineBreak => true,
         other => children(other).is_some_and(|inner| contains_line_break(inner)),
@@ -115,7 +115,7 @@ pub(crate) fn contains_line_break(inlines: &[Inline]) -> bool {
 }
 
 /// The inline contents of a styling, quoting, linking or grouping inline.
-pub(crate) fn children(inline: &Inline) -> Option<&Vec<Inline>> {
+pub fn children(inline: &Inline) -> Option<&Vec<Inline>> {
     match inline {
         Inline::Emph(inner)
         | Inline::Underline(inner)
@@ -134,7 +134,7 @@ pub(crate) fn children(inline: &Inline) -> Option<&Vec<Inline>> {
 }
 
 /// Whether the inlines or the notes among them hold a line break.
-pub(crate) fn breaks_lines(inlines: &[Inline]) -> bool {
+pub fn breaks_lines(inlines: &[Inline]) -> bool {
     inlines.iter().any(|inline| match inline {
         Inline::LineBreak => true,
         Inline::Note(blocks) => {
@@ -149,7 +149,7 @@ pub(crate) fn breaks_lines(inlines: &[Inline]) -> bool {
 }
 
 /// Visit every list of inlines in the blocks, at any depth.
-pub(crate) fn visit_inlines(blocks: &[Block], visit: &mut impl FnMut(&[Inline])) {
+pub fn visit_inlines(blocks: &[Block], visit: &mut impl FnMut(&[Inline])) {
     fn descend(inlines: &[Inline], visit: &mut impl FnMut(&[Inline])) {
         visit(inlines);
         for inline in inlines {
@@ -195,7 +195,7 @@ pub(crate) fn visit_inlines(blocks: &[Block], visit: &mut impl FnMut(&[Inline]))
 
 /// Edit the lists of inlines that the blocks hold directly, without going
 /// into the inlines themselves.
-pub(crate) fn edit_inline_lists(blocks: &mut [Block], edit: &mut impl FnMut(&mut Vec<Inline>)) {
+pub fn edit_inline_lists(blocks: &mut [Block], edit: &mut impl FnMut(&mut Vec<Inline>)) {
     for block in blocks {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
@@ -243,7 +243,7 @@ pub(crate) fn edit_inline_lists(blocks: &mut [Block], edit: &mut impl FnMut(&mut
     }
 }
 
-pub(crate) fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
+pub fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     match inline {
         Inline::Emph(inner)
         | Inline::Underline(inner)
@@ -262,7 +262,7 @@ pub(crate) fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
 }
 
 /// How a source line break is laid out under the wrapping policy.
-pub(crate) fn soft_break(options: &FormatOptions) -> Doc {
+pub fn soft_break(options: &FormatOptions) -> Doc {
     match options.wrap {
         WrapMode::Preserve => cr(),
         WrapMode::Auto | WrapMode::None => space(),
@@ -270,11 +270,11 @@ pub(crate) fn soft_break(options: &FormatOptions) -> Doc {
 }
 
 /// The wrapping width, or `None` when lines are only broken by the document.
-pub(crate) fn wrap_columns(options: &FormatOptions) -> Option<usize> {
+pub fn wrap_columns(options: &FormatOptions) -> Option<usize> {
     (options.wrap == WrapMode::Auto).then_some(options.columns)
 }
 
-pub(crate) fn extension(options: &FormatOptions, name: &str, default: bool) -> bool {
+pub fn extension(options: &FormatOptions, name: &str, default: bool) -> bool {
     options
         .extensions
         .iter()
@@ -283,7 +283,7 @@ pub(crate) fn extension(options: &FormatOptions, name: &str, default: bool) -> b
         .map_or(default, |extension| extension.enabled)
 }
 
-pub(crate) fn trim_inlines(mut inlines: &[Inline]) -> &[Inline] {
+pub fn trim_inlines(mut inlines: &[Inline]) -> &[Inline] {
     let blank = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
     while let [first, rest @ ..] = inlines
         && blank(first)
@@ -299,7 +299,7 @@ pub(crate) fn trim_inlines(mut inlines: &[Inline]) -> &[Inline] {
 }
 
 /// Text with formatting, notes and markup removed.
-pub(crate) fn stringify(inlines: &[Inline]) -> String {
+pub fn stringify(inlines: &[Inline]) -> String {
     let mut out = String::new();
     for inline in inlines {
         match inline {
@@ -327,13 +327,13 @@ pub(crate) fn stringify(inlines: &[Inline]) -> String {
 pub(crate) use crate::rst::escape_uri;
 
 /// Whether the text is an absolute URI of a registered scheme as it stands.
-pub(crate) fn is_uri(source: &str) -> bool {
+pub fn is_uri(source: &str) -> bool {
     crate::rst::is_uri(source)
         && !source.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`\\".contains(ch))
 }
 
 /// The path without its extension.
-pub(crate) fn stem(path: &str) -> &str {
+pub fn stem(path: &str) -> &str {
     let name = path.rfind('/').map_or(0, |slash| slash + 1);
     match path[name..].rfind('.') {
         Some(dot) if dot > 0 => &path[..name + dot],
@@ -343,13 +343,13 @@ pub(crate) fn stem(path: &str) -> &str {
 
 /// A `width` or `height` attribute.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Dimension {
+pub struct Dimension {
     amount: f64,
     unit: &'static str,
 }
 
 impl Dimension {
-    pub(crate) fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         let digits = value
             .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
             .unwrap_or(value.len());
@@ -367,12 +367,12 @@ impl Dimension {
         })
     }
 
-    pub(crate) fn percent(self) -> Option<f64> {
+    pub fn percent(self) -> Option<f64> {
         (self.unit == "%").then_some(self.amount)
     }
 
     /// The length in pixels at 96 dots per inch.
-    pub(crate) fn pixels(self) -> i64 {
+    pub fn pixels(self) -> i64 {
         let inches = match self.unit {
             "px" => return self.amount as i64,
             "cm" => self.amount / 2.54,
@@ -402,7 +402,7 @@ impl std::fmt::Display for Dimension {
 }
 
 /// Whether a reader could take the start of the text for a list marker.
-pub(crate) fn begins_with_ordered_marker(source: &str) -> bool {
+pub fn begins_with_ordered_marker(source: &str) -> bool {
     let (open, rest) = match source.strip_prefix('(') {
         Some(rest) => (true, rest),
         None => (false, source),
@@ -455,7 +455,7 @@ fn is_roman(label: &str) -> bool {
 
 /// The contents of a formatted inline without the spaces at its edges, and
 /// whether each edge had one to print outside the markup.
-pub(crate) fn split_edge_spaces(inner: &[Inline]) -> (bool, &[Inline], bool) {
+pub fn split_edge_spaces(inner: &[Inline]) -> (bool, &[Inline], bool) {
     let trimmed = trim_inlines(inner);
     if trimmed.len() == inner.len() {
         return (false, trimmed, false);
@@ -468,7 +468,7 @@ pub(crate) fn split_edge_spaces(inner: &[Inline]) -> (bool, &[Inline], bool) {
 }
 
 /// The text of a leading task-list box, as `(done, rest)`.
-pub(crate) fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
+pub fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
     match inlines {
         [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☐" => Some((false, rest)),
         [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☒" => Some((true, rest)),
@@ -477,7 +477,7 @@ pub(crate) fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
 }
 
 /// Unicode punctuation (general category P), as opposed to symbols.
-pub(crate) fn is_punctuation(ch: char) -> bool {
+pub fn is_punctuation(ch: char) -> bool {
     match ch {
         '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~' => false,
         '\u{2044}' | '\u{2052}' | '\u{ff04}' | '\u{ff0b}' | '\u{ff1c}'..='\u{ff1e}' => false,

@@ -1,15 +1,14 @@
 //! Bordered text tables with column and row spans.
 
-use crate::layout::blocks::body_rows;
-use crate::layout::{Doc, Justify, cr, cat, fill, rect, text};
+use crate::layout::{Doc, Justify, cat, cr, fill, rect, text};
 use folio_core::model::{Alignment, Block, Row, Table};
 
-pub(crate) struct GridOptions {
-    pub(crate) columns: usize,
+pub struct GridOptions {
+    pub columns: usize,
     /// Keep every cell on as few lines as its contents allow.
-    pub(crate) unwrapped: bool,
+    pub unwrapped: bool,
     /// Mark column alignment with colons in the header rule.
-    pub(crate) alignment_marks: bool,
+    pub alignment_marks: bool,
 }
 
 /// One slot of the table lattice.
@@ -17,8 +16,7 @@ pub(crate) struct GridOptions {
 struct Slot {
     /// The cell drawn here; later slots of a span share its number.
     cell: Option<usize>,
-    /// First column and row of the cell.
-    column: usize,
+    /// First row of the cell.
     row: usize,
 }
 
@@ -47,7 +45,7 @@ fn rule_marks(head: usize, body: usize, foot: usize) -> Vec<char> {
     marks
 }
 
-pub(crate) fn grid_table(
+pub fn grid_table(
     table: &Table,
     options: &GridOptions,
     render: &mut impl FnMut(&[Block]) -> Doc,
@@ -57,7 +55,7 @@ pub(crate) fn grid_table(
 
 /// A grid table for dialects without header rules: the rule above the table
 /// carries the alignment and the head is set off like any other row.
-pub(crate) fn grid_table_ruled_above(
+pub fn grid_table_ruled_above(
     table: &Table,
     options: &GridOptions,
     render: &mut impl FnMut(&[Block]) -> Doc,
@@ -83,11 +81,14 @@ fn ruled_table(
     lattice.add_section(&head, count, render);
     let mut body = 0;
     for part in &table.bodies {
-        let rows: Vec<&Row> = part.intermediate_head.iter().chain(&part.body_rows).collect();
+        let rows: Vec<&Row> = part
+            .intermediate_head
+            .iter()
+            .chain(&part.body_rows)
+            .collect();
         body += rows.len();
         lattice.add_section(&rows, count, render);
     }
-    debug_assert_eq!(body, body_rows(table).count());
     let foot: Vec<&Row> = table.foot.rows.iter().collect();
     lattice.add_section(&foot, count, render);
     if lattice.rows.is_empty() {
@@ -102,10 +103,10 @@ fn ruled_table(
     };
     let marks = rule_marks(head, body, foot.len());
     let mut whole = Doc::default();
-    for row in 0..=lattice.rows.len() {
+    for (row, &mark) in marks.iter().enumerate() {
         let column_rule = row == head;
         let aligned = (column_rule && options.alignment_marks).then_some(table);
-        whole.push(lattice.rule(row, marks[row], &widths, column_rule, aligned));
+        whole.push(lattice.rule(row, mark, &widths, column_rule, aligned));
         whole.push(cr());
         if row < lattice.rows.len() {
             whole.push(lattice.contents(row, &widths));
@@ -140,7 +141,9 @@ impl Lattice {
                     .iter()
                     .take_while(|slot| slot.cell.is_none())
                     .count();
-                let span = usize::try_from(cell.column_span).unwrap_or(1).clamp(1, free);
+                let span = usize::try_from(cell.column_span)
+                    .unwrap_or(1)
+                    .clamp(1, free);
                 let height = usize::try_from(cell.row_span)
                     .unwrap_or(1)
                     .clamp(1, rows.len() - offset);
@@ -153,7 +156,6 @@ impl Lattice {
                 for slots in &mut self.rows[top..top + height] {
                     slots[column..column + span].fill(Slot {
                         cell: Some(number),
-                        column,
                         row: top,
                     });
                 }
@@ -169,7 +171,6 @@ impl Lattice {
                     });
                     self.rows[top][column] = Slot {
                         cell: Some(number),
-                        column,
                         row: top,
                     };
                 }
@@ -179,8 +180,9 @@ impl Lattice {
 
     fn widths(&self, table: &Table, options: &GridOptions) -> Vec<usize> {
         let count = table.columns.len();
-        let official =
-            |share: f64| ((share.clamp(0.0, 1e6) * options.columns as f64) as usize).saturating_sub(3);
+        let official = |share: f64| {
+            ((share.clamp(0.0, 1e6) * options.columns as f64) as usize).saturating_sub(3)
+        };
         let mut minimum = vec![1; count];
         let mut full = vec![1; count];
         for cell in &self.cells {
@@ -255,7 +257,11 @@ impl Lattice {
             let span = cell.span;
             let size = widths[column..column + span].iter().sum::<usize>() + 3 * (span - 1);
             let empty = Doc::default();
-            let contents = if slot.row == row { &cell.contents } else { &empty };
+            let contents = if slot.row == row {
+                &cell.contents
+            } else {
+                &empty
+            };
             line.push(rect(Justify::Left, size, contents));
             column += span;
             line.push(fill(if column < widths.len() { " | " } else { " |" }));
@@ -275,7 +281,9 @@ impl Lattice {
     ) -> Doc {
         let mut line = String::new();
         let open = |column: usize| {
-            row > 0 && row < self.rows.len() && self.cell_at(row - 1, column) == self.cell_at(row, column)
+            row > 0
+                && row < self.rows.len()
+                && self.cell_at(row - 1, column) == self.cell_at(row, column)
         };
         let joined = |row: usize, column: usize| {
             column > 0
@@ -300,7 +308,8 @@ impl Lattice {
             }
             let alignment = aligned.map(|table| table.columns[column].alignment);
             let left = matches!(alignment, Some(Alignment::Left | Alignment::Center));
-            let closes_right = |alignment| matches!(alignment, Alignment::Right | Alignment::Center);
+            let closes_right =
+                |alignment| matches!(alignment, Alignment::Right | Alignment::Center);
             // A spanning cell shows its alignment at both of its ends.
             let right = aligned.is_some_and(|table| {
                 closes_right(table.columns[column].alignment)
