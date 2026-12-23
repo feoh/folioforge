@@ -577,7 +577,13 @@ impl Renderer<'_> {
         // Labels are the same in either case.
         let suffix = if name.to_lowercase() != shown.to_lowercase() {
             format!("[{name}]")
-        } else if self.shortcut {
+        // Formats without the extension still write shortcuts unless it is
+        // turned off.
+        } else if self.shortcut
+            && self
+                .options
+                .has_extension("shortcut_reference_links", true)
+        {
             String::new()
         } else {
             "[]".to_owned()

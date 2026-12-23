@@ -253,5 +253,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-extension-shortcut-reference-links-off",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/shortcut-links-off.json",
+    "json_document": "crates/folio-formats/tests/compat/options/shortcut-links-off.json",
+    "writer_spec": "markdown-shortcut_reference_links",
+    "writer_options": [
+      "--reference-links"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer",
+      "shortcut-reference-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
