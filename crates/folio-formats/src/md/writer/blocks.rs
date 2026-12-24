@@ -397,6 +397,13 @@ impl Renderer<'_> {
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
         if let Some(length) = marker {
+            let split_marker = matches!(
+                inlines[leading..].first(),
+                Some(Inline::Str(first)) if first.len() < length
+            );
+            if split_marker {
+                return Ok(contents);
+            }
             if self.variant == Variant::Markua {
                 escape::drop_text(&mut contents, length);
                 contents.trim_start();
