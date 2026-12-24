@@ -1,5 +1,38 @@
 [
   {
+    "id": "commonmark-reader-unicode-input-normalization",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/unicode-input-normalization.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/unicode-input-normalization.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "unicode",
+      "nfc",
+      "tab-expansion",
+      "entities"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-unicode-emphasis-flanking",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/unicode-emphasis-flanking.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/unicode-emphasis-flanking.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "emphasis",
+      "unicode",
+      "delimiter-flanking"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-reader-footnotes-with-spaces",
     "reader": "commonmark+footnotes",
     "writer": "json",
