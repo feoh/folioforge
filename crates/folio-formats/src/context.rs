@@ -1072,7 +1072,7 @@ fn length(value: &str) -> Option<String> {
     let number: f64 = number.parse().ok().filter(|number: &f64| *number < 1e6)?;
     match unit.trim() {
         "%" => Some(format!("{}\\textwidth", short_decimal(number / 100.0, 5))),
-        "" | "px" => Some(format!("{}in", short_decimal(number / 96.0, 5))),
+        "" | "px" => Some(format!("{}in", short_decimal(number.floor() / 96.0, 5))),
         "inch" => Some(format!("{}in", short_decimal(number, 5))),
         unit @ ("in" | "cm" | "mm" | "pt" | "pc" | "em") => {
             Some(format!("{}{unit}", short_decimal(number, 5)))
