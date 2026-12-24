@@ -138,6 +138,7 @@ pub(super) fn gate(args: &[OsString]) -> Result<(), String> {
         println!("SKIPPED compat: no cached pinned Pandoc");
     }
     println!("GATE PASSED");
+    println!("This is a checkpoint, not the end of a task. Run xtask next and go on with its gap.");
     Ok(())
 }
 
@@ -647,8 +648,12 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .map_err(|error| format!("invalid reference inventory: {error}"))?;
     print!("{}", describe(&root, &config, &cases, &manifest, gap)?);
     println!(
-        "Two failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
+        "Before you commit: xtask sweep --check --writers NAME (or --readers NAME) must report no regression.\nTwo failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
         quote(&gap.label)
+    );
+    println!(
+        "NOT FINISHED: {} gaps are neither closed nor skipped. Do not report back while that is so, unless your brief sets a number and you have reached it.",
+        open.len()
     );
     Ok(())
 }
