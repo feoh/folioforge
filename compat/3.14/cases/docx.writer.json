@@ -428,10 +428,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-language-variable.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-language-variable"
     ],
-    "known_gap": "the language is taken only from the metadata",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

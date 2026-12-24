@@ -691,6 +691,13 @@ impl DocumentWriter<'_> {
         self.metadata("lang")
             .map(metadata_text)
             .filter(|language| !language.is_empty())
+            .or_else(|| match self.options.template.variables.value("lang") {
+                Some(crate::template::TemplateValue::Text(language)) => {
+                    let language = language.render(None);
+                    (!language.is_empty()).then_some(language)
+                }
+                _ => None,
+            })
     }
 
     /// Lines of the body, from the title to the section properties.
@@ -723,7 +730,12 @@ impl DocumentWriter<'_> {
                 .filter(|content| !content.is_empty())
                 .collect::<Vec<_>>();
             for content in values {
+                let outer_note_context = std::mem::replace(
+                    &mut self.note_context,
+                    (None, run.language.clone(), false),
+                );
                 let runs = self.inlines(&content, &run);
+                self.note_context = outer_note_context;
                 heading(style, runs);
             }
         }

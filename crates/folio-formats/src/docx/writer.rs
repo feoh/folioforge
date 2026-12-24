@@ -599,6 +599,14 @@ impl DocumentWriter<'_> {
         format: &BlockFormat,
         run: &RunFormat,
     ) -> String {
+        let outer_note_context = std::mem::replace(
+            &mut self.note_context,
+            (
+                format.right_to_left,
+                run.language.clone(),
+                format.in_table || format.list.is_some(),
+            ),
+        );
         let style = self.paragraph_style(&format!("Heading {level}"));
         let mut number = String::new();
         if self.options.number_sections
@@ -627,7 +635,9 @@ impl DocumentWriter<'_> {
                 escape(&bookmark_name(&attr.identifier))
             ));
         }
-        format!("<w:p>{properties}{runs}</w:p>")
+        let paragraph = format!("<w:p>{properties}{runs}</w:p>");
+        self.note_context = outer_note_context;
+        paragraph
     }
 
     /// Whether a heading starts a part or a chapter, which get a section of
