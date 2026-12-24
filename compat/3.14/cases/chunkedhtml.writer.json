@@ -132,5 +132,197 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-22a3a9e6"
+    ],
+    "id": "chunkedhtml-writer-sweep-22a3a9e6",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-22a3a9e6.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-22a3a9e6.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-60ec6c7c"
+    ],
+    "id": "chunkedhtml-writer-sweep-60ec6c7c",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-60ec6c7c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-60ec6c7c.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-166fcbd8"
+    ],
+    "id": "chunkedhtml-writer-sweep-166fcbd8",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-166fcbd8.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-166fcbd8.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-dd7933e6"
+    ],
+    "id": "chunkedhtml-writer-sweep-dd7933e6",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 99,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-19a2e604"
+    ],
+    "id": "chunkedhtml-writer-sweep-19a2e604",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-19a2e604.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-19a2e604.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-81132ae4"
+    ],
+    "id": "chunkedhtml-writer-sweep-81132ae4",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-0f40a58b"
+    ],
+    "id": "chunkedhtml-writer-sweep-0f40a58b",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-0036bbd7"
+    ],
+    "id": "chunkedhtml-writer-sweep-0036bbd7",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0036bbd7.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0036bbd7.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-2ada62fc"
+    ],
+    "id": "chunkedhtml-writer-sweep-2ada62fc",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-d97973a4"
+    ],
+    "id": "chunkedhtml-writer-sweep-d97973a4",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 99,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-7ceacd2a"
+    ],
+    "id": "chunkedhtml-writer-sweep-7ceacd2a",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-7ceacd2a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-7ceacd2a.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 99,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-5af0db94"
+    ],
+    "id": "chunkedhtml-writer-sweep-5af0db94",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-5af0db94.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-5af0db94.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
   }
 ]

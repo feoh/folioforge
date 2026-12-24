@@ -275,5 +275,213 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-335ca0bc"
+    ],
+    "id": "native-writer-sweep-335ca0bc",
+    "input": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-f4ebc798"
+    ],
+    "id": "native-writer-sweep-f4ebc798",
+    "input": "tests/compat/docx/reader/list-continuations.expected.json",
+    "json_document": "tests/compat/docx/reader/list-continuations.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-dbfe8569"
+    ],
+    "id": "native-writer-sweep-dbfe8569",
+    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-bbb01b62"
+    ],
+    "id": "native-writer-sweep-bbb01b62",
+    "input": "tests/compat/docx/reader/extensions-empty-paragraphs-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-empty-paragraphs-on.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-7ce63db8"
+    ],
+    "id": "native-writer-sweep-7ce63db8",
+    "input": "tests/compat/docx/reader/extensions-east-asian-line-breaks-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-east-asian-line-breaks-on.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-b3fcb333"
+    ],
+    "id": "native-writer-sweep-b3fcb333",
+    "input": "tests/compat/docx/reader/table-structure.expected.json",
+    "json_document": "tests/compat/docx/reader/table-structure.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-1ad812a2"
+    ],
+    "id": "native-writer-sweep-1ad812a2",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_phpextra.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_phpextra.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-62b55573"
+    ],
+    "id": "native-writer-sweep-62b55573",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_mmd.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_mmd.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-84de5b2c"
+    ],
+    "id": "native-writer-sweep-84de5b2c",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_github.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_github.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-c1027b5e"
+    ],
+    "id": "native-writer-sweep-c1027b5e",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-474b24a1"
+    ],
+    "id": "native-writer-sweep-474b24a1",
+    "input": "tests/compat/docx/reader/captions.expected.json",
+    "json_document": "tests/compat/docx/reader/captions.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-13194c2c"
+    ],
+    "id": "native-writer-sweep-13194c2c",
+    "input": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "native-writer-sweep-74990b0e"
+    ],
+    "id": "native-writer-sweep-74990b0e",
+    "input": "tests/compat/docx/reader/extensions-citations-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-citations-on.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "native"
   }
 ]

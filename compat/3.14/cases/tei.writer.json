@@ -104,5 +104,85 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "tei-writer-sweep-90de2e2b"
+    ],
+    "id": "tei-writer-sweep-90de2e2b",
+    "input": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-90de2e2b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-90de2e2b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "tei"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "tei-writer-sweep-9f6c34e7"
+    ],
+    "id": "tei-writer-sweep-9f6c34e7",
+    "input": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-9f6c34e7.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-9f6c34e7.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "tei"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "tei-writer-sweep-738fccff"
+    ],
+    "id": "tei-writer-sweep-738fccff",
+    "input": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-738fccff.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-738fccff.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "tei"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "tei-writer-sweep-05d59dca"
+    ],
+    "id": "tei-writer-sweep-05d59dca",
+    "input": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-05d59dca.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-05d59dca.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "tei"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "tei-writer-sweep-55edf978"
+    ],
+    "id": "tei-writer-sweep-55edf978",
+    "input": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-55edf978.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-55edf978.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "tei"
   }
 ]

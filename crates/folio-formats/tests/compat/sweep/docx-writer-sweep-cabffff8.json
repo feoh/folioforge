@@ -1,0 +1,1 @@
+{"blocks":[{"c":[{"c":"y","t":"Str"}],"t":"Para"},{"c":[{"c":"x","t":"Str"},{"c":[{"t":"DisplayMath"},"y"],"t":"Math"}],"t":"Para"},{"c":[{"c":[["",[],[]],[],["p",""]],"t":"Image"}],"t":"Para"}],"meta":{},"pandoc-api-version":[1,23,1,2]}

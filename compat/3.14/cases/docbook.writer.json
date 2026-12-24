@@ -26,5 +26,101 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-sweep-90de2e2b"
+    ],
+    "id": "docbook-writer-sweep-90de2e2b",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-90de2e2b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-90de2e2b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-sweep-6689c8a9"
+    ],
+    "id": "docbook-writer-sweep-6689c8a9",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-6689c8a9.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-6689c8a9.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-sweep-53624dc7"
+    ],
+    "id": "docbook-writer-sweep-53624dc7",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-53624dc7.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-53624dc7.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-sweep-81132ae4"
+    ],
+    "id": "docbook-writer-sweep-81132ae4",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-81132ae4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-81132ae4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-sweep-03354e57"
+    ],
+    "id": "docbook-writer-sweep-03354e57",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-03354e57.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-03354e57.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-sweep-646b2d94"
+    ],
+    "id": "docbook-writer-sweep-646b2d94",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-646b2d94.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-646b2d94.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook"
   }
 ]

@@ -196,5 +196,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "a head row without cells is written; Pandoc leaves it out"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "bbcode-writer-sweep-55edf978"
+    ],
+    "id": "bbcode-writer-sweep-55edf978",
+    "input": "crates/folio-formats/tests/compat/sweep/bbcode-writer-sweep-55edf978.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/bbcode-writer-sweep-55edf978.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "bbcode"
   }
 ]

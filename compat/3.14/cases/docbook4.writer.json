@@ -236,5 +236,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook4-writer-sweep-3cb0222c"
+    ],
+    "id": "docbook4-writer-sweep-3cb0222c",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-3cb0222c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-3cb0222c.json",
+    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook4"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook4-writer-sweep-5753586c"
+    ],
+    "id": "docbook4-writer-sweep-5753586c",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-5753586c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-5753586c.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "docbook4"
   }
 ]

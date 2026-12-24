@@ -1,0 +1,1 @@
+{"blocks":[],"meta":{"nb":{"c":[{"c":"x","t":"Str"},{"c":[{"c":[{"c":"note","t":"Str"}],"t":"Para"}],"t":"Note"},{"t":"Space"},{"c":[["",[],[]],"code"],"t":"Code"},{"t":"Space"},{"c":[{"t":"InlineMath"},"x^2"],"t":"Math"},{"t":"Space"},{"c":["html","<b>"],"t":"RawInline"}],"t":"MetaInlines"}},"pandoc-api-version":[1,23,1,2]}

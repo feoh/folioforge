@@ -326,5 +326,53 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "a line end that starts a raw inline adds a blank line"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-sweep-136e1fa4"
+    ],
+    "id": "mediawiki-writer-sweep-136e1fa4",
+    "input": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-136e1fa4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-136e1fa4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "mediawiki"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-sweep-14f5c5ad"
+    ],
+    "id": "mediawiki-writer-sweep-14f5c5ad",
+    "input": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-14f5c5ad.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-14f5c5ad.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "mediawiki"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-sweep-b2c7fe98"
+    ],
+    "id": "mediawiki-writer-sweep-b2c7fe98",
+    "input": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-b2c7fe98.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-b2c7fe98.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "mediawiki"
   }
 ]

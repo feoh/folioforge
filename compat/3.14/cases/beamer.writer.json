@@ -600,5 +600,53 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-sweep-b8cce3a2"
+    ],
+    "id": "beamer-writer-sweep-b8cce3a2",
+    "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "beamer"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-sweep-b84012e9"
+    ],
+    "id": "beamer-writer-sweep-b84012e9",
+    "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b84012e9.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b84012e9.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "beamer"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-sweep-b2c7fe98"
+    ],
+    "id": "beamer-writer-sweep-b2c7fe98",
+    "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b2c7fe98.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b2c7fe98.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "beamer"
   }
 ]

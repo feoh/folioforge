@@ -123,5 +123,261 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-05d59dca"
+    ],
+    "id": "markdown-github-writer-sweep-05d59dca",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-05d59dca.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-05d59dca.json",
+    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-81132ae4"
+    ],
+    "id": "markdown-github-writer-sweep-81132ae4",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-81132ae4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-81132ae4.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-c7ce0c4f"
+    ],
+    "id": "markdown-github-writer-sweep-c7ce0c4f",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-c7ce0c4f.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-c7ce0c4f.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-da256944"
+    ],
+    "id": "markdown-github-writer-sweep-da256944",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-da256944.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-da256944.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-6276b6a6"
+    ],
+    "id": "markdown-github-writer-sweep-6276b6a6",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-6276b6a6.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-6276b6a6.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-8e69542c"
+    ],
+    "id": "markdown-github-writer-sweep-8e69542c",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-8e69542c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-8e69542c.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-7f84244c"
+    ],
+    "id": "markdown-github-writer-sweep-7f84244c",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-7f84244c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-7f84244c.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-2e3c53cf"
+    ],
+    "id": "markdown-github-writer-sweep-2e3c53cf",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-2e3c53cf.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-2e3c53cf.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-01ad103e"
+    ],
+    "id": "markdown-github-writer-sweep-01ad103e",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-01ad103e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-01ad103e.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-8dc6e863"
+    ],
+    "id": "markdown-github-writer-sweep-8dc6e863",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-8dc6e863.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-8dc6e863.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-d3c482f8"
+    ],
+    "id": "markdown-github-writer-sweep-d3c482f8",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-d3c482f8.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-d3c482f8.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-ab21830a"
+    ],
+    "id": "markdown-github-writer-sweep-ab21830a",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-ab21830a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-ab21830a.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-dba81d0f"
+    ],
+    "id": "markdown-github-writer-sweep-dba81d0f",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-dba81d0f.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-dba81d0f.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-31908433"
+    ],
+    "id": "markdown-github-writer-sweep-31908433",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-31908433.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-31908433.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-32414043"
+    ],
+    "id": "markdown-github-writer-sweep-32414043",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-32414043.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-32414043.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-55edf978"
+    ],
+    "id": "markdown-github-writer-sweep-55edf978",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-55edf978.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-55edf978.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
   }
 ]

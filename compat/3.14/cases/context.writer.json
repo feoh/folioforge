@@ -456,5 +456,325 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-cfef9dc7"
+    ],
+    "id": "context-writer-sweep-cfef9dc7",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-cfef9dc7.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-cfef9dc7.json",
+    "known_gap": "found by xtask sweep in 12 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-eee2d312"
+    ],
+    "id": "context-writer-sweep-eee2d312",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-eee2d312.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-eee2d312.json",
+    "known_gap": "found by xtask sweep in 11 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-19a2e604"
+    ],
+    "id": "context-writer-sweep-19a2e604",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-19a2e604.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-19a2e604.json",
+    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-082648a0"
+    ],
+    "id": "context-writer-sweep-082648a0",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-082648a0.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-082648a0.json",
+    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-f404cebe"
+    ],
+    "id": "context-writer-sweep-f404cebe",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-f404cebe.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-f404cebe.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-ef723384"
+    ],
+    "id": "context-writer-sweep-ef723384",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ef723384.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ef723384.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-de42cbeb"
+    ],
+    "id": "context-writer-sweep-de42cbeb",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-de42cbeb.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-de42cbeb.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-6af390b0"
+    ],
+    "id": "context-writer-sweep-6af390b0",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-6af390b0.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-6af390b0.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-65d61693"
+    ],
+    "id": "context-writer-sweep-65d61693",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-65d61693.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-65d61693.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-ce62258a"
+    ],
+    "id": "context-writer-sweep-ce62258a",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ce62258a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ce62258a.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-22a3a9e6"
+    ],
+    "id": "context-writer-sweep-22a3a9e6",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-22a3a9e6.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-22a3a9e6.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-2a1588ca"
+    ],
+    "id": "context-writer-sweep-2a1588ca",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-2a1588ca.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-2a1588ca.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-b41ca391"
+    ],
+    "id": "context-writer-sweep-b41ca391",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-b41ca391.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-b41ca391.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-a3878e9e"
+    ],
+    "id": "context-writer-sweep-a3878e9e",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-a3878e9e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-a3878e9e.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-0f40a58b"
+    ],
+    "id": "context-writer-sweep-0f40a58b",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-0f40a58b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-0f40a58b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-24719a78"
+    ],
+    "id": "context-writer-sweep-24719a78",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-24719a78.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-24719a78.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-59cc0afd"
+    ],
+    "id": "context-writer-sweep-59cc0afd",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-59cc0afd.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-59cc0afd.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-e9102321"
+    ],
+    "id": "context-writer-sweep-e9102321",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-e9102321.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-e9102321.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-48abe6b5"
+    ],
+    "id": "context-writer-sweep-48abe6b5",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-48abe6b5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-48abe6b5.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "context-writer-sweep-97a8266c"
+    ],
+    "id": "context-writer-sweep-97a8266c",
+    "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-97a8266c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-97a8266c.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "context"
   }
 ]

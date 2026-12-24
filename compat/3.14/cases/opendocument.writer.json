@@ -742,5 +742,53 @@
       "--standalone",
       "--metadata=dir=rtl"
     ]
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-sweep-b30c61d7"
+    ],
+    "id": "opendocument-writer-sweep-b30c61d7",
+    "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-b30c61d7.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-b30c61d7.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opendocument"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-sweep-cf587c2c"
+    ],
+    "id": "opendocument-writer-sweep-cf587c2c",
+    "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-cf587c2c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-cf587c2c.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opendocument"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-sweep-97a8266c"
+    ],
+    "id": "opendocument-writer-sweep-97a8266c",
+    "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opendocument"
   }
 ]

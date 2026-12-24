@@ -254,5 +254,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "json",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "mdoc-reader-sweep-6ac63161"
+    ],
+    "id": "mdoc-reader-sweep-6ac63161",
+    "input": "crates/folio-formats/tests/compat/sweep/mdoc-reader-sweep-6ac63161.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/mdoc-reader-sweep-6ac63161.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "mdoc",
+    "writer": "json"
   }
 ]

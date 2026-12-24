@@ -1,0 +1,1 @@
+{"blocks":[{"c":[1,["x_y-foobar-ünï-a--b-c",[],[]],[{"c":[["",[],[]],"x_y"],"t":"Code"},{"t":"Space"},{"c":"Foo.Bar","t":"Str"},{"t":"Space"},{"c":"Ünï","t":"Str"},{"t":"Space"},{"c":"a--b","t":"Str"},{"t":"LineBreak"},{"c":"c","t":"Str"}]],"t":"Header"}],"meta":{},"pandoc-api-version":[1,23,1,2]}

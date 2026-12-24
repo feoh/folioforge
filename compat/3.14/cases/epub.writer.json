@@ -307,5 +307,247 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 1,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "id": "epub-writer-sweep-0c2ac8da",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0c2ac8da.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0c2ac8da.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-3cb0222c"
+    ],
+    "id": "epub-writer-sweep-3cb0222c",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-3cb0222c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-3cb0222c.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-abbf410d"
+    ],
+    "id": "epub-writer-sweep-abbf410d",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-abbf410d.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-abbf410d.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-1ad5c58f"
+    ],
+    "id": "epub-writer-sweep-1ad5c58f",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-1ad5c58f.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-1ad5c58f.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-57092cc2"
+    ],
+    "id": "epub-writer-sweep-57092cc2",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-790a0cf6"
+    ],
+    "id": "epub-writer-sweep-790a0cf6",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-790a0cf6.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-790a0cf6.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-b41ca391"
+    ],
+    "id": "epub-writer-sweep-b41ca391",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-b41ca391.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-b41ca391.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-81132ae4"
+    ],
+    "id": "epub-writer-sweep-81132ae4",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-81132ae4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-81132ae4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-0f40a58b"
+    ],
+    "id": "epub-writer-sweep-0f40a58b",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0f40a58b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0f40a58b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-2ada62fc"
+    ],
+    "id": "epub-writer-sweep-2ada62fc",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-2ada62fc.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-2ada62fc.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-sweep-d97973a4"
+    ],
+    "id": "epub-writer-sweep-d97973a4",
+    "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-d97973a4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-d97973a4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
   }
 ]

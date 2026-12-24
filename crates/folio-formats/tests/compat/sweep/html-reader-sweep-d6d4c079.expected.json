@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Plain","c":[{"t":"Str","c":"\"east_asian_line_breaks\":"},{"t":"Space"},{"t":"Str","c":"\""}]},{"t":"Plain","c":[{"t":"Str","c":"\\n"}]},{"t":"Plain","c":[{"t":"Str","c":"水門は開いた。"}]},{"t":"Plain","c":[{"t":"Str","c":"\\n\""}]}]}

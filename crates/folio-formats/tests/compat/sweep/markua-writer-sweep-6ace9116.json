@@ -1,0 +1,1 @@
+{"blocks":[{"c":[{"c":"\u0007\b\f\n\r\t\u000b \\ \" ' ' ABCD","t":"Str"},{"t":"Space"},{"c":"gap:joined and empty","t":"Str"},{"t":"Space"},{"c":"ché's","t":"Str"},{"c":"raw é 日本 😀","t":"Str"},{"c":"surrogate � max 􏿿","t":"Str"}],"t":"Para"}],"meta":{},"pandoc-api-version":[1,23,1,2]}

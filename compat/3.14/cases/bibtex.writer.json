@@ -83,5 +83,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "bibtex-writer-sweep-139d4947"
+    ],
+    "id": "bibtex-writer-sweep-139d4947",
+    "input": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-139d4947.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-139d4947.json",
+    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "bibtex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "bibtex-writer-sweep-340b32a1"
+    ],
+    "id": "bibtex-writer-sweep-340b32a1",
+    "input": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-340b32a1.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-340b32a1.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "bibtex"
   }
 ]

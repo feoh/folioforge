@@ -1,0 +1,1 @@
+{"blocks":[{"c":[[8,{"t":"Decimal"},{"t":"Period"}],[[{"c":[{"c":"a","t":"Str"}],"t":"Para"}],[{"c":[{"c":"b","t":"Str"}],"t":"Para"}],[{"c":[{"c":"c","t":"Str"}],"t":"Para"},{"c":[{"c":"r","t":"Str"}],"t":"Para"}]]],"t":"OrderedList"}],"meta":{},"pandoc-api-version":[1,23,1,2]}

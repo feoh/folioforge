@@ -185,5 +185,165 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-05d59dca"
+    ],
+    "id": "haddock-writer-sweep-05d59dca",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-05d59dca.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-05d59dca.json",
+    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-dd2019dc"
+    ],
+    "id": "haddock-writer-sweep-dd2019dc",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-dd2019dc.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-dd2019dc.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-3d52803b"
+    ],
+    "id": "haddock-writer-sweep-3d52803b",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-3d52803b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-3d52803b.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-7e236b2b"
+    ],
+    "id": "haddock-writer-sweep-7e236b2b",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-da256944"
+    ],
+    "id": "haddock-writer-sweep-da256944",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-de7f2443"
+    ],
+    "id": "haddock-writer-sweep-de7f2443",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-d62cd383"
+    ],
+    "id": "haddock-writer-sweep-d62cd383",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-6319bfcf"
+    ],
+    "id": "haddock-writer-sweep-6319bfcf",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-6319bfcf.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-6319bfcf.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-80e4cebb"
+    ],
+    "id": "haddock-writer-sweep-80e4cebb",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-80e4cebb.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-80e4cebb.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-55edf978"
+    ],
+    "id": "haddock-writer-sweep-55edf978",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-55edf978.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-55edf978.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
   }
 ]

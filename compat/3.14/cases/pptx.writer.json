@@ -239,5 +239,291 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-81132ae4"
+    ],
+    "id": "pptx-writer-sweep-81132ae4",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-81132ae4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-81132ae4.json",
+    "known_gap": "found by xtask sweep in 10 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-d97973a4"
+    ],
+    "id": "pptx-writer-sweep-d97973a4",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-d97973a4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-d97973a4.json",
+    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-082648a0"
+    ],
+    "id": "pptx-writer-sweep-082648a0",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-082648a0.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-082648a0.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-2ada62fc"
+    ],
+    "id": "pptx-writer-sweep-2ada62fc",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-2ada62fc.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-2ada62fc.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 1,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-19a2e604"
+    ],
+    "id": "pptx-writer-sweep-19a2e604",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-19a2e604.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-19a2e604.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-b41ca391"
+    ],
+    "id": "pptx-writer-sweep-b41ca391",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-966a4b85"
+    ],
+    "id": "pptx-writer-sweep-966a4b85",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-966a4b85.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-966a4b85.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-05d59dca"
+    ],
+    "id": "pptx-writer-sweep-05d59dca",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-05d59dca.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-05d59dca.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-31908433"
+    ],
+    "id": "pptx-writer-sweep-31908433",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-31908433.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-31908433.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-8d180d21"
+    ],
+    "id": "pptx-writer-sweep-8d180d21",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-8d180d21.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-8d180d21.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-333e9628"
+    ],
+    "id": "pptx-writer-sweep-333e9628",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-333e9628.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-333e9628.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-55edf978"
+    ],
+    "id": "pptx-writer-sweep-55edf978",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-55edf978.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-55edf978.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-sweep-df8b9077"
+    ],
+    "id": "pptx-writer-sweep-df8b9077",
+    "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-df8b9077.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-df8b9077.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "pptx",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
   }
 ]
