@@ -702,8 +702,23 @@ impl DocumentWriter<'_> {
 
     /// Lines of the body, from the title to the section properties.
     pub(super) fn document_body(&mut self) -> String {
+        let direction = self
+            .options
+            .template
+            .metadata
+            .iter()
+            .rev()
+            .find(|(key, _)| key == "dir")
+            .map(|(_, value)| metadata_text(value))
+            .or_else(|| self.metadata("dir").map(metadata_text));
+        let right_to_left = match direction.as_deref() {
+            Some("rtl") => Some(true),
+            Some("ltr") => Some(false),
+            _ => None,
+        };
         let run = super::RunFormat {
             language: self.language(),
+            right_to_left,
             ..super::RunFormat::default()
         };
         let mut lines = Vec::new();
@@ -742,7 +757,10 @@ impl DocumentWriter<'_> {
                 heading(style, runs);
             }
         }
-        let format = super::BlockFormat::default();
+        let format = super::BlockFormat {
+            right_to_left,
+            ..super::BlockFormat::default()
+        };
         let summary = match self.metadata("abstract") {
             Some(MetaValue::Blocks(blocks)) => blocks.clone(),
             Some(other) => {

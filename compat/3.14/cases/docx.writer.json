@@ -452,7 +452,7 @@
       "known-gap",
       "docx-writer-direction"
     ],
-    "known_gap": "w:bidi and w:rtl are missing",
+    "known_gap": "Two attempts to seed DOCX paragraph and run direction from document and CLI metadata still leave this mismatch; the CLI dir override is not reflected in the rendered DOCX metadata context.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1211,7 +1211,6 @@
     "id": "docx-writer-sweep-fbf396a7",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-fbf396a7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-fbf396a7.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
