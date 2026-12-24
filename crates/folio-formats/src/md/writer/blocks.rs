@@ -410,7 +410,7 @@ impl Renderer<'_> {
             let first = chars.next();
             let alone = chars.next().is_none_or(|ch| ch == ' ');
             let special = match first {
-                Some('+' | '-') => alone,
+                Some('+' | '-' | '#') => alone,
                 Some('%') => {
                     alone && self.on("pandoc_title_block") && self.on("all_symbols_escapable")
                 }
