@@ -596,7 +596,7 @@ impl Renderer<'_> {
                 let rendered = self.blocks(blocks);
                 content = content.above_blank(rendered);
             }
-            let start = Doc::text(&" ".repeat(widest - width)).then(term).then(" ");
+            let start = Doc::text(&" ".repeat(widest - width)).then(term);
             result = result.above_blank(content.hang(widest + 1, start));
         }
         result.then(Doc::blank())
