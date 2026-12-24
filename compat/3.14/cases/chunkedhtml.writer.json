@@ -284,7 +284,7 @@
     "id": "chunkedhtml-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "A newline in MetaList author content is flattened to a space by both chunkedhtml and standalone html. Pandoc retains a raw newline in the attribute; this is shared HTML metadata rendering, not chunk packaging.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
