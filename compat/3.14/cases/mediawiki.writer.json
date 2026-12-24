@@ -265,13 +265,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-control-character.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "mediawiki-writer-control-character"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "control characters are treated differently"
+    "expected_warnings": []
   },
   {
     "id": "mediawiki-writer-image-empty-string",
@@ -364,7 +362,6 @@
     "id": "mediawiki-writer-sweep-b2c7fe98",
     "input": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-b2c7fe98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "mediawiki"
   }

@@ -415,7 +415,13 @@ impl Renderer {
     fn inline(&mut self, inline: &Inline) {
         match inline {
             Inline::Str(text) => {
-                let escaped = escape(text);
+                let clean: String = text
+                    .chars()
+                    .filter(|character| {
+                        !matches!(*character, '\u{0}'..='\u{8}' | '\u{b}'..='\u{c}' | '\u{e}'..='\u{1f}')
+                    })
+                    .collect();
+                let escaped = escape(&clean);
                 if self.in_term {
                     self.out.text(&escaped.replace(':', "<nowiki>:</nowiki>"));
                 } else if text.contains("://") {
