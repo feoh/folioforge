@@ -240,8 +240,10 @@ impl State<'_> {
                 let mut contents = Vec::new();
                 for (term, definitions) in items {
                     tight &= is_tight_list(&definitions[..definitions.len().min(1)]);
-                    let label = self.inlines(term);
-                    let mut parts = vec![label];
+                    let mut parts = Vec::new();
+                    if !term.is_empty() {
+                        parts.push(self.inlines(term));
+                    }
                     for definition in definitions {
                         parts.push(self.inner_blocks(definition));
                     }
@@ -265,6 +267,13 @@ impl State<'_> {
     fn list(&mut self, markers: &[String], items: &[Vec<Block>]) -> Doc {
         let mut contents = Vec::new();
         for (blocks, marker) in items.iter().zip(markers) {
+            if let [Block::Plain(inlines)] = blocks.as_slice()
+                && !inlines.is_empty()
+                && inlines.iter().all(|inline| matches!(inline, Inline::Space))
+            {
+                contents.push(text(&format!("{marker} ")));
+                continue;
+            }
             let body = self.inner_blocks(blocks).chomp();
             contents.push(item(marker, body));
         }
@@ -280,6 +289,16 @@ impl State<'_> {
     }
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
+        if *attr == Attr::empty()
+            && let [Block::Div(inner_attr, inner_blocks)] = blocks
+            && *inner_attr == Attr::empty()
+        {
+            return fenced(
+                attr,
+                self.blocks(inner_blocks),
+                ":".repeat(3 + fence_count(inner_blocks)),
+            );
+        }
         if let [Block::Header(level, header, title), rest @ ..] = blocks
             && stays_in_section(*level, rest)
             && (self.outermost || attr.classes.iter().any(|class| class == "section"))
@@ -329,6 +348,9 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
+        if table.columns.is_empty() {
+            return text("|--|");
+        }
         let simple = all_rows(table)
             .flat_map(|row| &row.cells)
             .all(is_simple_cell);
@@ -579,9 +601,10 @@ impl State<'_> {
                 }
             }
             Inline::Link(attr, inner, target) => {
-                if let [Inline::Str(label)] = inner.as_slice() {
+                {
+                    let label = stringify(inner);
                     let address = target.url.strip_prefix("mailto:").unwrap_or(&target.url);
-                    let autolink = if label == &target.url {
+                    let autolink = if label == target.url {
                         Some(target.url.as_str())
                     } else if label == address {
                         Some(address)
@@ -779,7 +802,7 @@ fn escape(source: &str, around: Surroundings, spell: bool) -> String {
             },
             ':' => {
                 (index == 0 && around.colon_opens)
-                    || index > 0 && chars[index - 1] == ']'
+                    || index > 0 && matches!(chars[index - 1], ']' | '-')
                     || next.is_some_and(|next| !next.is_whitespace())
             }
             '-' => next == Some('-'),
