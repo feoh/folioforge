@@ -318,8 +318,6 @@ impl Fb2<'_> {
             Block::DefinitionList(items) => {
                 let mut output = Vec::new();
                 for (term, definitions) in items {
-                    let term = element("strong", self.inlines(term)?);
-                    output.push(element("p", vec![term]));
                     let mut blocks = Vec::new();
                     for definition in definitions {
                         let mut definition = definition.clone();
@@ -328,7 +326,10 @@ impl Fb2<'_> {
                             .for_each(|block| indent(block, DEFINITION_INDENT));
                         blocks.append(&mut spaced(definition));
                     }
-                    output.extend(self.blocks(&blocks)?);
+                    let definition_output = self.blocks(&blocks)?;
+                    let term = element("strong", self.inlines(term)?);
+                    output.push(element("p", vec![term]));
+                    output.extend(definition_output);
                 }
                 output
             }

@@ -218,7 +218,6 @@
     "id": "fb2-writer-sweep-3b2c6c01",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-3b2c6c01.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-3b2c6c01.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "fb2"
   },
