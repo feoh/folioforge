@@ -723,7 +723,10 @@ impl DocumentWriter<'_> {
             let values = self
                 .metadata(key)
                 .filter(|value| key != "author" || !matches!(value, MetaValue::Blocks(_)))
-                .map(metadata_list)
+                .map(|value| match value {
+                    MetaValue::List(_) if key != "author" => Vec::new(),
+                    _ => metadata_list(value),
+                })
                 .unwrap_or_default()
                 .into_iter()
                 .map(metadata_inlines)
