@@ -743,7 +743,12 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
-            let label = self.lead(term)?;
+            let label = if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
+            {
+                self.inlines(term)?
+            } else {
+                self.lead(term)?
+            };
             if native {
                 let plain = self.variant == Variant::Plain;
                 let tight = matches!(
