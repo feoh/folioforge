@@ -395,8 +395,25 @@ impl State<'_> {
             return self.blocks(content);
         };
         let mut whole = Doc::default();
-        if !caption.long.is_empty() {
-            whole.push(cat![".", self.blocks(&caption.long).nowrap().chomp(), cr()]);
+        if let Some(short) = &caption.short {
+            whole.push(cat![".", self.inlines(short).nowrap(), cr()]);
+        } else if let Some(Block::Plain(short)) = caption.long.first() {
+            whole.push(cat![
+                ".",
+                self.inlines(short).nowrap(),
+                if caption.long.len() > 1 { " +" } else { "" },
+                cr()
+            ]);
+        }
+        let has_short_prefix = caption.short.is_none()
+            && matches!(caption.long.first(), Some(Block::Plain(_)));
+        let long = if has_short_prefix {
+            &caption.long[1..]
+        } else {
+            &caption.long
+        };
+        if !long.is_empty() {
+            whole.push(cat![self.blocks(long).nowrap().chomp(), cr()]);
         }
         if !attr.identifier.is_empty() {
             whole.push(format!("[#{}]", attr.identifier));
