@@ -257,10 +257,15 @@ impl Renderer<'_> {
 
     /// Markup around contents; spaces at the edges move outside it.
     fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
+        let has_inner = !inner.is_empty();
         let (before, inner, after) = shape::split_edge_spaces(inner);
         let contents = self.inlines(inner)?;
         if contents.is_empty() {
-            return Ok(contents);
+            return Ok(if has_inner {
+                cat![open, close]
+            } else {
+                contents
+            });
         }
         Ok(cat![
             if before { space() } else { Doc::default() },
