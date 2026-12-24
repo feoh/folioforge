@@ -113,7 +113,6 @@ fn is_html_attribute(name: &str) -> bool {
                 | "itemscope"
                 | "itemtype"
                 | "kind"
-                | "label"
                 | "lang"
                 | "list"
                 | "loop"
