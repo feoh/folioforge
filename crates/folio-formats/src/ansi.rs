@@ -642,7 +642,12 @@ impl Renderer<'_> {
             .enumerate()
             .map(|(index, content)| {
                 let marker = format!("{}.", index + 1);
-                content.hang(widest + 1, format!("{marker:>widest$} "))
+                let start = if content.is_empty() {
+                    format!("{marker:>widest$}")
+                } else {
+                    format!("{marker:>widest$} ")
+                };
+                content.hang(widest + 1, start)
             })
             .collect();
         let indent = match self.options.wrap {
