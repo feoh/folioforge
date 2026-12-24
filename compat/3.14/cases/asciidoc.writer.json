@@ -682,7 +682,6 @@
     "id": "asciidoc-writer-sweep-885d01eb",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-885d01eb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-885d01eb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -714,7 +713,6 @@
     "id": "asciidoc-writer-sweep-bc441f72",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-bc441f72.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-bc441f72.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },

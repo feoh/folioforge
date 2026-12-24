@@ -771,9 +771,8 @@ fn is_boundary(inline: &Inline, edge: Edge) -> bool {
             Edge::End => text.chars().next_back(),
         }
         .is_some_and(|ch| ch.is_whitespace() || is_punctuation(ch)),
-        Inline::Link(..) | Inline::Image(..) | Inline::Quoted(..) | Inline::Strikeout(_) => {
-            edge == Edge::End
-        }
+        Inline::Link(..) | Inline::Image(..) | Inline::Quoted(..) => edge == Edge::End,
+        Inline::Strikeout(_) => false,
         _ => false,
     }
 }
