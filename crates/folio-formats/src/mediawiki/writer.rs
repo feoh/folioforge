@@ -516,6 +516,7 @@ impl Renderer {
         figure_title: Option<&str>,
     ) {
         let label = trim_spaces(label);
+        let has_label = !unformatted_label(label).is_some_and(|label| label.is_empty());
         if is_uri(&target.url) {
             self.has_notes |= contains_note(label);
             self.out
@@ -537,14 +538,14 @@ impl Renderer {
         }
         self.out.text(&options);
         match figure_title {
-            Some("") if !label.is_empty() => {
+            Some("") if has_label => {
                 self.out.text("|alt=");
                 self.inlines(label);
             }
             Some("") | None => {}
             Some(title) => self.out.text(&format!("|alt={title}")),
         }
-        if !label.is_empty() {
+        if has_label {
             self.out.text("|");
             self.inlines(label);
         } else if figure_title.is_none() && !target.title.is_empty() {

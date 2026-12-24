@@ -279,13 +279,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-image-empty-string.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "mediawiki-writer-image-empty-string"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "the separator before an image text that is an empty string is written the other way round"
+    "expected_warnings": []
   },
   {
     "id": "mediawiki-writer-heading-identifier-ampersand",
