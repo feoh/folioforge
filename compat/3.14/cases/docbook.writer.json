@@ -54,7 +54,6 @@
     "id": "docbook-writer-sweep-6689c8a9",
     "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-6689c8a9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-6689c8a9.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "docbook"
   },
@@ -70,7 +69,6 @@
     "id": "docbook-writer-sweep-53624dc7",
     "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-53624dc7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-53624dc7.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "docbook"
   },

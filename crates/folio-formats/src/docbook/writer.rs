@@ -239,7 +239,11 @@ impl DocBook<'_> {
             Block::Para(inlines) => self.paragraph(&[], inlines),
             Block::LineBlock(lines) => {
                 self.doc.open("literallayout", &[]);
-                for (index, line) in lines.iter().enumerate() {
+                let end = lines
+                    .iter()
+                    .rposition(|line| !text_of(line).is_empty())
+                    .map_or(0, |index| index + 1);
+                for (index, line) in lines[..end].iter().enumerate() {
                     if index > 0 {
                         self.doc.fresh_line();
                     }
