@@ -575,12 +575,16 @@ fn print_block(block: &JiraBlock, markers: &str, compact: bool) -> String {
             .iter()
             .map(|row| {
                 let border = if row.is_head { "||" } else { "|" };
-                let cells: String = row
-                    .cells
-                    .iter()
-                    .map(|cell| format!("{border} {} ", print_blocks(cell, markers, true)))
-                    .collect();
-                format!("{cells}{border}\n")
+                if row.cells.is_empty() {
+                    format!(" {border}{border}\n")
+                } else {
+                    let cells: String = row
+                        .cells
+                        .iter()
+                        .map(|cell| format!("{border} {} ", print_blocks(cell, markers, true)))
+                        .collect();
+                    format!("{cells}{border}\n")
+                }
             })
             .collect(),
         JiraBlock::Panel(parameters, blocks) => {
