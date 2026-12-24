@@ -388,10 +388,17 @@ impl State<'_> {
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
-        let [Block::Plain(inlines)] = content else {
-            return self.blocks(content);
-        };
-        if inlines.is_empty() || !inlines.iter().all(|inline| matches!(inline, Inline::Image(..))) {
+        let mut images = Vec::new();
+        for block in content {
+            let Block::Plain(inlines) = block else {
+                return self.blocks(content);
+            };
+            if inlines.is_empty() || !inlines.iter().all(|inline| matches!(inline, Inline::Image(..))) {
+                return self.blocks(content);
+            }
+            images.extend(inlines);
+        }
+        if images.is_empty() {
             return self.blocks(content);
         }
         let mut whole = Doc::default();
@@ -442,12 +449,12 @@ impl State<'_> {
             whole.push(format!("[#{}]", attr.identifier));
             whole.push(cr());
         }
-        for inline in inlines {
+        for inline in images.iter().take(1) {
             if let Inline::Image(image_attr, alt, target) = inline {
                 whole.push(cat!["image::", self.image(image_attr, alt, target), cr()]);
             }
         }
-        cat![whole, blankline()]
+        cat![whole, blankline(), cr()]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
