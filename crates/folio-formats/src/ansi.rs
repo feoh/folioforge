@@ -526,11 +526,22 @@ impl Renderer<'_> {
             }
             Block::Div(_, children) => self.blocks(children),
             Block::BulletList(items) => {
-                let items: Vec<Doc> = items
+                let ends_in_list = items.last().is_some_and(|item| {
+                    matches!(
+                        item.last(),
+                        Some(Block::OrderedList(_, _) | Block::DefinitionList(_))
+                    )
+                });
+                let rendered: Vec<Doc> = items
                     .iter()
                     .map(|item| self.blocks(item).trim_blank().chomp_blank().hang(2, "• "))
                     .collect();
-                join(items, &Doc::blank())
+                let list = join(rendered, &Doc::blank());
+                if ends_in_list {
+                    list.then(Doc::blank())
+                } else {
+                    list
+                }
             }
             Block::OrderedList(attributes, items) => {
                 let markers = markers(*attributes, items.len());
