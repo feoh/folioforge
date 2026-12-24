@@ -581,7 +581,14 @@ impl State<'_> {
             Inline::Link(attr, inner, target) => {
                 if let [Inline::Str(label)] = inner.as_slice() {
                     let address = target.url.strip_prefix("mailto:").unwrap_or(&target.url);
-                    if label == address {
+                    let autolink = if label == &target.url {
+                        Some(target.url.as_str())
+                    } else if label == address {
+                        Some(address)
+                    } else {
+                        None
+                    };
+                    if let Some(address) = autolink {
                         let mut attr = attr.clone();
                         attr.classes
                             .retain(|class| class != "uri" && class != "email");
