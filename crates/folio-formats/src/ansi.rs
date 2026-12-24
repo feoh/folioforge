@@ -570,9 +570,14 @@ impl Renderer<'_> {
             .iter()
             .zip(markers)
             .map(|(item, marker)| {
-                self.blocks(item)
-                    .chomp_blank()
-                    .hang(widest + 1, format!("{marker:>widest$} "))
+                let content = self.blocks(item).chomp_blank();
+                let start = format!("{marker:>widest$}");
+                let start = if content.is_empty() {
+                    start
+                } else {
+                    format!("{start} ")
+                };
+                content.hang(widest + 1, start)
             })
             .collect();
         join(items, &Doc::blank())
