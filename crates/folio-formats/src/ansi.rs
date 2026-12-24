@@ -516,9 +516,14 @@ impl Renderer<'_> {
             }
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => Doc::cr().then("─".repeat(RULE_WIDTH)).then(Doc::blank()),
-            Block::BlockQuote(children) => Doc::cr()
-                .then(self.blocks(children).chomp_blank().prefixed("│ "))
-                .then(Doc::blank()),
+            Block::BlockQuote(children) => {
+                let content = self.blocks(children).chomp_blank();
+                if content.is_empty() {
+                    Doc::empty()
+                } else {
+                    Doc::cr().then(content.prefixed("│ ")).then(Doc::blank())
+                }
+            }
             Block::Div(_, children) => self.blocks(children),
             Block::BulletList(items) => {
                 let items: Vec<Doc> = items
