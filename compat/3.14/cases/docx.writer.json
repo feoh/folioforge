@@ -772,7 +772,7 @@
     "id": "docx-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/odf/writer/images.json",
     "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "This image-heavy case still differs across requested dimensions, implicit DPI sizing, SVG embedding and generated relationships; these are separate image packaging and sizing paths rather than one safe size adjustment.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -794,7 +794,8 @@
     "id": "docx-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Pandoc packages an HTML resource part at word/media/rId9.shtml for a missing external PNG; Folioforge replaces it with a text description and omits that part. Reproduced on two attempts; reproducing the non-image package part is deferred.",
+
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
