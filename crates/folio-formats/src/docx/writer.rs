@@ -231,6 +231,7 @@ struct DocumentWriter<'a> {
     /// even the rest of an outer table for ordinary text.
     left_table: bool,
     section_numbers: Vec<i64>,
+    section_level_shift: i64,
     /// How many blocks other than divisions are open.
     containers: usize,
     /// A part or chapter came before.
@@ -602,7 +603,7 @@ impl DocumentWriter<'_> {
             && self.containers == 0
             && !attr.classes.iter().any(|class| class == "unnumbered")
         {
-            if let Some(text) = self.next_section_number(level) {
+            if let Some(text) = self.next_section_number(level.saturating_add(self.section_level_shift)) {
                 let numbered = RunFormat {
                     style: Some("SectionNumber".to_owned()),
                     ..run.clone()
@@ -924,6 +925,10 @@ fn encode(
         item_starts: false,
         left_table: false,
         section_numbers: options.number_offset.clone(),
+        section_level_shift: crate::passes::section_level_shift(
+            crate::passes::shallowest_heading(&document.blocks),
+            &options.number_offset,
+        ),
         containers: 0,
         follows_division: false,
         custom_paragraph_styles: BTreeMap::new(),

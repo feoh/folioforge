@@ -364,10 +364,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-heading-below-level-one"
     ],
-    "known_gap": "headings below level 1 get other section numbers",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -478,10 +476,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-numbers-after-shift.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-numbers-after-shift"
     ],
-    "known_gap": "numbers start at level one, not at the shallowest shifted level",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
