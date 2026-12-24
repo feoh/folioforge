@@ -765,7 +765,8 @@ fn semicolons(parts: Vec<Doc>) -> Doc {
 
 fn destination(target: &Target) -> String {
     let url = if target.url.contains([' ', '\n', '\t']) {
-        format!("<{}>", target.url)
+        let url = target.url.replace('<', "\\<").replace('>', "\\>");
+        format!("<{url}>")
     } else {
         target.url.clone()
     };
