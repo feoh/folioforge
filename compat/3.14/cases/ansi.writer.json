@@ -818,7 +818,7 @@
     "id": "ansi-writer-sweep-0416b4ee",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-0416b4ee.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-0416b4ee.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "A long mixed inline sequence wraps before the final inline-code token in Pandoc, while isolated code-span variants match; changing columns did not affect it, so the wrapping cause remains unresolved after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
