@@ -178,13 +178,6 @@ pub(super) fn open_tag(name: &str, attr: &Attr, markdown: bool) -> String {
         push("markdown", "1");
     }
     for (key, value) in &attr.key_values {
-        let valid = !key.is_empty()
-            && key
-                .chars()
-                .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_' | ':' | '.'));
-        if !valid {
-            continue;
-        }
         if is_html_attribute(key) {
             push(key, value);
         } else {
