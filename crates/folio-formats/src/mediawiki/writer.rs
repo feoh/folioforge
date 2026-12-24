@@ -482,7 +482,9 @@ impl Renderer {
     fn link(&mut self, label: &[Inline], url: &str) {
         let label = trim_spaces(label);
         if is_uri(url) {
-            if is_autolink(label, url) {
+            if is_autolink(label, url)
+                && !url.chars().any(|character| matches!(character, '\\' | '|'))
+            {
                 self.out.text(url);
             } else {
                 self.wrapped(&format!("[{url} "), label, "]");
@@ -490,7 +492,9 @@ impl Renderer {
             return;
         }
         let page = page_target(url);
-        if unformatted_label(label).is_some_and(|label| label == url) {
+        if unformatted_label(label).is_some_and(|label| label == url)
+            && !url.chars().any(|character| matches!(character, '\\' | '|'))
+        {
             self.out.text(&format!("[[{page}]]"));
         } else {
             self.wrapped(&format!("[[{page}|"), label, "]]");
