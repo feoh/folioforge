@@ -168,7 +168,8 @@
       "simple-tables",
       "grid-tables",
       "table-spans",
-      "blank-row-in-simple-table"
+      "blank-row-in-simple-table",
+      "blank-separated-cell-paragraphs"
     ],
     "expected_exit": 0,
     "expected_errors": [],

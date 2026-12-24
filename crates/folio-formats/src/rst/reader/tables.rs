@@ -195,6 +195,7 @@ impl Parser<'_, '_> {
         }
         let mut parts: Vec<Vec<SimpleRow>> = vec![Vec::new()];
         let mut next_ruler = None;
+        let mut blank_before_line = false;
         while !self.at_eof() {
             if self.blank_line_at(self.pos) {
                 let blank_start = self.pos;
@@ -206,6 +207,7 @@ impl Parser<'_, '_> {
                     break;
                 };
                 next_ruler = Some(ruler_position);
+                blank_before_line = true;
                 continue;
             }
             let line = self.any_line().unwrap_or_default();
@@ -214,6 +216,7 @@ impl Parser<'_, '_> {
             }
             let line = line.trim_end();
             if line == ruler {
+                blank_before_line = false;
                 if self.at_eof() || self.blank_line_at(self.pos) {
                     parts.push(Vec::new());
                     break;
@@ -230,18 +233,25 @@ impl Parser<'_, '_> {
                 && let Some(row) = rows.last_mut()
             {
                 row.spans = spans_under(line, &indices);
+                blank_before_line = false;
                 continue;
             }
             let cells = split_line(&indices, line);
             let continues = rows.last().is_some_and(|row| row.spans.is_empty())
                 && cells.first().is_some_and(|cell| cell.trim().is_empty());
             match rows.last_mut().filter(|_| continues) {
-                Some(row) => row.lines.push(line.to_owned()),
+                Some(row) => {
+                    if blank_before_line {
+                        row.lines.push(String::new());
+                    }
+                    row.lines.push(line.to_owned());
+                }
                 None => rows.push(SimpleRow {
                     lines: vec![line.to_owned()],
                     spans: Vec::new(),
                 }),
             }
+            blank_before_line = false;
         }
         if parts.last().is_none_or(|part| !part.is_empty()) || parts.len() < 2 {
             return None;
