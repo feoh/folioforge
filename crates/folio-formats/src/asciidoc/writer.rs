@@ -12,7 +12,7 @@ use crate::layout::blocks::{
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
-use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
+use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
     QuoteType, Row, Table, Target,
@@ -551,7 +551,8 @@ impl State<'_> {
             self.inside_word = next_touches;
             whole.push(self.inline(first));
             if let [next, tail @ ..] = tail
-                && !is_boundary(first, Edge::End)
+                && (!is_boundary(first, Edge::End)
+                    || matches!((first, next), (Inline::Quoted(..), Inline::Span(..))))
             {
                 self.inside_word = true;
                 whole.push(self.inline(next));
@@ -623,13 +624,6 @@ impl State<'_> {
                 self.enclosed(open, inner, close)
             }
             Inline::Code(_, code) => {
-                let original = code;
-                let code = original.trim_matches(haskell_is_space);
-                let code = if code.is_empty() && !original.is_empty() {
-                    " "
-                } else {
-                    code
-                };
                 let escaped = if self.legacy {
                     code.replace('`', "\\'")
                 } else {
