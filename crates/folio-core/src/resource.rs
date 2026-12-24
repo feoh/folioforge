@@ -265,6 +265,10 @@ impl ConversionContext {
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
     }
+    /// Quotas for writers materializing media that are already in the document.
+    pub fn resource_quotas(&self) -> ResourceQuotas {
+        self.quotas
+    }
     /// Maximum size accepted for one input document.
     pub fn max_input_bytes(&self) -> u64 {
         self.quotas.max_input_bytes
@@ -816,7 +820,8 @@ impl ConversionContext {
         }
         Ok(())
     }
-    fn check_time(&self) -> Result<(), Diagnostic> {
+    /// Check the cooperative elapsed-time limit of this conversion.
+    pub fn check_time(&self) -> Result<(), Diagnostic> {
         if self.started.elapsed() > self.quotas.max_elapsed {
             Err(diag(
                 DiagnosticCode::ResourceTimeout,

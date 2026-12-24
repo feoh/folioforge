@@ -286,7 +286,7 @@ fn difference(
                     .pdf_tools_dir
                     .as_deref()
                     .ok_or("PDF comparison requires --pdf-tools-dir")?;
-                let facts = pdf_facts(bytes, scratch, &format!("{label}-{side}"), tools)?;
+                let facts = pdf_facts(bytes, scratch, &format!("{label}-{side}"), tools, false)?;
                 serde_json::from_slice(&facts).map_err(|error| error.to_string())
             }
             _ => normalize_structural(kind, bytes, scratch, &format!("{label}-{side}"))
@@ -359,7 +359,7 @@ fn run_pair(
         "reference_output_empty": false,
         "folioforge_output_empty": false,
     });
-    if writer == "pdf" && !pdf_engine_ready(config) {
+    if writer == "pdf" && !pdf_engine_ready(config, false) {
         return row;
     }
     let mut args = command_args("pair", reader, writer);

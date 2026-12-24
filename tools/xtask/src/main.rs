@@ -680,9 +680,12 @@ fn verify_config(config: &Config, home: &Path) -> Result<(), String> {
         println!("PDF_ENGINE {} sha256={}", engine.display(), sha256(engine)?);
     }
     if let Some(tools) = &config.pdf_tools_dir {
-        for tool in ["pdftotext", "pdfinfo"] {
+        for tool in ["pdftotext", "pdfinfo", "pdfimages"] {
             let path = tools.join(tool);
             if !path.is_file() {
+                if tool == "pdfimages" {
+                    continue; // Only raster cases need this tool.
+                }
                 return Err(format!("PDF inspection tool not found: {}", path.display()));
             }
             println!("PDF_TOOL {} sha256={}", path.display(), sha256(&path)?);
@@ -1145,12 +1148,25 @@ fn compare_with_normalizations(
             let compare = |left: &Value, right: &Value| json_difference(left, right, "");
             default_look::difference(kind, left, right, compare)?.map_or(Ok(()), Err)
         }
-        "pdf" => {
+        "pdf" | "pdf-raster" => {
             let tools = config.pdf_tools_dir.as_deref().ok_or_else(|| {
                 "PDF comparison requires --pdf-tools-dir with pinned pdftotext/pdfinfo".to_owned()
             })?;
-            let left = pdf_facts(expected, scratch, &format!("{label}-reference"), tools)?;
-            let right = pdf_facts(actual, scratch, &format!("{label}-folioforge"), tools)?;
+            let include_raster = kind == "pdf-raster";
+            let left = pdf_facts(
+                expected,
+                scratch,
+                &format!("{label}-reference"),
+                tools,
+                include_raster,
+            )?;
+            let right = pdf_facts(
+                actual,
+                scratch,
+                &format!("{label}-folioforge"),
+                tools,
+                include_raster,
+            )?;
             compare_json(&left, &right)
         }
         other => Err(format!("unsupported comparison kind {other:?}")),
@@ -1162,6 +1178,7 @@ fn pdf_facts(
     scratch: &Scratch,
     label: &str,
     tools_dir: &Path,
+    include_raster: bool,
 ) -> Result<Vec<u8>, String> {
     let path = scratch.0.join(format!("{label}.pdf"));
     fs::write(&path, bytes).map_err(|error| format!("cannot stage PDF: {error}"))?;
@@ -1228,7 +1245,48 @@ fn pdf_facts(
             }
         }
     }
+    if include_raster {
+        let images = Command::new(tools_dir.join("pdfimages"))
+            .arg("-list")
+            .arg(&path)
+            .output()
+            .map_err(|error| format!("cannot run pinned pdfimages: {error}"))?;
+        if !images.status.success() {
+            return Err(format!(
+                "PDF raster inspection failed for {label}: {}",
+                String::from_utf8_lossy(&images.stderr)
+            ));
+        }
+        let rasters = pdf_raster_facts(&String::from_utf8_lossy(&images.stdout))
+            .map_err(|error| format!("{label}: {error}"))?;
+        facts.insert("rasters".into(), Value::Array(rasters));
+    }
     serde_json::to_vec(&Value::Object(facts)).map_err(|error| error.to_string())
+}
+
+fn pdf_raster_facts(listing: &str) -> Result<Vec<Value>, String> {
+    // pdfimages lists drawn occurrences, including repeated uses of an object.
+    // Ignore PDF object numbers and encodings, not raster order or dimensions.
+    let mut rasters = Vec::new();
+    for row in listing.lines().skip(2) {
+        let mut columns = row.split_whitespace();
+        let get = |column: Option<&str>| column.and_then(|value| value.parse::<u64>().ok());
+        let page = get(columns.next());
+        let kind = columns.nth(1);
+        let width = get(columns.next());
+        let height = get(columns.next());
+        let (Some(page), Some(kind), Some(width), Some(height)) = (page, kind, width, height)
+        else {
+            return Err(format!("unrecognized pdfimages row: {row}"));
+        };
+        rasters.push(
+            serde_json::json!({"page": page, "kind": kind, "width": width, "height": height}),
+        );
+    }
+    if rasters.is_empty() {
+        return Err("expected at least one drawn raster image".to_owned());
+    }
+    Ok(rasters)
 }
 
 fn command_args(route: &str, reader: &str, writer: &str) -> Vec<String> {
@@ -1257,7 +1315,7 @@ fn resolve_writer_option(option: &str, case_directory: &Path) -> String {
     format!("--reference-doc={}", absolute.display())
 }
 
-fn pdf_engine_ready(config: &Config) -> bool {
+fn pdf_engine_ready(config: &Config, include_raster: bool) -> bool {
     config
         .pdf_engine
         .as_ref()
@@ -1266,6 +1324,7 @@ fn pdf_engine_ready(config: &Config) -> bool {
             ["pdftotext", "pdfinfo"]
                 .iter()
                 .all(|tool| directory.join(tool).is_file())
+                && (!include_raster || directory.join("pdfimages").is_file())
         })
 }
 
@@ -1311,7 +1370,7 @@ fn declared_route(case: &Case, route: &str) -> bool {
 /// Rejects loss evidence whose absence from the output would prove nothing:
 /// punctuation may only be escaped, and package bytes are compressed.
 fn check_reference_loss_text(compare_as: &str, lost: &[String]) -> Result<(), String> {
-    if matches!(compare_as, "zip" | "pdf") {
+    if matches!(compare_as, "zip" | "pdf" | "pdf-raster") {
         return Err(format!(
             "reference_loss_text cannot be checked in {compare_as} output"
         ));
@@ -1471,7 +1530,7 @@ fn conformance_report(
                 let detail = format!("applies only to {}", case.pdf_engines.join(", "));
                 println!("SKIP {}: {detail}", case.id);
                 ("other_engine_only", Some(detail), None)
-            } else if needs_engine && !pdf_engine_ready(config) {
+            } else if needs_engine && !pdf_engine_ready(config, case.compare_as == "pdf-raster") {
                 let detail = "PDF engine and inspection tools must be selected";
                 eprintln!("UNAVAILABLE {}: {detail}", case.id);
                 ("conditional_unavailable", Some(detail.to_owned()), None)
@@ -2089,24 +2148,25 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         {
             continue;
         }
-        let (status, detail, outcome) =
-            if base_format(&case.writer) == "pdf" && !pdf_engine_ready(&config) {
-                (
-                    "conditional_unavailable",
-                    Some("PDF engine and inspection tools must be selected".to_owned()),
-                    None,
-                )
-            } else if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
-                (
-                    "conditional_unavailable",
-                    Some(format!(
-                        "case applies only to {}",
-                        case.pdf_engines.join(", ")
-                    )),
-                    None,
-                )
-            } else {
-                match run_case(&config, &home, &scratch, case, command) {
+        let (status, detail, outcome) = if base_format(&case.writer) == "pdf"
+            && !pdf_engine_ready(&config, case.compare_as == "pdf-raster")
+        {
+            (
+                "conditional_unavailable",
+                Some("PDF engine and inspection tools must be selected".to_owned()),
+                None,
+            )
+        } else if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
+            (
+                "conditional_unavailable",
+                Some(format!(
+                    "case applies only to {}",
+                    case.pdf_engines.join(", ")
+                )),
+                None,
+            )
+        } else {
+            match run_case(&config, &home, &scratch, case, command) {
                 Err(error) if case.expected_matrix_diff.as_deref() == Some(error.as_str()) => {
                     let reason = case
                         .expected_matrix_diff_reason
@@ -2154,7 +2214,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                     }
                 }
             }
-            };
+        };
         results.push(serde_json::json!({
             "case_id": case.id,
             "reader": base_format(&case.reader),
@@ -2541,17 +2601,41 @@ mod tests {
     fn missing_conditional_pdf_engine_or_tools_are_not_ready() {
         let scratch = Scratch::new().unwrap();
         let mut config = config();
-        assert!(!pdf_engine_ready(&config));
+        assert!(!pdf_engine_ready(&config, false));
         let engine = scratch.0.join("engine");
         std::fs::write(&engine, b"engine").unwrap();
         let tools = scratch.0.join("tools");
         std::fs::create_dir_all(&tools).unwrap();
         config.pdf_engine = Some(engine);
         config.pdf_tools_dir = Some(tools.clone());
-        assert!(!pdf_engine_ready(&config));
+        assert!(!pdf_engine_ready(&config, false));
         std::fs::write(tools.join("pdftotext"), b"tool").unwrap();
         std::fs::write(tools.join("pdfinfo"), b"tool").unwrap();
-        assert!(pdf_engine_ready(&config));
+        assert!(pdf_engine_ready(&config, false));
+        assert!(!pdf_engine_ready(&config, true));
+        std::fs::write(tools.join("pdfimages"), b"tool").unwrap();
+        assert!(pdf_engine_ready(&config, true));
+    }
+
+    #[test]
+    fn pdf_raster_facts_distinguish_repeated_draws_from_an_empty_page() {
+        let listing = "page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio\n\
+            ---------------------------------------------------------------------------------\n";
+        assert!(super::pdf_raster_facts(listing).is_err());
+        let draws = format!(
+            "{listing}\
+            1 0 image 7 5 rgb 3 8 image no 4 0 14 14 31B 30%\n\
+            1 1 image 9 6 rgb 3 8 jpeg no 5 0 18 18 336B 207%\n\
+            1 2 image 7 5 rgb 3 8 image no 4 0 14 14 31B 30%\n"
+        );
+        assert_eq!(
+            super::pdf_raster_facts(&draws).unwrap(),
+            [
+                serde_json::json!({"page": 1, "kind": "image", "width": 7, "height": 5}),
+                serde_json::json!({"page": 1, "kind": "image", "width": 9, "height": 6}),
+                serde_json::json!({"page": 1, "kind": "image", "width": 7, "height": 5}),
+            ]
+        );
     }
 
     #[cfg(unix)]

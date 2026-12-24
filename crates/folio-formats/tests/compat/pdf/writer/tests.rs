@@ -4,8 +4,10 @@ use super::{PdfWriter, run_engine_with_timeout, run_engine_with_timeout_options}
 use crate::ConversionContext;
 use crate::json;
 use crate::registry::{BufferedOutput, FormatOptions, PdfEngineOption, Writer};
-use folio_core::model::{Attr, Block, Document, Inline, MathType, MetaValue};
-use folio_core::resource::ResourceOptions;
+use folio_core::model::{
+    Attr, Block, Document, Inline, MathType, MediaReference, MetaValue, Target,
+};
+use folio_core::resource::{ResourceOptions, ResourceQuotas};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -426,28 +428,195 @@ fn tex_math_is_rejected_until_external_engine_input_is_sandboxed() {
     assert!(output.main.is_empty());
 }
 
-#[test]
-fn image_documents_fail_before_an_engine_can_silently_drop_the_asset() {
-    let document = json::decode(include_bytes!("../../asciidoc/writer/figure-probe.json")).unwrap();
-    let mut context = ConversionContext::new(ResourceOptions {
-        input_base: PathBuf::from("."),
-        allowed_roots: Vec::new(),
+const PNG: &[u8] = include_bytes!("raster-swatch.png");
+const JPEG: &[u8] = include_bytes!("raster-swatch.jpg");
+
+fn image_document(paths: &[&str]) -> Document {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(
+        paths
+            .iter()
+            .map(|path| {
+                Inline::Image(
+                    Attr::empty(),
+                    vec![Inline::Str("Swatch".to_owned())],
+                    Target {
+                        url: (*path).to_owned(),
+                        title: String::new(),
+                    },
+                )
+            })
+            .collect(),
+    ));
+    document
+}
+
+fn image_context(scratch: &Scratch, quotas: ResourceQuotas) -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: scratch.0.clone(),
+        allowed_roots: vec![scratch.0.clone()],
         search_paths: Vec::new(),
-        quotas: Default::default(),
+        quotas,
         source: None,
     })
-    .unwrap();
+    .unwrap()
+}
+
+fn image_writer_error(
+    document: &Document,
+    executable: &Path,
+    context: &mut ConversionContext,
+) -> String {
+    let options = FormatOptions {
+        pdf_engine: Some(executable.to_string_lossy().into_owned()),
+        ..FormatOptions::default()
+    };
     let mut output = BufferedOutput::default();
     let error = PdfWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut output,
-        )
+        .write(document, &options, context, &mut output)
         .unwrap_err();
-    assert!(error.to_string().contains("images are not supported"));
     assert!(output.main.is_empty());
+    error.to_string()
+}
+
+#[test]
+fn image_documents_fail_before_unverified_engine_routes_can_drop_the_asset() {
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("swatch.png"), PNG).unwrap();
+    let document = image_document(&["swatch.png"]);
+    let mut context = image_context(&scratch, ResourceQuotas::default());
+    for (engine, ..) in routes() {
+        if matches!(engine, "pdflatex" | "xelatex") {
+            continue;
+        }
+        let executable = fake_engine(&scratch, engine, "success");
+        let error = image_writer_error(&document, &executable, &mut context);
+        assert!(
+            error.contains("images are not supported"),
+            "{engine}: {error}"
+        );
+    }
+    assert_eq!(context.total_bytes(), 0);
+    assert!(!scratch.0.join("cwd.log").exists());
+}
+
+#[test]
+fn pdf_image_reference_budget_counts_repeats_and_aliases_before_resolution() {
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("swatch.png"), PNG).unwrap();
+    let document = image_document(&["swatch.png", "swatch.png", "./swatch.png"]);
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    let mut context = image_context(
+        &scratch,
+        ResourceQuotas {
+            max_input_bytes: 64,
+            ..ResourceQuotas::default()
+        },
+    );
+    let error = image_writer_error(&document, &executable, &mut context);
+    assert!(
+        error.contains("image reference byte limit exceeded"),
+        "{error}"
+    );
+    assert_eq!(context.total_bytes(), 0);
+    assert!(!scratch.0.join("cwd.log").exists());
+}
+
+#[test]
+fn pdf_image_staging_deduplicates_distinct_filenames_by_digest() {
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("swatch.png"), PNG).unwrap();
+    fs::write(scratch.0.join("same-bytes.bin"), PNG).unwrap();
+    let document = image_document(&["swatch.png", "swatch.png", "same-bytes.bin"]);
+    let mut staged_document = document.clone();
+    let mut context = image_context(
+        &scratch,
+        ResourceQuotas {
+            max_total_bytes: PNG.len() as u64,
+            max_resources: 1,
+            ..ResourceQuotas::default()
+        },
+    );
+    let images = super::images::stage(&mut staged_document, &document, &mut context).unwrap();
+    assert_eq!(images.len(), 1);
+    assert_eq!(&*images[0].bytes, PNG);
+    assert_eq!(images[0].name, "image-0.png");
+    assert_eq!(staged_document, image_document(&["image-0.png"; 3]));
+}
+
+#[test]
+fn pdf_image_staging_applies_quotas_to_carried_assets() {
+    let scratch = Scratch::new();
+    let mut document = image_document(&["swatch.png", "swatch.jpg"]);
+    let mut packaging = image_context(&scratch, ResourceQuotas::default());
+    for (name, bytes) in [("swatch.png", PNG), ("swatch.jpg", JPEG)] {
+        let asset = packaging
+            .register_internal(name.to_owned(), None, bytes.to_vec())
+            .unwrap();
+        document.media_references.push(MediaReference {
+            logical_path: name.to_owned(),
+            digest: asset.digest,
+        });
+        document.media.insert(asset).unwrap();
+    }
+    for (quotas, limit) in [
+        (
+            ResourceQuotas {
+                max_resource_bytes: PNG.len() as u64 - 1,
+                ..Default::default()
+            },
+            "image resource byte limit",
+        ),
+        (
+            ResourceQuotas {
+                max_total_bytes: (PNG.len() + JPEG.len()) as u64 - 1,
+                ..Default::default()
+            },
+            "image staging byte limit",
+        ),
+        (
+            ResourceQuotas {
+                max_resources: 1,
+                ..Default::default()
+            },
+            "image resource count limit",
+        ),
+    ] {
+        let mut context = image_context(&scratch, quotas);
+        let staged = super::images::stage(&mut document.clone(), &document, &mut context);
+        let Err(error) = staged else {
+            panic!("expected {limit}")
+        };
+        assert!(error.to_string().contains(limit), "{error}");
+    }
+}
+
+#[test]
+fn unavailable_or_unsupported_pdf_images_fail_before_launch() {
+    let scratch = Scratch::new();
+    let inaccessible = Scratch::new();
+    fs::write(inaccessible.0.join("swatch.png"), PNG).unwrap();
+    symlink(
+        inaccessible.0.join("swatch.png"),
+        scratch.0.join("outside.png"),
+    )
+    .unwrap();
+    fs::write(scratch.0.join("not-an-image.png"), b"Swatch description").unwrap();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    for (path, message) in [
+        ("outside.png", "outside explicitly allowed roots"),
+        ("missing.png", "resource was not found"),
+        (
+            "https://example.invalid/raster.png",
+            "remote images are not supported",
+        ),
+        ("not-an-image.png", "only PNG and JPEG"),
+    ] {
+        let mut context = image_context(&scratch, ResourceQuotas::default());
+        let error = image_writer_error(&image_document(&[path]), &executable, &mut context);
+        assert!(error.contains(message), "{path}: {error}");
+    }
+    assert!(!scratch.0.join("cwd.log").exists());
 }
 
 #[test]

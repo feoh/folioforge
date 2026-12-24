@@ -4,6 +4,7 @@
 //! it never invokes Pandoc. Engines run directly (without a shell) in a private
 //! per-conversion directory, with bounded elapsed time and output size.
 
+mod images;
 mod untrusted;
 
 use crate::registry::{
@@ -128,12 +129,12 @@ impl Writer for PdfWriter {
                 "PDF writer extensions are not supported",
             ));
         }
-        let mut has_image = false;
+        let mut image_count = 0;
         let mut has_raw_inline = false;
         let mut has_math = false;
         walk_document_inlines(document, &mut |event| {
             match event {
-                InlineEvent::Start(InlineStart::Image(..)) => has_image = true,
+                InlineEvent::Start(InlineStart::Image(..)) => image_count += 1,
                 InlineEvent::Raw(..) => has_raw_inline = true,
                 InlineEvent::Math(..) => has_math = true,
                 _ => {}
@@ -141,12 +142,6 @@ impl Writer for PdfWriter {
             Ok::<(), std::convert::Infallible>(())
         })
         .expect("infallible inline visitor");
-        if has_image {
-            return Err(FormatError::new(
-                "pdf",
-                "images are not supported until referenced media can be staged into the isolated engine directory",
-            ));
-        }
         let route = resolve_route(options.pdf_engine.as_deref())?;
         if !options.pdf_engine_options.is_empty()
             && !matches!(route.engine, "pdflatex" | "xelatex" | "lualatex")
@@ -173,13 +168,28 @@ impl Writer for PdfWriter {
                 "math is unsupported with TeX-based PDF engines until engine input is sandboxed",
             ));
         }
-        let document = untrusted::without_outside_references(
+        images::check_references(route.engine, image_count, context)?;
+        let mut engine_document = untrusted::without_outside_references(
             document,
             &options.template.metadata,
             route.intermediate,
             context,
         );
-        let intermediate = render_intermediate(&document, options, route, context)?;
+        let images = if image_count == 0 {
+            Vec::new()
+        } else {
+            images::stage(&mut engine_document, document, context)?
+        };
+        let intermediate = render_intermediate(&engine_document, options, route, context)?;
+        if !images.is_empty() {
+            let image_bytes: u64 = images.iter().map(|image| image.bytes.len() as u64).sum();
+            if (intermediate.len() as u64).saturating_add(image_bytes) > MAX_ENGINE_OUTPUT {
+                return Err(FormatError::new(
+                    "pdf",
+                    "PDF engine input byte limit exceeded",
+                ));
+            }
+        }
         let temp = TempDir::create().map_err(|error| {
             FormatError::new(
                 "pdf",
@@ -195,6 +205,12 @@ impl Writer for PdfWriter {
                 format!("cannot write intermediate document: {error}"),
             )
         })?;
+
+        for image in images {
+            fs::write(temp.path.join(&image.name), &image.bytes).map_err(|error| {
+                FormatError::new("pdf", format!("cannot stage PDF image: {error}"))
+            })?;
+        }
 
         let executable = options.pdf_engine.as_deref().unwrap_or(route.engine);
         run_engine_with_options(
