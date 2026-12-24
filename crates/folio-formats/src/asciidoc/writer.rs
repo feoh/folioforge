@@ -85,6 +85,7 @@ fn write_document(
         table_level: 0,
         has_math: false,
         inside_word: false,
+        inside_styled: false,
     };
     let mut variables = template::begin(document, options, &mut state)?;
     let body = state.blocks(&document.blocks);
@@ -120,6 +121,7 @@ struct State<'a> {
     has_math: bool,
     /// Formatting next to a word character needs doubled marks.
     inside_word: bool,
+    inside_styled: bool,
 }
 
 const ADMONITIONS: &[&str] = &[
@@ -576,7 +578,10 @@ impl State<'_> {
                 Doc::default()
             }
         };
+        let was_inside_styled = self.inside_styled;
+        self.inside_styled = true;
         let mut contents = self.inlines(trimmed);
+        self.inside_styled = was_inside_styled;
         contents.trim_start();
         let broken = contents.ends_line();
         let mut whole = cat![edge(inner.first()), open, contents.chomp(), close];
@@ -647,7 +652,9 @@ impl State<'_> {
                 } else {
                     source.clone()
                 };
-                let start = if self.list_level > 0 {
+                let start = if self.inside_styled {
+                    Doc::default()
+                } else if self.list_level > 0 {
                     cat![cr(), "+", cr()]
                 } else {
                     blankline()
