@@ -779,6 +779,29 @@ impl Parser<'_> {
                 };
                 out.push(Inline::Note(blocks));
             }
+            "num" => {
+                let number = stringify(&self.token());
+                out.append(siunitx_number(&number));
+            }
+            "unit" => {
+                let unit = self.braced_text();
+                out.append(siunitx_unit(&unit));
+            }
+            "SI" => {
+                let number = stringify(&self.token());
+                let unit = self.braced_text();
+                let number_inlines = siunitx_number(&number);
+                let unit_inlines = siunitx_unit(&unit);
+                if let ([Inline::Str(number)], [Inline::Str(unit)]) =
+                    (number_inlines.as_slice(), unit_inlines.as_slice())
+                {
+                    out.push(Inline::Str(format!("{number}\u{a0}{unit}")));
+                } else {
+                    out.append(number_inlines);
+                    out.push(Inline::Space);
+                    out.append(unit_inlines);
+                }
+            }
             "nocite" | "footnotetext" => {
                 self.braced_text();
             }
@@ -1104,6 +1127,28 @@ fn letter(name: &str) -> Option<&'static str> {
         "hyphen" => "-",
         _ => return None,
     })
+}
+
+fn siunitx_number(number: &str) -> Vec<Inline> {
+    if let Some((mantissa, exponent)) = number.split_once('e') {
+        if !mantissa.is_empty() && !exponent.is_empty() && exponent.parse::<i32>().is_ok() {
+            return vec![
+                Inline::Str(format!("{mantissa}\u{a0}×\u{a0}10")),
+                Inline::Superscript(vec![Inline::Str(exponent.to_owned())]),
+            ];
+        }
+    }
+    vec![Inline::Str(number.to_owned())]
+}
+
+fn siunitx_unit(unit: &str) -> Vec<Inline> {
+    let name = unit.trim().trim_start_matches('\\');
+    let symbol = match name {
+        "meter" => "m",
+        "kilogram" | "kg" => "kg",
+        _ => return vec![Inline::Str(unit.to_owned())],
+    };
+    vec![Inline::Str(symbol.to_owned())]
 }
 
 #[cfg(test)]
