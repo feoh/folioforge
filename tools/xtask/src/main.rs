@@ -7,13 +7,15 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 mod archive;
 mod benchmark;
 mod default_look;
 mod epub_identity;
+mod extension_cases;
 mod matrix_fixtures;
 mod parity;
 mod parity_results;
@@ -169,6 +171,8 @@ struct Case {
     writer: String,
     input: PathBuf,
     json_document: PathBuf,
+    /// Text that replaces the input when the case runs; see `extension_cases`.
+    passage: Option<String>,
     compare_as: String,
     features: Vec<String>,
     writer_spec: Option<String>,
@@ -248,6 +252,16 @@ impl Scratch {
         ));
         fs::create_dir_all(&path)?;
         Ok(Self(path))
+    }
+
+    /// Writes a case's generated input to a directory of its own.
+    fn write_passage(&self, case_id: &str, text: &str) -> Result<PathBuf, String> {
+        let directory = self.0.join(case_id);
+        let path = directory.join("passage");
+        fs::create_dir_all(&directory)
+            .and_then(|()| fs::write(&path, text))
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+        Ok(path)
     }
 }
 impl Drop for Scratch {
@@ -392,7 +406,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| "cannot locate workspace root from xtask manifest".to_owned())?;
-    let rows = case_rows(root)?;
+    let rows = extension_cases::expand(root, case_rows(root)?)?;
     let mut seen = BTreeSet::new();
     for row in &rows {
         if let Some(id) = row.get("id").and_then(Value::as_str)
@@ -525,6 +539,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 writer: string("writer")?,
                 input: path("input")?,
                 json_document: path("json_document")?,
+                passage: optional_string("passage")?,
                 compare_as: string("compare_as")?,
                 features: strings("feature_ids")?,
                 writer_spec,
@@ -1367,6 +1382,12 @@ fn run_case(
             case.input.as_path(),
         ),
     };
+    let passage = case
+        .passage
+        .as_deref()
+        .map(|text| scratch.write_passage(&case.id, text))
+        .transpose()?;
+    let input = passage.as_deref().unwrap_or(input);
     let writer_spec = case.writer_spec.as_deref().unwrap_or(writer);
     let mut pandoc_args = command_args(route, reader, writer_spec);
     let mut folioforge_args = command_args(route, reader, writer_spec);
@@ -1416,7 +1437,7 @@ fn run_case(
     } else {
         case.compare_as.as_str()
     };
-    if case.expected_exit == 0 {
+    if case.expected_exit == 0 && case.candidate_exit.is_none_or(|exit| exit == 0) {
         compare_with_normalizations(
             compare_as,
             &reference.stdout,
@@ -1454,6 +1475,34 @@ fn run_case(
     })
 }
 
+/// Threads for running cases and fixtures when `--jobs` is not given.
+fn default_jobs() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get().min(4))
+}
+
+/// Applies `run` to every item on `jobs` threads and keeps the items' order.
+fn in_parallel<T: Sync, R: Send>(items: &[T], jobs: usize, run: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(Vec::with_capacity(items.len()));
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.clamp(1, items.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(index) else {
+                        break;
+                    };
+                    let result = run(item);
+                    results.lock().expect("results").push((index, result));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().expect("results");
+    results.sort_by_key(|(index, _)| *index);
+    results.into_iter().map(|(_, result)| result).collect()
+}
+
 /// Runs one format's cases and returns the machine-readable report that
 /// `compat ledger --results` reads.
 fn conformance_report(
@@ -1463,8 +1512,7 @@ fn conformance_report(
     selected: &[&Case],
     route: &str,
 ) -> Result<Value, String> {
-    let mut rows = Vec::with_capacity(selected.len());
-    for case in selected {
+    let rows = in_parallel(selected, default_jobs(), |&case| {
         let needs_engine = route != "reader" && base_format(&case.writer) == "pdf";
         let (status, detail, outcome) =
             if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
@@ -1495,7 +1543,7 @@ fn conformance_report(
                     Ok(outcome) => ("passed", None, Some(outcome)),
                 }
             };
-        rows.push(serde_json::json!({
+        serde_json::json!({
             "case_id": case.id,
             "route": route,
             "reader": base_format(&case.reader),
@@ -1506,8 +1554,8 @@ fn conformance_report(
             "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
             "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
-        }));
-    }
+        })
+    });
     Ok(serde_json::json!({
         "schema_version": 1,
         "kind": "conformance",
@@ -2082,13 +2130,16 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         &config.execution_paths(),
         "--list-output-formats",
     )?;
-    let mut results = Vec::new();
-    for case in &selected_cases {
-        if !candidate_readers.contains(base_format(&case.reader))
-            || !candidate_writers.contains(base_format(&case.writer))
-        {
-            continue;
-        }
+    let registered_cases = selected_cases
+        .iter()
+        .copied()
+        .filter(|case| {
+            candidate_readers.contains(base_format(&case.reader))
+                && candidate_writers.contains(base_format(&case.writer))
+        })
+        .collect::<Vec<_>>();
+    let jobs = jobs.unwrap_or_else(default_jobs);
+    let mut results = in_parallel(&registered_cases, jobs, |&case| {
         let (status, detail, outcome) =
             if base_format(&case.writer) == "pdf" && !pdf_engine_ready(&config) {
                 (
@@ -2155,7 +2206,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 }
             }
             };
-        results.push(serde_json::json!({
+        serde_json::json!({
             "case_id": case.id,
             "reader": base_format(&case.reader),
             "writer": base_format(&case.writer),
@@ -2165,8 +2216,8 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
             "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
-        }));
-    }
+        })
+    });
     let registered_fixture_pairs = fixture_pairs
         .iter()
         .filter(|(fixture, writer)| {
@@ -2174,14 +2225,8 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         })
         .copied()
         .collect::<Vec<_>>();
-    let default_jobs = std::thread::available_parallelism().map_or(1, |count| count.get().min(4));
-    let fixture_rows = matrix_fixtures::run_pairs(
-        &config,
-        &home,
-        &scratch,
-        &registered_fixture_pairs,
-        jobs.unwrap_or(default_jobs),
-    )?;
+    let fixture_rows =
+        matrix_fixtures::run_pairs(&config, &home, &scratch, &registered_fixture_pairs, jobs)?;
     for row in &fixture_rows {
         let status = row["status"].as_str().unwrap_or("unknown");
         if matches!(status, "diff" | "failed") {

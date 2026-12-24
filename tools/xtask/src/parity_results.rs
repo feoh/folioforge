@@ -4,6 +4,7 @@
 //! the same Pandoc binary as the ledger run. See "Ledger statuses" in
 //! `compat/3.14/CONFORMANCE.md` for what each status means.
 
+use super::extension_cases::REFUSED_FEATURE;
 use super::{Case, base_format, declared_route, matrix_fixtures};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,6 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(super) const EXIT_STATUS_CAUSE: &str = "exit-status difference on malformed input";
+/// A reader refuses an extension that it could only ignore.
+const REFUSED_CAUSE: &str = "extension refused deliberately";
 
 /// A ledger row's status. The order ranks repeated results for one case: any
 /// difference wins, and a measurement wins over a run that could not measure.
@@ -198,7 +201,17 @@ fn case_finding(case: &Case, row: &Value, path: &Path) -> Result<Option<Finding>
             "{}: Pandoc exits {}, Folioforge exits {exit}",
             case.id, case.expected_exit
         ));
-        finding.cause = Some(EXIT_STATUS_CAUSE);
+        finding.cause = Some(
+            if case
+                .features
+                .iter()
+                .any(|feature| feature == REFUSED_FEATURE)
+            {
+                REFUSED_CAUSE
+            } else {
+                EXIT_STATUS_CAUSE
+            },
+        );
     } else if probes_loss(case) {
         let proven = !case.reference_loss_text.is_empty()
             && row["reference_loss_verified"].as_bool() == Some(true);

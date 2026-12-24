@@ -56,14 +56,8 @@ impl DocumentWriter<'_> {
         };
         match inline {
             Inline::Str(text) => output.push_str(&self.text(text, run)),
-            Inline::Space => output.push_str(&self.text(" ", run)),
-            Inline::SoftBreak => {
-                if self.options.wrap == crate::writer::WrapMode::Preserve {
-                    output.push_str("<w:r><w:br /></w:r>");
-                } else {
-                    output.push_str(&self.text(" ", run));
-                }
-            }
+            // `--wrap=preserve` does not change what a package shows.
+            Inline::Space | Inline::SoftBreak => output.push_str(&self.text(" ", run)),
             Inline::LineBreak => output.push_str("<w:r><w:br /></w:r>"),
             Inline::Emph(children) => {
                 let run = with(|format| format.italic = !format.italic);

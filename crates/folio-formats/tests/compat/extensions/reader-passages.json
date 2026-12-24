@@ -1,0 +1,273 @@
+{
+"markdown": {
+  "raw_markdown": "{\"cells\": [{\"cell_type\": \"raw\", \"id\": \"a\", \"metadata\": {\"raw_mimetype\": \"text/markdown\"}, \"source\": \"*raw*\"}, {\"cell_type\": \"code\", \"id\": \"b\", \"execution_count\": 1, \"metadata\": {}, \"source\": \"x\", \"outputs\": [{\"output_type\": \"display_data\", \"metadata\": {}, \"data\": {\"text/markdown\": \"**shown** and $y$\", \"text/plain\": \"p\"}}]}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}",
+  "abbreviations": "Text.\n\n*[HTML]: Hyper Text\n\nMr. Lin and e.g. this, then HTML.\n",
+  "alerts": "> [!WARNING]\n> Mind the weir.\n",
+  "all_symbols_escapable": "A \\; and \\: and \\~ and \\# here.\n",
+  "angle_brackets_escapable": "A \\< b \\> c.\n",
+  "ascii_identifiers": "# Éclair déjà vu\n\nSee [it](#éclair-déjà-vu).\n",
+  "attributes": "# Head {#hid .cls}\n\n*word*{.em} and [a](b){k=v} and `c`{.hs}\n\n{.quote}\n> q\n\n::: note\nx\n:::\n",
+  "auto_identifiers": "# Lock keepers\n\nText.\n\n## Lock keepers\n",
+  "autolink_bare_uris": "Text.\n\nSee http://example.com/a and mail@example.com here.\n",
+  "backtick_code_blocks": "```py\nx = 1\n```\n\n~~~\ny\n~~~\n",
+  "blank_before_blockquote": "Some text\n> quoted\n",
+  "blank_before_header": "Some text\n# Head\n\nmore\n",
+  "bracketed_spans": "A [marked span]{.cls k=\"v\"} here.\n",
+  "citations": "Seen [see @doe99, p. 3; -@roe] and @poe says.\n",
+  "definition_lists": "Term\n:   Its meaning.\n\nOther\n~   Second.\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "emoji": "Text.\n\nSmile :smile: and :+1: and :nothing_here:.\n",
+  "escaped_line_breaks": "first\\\nsecond\n",
+  "example_lists": "Text.\n\n(@first) One.\n\nBetween, see (@first).\n\n(@) Two.\n\nMore.\n\n@. Three\n",
+  "fancy_lists": "i) one\nii) two\n\nText.\n\n(a) alpha\n(b) beta\n\n#. auto\n",
+  "fenced_code_attributes": "``` {#x .haskell startFrom=\"3\"}\nx\n```\n\n~~~ {.py}\ny\n~~~\n",
+  "fenced_code_blocks": "~~~\ntilde\n~~~\n\n```\ntick\n```\n",
+  "fenced_divs": "::: {.note #n}\nInside.\n:::\n",
+  "footnotes": "A claim.[^1]\n\n[^1]: The note.\n",
+  "four_space_rule": "- a\n\n  second paragraph\n\n1. b\n\n   - c\n",
+  "gfm_auto_identifiers": "# 2. Hello, World_x.y -- Z\n\n# 2. Hello, World_x.y -- Z\n\n## ...\n",
+  "grid_tables": "+-----+-----+\n| a   | b   |\n+=====+=====+\n| c   | d   |\n+-----+-----+\n",
+  "gutenberg": "An _under_ and *star* word -- with \"quotes\".\n",
+  "hard_line_breaks": "first line\nsecond line\n",
+  "header_attributes": "# Head {#hid .cls k=v}\n\nSetext {#other}\n-----\n",
+  "ignore_line_breaks": "first line\nsecond 水\n門 line\n",
+  "implicit_figures": "![A caption](pic.png)\n\n![alt](p2.png){#f .c}\n",
+  "implicit_header_references": "# Sluice gates\n\nSee [Sluice gates] and [the gates][sluice gates].\n",
+  "inline_code_attributes": "Use `map`{.haskell #m} here.\n",
+  "inline_notes": "A claim.^[An inline note.]\n",
+  "intraword_underscores": "snake_case_name and a_b_ done.\n",
+  "latex_macros": "\\newcommand{\\v}[1]{\\mathbf{#1}}\n\nLet $\\v{x}$ be and \\v{y}.\n\n$$\\v{z}$$\n",
+  "line_blocks": "| The first line\n|    the second, indented\n",
+  "link_attributes": "[a](b.html){.x target=\"_blank\"} and ![c](d.png){width=30%}\n",
+  "lists_without_preceding_blankline": "Some text\n- one\n- two\n\nMore text\n1. three\n",
+  "literate_haskell": "> main :: IO ()\n> main = pure ()\n\nProse.\n\n\\begin{code}\nx = 1\n\\end{code}\n\n~~~ {.haskell .literate}\ny = 2\n~~~\n",
+  "mark": "A ==marked== word.\n",
+  "markdown_attribute": "<div markdown=\"1\">\n*emph* here\n</div>\n\n<div markdown=\"0\">\n*not* here\n</div>\n",
+  "markdown_in_html_blocks": "<div class=\"a\">\n*emph* here\n</div>\n\n<table>\n<tr>\n<td>**bold**</td>\n</tr>\n</table>\n",
+  "mmd_header_identifiers": "# A head [myid]\n\n## Other [id2] ##\n",
+  "mmd_link_attributes": "![a][ref] and [b][ref2].\n\n[ref]: p.png width=20px height=\"30px\"\n[ref2]: u.html class=c\n",
+  "mmd_title_block": "Title: The Weir\nAuthor: A. Keeper\n\nBody.\n",
+  "multiline_tables": "-------------------------------\n Left           Right\n------------- -----------------\n First         row text that\n               continues\n\n Second        row\n-------------------------------\n\n: Caption\n",
+  "native_divs": "<div class=\"a\" id=\"d\">\n\ninside\n\n</div>\n",
+  "native_spans": "A <span class=\"s\">*spanned*</span> word.\n",
+  "old_dashes": "a -- b --- c 1-2 -3 'q' \"r\"\n",
+  "pandoc_title_block": "% The Weir\n% A. Keeper; B. Keeper\n% 1 May\n\nBody.\n",
+  "pipe_tables": "| a | b |\n|:--|--:|\n| c | d |\n\n: Cap\n",
+  "raw_attribute": "`<b>x</b>`{=html}\n\n```{=latex}\n\\newpage\n```\n",
+  "raw_html": "A <b>bold</b> and <span>s</span><br/> end.\n\n<section>\nblock\n</section>\n\n<!-- note -->\n",
+  "raw_tex": "A \\emph{raw} and \\cite{k} end.\n\n\\begin{center}\nx\n\\end{center}\n",
+  "rebase_relative_paths": "![a](img/p.png) [b](../c.html) [d](http://x.org/) [e](#f)\n",
+  "short_subsuperscripts": "H~2 O and x^2 done. y^-1 too.\n",
+  "shortcut_reference_links": "See [ref] here.\n\n[ref]: http://example.com\n",
+  "simple_tables": "  Right     Left\n-------     ------\n     12     12\n    123     123\n\nAfter.\n",
+  "smart": "\"Double\" and 'single' don't... a--b---c Mr. X\n",
+  "space_in_atx_header": "#Head\n\n##Two\n",
+  "spaced_reference_links": "See [text] [ref] here.\n\n[ref]: http://example.com\n",
+  "startnum": "5. five\n6. six\n",
+  "strikeout": "A ~~struck~~ word.\n",
+  "subscript": "H~2~O here.\n",
+  "superscript": "x^2^ here.\n",
+  "table_attributes": "| a |\n|---|\n| b |\n\n: Cap {#t .c}\n",
+  "table_captions": "Table: Depths\n\n| a |\n|---|\n| b |\n\nText\n\n| c |\n|---|\n| d |\n\n: After\n",
+  "task_lists": "- [ ] open\n- [x] done\n",
+  "tex_math_dollars": "Inline $x+1$ and $$y$$ and \\$5.\n",
+  "tex_math_double_backslash": "Inline \\\\(x\\\\) and \\\\[y\\\\] end.\n",
+  "tex_math_gfm": "Inline $`x`$ here.\n\n``` math\ny+1\n```\n",
+  "tex_math_single_backslash": "Inline \\(x\\) and \\[y\\] end.\n",
+  "wikilinks_title_after_pipe": "A [[Page Name|the title]] and [[Solo]].\n",
+  "wikilinks_title_before_pipe": "A [[the title|Page Name]] and [[Solo]].\n",
+  "yaml_metadata_block": "---\ntitle: The *Weir*\nlist: [a, b]\n---\n\nBody.\n",
+  "sourcepos": "# Head\n\ntext\n"
+},
+"html": {
+  "ascii_identifiers": "<html><head><title>T</title></head><body>\n<h1>Éclair déjà vu</h1>\n</body></html>\n",
+  "auto_identifiers": "<html><head><title>T</title></head><body>\n<h1>Lock keepers</h1><p>x</p><h2>Lock keepers</h2>\n</body></html>\n",
+  "gfm_auto_identifiers": "<html><head><title>T</title></head><body>\n<h1>2. Hello, World_x.y -- Z</h1><h2>...</h2>\n</body></html>\n",
+  "east_asian_line_breaks": "<html><head><title>T</title></head><body>\n<p>水門は\n開いた。 and\nmore</p>\n</body></html>\n",
+  "empty_paragraphs": "<html><head><title>T</title></head><body>\n<p>a</p><p></p><p> </p><p>b</p>\n</body></html>\n",
+  "epub_html_exts": "<html><head><title>T</title></head><body>\n<p>A<a epub:type=\"noteref\" href=\"#n\">1</a></p><aside epub:type=\"footnote\" id=\"n\"><p>Note.</p></aside>\n</body></html>\n",
+  "line_blocks": "<html><head><title>T</title></head><body>\n<div class=\"line-block\">first<br />\n&nbsp;&nbsp;second</div>\n</body></html>\n",
+  "literate_haskell": "<html><head><title>T</title></head><body>\n<pre class=\"haskell\"><code>x = 1</code></pre><pre class=\"literate haskell\"><code>y = 2</code></pre>\n</body></html>\n",
+  "native_divs": "<html><head><title>T</title></head><body>\n<div class=\"a\" id=\"d\"><p>inside</p></div>\n</body></html>\n",
+  "native_spans": "<html><head><title>T</title></head><body>\n<p>A <span class=\"s\" id=\"i\">spanned</span> word.</p>\n</body></html>\n",
+  "raw_html": "<html><head><title>T</title></head><body>\n<p>A <blink>b</blink> <!-- c --> end.</p><video src=\"v.mp4\"></video><iframe></iframe>\n</body></html>\n",
+  "raw_tex": "<html><head><title>T</title></head><body>\n<p>A \\emph{raw} and \\cite{k} end.</p><p>\\begin{center}x\\end{center}</p>\n</body></html>\n",
+  "smart": "<html><head><title>T</title></head><body>\n<p>\"Double\" and 'single' don't... a--b---c</p>\n</body></html>\n",
+  "task_lists": "<html><head><title>T</title></head><body>\n<ul><li><input type=\"checkbox\" /> open</li><li><input type=\"checkbox\" checked=\"\" /> done</li></ul><ul><li>☐ box</li><li>☒ crossed</li></ul>\n</body></html>\n",
+  "tex_math_dollars": "<html><head><title>T</title></head><body>\n<p>Inline $x+1$ and $$y$$.</p>\n</body></html>\n",
+  "tex_math_double_backslash": "<html><head><title>T</title></head><body>\n<p>Inline \\\\(x\\\\) and \\\\[y\\\\].</p>\n</body></html>\n",
+  "tex_math_single_backslash": "<html><head><title>T</title></head><body>\n<p>Inline \\(x\\) and \\[y\\].</p>\n</body></html>\n"
+},
+"latex": {
+  "ascii_identifiers": "\\begin{document}\n\\section{Éclair déjà vu}\n\\end{document}\n",
+  "auto_identifiers": "\\begin{document}\n\\section{Lock keepers}\nx\n\\section{Lock keepers}\n\\end{document}\n",
+  "gfm_auto_identifiers": "\\begin{document}\n\\section{2. Hello, World\\_x.y -- Z}\n\\end{document}\n",
+  "east_asian_line_breaks": "\\begin{document}\n水門は\n開いた。 and\nmore\n\\end{document}\n",
+  "empty_paragraphs": "\\begin{document}\na\n\n\\mbox{}\n\n\\strut\n\nb\n\\end{document}\n",
+  "latex_macros": "\\begin{document}\n\\newcommand{\\v}[1]{\\mathbf{#1}}\nLet $\\v{x}$ and \\v{y}.\n\\end{document}\n",
+  "literate_haskell": "\\begin{document}\n\\begin{code}\nx = 1\n\\end{code}\n\\end{document}\n",
+  "raw_tex": "\\begin{document}\nA \\unknownthing{raw} and \\cite{k}.\n\n\\begin{unknownenv}\nx\n\\end{unknownenv}\n\\end{document}\n",
+  "smart": "\\begin{document}\n``Double'' and `single' don't... a--b---c\n\\end{document}\n",
+  "task_lists": "\\begin{document}\n\\begin{itemize}\n\\item[$\\square$] open\n\\item[$\\boxtimes$] done\n\\end{itemize}\n\\end{document}\n"
+},
+"org": {
+  "ascii_identifiers": "* Éclair déjà vu\n",
+  "auto_identifiers": "* Lock keepers\n* Lock keepers\n",
+  "gfm_auto_identifiers": "* 2. Hello, World_x.y -- Z\n",
+  "citations": "Seen [cite:@doe p. 3] here.\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "fancy_lists": "a) alpha\nb) beta\n\nText.\n\nA. one\nB. two\n",
+  "smart": "\"Double\" and 'single' don't... a--b---c\n",
+  "smart_quotes": "\"Double\" and 'single' don't a--b\n",
+  "special_strings": "a -- b --- c... d \\- e\n",
+  "task_lists": "- [ ] open\n- [X] done\n- [-] partly\n"
+},
+"rst": {
+  "ascii_identifiers": "Éclair déjà vu\n==============\n",
+  "auto_identifiers": "Lock keepers\n============\n\nx\n",
+  "gfm_auto_identifiers": "2. Hello, World_x.y -- Z\n========================\n\nx\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "literate_haskell": "Text::\n\n> x = 1\n\n> y = 2\n",
+  "smart": "\"Double\" and 'single' don't... a--b---c\n"
+},
+"textile": {
+  "ascii_identifiers": "h1. Éclair déjà vu\n",
+  "auto_identifiers": "h1. Lock keepers\n\nh2. Lock keepers\n",
+  "gfm_auto_identifiers": "h1. 2. Hello, World_x.y -- Z\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "old_dashes": "a -- b --- c 1-2 - d\n",
+  "raw_tex": "A \\emph{raw} and \\cite{k} end.\n\n\\begin{center}\nx\n\\end{center}\n",
+  "smart": "\"Double\" and 'single' don't... a--b\n"
+},
+"mediawiki": {
+  "ascii_identifiers": "== Éclair déjà vu ==\n",
+  "auto_identifiers": "== Lock keepers ==\n\n== Lock keepers ==\n",
+  "gfm_auto_identifiers": "== 2. Hello, World_x.y -- Z ==\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "smart": "\"Double\" and 'single' don't... a--b---c\n"
+},
+"muse": {
+  "amuse": "a -- b --- c\n\n <verse>\n x\n </verse>\n\nA footnote[1] and {{{code}}} =v=.\n\n[1] note\n",
+  "ascii_identifiers": "* Éclair déjà vu\n",
+  "auto_identifiers": "* Lock keepers\n\n* Lock keepers\n",
+  "gfm_auto_identifiers": "* 2. Hello, World_x.y -- Z\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"twiki": {
+  "ascii_identifiers": "---+ Éclair déjà vu\n",
+  "auto_identifiers": "---+ Lock keepers\n\n---+ Lock keepers\n",
+  "gfm_auto_identifiers": "---+ 2. Hello, World_x.y -- Z\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "smart": "\"Double\" and 'single' don't... a--b---c\n"
+},
+"typst": {
+  "ascii_identifiers": "= Éclair déjà vu\n",
+  "auto_identifiers": "= Lock keepers\n\n= Lock keepers\n",
+  "gfm_auto_identifiers": "= 2. Hello, World_x.y -- Z\n",
+  "citations": "Seen @doe and #cite(<roe>, supplement: [p. 3]).\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "smart": "\"Double\" and 'single' don't... a--b---c\n"
+},
+"jats": {
+  "auto_identifiers": "<article><body><sec><title>Lock keepers</title><p>x</p></sec></body></article>\n",
+  "east_asian_line_breaks": "<article><body><p>水門は\n開いた。 and\nmore</p></body></article>\n",
+  "element_citations": "<article><body><p>See <xref ref-type=\"bibr\" rid=\"r1\">1</xref>.</p></body><back><ref-list><ref id=\"r1\"><element-citation publication-type=\"book\"><person-group person-group-type=\"author\"><name><surname>Doe</surname><given-names>A</given-names></name></person-group><source>Weirs</source><year>1999</year></element-citation></ref></ref-list></back></article>\n"
+},
+"man": {
+  "ascii_identifiers": ".SH Éclair déjà vu\nx\n",
+  "auto_identifiers": ".SH Lock keepers\nx\n.SH Lock keepers\n",
+  "gfm_auto_identifiers": ".SH 2. Hello, World_x.y -- Z\nx\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"dokuwiki": {
+  "ascii_identifiers": "====== Éclair déjà vu ======\n",
+  "auto_identifiers": "====== Lock keepers ======\n\n===== Lock keepers =====\n",
+  "gfm_auto_identifiers": "====== 2. Hello, World_x.y -- Z ======\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "raw_html": "A <html><b>x</b></html> and <HTML><p>y</p></HTML> <php>echo</php>.\n",
+  "smart": "\"Double\" and 'single' don't... a--b---c\n",
+  "tex_math_dollars": "Inline $x+1$ and $$y$$.\n"
+},
+"vimwiki": {
+  "ascii_identifiers": "= Éclair déjà vu =\n",
+  "auto_identifiers": "= Lock keepers =\n\n== Lock keepers ==\n",
+  "gfm_auto_identifiers": "= 2. Hello, World_x.y -- Z =\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"tikiwiki": {
+  "ascii_identifiers": "! Éclair déjà vu\n",
+  "auto_identifiers": "! Lock keepers\n\n!! Lock keepers\n",
+  "gfm_auto_identifiers": "! 2. Hello, World_x.y -- Z\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"asciidoc": {
+  "ascii_identifiers": "== Éclair déjà vu\n",
+  "auto_identifiers": "== Lock keepers\n\n== Lock keepers\n",
+  "gfm_auto_identifiers": "== 2. Hello, World_x.y -- Z\n",
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"djot": {
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n",
+  "sourcepos": "# Head\n\ntext\n"
+},
+"biblatex": {
+  "east_asian_line_breaks": "@book{k, title={水門は\n開いた}, author={Doe, Jane}, year={1999}}\n"
+},
+"bibtex": {
+  "east_asian_line_breaks": "@book{k, title={水門は\n開いた}, author={Doe, Jane}, year={1999}}\n"
+},
+"bits": {
+  "east_asian_line_breaks": "<book><book-body><book-part><body><p>水門は\n開いた。 and\nmore</p></body></book-part></book-body></book>\n"
+},
+"creole": {
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"csljson": {
+  "east_asian_line_breaks": "[{\"id\":\"k\",\"type\":\"book\",\"title\":\"水門は\\n開いた\"}]\n"
+},
+"csv": {
+  "east_asian_line_breaks": "a,b\n\"水門は\n開いた。\",x\n"
+},
+"tsv": {
+  "east_asian_line_breaks": "a\tb\n水門は 開いた。\tx\n"
+},
+"docbook": {
+  "east_asian_line_breaks": "<article><para>水門は\n開いた。 and\nmore</para></article>\n"
+},
+"endnotexml": {
+  "east_asian_line_breaks": "<xml><records><record><ref-type name=\"Book\">6</ref-type><titles><title>水門は\n開いた。</title></titles></record></records></xml>\n"
+},
+"fb2": {
+  "east_asian_line_breaks": "<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\"><body><section><p>水門は\n開いた。 and\nmore</p></section></body></FictionBook>\n"
+},
+"haddock": {
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"jira": {
+  "east_asian_line_breaks": "水門は\n開いた。 and\nmore\n"
+},
+"json": {
+  "east_asian_line_breaks": "{\"pandoc-api-version\": [1, 23, 1, 2], \"meta\": {}, \"blocks\": [{\"t\": \"Para\", \"c\": [{\"t\": \"Str\", \"c\": \"水門は\"}, {\"t\": \"SoftBreak\"}, {\"t\": \"Str\", \"c\": \"開いた。\"}]}]}"
+},
+"native": {
+  "east_asian_line_breaks": "[Para [Str \"\\27700\\38272\\12399\",SoftBreak,Str \"\\38283\\12356\\12383\"]]\n"
+},
+"mdoc": {
+  "east_asian_line_breaks": ".Dd May 1, 2026\n.Dt T 1\n.Os\n.Sh NAME\n水門は\n開いた。\n"
+},
+"pod": {
+  "east_asian_line_breaks": "=pod\n\n水門は\n開いた。 and\nmore\n\n=cut\n"
+},
+"ris": {
+  "east_asian_line_breaks": "TY  - BOOK\nTI  - 水門は開いた。\nER  - \n"
+},
+"rtf": {
+  "east_asian_line_breaks": "{\\rtf1\\ansi \\u27700?\\u38272?\\u12399?\n\\u38283?\\par}\n"
+},
+"t2t": {
+  "east_asian_line_breaks": "\n\n\n水門は\n開いた。 and\nmore\n"
+},
+"xml": {
+  "east_asian_line_breaks": "<?xml version='1.0' ?>\n<Pandoc api-version=\"1,23,1,2\"><meta /><blocks><Para>水門は<SoftBreak />開いた。</Para></blocks></Pandoc>\n"
+}
+}

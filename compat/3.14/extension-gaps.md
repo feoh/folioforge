@@ -9,7 +9,7 @@ with `manifest.json`. These are open differences, not permitted normalizations.
 
 | Extension | Reproduction | Reason |
 | --- | --- | --- |
-| `sourcepos` in the readers `commonmark`, `commonmark_x`, `gfm` and `djot` | `printf '# a\n' \| folioforge -f commonmark+sourcepos -t native` | The readers do not keep source ranges, so it stays an error. The writers of these formats accept it, as it changes nothing there. |
+| `sourcepos` in the readers `commonmark`, `commonmark_x`, `gfm` and `djot` | `printf '# a\n' \| folioforge -f commonmark+sourcepos -t native` | The readers do not keep source ranges, so it stays an error. The writers of these formats accept it, as it changes nothing there. The four reader override cases `ext-reader-*-sourcepos-override` keep these readers and their `json` routes `candidate_gap`. |
 
 ## Differences found by extension probes that also occur without extensions
 
@@ -40,3 +40,4 @@ Feed the input on standard input to both tools.
 | a `SoftBreak` then a `LineBreak` in a heading, `-f json -t vimdoc --toc -s --wrap=none` | two spaces in the list of contents | one space |
 | a highlighted code block (`{.haskell}`) that ends in several blank lines, `-t latex -s` | one more blank line at the end of the document | without it |
 | a code block that ends in several blank lines, `-t vimdoc` | one blank line fewer after it | one more |
+| `![x](missing.png)`, `-t ipynb` | exit status 99 (resource not found) | exit status 1 |
