@@ -859,5 +859,21 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-writer-sweep-f404cebe"
+    ],
+    "id": "markdown-writer-sweep-f404cebe",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f404cebe.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f404cebe.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown"
   }
 ]
