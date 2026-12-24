@@ -396,7 +396,11 @@ impl State<'_> {
             let Block::Plain(inlines) = block else {
                 return self.blocks(content);
             };
-            if inlines.is_empty() || !inlines.iter().all(|inline| matches!(inline, Inline::Image(..))) {
+            if inlines.is_empty()
+                || !inlines
+                    .iter()
+                    .all(|inline| matches!(inline, Inline::Image(..)))
+            {
                 return self.blocks(content);
             }
             images.extend(inlines);
@@ -416,9 +420,10 @@ impl State<'_> {
                 cr()
             ]);
         }
-        let has_short_prefix = caption.long.first().is_some_and(|block| {
-            matches!(block, Block::Plain(_) | Block::Para(_))
-        });
+        let has_short_prefix = caption
+            .long
+            .first()
+            .is_some_and(|block| matches!(block, Block::Plain(_) | Block::Para(_)));
         let long = if has_short_prefix {
             &caption.long[1..]
         } else {
@@ -469,7 +474,11 @@ impl State<'_> {
             whole.push(cat![
                 ".",
                 self.inlines(short).nowrap(),
-                if table.caption.long.len() > 1 { " +" } else { "" },
+                if table.caption.long.len() > 1 {
+                    " +"
+                } else {
+                    ""
+                },
                 cr()
             ]);
             for (index, block) in table.caption.long[1..].iter().enumerate() {
@@ -481,7 +490,11 @@ impl State<'_> {
                 }
             }
         } else if !table.caption.long.is_empty() {
-            whole.push(cat![".", self.blocks(&table.caption.long).nowrap().chomp(), cr()]);
+            whole.push(cat![
+                ".",
+                self.blocks(&table.caption.long).nowrap().chomp(),
+                cr()
+            ]);
         }
         self.table_level += 1;
         whole.push(table_attributes(table));
@@ -760,7 +773,7 @@ impl State<'_> {
     /// The target and attribute list shared by block and inline images.
     fn image(&mut self, attr: &Attr, alt: &[Inline], target: &Target) -> Doc {
         let label = if alt.is_empty() || stringify(alt).is_empty() {
-            text(&escape(&stem(&target.url), self.table_level > 0))
+            text(&escape(stem(&target.url), self.table_level > 0))
         } else {
             self.inlines(alt)
         };
