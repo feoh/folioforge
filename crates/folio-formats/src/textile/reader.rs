@@ -10,6 +10,7 @@ use super::html::{self, HtmlTag, TagKind, starts_with};
 use crate::common::entities::reference_end;
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tiki::identifiers::UniqueNames;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, QuoteType, Row, Table, TableBody, TableFoot, TableHead,
@@ -119,7 +120,7 @@ fn read_with(source: &str, extensions: TextileExtensions) -> Result<Document, Fo
         extensions,
         notes: Vec::new(),
         keys: HashMap::new(),
-        identifiers: HashSet::new(),
+        identifiers: UniqueNames::default(),
         identifier_log: Vec::new(),
         note_depth: 0,
         steps: chars.len().saturating_mul(16).saturating_add(200_000),
@@ -187,7 +188,7 @@ struct Shared {
     /// note's body registers first, as in Pandoc.
     notes: Vec<(String, String)>,
     keys: HashMap<String, String>,
-    identifiers: HashSet<String>,
+    identifiers: UniqueNames,
     /// Identifiers in insertion order so backtracking can undo registrations.
     identifier_log: Vec<String>,
     note_depth: usize,
@@ -1419,28 +1420,13 @@ impl<'a> Parser<'a> {
                 identifier if identifier.is_empty() => "section".to_owned(),
                 identifier => identifier,
             };
-            let mut identifier = base.clone();
-            if self.shared.identifiers.contains(&base) {
-                for number in 1..=60000 {
-                    let candidate = format!("{base}-{number}");
-                    if !self.shared.identifiers.contains(&candidate) {
-                        identifier = candidate;
-                        break;
-                    }
-                }
-            }
-            self.add_identifier(identifier.clone());
+            let identifier = self.shared.identifiers.unique(&base);
+            self.shared.identifier_log.push(identifier.clone());
             attr.identifier = identifier;
-        } else if !attr.identifier.is_empty() {
-            self.add_identifier(attr.identifier.clone());
+        } else if !attr.identifier.is_empty() && self.shared.identifiers.insert(&attr.identifier) {
+            self.shared.identifier_log.push(attr.identifier.clone());
         }
         attr
-    }
-
-    fn add_identifier(&mut self, identifier: String) {
-        if self.shared.identifiers.insert(identifier.clone()) {
-            self.shared.identifier_log.push(identifier);
-        }
     }
 
     // -- Attributes ---------------------------------------------------------
@@ -2473,6 +2459,12 @@ fn stringify(inlines: &[Inline], out: &mut String) {
 fn inline_identifier(inlines: &[Inline], extensions: TextileExtensions) -> String {
     let mut text = String::new();
     stringify(inlines, &mut text);
+    // GitHub spells emoji by their names, which also are ASCII.
+    let text = if extensions.gfm_auto_identifiers || extensions.ascii_identifiers {
+        crate::common::emoji::spell_aliases(&text)
+    } else {
+        text.into()
+    };
     let lower = text.to_lowercase();
     let identifier: String = if extensions.gfm_auto_identifiers {
         lower

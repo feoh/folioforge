@@ -898,6 +898,9 @@ impl Parser<'_> {
 
     fn tex_block(&mut self, out: &mut Vec<Block>) -> bool {
         let start = self.source.pos + scan::spaces(self.rest());
+        if self.source.is_unclosed_environment(start) {
+            return false;
+        }
         let Some(length) = tex::blocks(&self.source.text[start..]) else {
             return false;
         };

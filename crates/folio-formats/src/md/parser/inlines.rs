@@ -1571,7 +1571,7 @@ impl Parser<'_> {
             sequence::text(out, ch.encode_utf8(&mut buffer));
             return true;
         }
-        if self.ext.raw_tex {
+        if self.ext.raw_tex && !self.source.is_unclosed_environment(self.source.pos) {
             if let Some(length) = tex::macro_definition_length(rest) {
                 let raw = rest[..length].to_owned();
                 self.source.pos += length;

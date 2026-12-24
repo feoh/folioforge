@@ -141,6 +141,42 @@ fn spans_are_cut_to_a_grid_within_the_limit() {
 }
 
 #[test]
+fn writers_end_spans_with_the_table() {
+    let cell = r#"[["",[],[]],{"t":"AlignDefault"},2147483647,2147483647,[]]"#;
+    let row = format!(r#"[["",[],[]],[{cell}]]"#);
+    let source = format!(
+        r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{{"t":"Table","c":[["",[],[]],[null,[]],[[{{"t":"AlignDefault"}},{{"t":"ColWidthDefault"}}]],[["",[],[]],[]],[[["",[],[]],0,[],[{}]]],[["",[],[]],[]]]}}]}}"#,
+        vec![row; 400].join(",")
+    );
+    let registry = FormatRegistry::builtins();
+    let options = FormatOptions::default();
+    for format in ["ansi", "context"] {
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let document = registry
+            .reader("json")
+            .unwrap()
+            .read(source.as_bytes(), &options, &mut context)
+            .unwrap();
+        let mut output = folio_formats::registry::BufferedOutput::default();
+        let start = std::time::Instant::now();
+        registry
+            .writer(format)
+            .unwrap()
+            .write(&document, &options, &mut context, &mut output)
+            .unwrap();
+        // Far more than it needs; it took minutes to go through the spans.
+        assert!(start.elapsed().as_secs() < 20, "{format}");
+    }
+}
+
+#[test]
 fn rows_under_dashes_have_a_cell_for_each_column() {
     let simple = format!(
         "{}\n{}\n{}\n",

@@ -13,6 +13,7 @@ use super::table::{self, ParsedCell, ParsedTable};
 use crate::common::closing::LastMarks;
 use crate::creole::uri::is_registered_scheme;
 use crate::dokuwiki::uri::decode_reference;
+use crate::tiki::identifiers::UniqueNames;
 use crate::tiki::{IdentifierOptions, inline_list_to_identifier};
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
@@ -46,10 +47,7 @@ struct State {
     in_quotes: bool,
     next_link_number: u32,
     categories: Vec<Inline>,
-    used_identifiers: HashSet<String>,
-    /// For the text of a heading, a number from which on to look for one that
-    /// is free.
-    next_numbers: HashMap<String, usize>,
+    used_identifiers: UniqueNames,
     identifier_log: Vec<String>,
     behavior_switches: Vec<String>,
     nesting_budget: usize,
@@ -130,8 +128,7 @@ pub(super) fn parse(
         in_quotes: false,
         next_link_number: 1,
         categories: Vec::new(),
-        used_identifiers: HashSet::new(),
-        next_numbers: HashMap::new(),
+        used_identifiers: UniqueNames::default(),
         identifier_log: Vec::new(),
         behavior_switches: Vec::new(),
         nesting_budget: MAX_NESTING,
@@ -506,7 +503,6 @@ impl<'s> Parser<'s> {
         while self.state.identifier_log.len() > mark.identifiers {
             if let Some(identifier) = self.state.identifier_log.pop() {
                 self.state.used_identifiers.remove(&identifier);
-                self.state.next_numbers.clear();
             }
         }
     }
@@ -962,16 +958,7 @@ impl<'s> Parser<'s> {
         if base.is_empty() {
             base = "section".to_owned();
         }
-        let mut identifier = base.clone();
-        // Many headings can have the same text.
-        let numbers = &mut self.state.next_numbers;
-        let mut number = numbers.get(&base).copied().unwrap_or(1);
-        while self.state.used_identifiers.contains(&identifier) {
-            identifier = format!("{base}-{number}");
-            number += 1;
-        }
-        numbers.insert(base, number);
-        self.state.used_identifiers.insert(identifier.clone());
+        let identifier = self.state.used_identifiers.unique(&base);
         self.state.identifier_log.push(identifier.clone());
         if options.gfm {
             identifier

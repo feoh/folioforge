@@ -812,6 +812,10 @@ impl BlockParser {
 
     fn open_blocks(&mut self, index: usize, line: &[char], mut pos: usize) -> usize {
         loop {
+            // One line can open any number of blocks. The caller reports it.
+            if self.stack.len() > MAX_DEPTH {
+                return index + 1;
+            }
             pos = skip_spaces(line, pos);
             let marker = list_marker(line, pos).filter(|_| !is_thematic_break(line, pos));
             self.close_list_unless(marker.as_ref().map(|(marker, _)| marker));

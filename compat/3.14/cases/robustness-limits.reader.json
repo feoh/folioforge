@@ -26,5 +26,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "robustness-textile+ascii_identifiers-reader-emoji-in-headings-ascii",
+    "reader": "textile+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-ascii.textile",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-ascii.textile.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-emoji-in-headings-ascii"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-textile+gfm_auto_identifiers-reader-emoji-in-headings-gfm",
+    "reader": "textile+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-gfm.textile",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-gfm.textile.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-emoji-in-headings-gfm"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

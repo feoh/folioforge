@@ -15,3 +15,4 @@ limits without large inputs. The RST excerpt test reads `include-excerpt.txt`.
 The cases in `compat/3.14/cases/robustness-limits.reader.json` hold what a limit
 or an early end of a search once changed: a code span after a list item that a
 backtick runs into, and a Textile paragraph of dashes that was refused.
+The `emoji-in-headings` inputs show that Textile spells emoji in identifiers.

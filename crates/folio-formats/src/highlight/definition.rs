@@ -29,8 +29,11 @@ const REGEX_BACKTRACK_LIMIT: usize = 100_000;
 /// Memory for one pattern that is made while code is read.
 const DYNAMIC_REGEX_BYTES: usize = 1024 * 1024;
 const MAX_CACHED_REGEXES: usize = 256;
-/// What it costs in steps to make a pattern or to reach the limit above.
+/// What it costs in steps to reach the limit above.
 const REGEX_STEPS: usize = 100_000;
+/// Making a pattern takes from microseconds to a tenth of a second. The time
+/// counts this many times, so that at most a few seconds go into it.
+const COMPILE_WEIGHT: u32 = 4;
 /// How far a pattern looks is not known, so in longer lines the time it takes
 /// counts, at this rate for a step.
 const TIMED_LINE_BYTES: usize = 1024;
@@ -835,6 +838,11 @@ impl Tokenizer<'_> {
         self.steps.set(self.steps.get().saturating_add(steps));
     }
 
+    fn spend_time(&self, time: Duration) {
+        let steps = time.as_nanos() / STEP_TIME.as_nanos();
+        self.spend(usize::try_from(steps).unwrap_or(usize::MAX));
+    }
+
     fn dynamic_regex(
         &self,
         pattern: String,
@@ -846,8 +854,10 @@ impl Tokenizer<'_> {
         if let Some(regex) = regexes.get(&key) {
             return regex.clone();
         }
-        self.spend(REGEX_STEPS + key.2.len());
+        self.spend(key.2.len());
+        let start = Instant::now();
         let regex = compile(&key.2, ignore_case, minimal, Some(DYNAMIC_REGEX_BYTES)).map(Arc::new);
+        self.spend_time(start.elapsed().saturating_mul(COMPILE_WEIGHT));
         if regexes.len() >= MAX_CACHED_REGEXES {
             regexes.clear();
         }
@@ -859,8 +869,7 @@ impl Tokenizer<'_> {
         let start = (line.len() > TIMED_LINE_BYTES).then(Instant::now);
         let result = regex.captures_from_pos(line, position);
         if let Some(start) = start {
-            let steps = start.elapsed().as_nanos() / STEP_TIME.as_nanos();
-            self.spend(usize::try_from(steps).unwrap_or(usize::MAX));
+            self.spend_time(start.elapsed());
         }
         let captures = match result {
             Ok(captures) => captures?,

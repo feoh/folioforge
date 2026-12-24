@@ -439,7 +439,7 @@ impl Renderer<'_> {
 
     /// The last row is grouped to keep it with the rule below.
     fn row_group(&mut self, rows: &[Row], table: &Table) -> Doc {
-        let positions = cell_columns(rows);
+        let positions = cell_columns(rows, table.columns.len());
         let mut result = Doc::empty();
         for (index, (row, positions)) in rows.iter().zip(positions).enumerate() {
             let mut content = Doc::from("\\startxrow");
@@ -914,8 +914,9 @@ fn caption_inlines(caption: &Caption) -> Vec<Inline> {
     joined
 }
 
-/// Column at which each cell starts, given the spans above and before it.
-pub(crate) fn cell_columns(rows: &[Row]) -> Vec<Vec<usize>> {
+/// Column at which each cell starts, given the spans above and before it in a
+/// table of `count` columns. Spans end with the table, however large they are.
+pub(crate) fn cell_columns(rows: &[Row], count: usize) -> Vec<Vec<usize>> {
     let mut covered: std::collections::BTreeMap<usize, i64> = std::collections::BTreeMap::new();
     let mut result = Vec::new();
     for row in rows {
@@ -928,8 +929,8 @@ pub(crate) fn cell_columns(rows: &[Row]) -> Vec<Vec<usize>> {
             columns.push(column);
             let span = usize::try_from(cell.column_span)
                 .unwrap_or(1)
-                .clamp(1, 10_000);
-            if cell.row_span > 1 {
+                .clamp(1, count.saturating_sub(column).max(1));
+            if cell.row_span > 1 && column < count {
                 for column in column..column + span {
                     covered.insert(column, cell.row_span);
                 }

@@ -173,7 +173,8 @@ struct Source {
     last_end_tags: RefCell<HashMap<String, Option<usize>>>,
     /// For the length of a fence, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
-    /// The last place of each mark that ends a comment or declaration.
+    /// The last place of each mark that ends a comment, declaration or TeX
+    /// environment.
     last_marks: RefCell<HashMap<&'static str, Option<usize>>>,
     /// Where the last search for the end of a paragraph began, and that end.
     paragraph_end: Cell<Option<(usize, usize)>>,
@@ -280,16 +281,24 @@ impl Source {
         run
     }
 
+    /// Whether `mark` comes after `at`.
+    fn has_mark_after(&self, mark: &'static str, at: usize) -> bool {
+        let mut marks = self.last_marks.borrow_mut();
+        let last = marks.entry(mark).or_insert_with(|| self.text.rfind(mark));
+        last.is_some_and(|last| last >= at)
+    }
+
+    /// Whether a TeX environment begins at `at` and none ends after it.
+    fn is_unclosed_environment(&self, at: usize) -> bool {
+        self.text[at..].starts_with("\\begin{") && !self.has_mark_after("\\end", at)
+    }
+
     /// The HTML tag, comment or declaration at `at`.
     fn html_tag(&self, at: usize) -> Option<Tag> {
         let text = &self.text[at..];
         for (start, end) in [("<!--", "-->"), ("<?", ">"), ("<![CDATA[", "]]>")] {
-            if text.starts_with(start) {
-                let mut marks = self.last_marks.borrow_mut();
-                let last = marks.entry(end).or_insert_with(|| self.text.rfind(end));
-                if last.is_none_or(|last| last < at) {
-                    return None;
-                }
+            if text.starts_with(start) && !self.has_mark_after(end, at) {
+                return None;
             }
         }
         scan::html_tag(text)

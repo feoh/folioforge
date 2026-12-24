@@ -187,6 +187,27 @@ fn large_definitions_take_time_in_proportion() {
             true,
         ),
     ];
+    // Patterns from 3,000 different words are no reason to give up.
+    let words = definition("", "", "<RegExpr String=\"([a-z0-9]+);\" context=\"c\"/>").replace(
+        "</contexts>",
+        "<context name=\"c\" attribute=\"A\" lineEndContext=\"#pop\">\
+         <RegExpr dynamic=\"true\" String=\"%1=\"/></context></contexts>",
+    );
+    fs::write(home.join("x.xml"), words).unwrap();
+    let code = (0..3_000)
+        .map(|index| format!("w{index}; w{index}=1\n"))
+        .collect::<String>();
+    fs::write(home.join("code.md"), format!("~~~ x\n{code}~~~\n")).unwrap();
+    let output = isolated_command(&home)
+        .current_dir(&home)
+        .args(["code.md", "--syntax-definition=x.xml"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let line = "ab k1 k! ".repeat(1_000);
     let code = format!("~~~ x\n{}~~~\n", format!("{line}\n").repeat(4));
     fs::write(home.join("code.md"), code).unwrap();
