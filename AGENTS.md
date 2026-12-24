@@ -7,12 +7,14 @@ Follow these steps in order. They hold for every model and every subagent.
 1. Run `cargo run -q --locked --offline -p xtask -- next --task SLUG` in your worktree. It prints one open gap with its reproduction and its check, and it removes `known_gap` from every case that matches now (`CLOSED` lines). Work on that gap only, but fix its cause: other gaps often share it. Do not look for gaps by reading the ledger, the manifest or old comments.
 2. Reproduce it with the two printed commands. A gap that `sweep` pinned has a shrunk document; compare a few variants of it to find the rule that Pandoc follows.
 3. Fix the cause in the adapter, in general form. Never edit an expected output, a normalization or the comparator to make a case pass.
-4. Run step 1's command again. A `CLOSED` line for your gap means that it is fixed. Then run the old gap's check, which shows whether you broke another case of that format. Do not run the matrix or the workspace tests after each edit.
-5. Commit the fix together with the changed case files, then go on with the gap that step 1 printed. After about five gaps, or when none is left, run `cargo run -q --locked --offline -p xtask -- gate`, merge into the release line and push.
+4. Run step 1's command again. A `CLOSED` line for your gap means that it is fixed. Then try 3 to 6 variants of the document (empty or missing parts, one or several, nested, sibling formats that share the code), because a fix that fits only the shrunk document is usually wrong. Last, run `cargo run -q --locked --offline -p xtask -- sweep --check --writers NAME` for each format that you changed (`--readers NAME` for a reader). It takes seconds and names every document that matched Pandoc before and does not now. Fix each `REGRESSION` before you commit. Do not run the matrix or the workspace tests after each edit.
+5. Commit the fix together with the changed case files, then go on with the gap that step 1 printed. A passing check or gate is never the end of the task: go on while `next` prints `NOT FINISHED`. After about 20 gaps, and when none is left, run `cargo run -q --locked --offline -p xtask -- gate`, merge into the release line and push.
 
 Limits that stop a loop:
 
 - **Two failed attempts at one gap:** write what you learned in its `known_gap` text, commit that, and rerun `next` with `--skip GAP`.
+- **A question about one gap:** do not stop to ask. Treat it as a failed attempt, record it, skip it and go on.
+- **Comparing output:** use `cmp` or `od -c` on files. `$(...)` drops line ends.
 - **A failed `edit`:** read the lines again before the next try. Never send the same `oldText` twice.
 - **A command that failed:** change something before you run it again.
 - **A new difference you will not fix now:** add a case with `known_gap`. If following Pandoc would make a broken file (invalid XML, a dangling reference), add its shape and reason to `compat/3.14/sweep-deliberate.json` instead. A note in a `.md` file or a task comment does not count as recorded.
