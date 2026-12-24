@@ -260,7 +260,7 @@ struct Parser<'a> {
     quotes: usize,
     /// Closing delimiters already known to be missing from a position on,
     /// so that repeated unclosed math does not rescan the field.
-    missing_close: Vec<(&'static str, usize)>,
+    missing_close: Vec<(String, usize)>,
     /// Set when the field cannot be parsed; parsing stops at once.
     failed: bool,
 }
@@ -483,12 +483,12 @@ impl Parser<'_> {
     }
 
     /// Raw text up to `close`, which is consumed; `None` leaves the position.
-    fn raw_until(&mut self, close: &'static str) -> Option<String> {
+    fn raw_until(&mut self, close: &str) -> Option<String> {
         let start = self.pos;
         if self
             .missing_close
             .iter()
-            .any(|&(missing, from)| missing == close && start >= from)
+            .any(|(missing, from)| missing == close && start >= *from)
         {
             return None;
         }
@@ -509,7 +509,7 @@ impl Parser<'_> {
             }
         }
         self.pos = start;
-        self.missing_close.push((close, start));
+        self.missing_close.push((close.to_owned(), start));
         None
     }
 
@@ -793,18 +793,17 @@ impl Parser<'_> {
         match name.as_str() {
             "begin" if self.peek() == Some('{') => {
                 let environment = self.braced_text();
-                if environment != "equation" {
+                let math = crate::latex::reader::is_math_environment(&environment)
+                    .then(|| self.raw_until(&format!("\\end{{{environment}}}")))
+                    .flatten()
+                    .and_then(|contents| {
+                        crate::latex::reader::math_environment(&environment, &contents)
+                    });
+                if let Some(math) = math {
+                    out.push(math);
+                } else {
                     out.trim_trailing_space();
                     out.separate_next();
-                }
-                if environment == "equation" {
-                    if let Some(contents) = self.raw_until("\\end{equation}") {
-                        if let Some(math) =
-                            crate::latex::reader::math_environment(&environment, &contents)
-                        {
-                            out.push(math);
-                        }
-                    }
                 }
             }
             "end" if self.peek() == Some('{') => {
@@ -1324,6 +1323,13 @@ mod tests {
             [Inline::Math(
                 MathType::DisplayMath,
                 "\\begin{equation}\nx^2 + y\n\\end{equation}".into()
+            )]
+        );
+        assert_eq!(
+            read(r"\begin{align*}x\end{align*}"),
+            [Inline::Math(
+                MathType::DisplayMath,
+                "\\begin{align*}\nx\n\\end{align*}".into()
             )]
         );
         assert_eq!(

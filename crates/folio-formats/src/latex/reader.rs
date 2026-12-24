@@ -44,6 +44,10 @@ pub(crate) fn is_quantity(name: &str) -> bool {
     units::is_quantity(name)
 }
 
+pub(crate) fn is_math_environment(name: &str) -> bool {
+    math::is_math_environment(name)
+}
+
 pub(crate) fn math_environment(name: &str, contents: &str) -> Option<folio_core::model::Inline> {
     let source = format!("\\begin{{{name}}}{contents}\\end{{{name}}}");
     let mut parser = Parser::new(source, Extensions::default(), Box::new(|_, _| None));

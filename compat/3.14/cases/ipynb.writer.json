@@ -121,7 +121,6 @@
     "id": "ipynb-writer-sweep-f17a6c52",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-f17a6c52.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-f17a6c52.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -137,7 +136,6 @@
     "id": "ipynb-writer-sweep-6276b6a6",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6276b6a6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6276b6a6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -153,7 +151,6 @@
     "id": "ipynb-writer-sweep-7f84244c",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-7f84244c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-7f84244c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -169,7 +166,6 @@
     "id": "ipynb-writer-sweep-367fd897",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-367fd897.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-367fd897.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -185,7 +181,6 @@
     "id": "ipynb-writer-sweep-738fccff",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-738fccff.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-738fccff.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -201,7 +196,6 @@
     "id": "ipynb-writer-sweep-2e3c53cf",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-2e3c53cf.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-2e3c53cf.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -217,7 +211,6 @@
     "id": "ipynb-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },

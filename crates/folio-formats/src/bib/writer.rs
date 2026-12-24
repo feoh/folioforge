@@ -289,8 +289,9 @@ impl Entry<'_> {
 
     fn is_english(&self) -> bool {
         let item_language = self.text("language");
-        self.language
-            .or(item_language.as_deref())
+        item_language
+            .as_deref()
+            .or(self.language)
             .is_none_or(|language| {
                 let primary = language.split(['-', '_']).next().unwrap_or_default();
                 primary.is_empty() || primary.eq_ignore_ascii_case("en")
@@ -333,16 +334,20 @@ impl Entry<'_> {
             .iter()
             .map(|name| self.name(name))
             .collect::<Result<Vec<_>, _>>()?;
-        let trailing_empty = rendered.len() > 1
-            && rendered
-                .last()
-                .is_some_and(|name| name.render(None).trim().is_empty());
+        // The space that an empty name leaves at an end is dropped.
+        let is_empty = |name: &Doc| name.render(None).trim().is_empty();
+        let leading_empty = rendered.len() > 1 && rendered.first().is_some_and(is_empty);
+        let trailing_empty = rendered.len() > 1 && rendered.last().is_some_and(is_empty);
         let mut parts = Vec::new();
         for (index, name) in rendered.into_iter().enumerate() {
             if index > 0 {
                 parts.push(Doc::space().then("and").then(Doc::space()));
             }
             parts.push(name);
+        }
+        if leading_empty {
+            parts.drain(..2);
+            parts.insert(0, Doc::from("and").then(Doc::space()));
         }
         if trailing_empty {
             parts.pop();

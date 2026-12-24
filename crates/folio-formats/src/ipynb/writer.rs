@@ -130,11 +130,6 @@ impl CellWriter<'_> {
             Ok::<_, FormatError>(())
         })?;
         let source = crate::md::writer::fragment("ipynb", &blocks, self.options, self.context)?;
-        let leading_code_newlines = match blocks.first() {
-            Some(Block::CodeBlock(_, code)) => code.chars().take_while(|ch| *ch == '\n').count(),
-            _ => 0,
-        };
-        let source = format!("{}{source}", "\n".repeat(leading_code_newlines));
         let mut cell = object([
             ("cell_type", "markdown".into()),
             ("source", lines(source.trim_end())),
