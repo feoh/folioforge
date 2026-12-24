@@ -787,7 +787,7 @@ impl Renderer<'_> {
                 }
                 out.push(blankline());
             } else {
-                out.push(cat![label, "  ", Node::NewLine]);
+                out.push(cat![label.chomp(), "  ", Node::NewLine]);
                 for (index, definition) in definitions.iter().enumerate() {
                     if definition.is_empty()
                         && definitions[index + 1..]
