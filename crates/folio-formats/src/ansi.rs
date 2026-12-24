@@ -508,8 +508,22 @@ impl Renderer<'_> {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
             Block::LineBlock(lines) => {
-                let lines: Vec<Doc> = lines.iter().map(|line| self.inlines(line)).collect();
-                join(lines, &Doc::text("\n"))
+                let mut rendered: Vec<(Doc, bool)> = lines
+                    .iter()
+                    .map(|line| {
+                        let empty_string = matches!(line.as_slice(), [Inline::Str(text)] if text.is_empty());
+                        (self.inlines(line), empty_string)
+                    })
+                    .collect();
+                while rendered.first().is_some_and(|(line, _)| line.is_empty()) {
+                    rendered.remove(0);
+                }
+                while rendered.last().is_some_and(|(line, empty_string)| {
+                    line.is_empty() && *empty_string
+                }) {
+                    rendered.pop();
+                }
+                join(rendered.into_iter().map(|(line, _)| line), &Doc::text("\n"))
             }
             Block::Header(level, attr, title) => self.heading(*level, attr, title),
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
