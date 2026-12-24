@@ -359,13 +359,13 @@ fn splits(content: &[Inline]) -> bool {
 }
 
 /// Text as Pandoc lays it out inside an element: every line but the first is
-/// indented, unless it is empty.
+/// indented, unless it is empty. Markup follows the last one, so that is not.
 fn indent_lines(text: &str) -> String {
-    let mut lines = text.split('\n');
-    let mut output = lines.next().unwrap_or_default().to_owned();
-    for line in lines {
+    let lines = text.split('\n').collect::<Vec<_>>();
+    let mut output = lines[0].to_owned();
+    for (index, line) in lines.iter().enumerate().skip(1) {
         output.push('\n');
-        if !line.is_empty() {
+        if !line.is_empty() || index + 1 == lines.len() {
             output.push_str("    ");
             output.push_str(line);
         }
