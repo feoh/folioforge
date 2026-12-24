@@ -5,6 +5,7 @@
 //! runs programs, or evaluates arbitrary troff requests: everything else
 //! becomes a [`Token::Control`] for the man macro parser to interpret or skip.
 use super::{compose, glyphs, tbl};
+use crate::repetition::{Weigh, may_copy, weigh_text};
 use folio_core::model::Alignment;
 use std::collections::HashMap;
 
@@ -316,10 +317,16 @@ impl Lexer {
             "so" => {}
             _ => match self.definitions.get(&name) {
                 Some(body) => {
-                    let expanded = expand_macro(body, &args);
-                    let size = expanded.iter().map(token_size).sum();
-                    self.spend(size)?;
-                    out.extend(expanded);
+                    let remaining = check_macro(body, &args, self.budget).ok_or_else(|| {
+                        self.error_at(request_pos, "macro expansion limit exceeded")
+                    })?;
+                    out.extend(body.iter().map(|token| match token {
+                        Token::Text(parts) => {
+                            Token::Text(expanded_parts(parts, &args).cloned().collect())
+                        }
+                        other => other.clone(),
+                    }));
+                    self.budget = remaining;
                 }
                 None => out.push(Token::Control { name, args }),
             },
@@ -705,7 +712,7 @@ impl Lexer {
             // A group opener is only valid right after a condition.
             '{' => Err(unexpected(self)),
             '%' | '&' | ')' | ',' | '/' | ':' | 'a' | 'c' | '\n' | '}' => Ok(Vec::new()),
-            '*' => self.string_reference().ok_or_else(|| unexpected(self)),
+            '*' => self.string_reference(escape_pos, '*'),
             '-' => text("-"),
             '.' => text("."),
             '0' => text("\u{2007}"),
@@ -763,7 +770,7 @@ impl Lexer {
             '^' => text("\u{200A}"),
             '_' => text("_"),
             '`' => text("`"),
-            'f' => self.font_escape().ok_or_else(|| unexpected(self)),
+            'f' => self.font_escape(escape_pos),
             't' => text("\t"),
             '|' => text("\u{2006}"),
             '~' => text("\u{00A0}"),
@@ -841,7 +848,7 @@ impl Lexer {
         }
     }
 
-    fn string_reference(&mut self) -> Option<Vec<Part>> {
+    fn string_name(&mut self) -> Option<String> {
         let name = match self.peek()? {
             '(' => {
                 let name: String = self.chars.get(self.pos + 1..self.pos + 3)?.iter().collect();
@@ -863,13 +870,23 @@ impl Lexer {
                 character.to_string()
             }
         };
-        Some(match self.definitions.get(&name).map(Vec::as_slice) {
-            Some([Token::Text(parts)]) => parts.clone(),
-            _ => Vec::new(),
-        })
+        Some(name)
     }
 
-    fn font_escape(&mut self) -> Option<Vec<Part>> {
+    fn string_reference(&mut self, pos: usize, escape: char) -> Result<Vec<Part>, LexError> {
+        let name = self
+            .string_name()
+            .ok_or_else(|| self.error_at(pos, format!("unexpected {escape:?}")))?;
+        match self.definitions.get(&name).map(Vec::as_slice) {
+            Some([Token::Text(parts)]) if may_copy(0) && may_copy(parts.weigh()) => {
+                Ok(parts.clone())
+            }
+            Some([Token::Text(_)]) => Err(self.error_at(pos, "string expansion limit exceeded")),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    fn font_escape(&mut self, pos: usize) -> Result<Vec<Part>, LexError> {
         // A string interpolated as (or inside) the font name is expanded in
         // place first: `\f\*[S]`, `\f(\*(S`, `\f[\*(S]`.
         let offset = usize::from(matches!(self.peek(), Some('(' | '[')));
@@ -879,7 +896,9 @@ impl Lexer {
             let opener = self.pos;
             let start = self.pos + offset;
             self.pos = start + 2;
-            let replacement: Vec<char> = parts_text(&self.string_reference()?).chars().collect();
+            let replacement: Vec<char> = parts_text(&self.string_reference(pos, 'f')?)
+                .chars()
+                .collect();
             self.chars.splice(start..self.pos, replacement);
             self.pos = opener;
         }
@@ -888,7 +907,8 @@ impl Lexer {
             None => {
                 let character = self
                     .peek()
-                    .filter(|character| character.is_alphanumeric())?;
+                    .filter(|character| character.is_alphanumeric())
+                    .ok_or_else(|| self.error_at(pos, "unexpected 'f'"))?;
                 self.pos += 1;
                 character.to_string()
             }
@@ -909,7 +929,7 @@ impl Lexer {
         };
         self.prev_font = self.font;
         self.font = font;
-        Some(vec![Part::Font(font)])
+        Ok(vec![Part::Font(font)])
     }
 }
 
@@ -930,27 +950,69 @@ fn token_size(token: &Token) -> usize {
     }
 }
 
-/// Substitute invocation arguments into a macro body's text lines; control
-/// lines keep their stored arguments, matching the reference reader.
-fn expand_macro(body: &[Token], args: &[Arg]) -> Vec<Token> {
-    body.iter()
-        .map(|token| match token {
-            Token::Text(parts) => Token::Text(
-                parts
-                    .iter()
-                    .flat_map(|part| match part {
-                        Part::MacroArg(index) => index
-                            .checked_sub(1)
-                            .and_then(|index| args.get(index))
-                            .cloned()
-                            .unwrap_or_default(),
-                        other => vec![other.clone()],
-                    })
-                    .collect(),
-            ),
-            other => other.clone(),
-        })
-        .collect()
+impl Weigh for Part {
+    fn weigh(&self) -> usize {
+        size_of::<Self>()
+            + match self {
+                Self::Str(text) => weigh_text(text),
+                Self::Font(_) | Self::MacroArg(_) => 0,
+            }
+    }
+}
+
+impl Weigh for Token {
+    fn weigh(&self) -> usize {
+        size_of::<Self>()
+            + match self {
+                Self::Empty => 0,
+                Self::Text(parts) => parts.weigh(),
+                Self::Control { name, args } => name.len() + args.weigh(),
+                Self::Table(table) => {
+                    size_of_val(table.alignments.as_slice())
+                        + table
+                            .rows
+                            .iter()
+                            .map(|row| size_of_val(row) + row.cells.weigh())
+                            .sum::<usize>()
+                }
+            }
+    }
+}
+
+/// Control lines keep their stored arguments; only text lines substitute the
+/// arguments from the invocation. Both passes see the same borrowed parts.
+fn expanded_parts<'a>(parts: &'a [Part], args: &'a [Arg]) -> impl Iterator<Item = &'a Part> {
+    parts.iter().flat_map(|part| match part {
+        Part::MacroArg(index) => index
+            .checked_sub(1)
+            .and_then(|index| args.get(index))
+            .map_or::<&[Part], _>(&[], Vec::as_slice),
+        other => std::slice::from_ref(other),
+    })
+}
+
+fn check_macro(body: &[Token], args: &[Arg], mut remaining: usize) -> Option<usize> {
+    for token in body {
+        if let Token::Text(parts) = token {
+            let mut count = 0;
+            if !may_copy(size_of::<Token>()) {
+                return None;
+            }
+            for part in expanded_parts(parts, args) {
+                count += 1;
+                if count > remaining || !may_copy(part.weigh()) {
+                    return None;
+                }
+            }
+            remaining = remaining.checked_sub(count.max(1))?;
+        } else {
+            remaining = remaining.checked_sub(token_size(token))?;
+            if !may_copy(0) || !may_copy(token.weigh()) {
+                return None;
+            }
+        }
+    }
+    Some(remaining)
 }
 
 fn resolve_glyph(name: &str) -> String {

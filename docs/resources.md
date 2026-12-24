@@ -43,6 +43,8 @@ Elements, attributes and words of DOCX, ODT and PPTX parts all count while the p
 
 Pandoc fills every row of a table up to the widest one. Readers ask `table_fill` before they do so, and `validate_document` checks rows times columns of every table before any writer runs.
 
+In supported expansion paths, readers estimate the memory used to copy definitions such as notes, link targets, substitutions, attributes, roff strings and macros, and to parse repeated includes. The allowance is 256 MiB plus 16 bytes for each byte of input, reset for every call through a registered reader. With `--file-scope`, each input parsed separately has its own allowance. The first inclusion of a file does not spend this allowance; the file still counts toward the applicable source-read limits. Exhaustion is an error, with reader-specific context when available. YAML alias expansion (including Markdown and CommonMark metadata) is not covered: the YAML library's public API does not expose parser events before alias expansion. CLI defaults and separate metadata-file loading also occur outside the reader allowance.
+
 A package may inflate to 64 MiB whatever its compression ratio, because deflate shrinks repetitive but ordinary XML up to a thousandfold. Beyond that it may inflate to 200 times the size of the archive, and never to more than the size of the archive plus 128 MiB. The limit is on everything read, not on each member.
 
 A few readers have lower byte limits of their own: AsciiDoc and Typst 1 MiB, LaTeX and Org 8 MiB.

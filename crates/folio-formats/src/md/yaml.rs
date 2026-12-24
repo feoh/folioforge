@@ -150,3 +150,22 @@ pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Value, mapping};
+    use crate::repetition::CopyBudget;
+
+    #[test]
+    fn flow_sibling_aliases_and_literal_alias_like_text_are_accepted() {
+        let source = "ports: [&port quay, *port, *port]\nlabel: '*port &port' # *port &other\n";
+        let budget = CopyBudget::new(0);
+        let mapped = budget.clone().within(|| mapping(source)).unwrap().unwrap();
+        assert!(!budget.is_exceeded());
+        assert_eq!(
+            mapped["ports"],
+            Value::Sequence(vec![Value::Text("quay".into()); 3])
+        );
+        assert_eq!(mapped["label"], Value::Text("*port &port".into()));
+    }
+}

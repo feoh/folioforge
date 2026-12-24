@@ -12,6 +12,7 @@ use super::scan::{
     is_punctuation, is_unicode_whitespace, normalize_label, parse_link_destination,
     parse_link_label, parse_link_title,
 };
+use crate::repetition;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -380,8 +381,9 @@ impl InlineParser<'_, '_> {
         if self.ctx.ext.footnotes
             && let Some((label, length)) = footnote_label(self.rest())
             && let Some(blocks) = self.ctx.footnotes.get(&normalize_label(label))
+            && let Some(blocks) = repetition::copy(blocks)
         {
-            self.pieces.push(Piece::Node(Inline::Note(blocks.clone())));
+            self.pieces.push(Piece::Node(Inline::Note(blocks)));
             self.pos += length;
             return;
         }
@@ -493,15 +495,15 @@ impl InlineParser<'_, '_> {
         let (attr, end) = if self.ctx.ext.attributes
             && let Some((mut attr, length)) = parse_attributes(&self.src[end..])
         {
-            append_attributes(&mut attr, definition.attr.clone());
+            append_attributes(&mut attr, repetition::copy(&definition.attr)?);
             (attr, end + length)
         } else {
-            (definition.attr.clone(), end)
+            (repetition::copy(&definition.attr)?, end)
         };
         Some((
             Target {
-                url: definition.url.clone(),
-                title: definition.title.clone(),
+                url: repetition::copy(&definition.url)?,
+                title: repetition::copy(&definition.title)?,
             },
             attr,
             end,

@@ -13,6 +13,7 @@ use super::ast::{
 use super::attr::{self, Attr};
 use super::blocks::Parsed;
 use crate::common::emoji::EMOJI;
+use crate::repetition::{Weigh, may_copy, weigh_text};
 use folio_core::model::{self as pandoc, Attr as PandocAttr};
 use std::collections::HashSet;
 
@@ -236,21 +237,21 @@ impl<'a> Converter<'a> {
             InlineKind::NonBreakingSpace => vec![pandoc::Inline::Str("\u{a0}".to_owned())],
             InlineKind::Nested(container, children) => {
                 let children = self.inlines(children);
-                let classed = |class: &str| {
+                let classed = |class: &str, children| {
                     pandoc::Inline::Span(
                         PandocAttr {
                             classes: vec![class.to_owned()],
                             ..PandocAttr::empty()
                         },
-                        children.clone(),
+                        children,
                     )
                 };
                 vec![match container {
                     Container::Emph => pandoc::Inline::Emph(children),
                     Container::Strong => pandoc::Inline::Strong(children),
-                    Container::Highlight => classed("mark"),
-                    Container::Insert => classed("inserted"),
-                    Container::Delete => classed("deleted"),
+                    Container::Highlight => classed("mark", children),
+                    Container::Insert => classed("inserted", children),
+                    Container::Delete => classed("deleted", children),
                     Container::Superscript => pandoc::Inline::Superscript(children),
                     Container::Subscript => pandoc::Inline::Subscript(children),
                     Container::Span => pandoc::Inline::Span(PandocAttr::empty(), children),
@@ -342,7 +343,13 @@ impl<'a> Converter<'a> {
                 },
             )],
             InlineKind::FootnoteReference(label) => match self.parsed.footnotes.get(label) {
-                Some(blocks) if !self.active_notes.contains(label) => {
+                Some(blocks)
+                    if !self.active_notes.contains(label)
+                        && may_copy(0)
+                        && may_copy(
+                            size_of::<pandoc::Inline>() + label.weigh() + blocks.weigh(),
+                        ) =>
+                {
                     self.active_notes.insert(label.clone());
                     let blocks = self.blocks(blocks);
                     self.active_notes.remove(label);
@@ -356,12 +363,91 @@ impl<'a> Converter<'a> {
 
     fn lookup(&self, label: &str) -> Option<(String, Attr)> {
         if let Some((url, attr)) = self.parsed.references.get(label) {
-            return Some((url.clone(), attr.clone()));
+            return (may_copy(0) && may_copy(url.weigh() + 2 * attr.weigh()))
+                .then(|| (url.clone(), attr.clone()));
         }
         self.parsed
             .auto_references
             .get(label)
+            .filter(|url| may_copy(url.len()))
             .map(|url| (url.clone(), Attr::default()))
+    }
+}
+
+// Weigh only this note's own tree before conversion. References to other
+// notes and to link definitions are charged when the converter follows them.
+impl Weigh for Block {
+    fn weigh(&self) -> usize {
+        2 * size_of::<pandoc::Block>()
+            + self.attr.weigh()
+            + match &self.kind {
+                BlockKind::Para(inlines) | BlockKind::Heading(_, inlines) => inlines.weigh(),
+                BlockKind::Section(blocks)
+                | BlockKind::BlockQuote(blocks)
+                | BlockKind::Div(blocks) => blocks.weigh(),
+                BlockKind::CodeBlock { language, text } => language.weigh() + text.len(),
+                BlockKind::RawBlock { format, text } => format.len() + text.len(),
+                BlockKind::List { kind, items, .. } => {
+                    let task_markers = match kind {
+                        ListKind::Task(checked) => {
+                            checked.len()
+                                * (size_of::<pandoc::Block>() + 2 * size_of::<pandoc::Inline>() + 3)
+                        }
+                        _ => 0,
+                    };
+                    items.weigh() + task_markers
+                }
+                BlockKind::ThematicBreak => 0,
+                BlockKind::Table { caption, rows } => {
+                    size_of::<pandoc::Table>()
+                        + caption.weigh()
+                        + rows
+                            .first()
+                            .map_or(0, |row| row.len() * size_of::<pandoc::ColumnSpec>())
+                        + rows
+                            .iter()
+                            .map(|row| {
+                                size_of::<pandoc::Row>()
+                                    + row
+                                        .iter()
+                                        .map(|cell| {
+                                            size_of::<pandoc::Cell>()
+                                                + size_of::<pandoc::Block>()
+                                                + cell.inlines.weigh()
+                                        })
+                                        .sum::<usize>()
+                            })
+                            .sum::<usize>()
+                }
+            }
+    }
+}
+
+impl Weigh for Inline {
+    fn weigh(&self) -> usize {
+        2 * size_of::<pandoc::Inline>()
+            + 2 * self.attr.weigh()
+            + match &self.kind {
+                InlineKind::Str(text) => weigh_text(text),
+                InlineKind::Nested(_, children) => children.weigh(),
+                InlineKind::Verbatim(text) | InlineKind::Math { text, .. } => text.len(),
+                InlineKind::RawInline { format, text } => format.len() + text.len(),
+                InlineKind::Link(children, target) | InlineKind::Image(children, target) => {
+                    children.weigh()
+                        + match target {
+                            Target::Direct(url) => url.len(),
+                            Target::Reference(_) => 0,
+                        }
+                }
+                InlineKind::Symbol(name) => name.weigh(),
+                InlineKind::UrlLink(text) | InlineKind::EmailLink(text) => {
+                    2 * text.len() + "mailto:".len()
+                }
+                InlineKind::SoftBreak
+                | InlineKind::HardBreak
+                | InlineKind::NonBreakingSpace
+                | InlineKind::FootnoteReference(_) => 0,
+            }
     }
 }
 

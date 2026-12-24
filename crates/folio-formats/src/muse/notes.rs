@@ -5,20 +5,21 @@
 //! content is resolved with its own marker removed, so a note that refers to
 //! itself (directly or through other notes) keeps the inner marker as text.
 use super::builder::{is_barrier, note_ref_marker};
+use crate::repetition;
 use folio_core::model::{Block, Caption, Inline, MetaValue, Row, Table};
 use std::collections::HashMap;
 
-/// Resolution stops with an error after producing this many nodes; mutually
-/// referencing notes otherwise grow exponentially, as in the reference.
+/// Bound resolution even when Muse is called without the registry's byte budget.
 const MAX_RESOLVED_NODES: usize = 20_000_000;
 
+/// The notes are used so often that their copies are too large.
 #[derive(Debug)]
 pub(super) struct TooLarge;
 
 pub(super) struct Notes {
     definitions: HashMap<String, Vec<Block>>,
     removed: Vec<String>,
-    budget: usize,
+    remaining_nodes: usize,
 }
 
 impl Notes {
@@ -28,12 +29,12 @@ impl Notes {
         Self {
             definitions: definitions.into_iter().collect(),
             removed: Vec::new(),
-            budget: MAX_RESOLVED_NODES,
+            remaining_nodes: MAX_RESOLVED_NODES,
         }
     }
 
     fn spend(&mut self, nodes: usize) -> Result<(), TooLarge> {
-        self.budget = self.budget.checked_sub(nodes).ok_or(TooLarge)?;
+        self.remaining_nodes = self.remaining_nodes.checked_sub(nodes).ok_or(TooLarge)?;
         Ok(())
     }
 
@@ -177,9 +178,10 @@ impl Notes {
         if self.removed.iter().any(|removed| removed == marker) {
             return Ok(None);
         }
-        let Some(content) = self.definitions.get(marker).cloned() else {
+        let Some(content) = self.definitions.get(marker) else {
             return Ok(None);
         };
+        let content = repetition::copy(content).ok_or(TooLarge)?;
         self.removed.push(marker.to_owned());
         let resolved = self.blocks(content);
         self.removed.pop();
@@ -217,6 +219,19 @@ mod tests {
 
     fn s(text: &str) -> Inline {
         Inline::Str(text.into())
+    }
+
+    #[test]
+    fn direct_note_resolution_keeps_its_local_node_limit() {
+        assert!(repetition::CopyBudget::current().is_none());
+        let mut notes = Notes::new(vec![(
+            "[1]".into(),
+            vec![Block::Para(vec![s("West quay.")])],
+        )]);
+        notes.remaining_nodes = 4;
+        let use_note = || vec![note_ref("[1]".into())];
+        assert!(notes.inlines(use_note()).is_ok());
+        assert!(notes.inlines(use_note()).is_err());
     }
 
     #[test]
