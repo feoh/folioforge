@@ -194,7 +194,16 @@ impl Parser<'_, '_> {
             indices.push(indices.last()? + width);
         }
         let mut parts: Vec<Vec<SimpleRow>> = vec![Vec::new()];
-        while !self.at_eof() && !self.blank_line_at(self.pos) {
+        while !self.at_eof() {
+            if self.blank_line_at(self.pos) {
+                let blank_start = self.pos;
+                self.blank_lines();
+                if !self.has_simple_table_closer(ruler) {
+                    self.pos = blank_start;
+                    break;
+                }
+                continue;
+            }
             let line = self.any_line().unwrap_or_default();
             let line = line.trim_end();
             if line == ruler {
@@ -288,6 +297,25 @@ impl Parser<'_, '_> {
             })
             .collect();
         Some(make_table(columns, rows, body_rows))
+    }
+
+    /// Blank lines may separate rows in a simple table. Keep them inside only
+    /// when the matching closing ruler is still ahead; otherwise leave them
+    /// for the surrounding block parser.
+    fn has_simple_table_closer(&self, ruler: &str) -> bool {
+        let mut start = self.pos;
+        while start < self.c.len() {
+            let end = self.c[start..]
+                .iter()
+                .position(|&ch| ch == '\n')
+                .map_or(self.c.len(), |offset| start + offset);
+            let line: String = self.c[start..end].iter().collect();
+            if line.trim_end() == ruler {
+                return true;
+            }
+            start = end.saturating_add(1);
+        }
+        false
     }
 }
 

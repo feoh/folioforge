@@ -36,3 +36,12 @@ Grid tables
 |      +------+------+
 |      | wide        |
 +------+-------------+
+
+Blank rows between simple table rows
+=====================================
+
+=====  =====
+left   right
+
+lower  pair
+=====  =====
