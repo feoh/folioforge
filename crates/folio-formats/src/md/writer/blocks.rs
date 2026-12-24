@@ -788,8 +788,20 @@ impl Renderer<'_> {
                 out.push(blankline());
             } else {
                 out.push(cat![label, "  ", Node::NewLine]);
-                for definition in definitions {
-                    out.push(self.blocks(definition)?);
+                for (index, definition) in definitions.iter().enumerate() {
+                    if definition.is_empty()
+                        && definitions
+                            .get(index + 1)
+                            .is_some_and(|next| matches!(next.first(), Some(Block::CodeBlock(..))))
+                    {
+                        continue;
+                    }
+                    let contents = self.blocks(definition)?;
+                    out.push(if matches!(definition.first(), Some(Block::CodeBlock(..))) {
+                        contents.nestle()
+                    } else {
+                        contents
+                    });
                     out.push(blankline());
                 }
             }
