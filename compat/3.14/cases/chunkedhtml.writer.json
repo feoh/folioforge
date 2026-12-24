@@ -221,7 +221,6 @@
     "id": "chunkedhtml-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -237,7 +236,7 @@
     "id": "chunkedhtml-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Pandoc emits data-a b=\"1\" for an attribute name containing a space, which is invalid HTML. The shared HTML renderer intentionally omits this invalid attribute instead of copying Pandoc's broken output.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
