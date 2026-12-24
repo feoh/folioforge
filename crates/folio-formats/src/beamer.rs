@@ -173,7 +173,7 @@ impl Engine<'_> {
                         };
                         result = result.above_blank(wrapper_target.above(rendered));
                     } else {
-                        let rendered = self.blocks(children);
+                        let rendered = self.block(boundary);
                         result = result.above_blank(rendered);
                     }
                     is_framed = false;
@@ -250,13 +250,7 @@ impl Engine<'_> {
                         .unwrap_or(rest.len());
                     let (content, following) = rest.split_at(count);
                     rest = following;
-                    (
-                        *level,
-                        attr.clone(),
-                        title.as_slice(),
-                        content,
-                        Doc::empty(),
-                    )
+                    (*level, attr.clone(), title.as_slice(), content, Doc::empty())
                 }
                 Block::Div(attr, children)
                     if let Some(section) = Section::of_div(attr, children) =>
@@ -310,8 +304,7 @@ impl Engine<'_> {
 fn merged(wrapper: &Attr, heading: &Attr) -> Attr {
     let mut attr = heading.clone();
     attr.classes.splice(0..0, wrapper.classes.iter().cloned());
-    attr.key_values
-        .splice(0..0, wrapper.key_values.iter().cloned());
+    attr.key_values.splice(0..0, wrapper.key_values.iter().cloned());
     attr
 }
 
