@@ -82,7 +82,7 @@ impl Writer for ChunkedHtmlWriter {
         }
         add_metadata_options(&mut document, options);
         crate::html::warn_about_math(&document, options, context);
-        let images = image_urls(&document.blocks);
+        let images = image_urls(&document);
         let has_math = has_math(&document.blocks);
         let mut blocks = std::mem::take(&mut document.blocks);
         let document = &document;
@@ -309,10 +309,42 @@ fn site_map(entries: &[Entry], index: &FileIndex) -> Vec<Value> {
         .collect()
 }
 
-fn image_urls(blocks: &[Block]) -> Vec<String> {
+fn image_urls(document: &Document) -> Vec<String> {
     let mut urls = Vec::new();
-    crate::xml_doc::visit_images(blocks, &mut |target| urls.push(target.url.clone()));
+    crate::xml_doc::visit_images(&document.blocks, &mut |target| {
+        urls.push(target.url.clone());
+    });
+    for value in document.metadata.values() {
+        metadata_image_urls(value, &mut urls);
+    }
     urls
+}
+
+fn metadata_image_urls(value: &MetaValue, urls: &mut Vec<String>) {
+    match value {
+        MetaValue::Map(entries) => {
+            for value in entries.values() {
+                metadata_image_urls(value, urls);
+            }
+        }
+        MetaValue::List(values) => {
+            for value in values {
+                metadata_image_urls(value, urls);
+            }
+        }
+        MetaValue::Blocks(blocks) => {
+            crate::xml_doc::visit_images(blocks, &mut |target| {
+                urls.push(target.url.clone());
+            });
+        }
+        MetaValue::Inlines(inlines) => {
+            let blocks = [Block::Plain(inlines.clone())];
+            crate::xml_doc::visit_images(&blocks, &mut |target| {
+                urls.push(target.url.clone());
+            });
+        }
+        MetaValue::Bool(_) | MetaValue::String(_) => {}
+    }
 }
 
 fn has_math(blocks: &[Block]) -> bool {
@@ -332,6 +364,9 @@ fn add_images(
     members: &mut BTreeMap<String, Member>,
 ) -> Result<(), FormatError> {
     for url in urls {
+        if url.is_empty() {
+            return Err(FormatError::missing_resource(FORMAT, "."));
+        }
         if url.starts_with("data:") {
             continue;
         }
