@@ -82,6 +82,8 @@ struct Renderer {
     markers: String,
     /// Inside a list written with HTML tags.
     tags: bool,
+    has_seen_block: bool,
+    trim_leading_raw_inline: bool,
 }
 
 const LINE_START_MARKUP: [char; 4] = ['*', '#', ':', ';'];
@@ -107,14 +109,19 @@ impl Renderer {
     }
 
     fn block(&mut self, block: &Block) {
+        let trim_leading_raw_inline = self.has_seen_block;
+        self.has_seen_block = true;
         match block {
             Block::Plain(inlines) => self.inlines(inlines),
-            Block::Para(inlines) => match inlines.as_slice() {
-                [Inline::Image(attr, label, target)] if target.title.starts_with("fig:") => {
-                    self.image(attr, label, target, target.title.strip_prefix("fig:"));
+            Block::Para(inlines) => {
+                self.trim_leading_raw_inline = trim_leading_raw_inline;
+                match inlines.as_slice() {
+                    [Inline::Image(attr, label, target)] if target.title.starts_with("fig:") => {
+                        self.image(attr, label, target, target.title.strip_prefix("fig:"));
+                    }
+                    _ => self.paragraph(|this| this.inlines(inlines), first_character(inlines)),
                 }
-                _ => self.paragraph(|this| this.inlines(inlines), first_character(inlines)),
-            },
+            }
             Block::LineBlock(lines) => self.paragraph(
                 |this| {
                     for (index, line) in lines.iter().enumerate() {
@@ -413,6 +420,9 @@ impl Renderer {
     }
 
     fn inline(&mut self, inline: &Inline) {
+        if !matches!(inline, Inline::RawInline(_, _)) {
+            self.trim_leading_raw_inline = false;
+        }
         match inline {
             Inline::Str(text) => {
                 let clean: String = text
@@ -462,6 +472,12 @@ impl Renderer {
             }
             Inline::RawInline(format, text) => {
                 if passes_through(format) {
+                    let text = if self.trim_leading_raw_inline {
+                        text.trim_start_matches('\n')
+                    } else {
+                        text
+                    };
+                    self.trim_leading_raw_inline = false;
                     self.out.text(text);
                 }
             }

@@ -307,13 +307,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-raw-inline-line-end.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "mediawiki-writer-raw-inline-line-end"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a line end that starts a raw inline adds a blank line"
+    "expected_warnings": []
   },
   {
     "compare_as": "text",
@@ -342,7 +340,6 @@
     "id": "mediawiki-writer-sweep-14f5c5ad",
     "input": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-14f5c5ad.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-14f5c5ad.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "mediawiki"
   },
