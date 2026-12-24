@@ -160,7 +160,7 @@
     "id": "chunkedhtml-writer-sweep-60ec6c7c",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-60ec6c7c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-60ec6c7c.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "known_gap": "headings inside lists must retain their original level when no top-level heading establishes a shift. In mixed documents, Pandoc also chunks a list-contained heading into a separate page while this writer does not; the general chunk-boundary rule remains unresolved.",
     "reader": "json",
     "writer": "chunkedhtml"
   },

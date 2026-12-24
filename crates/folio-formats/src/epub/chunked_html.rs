@@ -3,7 +3,6 @@
 use super::{
     chapters::{self, FileIndex},
     reader::unescape_uri,
-    walk::{self, Rewrite},
     writer::{add_metadata_options, first_title},
 };
 use crate::{
@@ -96,7 +95,7 @@ impl Writer for ChunkedHtmlWriter {
             .unwrap_or_default();
 
         // The pages start at level 1, whatever the document starts with.
-        let shallowest = crate::passes::shallowest_heading(&blocks).map(|shallowest| {
+        let shallowest = shallowest_section_heading(&blocks).map(|shallowest| {
             shift_headings(&mut blocks, 1_i64.saturating_sub(shallowest));
             1
         });
@@ -522,17 +521,33 @@ impl<'a> Site<'a> {
     }
 }
 
-fn shift_headings(blocks: &mut [Block], shift: i64) {
-    struct Shift(i64);
-    impl Rewrite for Shift {
-        fn block(&mut self, block: &mut Block) {
-            if let Block::Header(level, _, _) = block {
-                *level = level.saturating_add(self.0);
+fn shallowest_section_heading(blocks: &[Block]) -> Option<i64> {
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Header(level, _, _) => Some(*level),
+            Block::Div(_, children) | Block::BlockQuote(children) => {
+                shallowest_section_heading(children)
             }
-        }
+            Block::Figure(_, _, children) => shallowest_section_heading(children),
+            _ => None,
+        })
+        .min()
+}
+
+fn shift_headings(blocks: &mut [Block], shift: i64) {
+    if shift == 0 {
+        return;
     }
-    if shift != 0 {
-        walk::blocks(blocks, &mut Shift(shift));
+    for block in blocks {
+        match block {
+            Block::Header(level, _, _) => *level = level.saturating_add(shift),
+            Block::Div(_, children) | Block::BlockQuote(children) => {
+                shift_headings(children, shift);
+            }
+            Block::Figure(_, _, children) => shift_headings(children, shift),
+            _ => {}
+        }
     }
 }
 
