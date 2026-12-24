@@ -1,0 +1,14 @@
+{
+  "pandoc-api-version": [1, 23, 1],
+  "meta": {},
+  "blocks": [
+    {"t": "Para", "c": [{"t": "Str", "c": "Local raster images"}]},
+    {"t": "Para", "c": [
+      {"t": "Image", "c": [["", [], [["width", "0.5in"]]], [{"t": "Str", "c": "PNG swatch"}], ["raster-swatch.png", ""]]},
+      {"t": "Space"},
+      {"t": "Image", "c": [["", [], [["width", "0.5in"]]], [{"t": "Str", "c": "JPEG swatch"}], ["raster-swatch.jpg", ""]]},
+      {"t": "Space"},
+      {"t": "Image", "c": [["", [], [["width", "0.5in"]]], [{"t": "Str", "c": "Same PNG again"}], ["./raster-swatch.png", ""]]}
+    ]}
+  ]
+}
