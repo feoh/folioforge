@@ -274,7 +274,11 @@ impl State<'_> {
                     Some(Inline::Math(MathType::DisplayMath, _))
                 ) =>
             {
-                Doc::default()
+                if matches!(inlines.first(), Some(Inline::Str(text)) if text.starts_with("@)")) {
+                    text("{empty}")
+                } else {
+                    Doc::default()
+                }
             }
             _ => text("{blank}"),
         };
