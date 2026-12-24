@@ -217,8 +217,13 @@ impl DocumentWriter<'_> {
         if table.caption.long.is_empty() {
             return;
         }
+        let style = if format.list.is_some() {
+            "Compact"
+        } else {
+            "Table Caption"
+        };
         let caption = BlockFormat {
-            style: Some(self.paragraph_style("Table Caption")),
+            style: Some(self.paragraph_style(style)),
             list: None,
             in_table: format.in_table || format.list.is_some(),
             ..format.clone()
