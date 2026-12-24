@@ -82,7 +82,9 @@ struct Renderer {
     markers: String,
     /// Inside a list written with HTML tags.
     tags: bool,
-    has_seen_block: bool,
+    /// The block before left a blank line.
+    after_blank_line: bool,
+    /// Line ends at the start of the next raw inline are dropped.
     trim_leading_raw_inline: bool,
 }
 
@@ -109,11 +111,17 @@ impl Renderer {
     }
 
     fn block(&mut self, block: &Block) {
-        // The line ends that open such an inline fall into the blank line
-        // before the block, unless a tag opens it.
-        self.trim_leading_raw_inline =
-            self.has_seen_block && !self.tags && matches!(block, Block::Plain(_) | Block::Para(_));
-        self.has_seen_block = true;
+        // The line ends that open a raw inline fall into the blank line that the
+        // block before left, unless a tag or a marker comes first.
+        self.trim_leading_raw_inline = self.after_blank_line
+            && !self.tags
+            && matches!(block, Block::Plain(_) | Block::Para(_));
+        self.after_blank_line = false;
+        self.block_content(block);
+        self.after_blank_line = !matches!(block, Block::Plain(_));
+    }
+
+    fn block_content(&mut self, block: &Block) {
         match block {
             Block::Plain(inlines) => self.inlines(inlines),
             Block::Para(inlines) => match inlines.as_slice() {
