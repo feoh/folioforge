@@ -439,7 +439,6 @@
     "id": "asciidoc-writer-sweep-afece801",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-afece801.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-afece801.json",
-    "known_gap": "found by xtask sweep in 8 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -455,7 +454,6 @@
     "id": "asciidoc-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 8 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -471,7 +469,6 @@
     "id": "asciidoc-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -487,7 +484,6 @@
     "id": "asciidoc-writer-sweep-6238c63d",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-6238c63d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-6238c63d.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -503,7 +499,6 @@
     "id": "asciidoc-writer-sweep-e7ed44b7",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-e7ed44b7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-e7ed44b7.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -519,7 +514,6 @@
     "id": "asciidoc-writer-sweep-225460a7",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-225460a7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-225460a7.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -535,7 +529,6 @@
     "id": "asciidoc-writer-sweep-bdb657ba",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-bdb657ba.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-bdb657ba.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -551,7 +544,7 @@
     "id": "asciidoc-writer-sweep-9595077d",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-9595077d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-9595077d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two attempts, output structure matches but Folioforge ends one blank line earlier than Pandoc; skipped per bounded-attempt limit",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -567,7 +560,7 @@
     "id": "asciidoc-writer-sweep-d9fe2366",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d9fe2366.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d9fe2366.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two attempts, the rendered figure is correct but the template strips one trailing blank line that Pandoc preserves; skipped per bounded-attempt limit",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -583,7 +576,6 @@
     "id": "asciidoc-writer-sweep-d2e246d4",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d2e246d4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d2e246d4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -599,7 +591,6 @@
     "id": "asciidoc-writer-sweep-0b1f68e4",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-0b1f68e4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-0b1f68e4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -615,7 +606,7 @@
     "id": "asciidoc-writer-sweep-7ac18d7c",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7ac18d7c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7ac18d7c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two attempts, moving leading whitespace out of emphasis changes a previously matching djot no-break-space case; skipped until delimiter handling can preserve NBSP placement",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -631,7 +622,6 @@
     "id": "asciidoc-writer-sweep-b616fcc2",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-b616fcc2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-b616fcc2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -647,7 +637,6 @@
     "id": "asciidoc-writer-sweep-933cc5ec",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-933cc5ec.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-933cc5ec.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -663,7 +652,6 @@
     "id": "asciidoc-writer-sweep-26c94ce9",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-26c94ce9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-26c94ce9.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -679,7 +667,6 @@
     "id": "asciidoc-writer-sweep-d456b108",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d456b108.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d456b108.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -695,7 +682,6 @@
     "id": "asciidoc-writer-sweep-885d01eb",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-885d01eb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-885d01eb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -711,7 +697,6 @@
     "id": "asciidoc-writer-sweep-8dc6e863",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-8dc6e863.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-8dc6e863.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -727,7 +712,6 @@
     "id": "asciidoc-writer-sweep-bc441f72",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-bc441f72.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-bc441f72.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -743,7 +727,6 @@
     "id": "asciidoc-writer-sweep-5c686032",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-5c686032.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-5c686032.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -759,7 +742,8 @@
     "id": "asciidoc-writer-sweep-05a70e63",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-05a70e63.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-05a70e63.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two variants, Pandoc drops the row span from this header cell and emits a blank cell in the next row; the writer retains the row span. Skipped until grid row normalization is addressed",
+
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -775,7 +759,6 @@
     "id": "asciidoc-writer-sweep-53b760ba",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-53b760ba.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-53b760ba.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -791,7 +774,6 @@
     "id": "asciidoc-writer-sweep-7b9ce584",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7b9ce584.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7b9ce584.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -807,7 +789,6 @@
     "id": "asciidoc-writer-sweep-38d2e482",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-38d2e482.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-38d2e482.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -823,7 +804,8 @@
     "id": "asciidoc-writer-sweep-55cc77c8",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-55cc77c8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-55cc77c8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two attempts, the intermediate table header contains a code block and the caption is a separate code block; Pandoc emits both but this writer omits them. Skipped pending a table grid/caption model fix",
+
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -839,7 +821,6 @@
     "id": "asciidoc-writer-sweep-5d90ac87",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-5d90ac87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-5d90ac87.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   }

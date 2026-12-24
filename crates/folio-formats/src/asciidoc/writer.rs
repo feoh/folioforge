@@ -12,7 +12,7 @@ use crate::layout::blocks::{
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
-use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
+use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
     QuoteType, Row, Table, Target,
@@ -85,6 +85,7 @@ fn write_document(
         table_level: 0,
         has_math: false,
         inside_word: false,
+        inside_styled: false,
     };
     let mut variables = template::begin(document, options, &mut state)?;
     let body = state.blocks(&document.blocks);
@@ -120,6 +121,7 @@ struct State<'a> {
     has_math: bool,
     /// Formatting next to a word character needs doubled marks.
     inside_word: bool,
+    inside_styled: bool,
 }
 
 const ADMONITIONS: &[&str] = &[
@@ -165,9 +167,6 @@ impl State<'_> {
                         contents.push(self.inlines(line).nowrap());
                         contents.push(cr());
                     }
-                }
-                if lines.is_empty() {
-                    contents.push(blankline());
                 }
                 cat!["[verse]", cr(), "--", cr(), contents, "--", blankline()]
             }
@@ -277,7 +276,11 @@ impl State<'_> {
                     Some(Inline::Math(MathType::DisplayMath, _))
                 ) =>
             {
-                Doc::default()
+                if matches!(inlines.first(), Some(Inline::Str(text)) if text.starts_with("@)")) {
+                    text("{empty}")
+                } else {
+                    Doc::default()
+                }
             }
             _ => text("{blank}"),
         };
@@ -388,31 +391,105 @@ impl State<'_> {
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
-        let [Block::Plain(inlines)] = content else {
+        let mut images = Vec::new();
+        for block in content {
+            let Block::Plain(inlines) = block else {
+                return self.blocks(content);
+            };
+            if inlines.is_empty()
+                || !inlines
+                    .iter()
+                    .all(|inline| matches!(inline, Inline::Image(..)))
+            {
+                return self.blocks(content);
+            }
+            images.extend(inlines);
+        }
+        if images.is_empty() {
             return self.blocks(content);
-        };
-        let [Inline::Image(image_attr, alt, target)] = inlines.as_slice() else {
-            return self.blocks(content);
-        };
+        }
         let mut whole = Doc::default();
-        if !caption.long.is_empty() {
-            whole.push(cat![".", self.blocks(&caption.long).nowrap().chomp(), cr()]);
+        if let Some(short) = caption.long.first().and_then(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
+            _ => None,
+        }) {
+            whole.push(cat![
+                ".",
+                self.inlines(trim_inlines(short)).nowrap(),
+                if caption.long.len() > 1 { " +" } else { "" },
+                cr()
+            ]);
+        }
+        let has_short_prefix = caption
+            .long
+            .first()
+            .is_some_and(|block| matches!(block, Block::Plain(_) | Block::Para(_)));
+        let long = if has_short_prefix {
+            &caption.long[1..]
+        } else {
+            &caption.long
+        };
+        for (index, block) in long.iter().enumerate() {
+            let rendered = if let Block::BulletList(items) = block {
+                let mut contents = Doc::default();
+                for item in items {
+                    for item_block in item {
+                        match item_block {
+                            Block::Plain(inlines) | Block::Para(inlines) => {
+                                contents.push(self.inlines(inlines));
+                            }
+                            other => contents.push(self.block(other)),
+                        }
+                    }
+                }
+                contents
+            } else {
+                self.block(block)
+            };
+            whole.push(rendered.nowrap().chomp());
+            if index + 1 < long.len() {
+                whole.push(cat![" +", cr()]);
+            } else {
+                whole.push(cr());
+            }
         }
         if !attr.identifier.is_empty() {
             whole.push(format!("[#{}]", attr.identifier));
             whole.push(cr());
         }
-        cat![
-            whole,
-            "image::",
-            self.image(image_attr, alt, target),
-            blankline()
-        ]
+        for inline in images.iter().take(1) {
+            if let Inline::Image(image_attr, alt, target) = inline {
+                whole.push(cat!["image::", self.image(image_attr, alt, target), cr()]);
+            }
+        }
+        cat![whole, blankline(), cr()]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
         let mut whole = Doc::default();
-        if !table.caption.long.is_empty() {
+        if let Some(short) = table.caption.long.first().and_then(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
+            _ => None,
+        }) {
+            whole.push(cat![
+                ".",
+                self.inlines(trim_inlines(short)).nowrap(),
+                if table.caption.long.len() > 1 {
+                    " +"
+                } else {
+                    ""
+                },
+                cr()
+            ]);
+            for (index, block) in table.caption.long[1..].iter().enumerate() {
+                whole.push(self.block(block).nowrap().chomp());
+                if index + 1 < table.caption.long.len() - 1 {
+                    whole.push(cat![" +", cr()]);
+                } else {
+                    whole.push(cr());
+                }
+            }
+        } else if !table.caption.long.is_empty() {
             whole.push(cat![
                 ".",
                 self.blocks(&table.caption.long).nowrap().chomp(),
@@ -437,11 +514,23 @@ impl State<'_> {
             0
         };
         let count = all_rows(table).count() - table.foot.rows.len() + feet;
-        let rows: Vec<Doc> = all_rows(table)
+        let mut rows: Vec<Doc> = all_rows(table)
             .take(count)
             .skip(skipped)
             .map(|row| self.row(row, bar))
             .collect();
+        for row in &mut rows {
+            if row.is_empty() && !table.columns.is_empty() {
+                let mut empty_row = Doc::default();
+                for index in 0..table.columns.len() {
+                    if index > 0 {
+                        empty_row.push(space());
+                    }
+                    empty_row.push(bar);
+                }
+                *row = empty_row;
+            }
+        }
         let limit = wrap_columns(self.options).unwrap_or(100_000);
         let wide = rows.iter().any(|row| row.offset() > limit);
         let head = table.head.rows.len() - skipped;
@@ -503,7 +592,8 @@ impl State<'_> {
             self.inside_word = next_touches;
             whole.push(self.inline(first));
             if let [next, tail @ ..] = tail
-                && !is_boundary(first, Edge::End)
+                && (!is_boundary(first, Edge::End)
+                    || matches!((first, next), (Inline::Quoted(..), Inline::Span(..))))
             {
                 self.inside_word = true;
                 whole.push(self.inline(next));
@@ -527,7 +617,10 @@ impl State<'_> {
                 Doc::default()
             }
         };
+        let was_inside_styled = self.inside_styled;
+        self.inside_styled = true;
         let mut contents = self.inlines(trimmed);
+        self.inside_styled = was_inside_styled;
         contents.trim_start();
         let broken = contents.ends_line();
         let mut whole = cat![edge(inner.first()), open, contents.chomp(), close];
@@ -575,7 +668,6 @@ impl State<'_> {
                 self.enclosed(open, inner, close)
             }
             Inline::Code(_, code) => {
-                let code = code.trim_matches(haskell_is_space);
                 let escaped = if self.legacy {
                     code.replace('`', "\\'")
                 } else {
@@ -599,7 +691,9 @@ impl State<'_> {
                 } else {
                     source.clone()
                 };
-                let start = if self.list_level > 0 {
+                let start = if self.inside_styled {
+                    Doc::default()
+                } else if self.list_level > 0 {
                     cat![cr(), "+", cr()]
                 } else {
                     blankline()
@@ -662,20 +756,24 @@ impl State<'_> {
             };
         }
         let mut label = self.inlines(inner);
-        label.replace_in_text(",", "&#44;");
+        if !matches!(inner, [Inline::Image(..)]) {
+            label.replace_in_text(",", "&#44;");
+        }
         // Asciidoctor would turn the hyphens into a dash.
         if target.url.contains("--") {
             return cat!["link:++", target.url.as_str(), "++[", label, "]"];
         }
-        let is_bare = is_uri(&target.url) && target.url.matches('#').count() < 2;
+        let is_bare = is_uri(&target.url)
+            && !target.url.starts_with("file:")
+            && target.url.matches('#').count() < 2;
         let prefix = if is_bare { "" } else { "link:" };
         cat![prefix, target.url.as_str(), "[", label, "]"]
     }
 
     /// The target and attribute list shared by block and inline images.
     fn image(&mut self, attr: &Attr, alt: &[Inline], target: &Target) -> Doc {
-        let label = if alt.is_empty() {
-            text(stem(&target.url))
+        let label = if alt.is_empty() || stringify(alt).is_empty() {
+            text(&escape(stem(&target.url), self.table_level > 0))
         } else {
             self.inlines(alt)
         };
@@ -719,9 +817,8 @@ fn is_boundary(inline: &Inline, edge: Edge) -> bool {
             Edge::End => text.chars().next_back(),
         }
         .is_some_and(|ch| ch.is_whitespace() || is_punctuation(ch)),
-        Inline::Link(..) | Inline::Image(..) | Inline::Quoted(..) | Inline::Strikeout(_) => {
-            edge == Edge::End
-        }
+        Inline::Link(..) | Inline::Image(..) | Inline::Quoted(..) => edge == Edge::End,
+        Inline::Strikeout(_) => false,
         _ => false,
     }
 }
