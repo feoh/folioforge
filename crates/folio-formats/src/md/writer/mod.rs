@@ -103,6 +103,7 @@ impl Writer for MarkdownWriter {
         // Notes of the metadata before the first heading start a paragraph.
         if options.markup.reference_location == BlockPosition::Section
             && metadata_has_notes
+            && variables.is_some()
             && matches!(blocks.first(), Some(Block::Header(..)))
         {
             body.insert(0, '\n');
@@ -259,11 +260,23 @@ impl<'a> Renderer<'a> {
 
     /// The blocks and the notes they collected.
     fn body(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
-        Ok(self
+        let body = self
             .blocks_and_notes(blocks)?
             .chomp()
             .nestle()
-            .render(crate::layout::blocks::wrap_columns(self.options)))
+            .render(crate::layout::blocks::wrap_columns(self.options));
+        // Indented code that opens the document keeps its first empty lines.
+        let empty_lines = match blocks.first() {
+            Some(Block::CodeBlock(attr, code))
+                if self.variant != Variant::Plain
+                    && self.indents_code(attr)
+                    && !code.trim_matches('\n').is_empty() =>
+            {
+                code.len() - code.trim_start_matches('\n').len()
+            }
+            _ => 0,
+        };
+        Ok("\n".repeat(empty_lines) + &body)
     }
 
     fn blocks_and_notes(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {

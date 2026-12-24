@@ -499,7 +499,7 @@ impl<'a> Entry<'a> {
         self.set_inlines("number-of-pages", self.field("pagetotal"));
         let volume = match (self.field("volume"), self.field("part")) {
             (Some(volume), Some(part)) => {
-                let mut joined = Inlines(volume);
+                let mut joined = Inlines(volume, false);
                 joined.push(Inline::Str(".".into()));
                 joined.append(part);
                 Some(joined.0)

@@ -393,10 +393,23 @@ impl Renderer<'_> {
         let blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let leading = inlines.iter().take_while(blank).count();
         let mut contents = self.inlines(&inlines[leading..])?;
+        if matches!(
+            inlines[leading..].first(),
+            Some(Inline::RawInline(format, raw)) if self.raw_inline(format, raw).is_empty()
+        ) {
+            return Ok(contents);
+        }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
         if let Some(length) = marker {
+            let split_marker = matches!(
+                inlines[leading..].first(),
+                Some(Inline::Str(first)) if first.len() < length
+            );
+            if split_marker {
+                return Ok(contents);
+            }
             if self.variant == Variant::Markua {
                 escape::drop_text(&mut contents, length);
                 contents.trim_start();
@@ -410,7 +423,7 @@ impl Renderer<'_> {
             let first = chars.next();
             let alone = chars.next().is_none_or(|ch| ch == ' ');
             let special = match first {
-                Some('+' | '-') => alone,
+                Some('+' | '-' | '#') => alone,
                 Some('%') => {
                     alone && self.on("pandoc_title_block") && self.on("all_symbols_escapable")
                 }
@@ -462,7 +475,7 @@ impl Renderer<'_> {
 
     // Code and raw blocks
 
-    fn indents_code(&self, attr: &Attr) -> bool {
+    pub(super) fn indents_code(&self, attr: &Attr) -> bool {
         self.variant != Variant::Markua
             && (is_empty_attr(attr)
                 || !(self.variant == Variant::CommonMark
@@ -743,7 +756,12 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
-            let label = self.lead(term)?;
+            let label = if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
+            {
+                self.inlines(term)?
+            } else {
+                self.lead(term)?
+            };
             if native {
                 let plain = self.variant == Variant::Plain;
                 let tight = matches!(
@@ -772,9 +790,32 @@ impl Renderer<'_> {
                 }
                 out.push(blankline());
             } else {
-                out.push(cat![label, "  ", Node::NewLine]);
-                for definition in definitions {
-                    out.push(self.blocks(definition)?);
+                out.push(cat![label.chomp(), "  ", Node::NewLine]);
+                for (index, definition) in definitions.iter().enumerate() {
+                    if definition.is_empty()
+                        && definitions[index + 1..]
+                            .iter()
+                            .find(|next| !next.is_empty())
+                            .is_some_and(|next| {
+                                matches!(
+                                    next.first(),
+                                    Some(Block::CodeBlock(..) | Block::Plain(..))
+                                )
+                            })
+                    {
+                        continue;
+                    }
+                    let contents = self.blocks(definition)?;
+                    out.push(
+                        if matches!(definition.first(), Some(Block::CodeBlock(..))) {
+                            contents.nestle()
+                        } else {
+                            contents
+                        },
+                    );
+                    out.push(blankline());
+                }
+                if term.is_empty() && definitions.iter().all(Vec::is_empty) {
                     out.push(blankline());
                 }
             }
@@ -787,6 +828,7 @@ impl Renderer<'_> {
     // Headings
 
     fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let missing_level = level <= 0;
         let level = usize::try_from(level).unwrap_or(1).clamp(1, 1024);
         if self.variant == Variant::Plain {
             return self.plain_header(level, inlines);
@@ -819,7 +861,7 @@ impl Renderer<'_> {
         } else {
             String::new()
         };
-        if level < 3 && keeps_breaks || setext {
+        if !missing_level && (level < 3 && keeps_breaks || setext) {
             let mark = if level == 1 { "=" } else { "-" };
             let width = contents.offset();
             return Ok(cat![
@@ -842,7 +884,7 @@ impl Renderer<'_> {
         }
         Ok(cat![
             before,
-            "#".repeat(level),
+            "#".repeat(if missing_level { 0 } else { level }),
             " ",
             contents,
             suffix,
@@ -936,7 +978,7 @@ impl Renderer<'_> {
         if self.on("raw_html") && self.variant != Variant::Markua {
             let figure = Block::Figure(attr.clone(), caption.clone(), content.to_vec());
             let html = html::block(&figure, self.options, self.context)?;
-            return Ok(cat![self.html_block(&html), blankline()]);
+            return Ok(cat![text(&html), blankline()]);
         }
         let mut blocks = content.to_vec();
         for block in &mut blocks {
@@ -988,6 +1030,12 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, false);
         let contents = self.blocks(inner)?;
         self.in_list = outer;
+        if matches!(self.variant, Variant::CommonMark | Variant::Markdown)
+            && attr.classes.iter().any(|class| class == "sourceCode")
+            && matches!(inner, [Block::CodeBlock(..)])
+        {
+            return Ok(cat![contents.chomp(), blankline()]);
+        }
         if self.variant == Variant::Markua {
             let marker = if attr.classes.iter().any(|class| class == "blurb") {
                 "B> "

@@ -109,12 +109,17 @@ fn write_bibliography(
         name: "smart".to_owned(),
         enabled: false,
     });
+    let language = document.metadata.get("lang").and_then(|value| match value {
+        folio_core::model::MetaValue::Inlines(inlines) => Some(stringify(inlines)),
+        _ => None,
+    });
     let mut output = String::new();
     for item in items(document) {
         let entry = Entry {
             item: &item,
             profile,
             options: &latex_options,
+            language: language.as_deref(),
         };
         let fields = entry.fields()?;
         output.push_str(&format!("@{}{{{},\n", entry.entry_type(), item.id));
@@ -144,6 +149,7 @@ struct Entry<'a> {
     item: &'a Item,
     profile: Profile,
     options: &'a FormatOptions,
+    language: Option<&'a str>,
 }
 
 impl Entry<'_> {
@@ -282,10 +288,14 @@ impl Entry<'_> {
     }
 
     fn is_english(&self) -> bool {
-        self.text("language").is_none_or(|language| {
-            let primary = language.split(['-', '_']).next().unwrap_or_default();
-            primary.is_empty() || primary.eq_ignore_ascii_case("en")
-        })
+        let item_language = self.text("language");
+        item_language
+            .as_deref()
+            .or(self.language)
+            .is_none_or(|language| {
+                let primary = language.split(['-', '_']).next().unwrap_or_default();
+                primary.is_empty() || primary.eq_ignore_ascii_case("en")
+            })
     }
 
     fn inlines(&self, variable: &str) -> Option<Vec<Inline>> {
@@ -320,12 +330,29 @@ impl Entry<'_> {
     }
 
     fn names(&self, names: &[Name]) -> Result<Doc, FormatError> {
+        let rendered = names
+            .iter()
+            .map(|name| self.name(name))
+            .collect::<Result<Vec<_>, _>>()?;
+        // The space that an empty name leaves at an end is dropped.
+        let is_empty = |name: &Doc| name.render(None).trim().is_empty();
+        let leading_empty = rendered.len() > 1 && rendered.first().is_some_and(is_empty);
+        let trailing_empty = rendered.len() > 1 && rendered.last().is_some_and(is_empty);
         let mut parts = Vec::new();
-        for (index, name) in names.iter().enumerate() {
+        for (index, name) in rendered.into_iter().enumerate() {
             if index > 0 {
                 parts.push(Doc::space().then("and").then(Doc::space()));
             }
-            parts.push(self.name(name)?);
+            parts.push(name);
+        }
+        if leading_empty {
+            parts.drain(..2);
+            parts.insert(0, Doc::from("and").then(Doc::space()));
+        }
+        if trailing_empty {
+            parts.pop();
+            parts.pop();
+            parts.push(Doc::space().then("and"));
         }
         Ok(concat(parts))
     }

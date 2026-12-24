@@ -372,6 +372,7 @@ pub fn finish_text(
             content.push(ending);
             fill(format, options, variables, content)
         }
+        None if after_blank => Ok(format!("\n{body}\n")),
         None => Ok(format!("{body}\n")),
     }
 }
