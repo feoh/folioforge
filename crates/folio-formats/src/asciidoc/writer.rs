@@ -680,7 +680,7 @@ impl State<'_> {
 
     /// The target and attribute list shared by block and inline images.
     fn image(&mut self, attr: &Attr, alt: &[Inline], target: &Target) -> Doc {
-        let label = if alt.is_empty() {
+        let label = if alt.is_empty() || stringify(alt).is_empty() {
             text(stem(&target.url))
         } else {
             self.inlines(alt)
