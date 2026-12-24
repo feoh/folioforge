@@ -948,7 +948,7 @@ impl Renderer<'_> {
         if self.on("raw_html") && self.variant != Variant::Markua {
             let figure = Block::Figure(attr.clone(), caption.clone(), content.to_vec());
             let html = html::block(&figure, self.options, self.context)?;
-            return Ok(cat![self.html_block(&html), blankline()]);
+            return Ok(cat![text(&html), blankline()]);
         }
         let mut blocks = content.to_vec();
         for block in &mut blocks {
