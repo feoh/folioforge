@@ -723,6 +723,9 @@ impl Parser<'_> {
             return;
         }
         match name.as_str() {
+            "begin" | "end" if self.peek() == Some('{') => {
+                self.braced_text();
+            }
             "texttt" => {
                 let argument = self.token();
                 out.push(Inline::Code(Attr::empty(), stringify(&argument)));

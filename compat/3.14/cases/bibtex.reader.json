@@ -297,10 +297,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-environment.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "bibtex-reader-environment"
     ],
-    "known_gap": "raw environment commands surround the contents",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
