@@ -64,7 +64,11 @@ impl HtmlReader {
             &Parser::new(&tags, &notes, &extensions),
             &mut document,
         );
-        let main_parts = main_elements(&tags);
+        let main_parts = if extensions.has("native_divs") {
+            main_elements(&tags)
+        } else {
+            Vec::new()
+        };
         if main_parts.is_empty() {
             let mut parser = Parser::new(&tags, &notes, &extensions);
             parser.base.clone_from(&base);
@@ -81,7 +85,10 @@ impl HtmlReader {
         if let [Block::Div(attr, blocks)] = document.blocks.as_mut_slice()
             && attr.identifier.is_empty()
             && attr.classes.is_empty()
-            && attr.key_values == [("role".to_owned(), "main".to_owned())]
+            && attr
+                .key_values
+                .iter()
+                .any(|(key, value)| key == "role" && value == "main")
         {
             document.blocks = std::mem::take(blocks);
         }
@@ -135,9 +142,18 @@ fn main_elements(tags: &[Tag]) -> Vec<Range<usize>> {
     let mut parts = Vec::new();
     let mut end = 0;
     for (start, tag) in tags.iter().enumerate() {
-        let is_main = matches!(tag, Tag::Open(open) if (open.name == "main"
-            || (matches!(open.name.as_str(), "div" | "section") && open.has_role("main")))
-            && !epub_type(open).contains("titlepage"));
+        let Tag::Open(open) = tag else {
+            continue;
+        };
+        let is_main = match open.name.as_str() {
+            "main" => {
+                matches!(open.attribute("role"), None | Some("main"))
+                    && !epub_type(open).contains("titlepage")
+            }
+            "div" | "section" => open.has_role("main") && !epub_type(open).contains("titlepage"),
+            "aside" | "header" => open.has_role("main"),
+            _ => false,
+        };
         if is_main && start >= end {
             end = (matching_end(tags, start) + 1).min(tags.len());
             parts.push(start..end);

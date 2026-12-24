@@ -1,5 +1,69 @@
 [
   {
+    "id": "html-reader-main-single",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/main-single.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/main-single.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "native-divs",
+      "main-content",
+      "role-attribute"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-main-native-divs-off",
+    "reader": "html-native_divs",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/main-single.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/main-single-native-divs-off.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "native-divs",
+      "main-content",
+      "role-attribute"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-main-regions",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/main-regions.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/main-regions.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "native-divs",
+      "main-content",
+      "role-attribute"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-main-explicit-other-roles",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/main-explicit-other-roles.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/main-explicit-other-roles.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "native-divs",
+      "main-content",
+      "role-attribute"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html-reader-markua-asides",
     "reader": "html",
     "writer": "json",

@@ -704,7 +704,7 @@ impl<'a> Parser<'a> {
         }
         match open.name.as_str() {
             "main" if open.attribute("role").is_none() => {
-                attr.key_values.push(("role".into(), "main".into()));
+                attr.key_values.insert(0, ("role".into(), "main".into()));
             }
             name @ ("section" | "header" | "aside") if !is_endnotes => {
                 attr.classes.insert(0, name.to_owned())
