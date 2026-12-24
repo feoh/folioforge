@@ -415,7 +415,7 @@ impl State<'_> {
         }) {
             whole.push(cat![
                 ".",
-                self.inlines(short).nowrap(),
+                self.inlines(trim_inlines(short)).nowrap(),
                 if caption.long.len() > 1 { " +" } else { "" },
                 cr()
             ]);
@@ -473,7 +473,7 @@ impl State<'_> {
         }) {
             whole.push(cat![
                 ".",
-                self.inlines(short).nowrap(),
+                self.inlines(trim_inlines(short)).nowrap(),
                 if table.caption.long.len() > 1 {
                     " +"
                 } else {
