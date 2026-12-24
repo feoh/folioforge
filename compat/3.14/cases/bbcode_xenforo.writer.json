@@ -138,5 +138,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "bbcode-xenforo-writer-table-head-row-without-cells",
+    "reader": "json",
+    "writer": "bbcode_xenforo",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-table-head-row-without-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-table-head-row-without-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "bbcode-xenforo-writer-table-head-row-without-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a head row without cells is written; Pandoc leaves it out"
+  },
+  {
+    "id": "bbcode-xenforo-writer-figure-image-percent-width",
+    "reader": "json",
+    "writer": "bbcode_xenforo",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-figure-image-percent-width.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-figure-image-percent-width.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "bbcode-xenforo-writer-figure-image-percent-width"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a width of 80.0% is written; Pandoc leaves it out"
   }
 ]

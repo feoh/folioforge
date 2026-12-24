@@ -203,5 +203,101 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-image-metric-width",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-image-metric-width.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-image-metric-width.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "zimwiki-writer-image-metric-width"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "metric image sizes are rounded to 96 pixels per inch where Pandoc gives 95"
+  },
+  {
+    "id": "zimwiki-writer-textile-tags-blank-lines",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-textile-tags-blank-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-textile-tags-blank-lines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "zimwiki-writer-textile-tags-blank-lines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "blank lines are missing"
+  },
+  {
+    "id": "zimwiki-writer-image-empty-string",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-image-empty-string.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-image-empty-string.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "zimwiki-writer-image-empty-string"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "the separator before an image text that is an empty string is written the other way round"
+  },
+  {
+    "id": "zimwiki-writer-table-body-row-without-cells",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-table-body-row-without-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-table-body-row-without-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "zimwiki-writer-table-body-row-without-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a body row without cells is written differently"
+  },
+  {
+    "id": "zimwiki-writer-cell-code-nested-list",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-cell-code-nested-list.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-cell-code-nested-list.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "zimwiki-writer-cell-code-nested-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a space joins a nested list to the text before it in a table cell"
+  },
+  {
+    "id": "zimwiki-writer-raw-list-tags-blank-line",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-raw-list-tags-blank-line.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-raw-list-tags-blank-line.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "zimwiki-writer-raw-list-tags-blank-line"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a blank line between raw closing tags is missing"
   }
 ]

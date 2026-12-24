@@ -358,8 +358,12 @@ impl Renderer {
                 // Pandoc assigns note numbers in the caption before the figure body,
                 // even though it writes the body first.
                 let caption = self.separately(|this| this.blocks(&caption.long));
+                let start = self.out.mark();
                 self.enclosed(children);
-                self.out.line();
+                // Steam leaves the image out, so there may be no body.
+                if self.out.has_text_since(start) {
+                    self.out.line();
+                }
                 self.out.text(&caption.finish());
             }
         }

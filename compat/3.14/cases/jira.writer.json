@@ -166,5 +166,53 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "jira-writer-math-styled-letters",
+    "reader": "json",
+    "writer": "jira",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-math-styled-letters.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-math-styled-letters.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "jira-writer-math-styled-letters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "math that Pandoc renders as text stays TeX"
+  },
+  {
+    "id": "jira-writer-math-operator-name",
+    "reader": "json",
+    "writer": "jira",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-math-operator-name.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-math-operator-name.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "jira-writer-math-operator-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "math that Pandoc renders as text stays TeX"
+  },
+  {
+    "id": "jira-writer-table-body-row-without-cells",
+    "reader": "json",
+    "writer": "jira",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-table-body-row-without-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-table-body-row-without-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "jira-writer-table-body-row-without-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a body row without cells is written differently"
   }
 ]

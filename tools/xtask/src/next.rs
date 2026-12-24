@@ -488,7 +488,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .collect::<Vec<_>>();
     if own.is_empty() {
         println!(
-            "NO OPEN GAP for {task} in the ledger. Check the rest of its Done text on the release line and the rows marked open in compat/3.14/*.md, then close it."
+            "NO OPEN GAP for {task} in the ledger. Read its Done text in Witan (task_get), check the rest of it on the release line and the rows marked open in compat/3.14/*.md, then close it."
         );
         return Ok(());
     }

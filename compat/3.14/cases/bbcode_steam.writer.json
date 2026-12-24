@@ -138,5 +138,35 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "bbcode-steam-writer-steam-figure-in-list",
+    "reader": "json",
+    "writer": "bbcode_steam",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-steam-figure-in-list.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-steam-figure-in-list.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "bbcode-steam-writer-steam-figure-in-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bbcode-steam-writer-table-head-row-without-cells",
+    "reader": "json",
+    "writer": "bbcode_steam",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-table-head-row-without-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-table-head-row-without-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "bbcode-steam-writer-table-head-row-without-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a head row without cells is written; Pandoc leaves it out"
   }
 ]

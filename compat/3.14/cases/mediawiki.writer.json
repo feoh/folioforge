@@ -214,5 +214,117 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-writer-image-metric-width",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-image-metric-width.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-image-metric-width.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-image-metric-width"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "metric image sizes are rounded to 96 pixels per inch where Pandoc gives 95"
+  },
+  {
+    "id": "mediawiki-writer-bracket-before-link",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-bracket-before-link.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-bracket-before-link.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-bracket-before-link"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "an opening bracket before a link is not separated with nowiki"
+  },
+  {
+    "id": "mediawiki-writer-link-text-equals-address",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-link-text-equals-address.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-link-text-equals-address.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-link-text-equals-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "the text of a link with an address that needs escapes is left out"
+  },
+  {
+    "id": "mediawiki-writer-control-character",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-control-character.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-control-character.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-control-character"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "control characters are treated differently"
+  },
+  {
+    "id": "mediawiki-writer-image-empty-string",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-image-empty-string.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-image-empty-string.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-image-empty-string"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "the separator before an image text that is an empty string is written the other way round"
+  },
+  {
+    "id": "mediawiki-writer-heading-identifier-ampersand",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-heading-identifier-ampersand.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-heading-identifier-ampersand.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-heading-identifier-ampersand"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "an ampersand in a heading's identifier is escaped"
+  },
+  {
+    "id": "mediawiki-writer-raw-inline-line-end",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/wiki-raw-inline-line-end.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-raw-inline-line-end.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "mediawiki-writer-raw-inline-line-end"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a line end that starts a raw inline adds a blank line"
   }
 ]
