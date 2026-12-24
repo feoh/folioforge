@@ -804,7 +804,8 @@
     "id": "asciidoc-writer-sweep-55cc77c8",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-55cc77c8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-55cc77c8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two attempts, the intermediate table header contains a code block and the caption is a separate code block; Pandoc emits both but this writer omits them. Skipped pending a table grid/caption model fix",
+
     "reader": "json",
     "writer": "asciidoc"
   },
