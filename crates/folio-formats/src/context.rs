@@ -139,7 +139,12 @@ impl Renderer<'_> {
         if has_class(attr, "unnumbered") {
             arguments.push("number=no,incrementnumber=no".into());
         }
-        Doc::from(command).then(joined(arguments).inside("[", "]"))
+        let command = Doc::from(command);
+        if arguments.is_empty() {
+            command
+        } else {
+            command.then(joined(arguments).inside("[", "]"))
+        }
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
