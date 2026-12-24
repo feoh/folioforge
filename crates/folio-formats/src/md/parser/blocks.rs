@@ -217,7 +217,10 @@ impl Parser<'_> {
     pub(super) fn closes_html_block(&self, at: usize) -> bool {
         self.html_block.as_deref().is_some_and(|name| {
             self.source.text[at..].starts_with("</")
-                && scan::html_tag(&self.source.text[at..]).is_some_and(|tag| tag.is_close(name))
+                && self
+                    .source
+                    .html_tag(at)
+                    .is_some_and(|tag| tag.is_close(name))
         })
     }
 
@@ -753,7 +756,11 @@ impl Parser<'_> {
             return false;
         }
         let start = self.source.pos;
-        let Some(tag) = scan::html_tag(self.rest()).filter(|tag| tag.is_open("div")) else {
+        let Some(tag) = self
+            .source
+            .html_tag(self.source.pos)
+            .filter(|tag| tag.is_open("div"))
+        else {
             return false;
         };
         self.source.pos += tag.length;
@@ -774,7 +781,7 @@ impl Parser<'_> {
 
     /// Step over the tag at the current position and the blanks after it.
     fn skip_tag(&mut self) {
-        if let Some(tag) = scan::html_tag(self.rest()) {
+        if let Some(tag) = self.source.html_tag(self.source.pos) {
             self.source.pos += tag.length;
             self.source.pos += scan::spaces(self.rest());
         }
@@ -784,7 +791,7 @@ impl Parser<'_> {
         if !self.ext.raw_html {
             return false;
         }
-        let Some(tag) = scan::html_tag(self.rest()).filter(Tag::is_block) else {
+        let Some(tag) = self.source.html_tag(self.source.pos).filter(Tag::is_block) else {
             return false;
         };
         let start = self.source.pos;
@@ -881,7 +888,7 @@ impl Parser<'_> {
         });
         out.extend(blocks);
         if self.closes_html_block(self.source.pos)
-            && let Some(close) = scan::html_tag(self.rest())
+            && let Some(close) = self.source.html_tag(self.source.pos)
         {
             out[opening] = Block::RawBlock("html".into(), tag.render_without("markdown"));
             self.raw_html_block(self.source.pos + close.length, out);

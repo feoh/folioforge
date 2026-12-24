@@ -11,7 +11,7 @@ use super::autolink;
 use super::builder::{append, concat, trim};
 use super::entities::{character_reference, from_entities};
 use super::identifiers::Identifiers;
-use crate::common::closing::{AddressFree, LastMarks};
+use crate::common::closing::{AddressFree, LastMarks, MarkPlaces};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -93,6 +93,7 @@ pub(super) struct Parser {
     address_free: AddressFree,
     /// For each input, where delimiters last close.
     closings: HashMap<usize, LastMarks>,
+    marks: HashMap<usize, MarkPlaces>,
 }
 
 type ListKey = (usize, usize, String, bool);
@@ -127,6 +128,7 @@ impl Parser {
             inline_memo: HashMap::new(),
             address_free: AddressFree::default(),
             closings: HashMap::new(),
+            marks: HashMap::new(),
         }
     }
 
@@ -1092,6 +1094,12 @@ impl Parser {
             let identifiers = p.identifiers.len();
             p.allow_links = false;
             p.string("[[")?;
+            // The target ends at the first bracket whatever follows.
+            let marks = p.marks.entry(p.input_id).or_default();
+            let end = marks.next(&p.input, "]", p.pos).ok_or(Fail::Backtrack)?;
+            if !matches!(p.input.get(end + 1), Some('[' | ']')) {
+                return Err(Fail::Backtrack);
+            }
             let url = p.bracketed_text()?;
             let label = p.option(vec![Inline::Str(url.clone())], |p| {
                 p.char_('[')?;

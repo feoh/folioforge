@@ -4,7 +4,7 @@
 //! grammar rules that the reference applies once per list item, header or
 //! paragraph are loops here, so long documents do not deepen the stack; only
 //! indentation-nested paragraphs recurse, bounded by [`MAX_NESTING`].
-use super::inline::{self, literal, take_while_escaped};
+use super::inline::{self, Source, literal, take_while_escaped};
 use super::markup::{self, Doc, Example};
 use super::{Failure, is_horizontal_space, is_space, table};
 
@@ -20,6 +20,7 @@ pub(super) fn parse_paras(text: &[char], depth: usize) -> Result<Doc, Failure> {
     }
     let mut parser = Parser {
         s: text,
+        inline_source: Source::new(text),
         pos: 0,
         depth,
     };
@@ -57,6 +58,8 @@ enum Marker {
 
 struct Parser<'a> {
     s: &'a [char],
+    /// The same text for inline markup.
+    inline_source: Source<'a>,
     pos: usize,
     depth: usize,
 }
@@ -384,7 +387,7 @@ impl Parser<'_> {
     /// `textParagraphThatStartsWithMarkdownLink`: keeps a leading `[label](url)`
     /// from being read as a definition-list term.
     fn paragraph_starting_with_markdown_link(&mut self) -> Option<Doc> {
-        let (link, next) = inline::markdown_link(self.s, self.pos)?;
+        let (link, next) = inline::markdown_link(&self.inline_source, self.pos)?;
         self.pos = next;
         let save = self.pos;
         let spaces = !self.take_horizontal_space().is_empty();

@@ -18,7 +18,8 @@ use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
-use std::cell::{OnceCell, RefCell};
+use scan::Tag;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -170,8 +171,28 @@ struct Source {
     last_parenthesis: OnceCell<Option<usize>>,
     /// The last end tag of each element, by its name.
     last_end_tags: RefCell<HashMap<String, Option<usize>>>,
-    /// For a code-span or fence length, the end of the text already searched.
+    /// For the length of a fence, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
+    /// The last place of each mark that ends a comment or declaration.
+    last_marks: RefCell<HashMap<&'static str, Option<usize>>>,
+    /// Where the last search for the end of a paragraph began, and that end.
+    paragraph_end: Cell<Option<(usize, usize)>>,
+    /// Start and end of the last run of backticks.
+    backticks: Cell<(usize, usize)>,
+    /// The backticks of the paragraph that was last searched for them.
+    code_marks: RefCell<Option<CodeMarks>>,
+}
+
+/// The backticks in a paragraph. Going through the paragraph for each code
+/// span that opens would take quadratic time.
+struct CodeMarks {
+    from: usize,
+    limit: usize,
+    in_list_item: bool,
+    /// Where runs of backticks start, by their length.
+    runs: HashMap<usize, Vec<usize>>,
+    /// Line ends that no code span crosses.
+    breaks: Vec<usize>,
 }
 
 impl Source {
@@ -186,7 +207,51 @@ impl Source {
             last_parenthesis: OnceCell::new(),
             last_end_tags: RefCell::default(),
             unclosed_code: HashMap::new(),
+            last_marks: RefCell::default(),
+            paragraph_end: Cell::new(None),
+            backticks: Cell::new((0, 0)),
+            code_marks: RefCell::default(),
         }
+    }
+
+    /// Where the next empty line begins, or the end of the text.
+    fn paragraph_end(&self, at: usize) -> usize {
+        if let Some((from, end)) = self.paragraph_end.get()
+            && (from..=end).contains(&at)
+        {
+            return end;
+        }
+        let end = self.text[at..]
+            .find("\n\n")
+            .map_or(self.text.len(), |length| at + length);
+        self.paragraph_end.set(Some((at, end)));
+        end
+    }
+
+    /// Number of backticks at `at`.
+    fn backticks(&self, at: usize) -> usize {
+        let (start, end) = self.backticks.get();
+        if (start..end).contains(&at) {
+            return end - at;
+        }
+        let run = scan::run(&self.text[at..], '`');
+        self.backticks.set((at, at + run));
+        run
+    }
+
+    /// The HTML tag, comment or declaration at `at`.
+    fn html_tag(&self, at: usize) -> Option<Tag> {
+        let text = &self.text[at..];
+        for (start, end) in [("<!--", "-->"), ("<?", ">"), ("<![CDATA[", "]]>")] {
+            if text.starts_with(start) {
+                let mut marks = self.last_marks.borrow_mut();
+                let last = marks.entry(end).or_insert_with(|| self.text.rfind(end));
+                if last.is_none_or(|last| last < at) {
+                    return None;
+                }
+            }
+        }
+        scan::html_tag(text)
     }
 
     /// Whether a `'` that can close a quotation comes after `at`.

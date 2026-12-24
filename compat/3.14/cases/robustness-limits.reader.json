@@ -1,0 +1,30 @@
+[
+  {
+    "id": "robustness-markdown_strict-reader-code-after-a-list-break",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/code-after-a-list-break.md",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/code-after-a-list-break.md.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-code-after-a-list-break"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-textile-reader-unanswered-dashes",
+    "reader": "textile",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/unanswered-dashes.textile",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/unanswered-dashes.textile.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-unanswered-dashes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

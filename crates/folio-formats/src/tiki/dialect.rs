@@ -8,6 +8,7 @@
 //! "consumed" means `pos` moved; `attempt` is Parsec's `try`.
 use super::builder::Inlines;
 use super::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
+use crate::common::closing::MarkPlaces;
 use crate::dokuwiki::entities::named_character_reference;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
@@ -75,6 +76,8 @@ pub(super) struct Parser {
     /// position and link permission; without it unclosed openers backtrack
     /// exponentially.
     memo: InlineMemo,
+    /// Where links can end in the input that is being read.
+    marks: MarkPlaces,
     depth: usize,
     /// Inside `lookAhead`/`notFollowedBy`, whose state changes Parsec
     /// discards; headings parsed there must not claim identifiers.
@@ -93,6 +96,7 @@ pub(super) fn parse(
         identifiers: IdentifierRegistry::default(),
         identifier_options,
         memo: HashMap::new(),
+        marks: MarkPlaces::default(),
         depth: 0,
         speculative: 0,
         fatal: None,
@@ -404,10 +408,12 @@ impl Parser {
         let input = std::mem::replace(&mut self.input, text.chars().collect());
         let pos = std::mem::replace(&mut self.pos, 0);
         let memo = std::mem::take(&mut self.memo);
+        let marks = std::mem::take(&mut self.marks);
         let result = rule(self).and_then(|value| self.spaces().map(|()| value));
         self.input = input;
         self.pos = pos;
         self.memo = memo;
+        self.marks = marks;
         result
     }
 
@@ -951,13 +957,23 @@ impl Parser {
         })
     }
 
-    fn make_link(&mut self, start: &str, middle: &str, end: &str) -> PResult<Inlines> {
+    fn make_link(&mut self, start: &str, middle: &str, end: &'static str) -> PResult<Inlines> {
         self.attempt(|parser| {
             if !parser.allow_links {
                 return Err(());
             }
             parser.allow_links = false;
             parser.string(start)?;
+            let line_end = parser.marks.next(&parser.input, "\n", parser.pos);
+            let bar = parser.marks.next(&parser.input, "|", parser.pos);
+            let close = parser
+                .marks
+                .next(&parser.input, end, parser.pos)
+                .ok_or(())?;
+            // The target cannot reach over a line end, only the label can.
+            if line_end.is_some_and(|line| line < close && bar.is_none_or(|bar| line < bar)) {
+                return Err(());
+            }
             let mut url_excluded = middle.to_owned();
             url_excluded.push('\n');
             let url: String = parser

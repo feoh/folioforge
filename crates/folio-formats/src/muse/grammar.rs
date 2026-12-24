@@ -2281,6 +2281,9 @@ impl Parser {
         close: &str,
         direction: &str,
     ) -> PResult<Inlines> {
+        if !self.closes_later(close) {
+            return Err(Fail::Empty);
+        }
         self.attempt(|p| {
             p.string(open)?;
             let inlines = p.inlines_till(|p| p.inline(env), |p| p.string(close))?;

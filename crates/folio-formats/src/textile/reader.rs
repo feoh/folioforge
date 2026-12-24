@@ -499,6 +499,9 @@ struct Parser<'a> {
     depth_failures: HashSet<(FailureKey, usize)>,
     /// Where a closing mark was looked for in vain.
     unclosed: HashMap<&'static str, std::ops::Range<usize>>,
+    /// Where terms start that no definition follows. A paragraph of dashes
+    /// would otherwise be read to its end from each of its lines.
+    undefined_terms: HashSet<usize>,
     /// Count of inline parses refused by `MAX_INLINE_DEPTH`.
     depth_cutoffs: usize,
     shared: &'a mut Shared,
@@ -536,6 +539,7 @@ impl<'a> Parser<'a> {
             depth_failures: HashSet::new(),
             depth_cutoffs: 0,
             unclosed: HashMap::new(),
+            undefined_terms: HashSet::new(),
             shared,
         }
     }
@@ -553,6 +557,7 @@ impl<'a> Parser<'a> {
             depth_failures: HashSet::new(),
             depth_cutoffs: 0,
             unclosed: HashMap::new(),
+            undefined_terms: HashSet::new(),
             shared: &mut *self.shared,
         };
         parse(&mut sub)
@@ -1146,17 +1151,22 @@ impl<'a> Parser<'a> {
     }
 
     fn definition_list_item(&mut self) -> Option<(Vec<Inline>, Vec<Vec<Block>>)> {
+        if self.undefined_terms.contains(&self.pos) {
+            return None;
+        }
         self.attempt(|p| {
             let mut terms: Vec<Inline> = Vec::new();
-            let mut count = 0;
+            let mut starts = Vec::new();
+            let mut start = p.pos;
             while let Some(term) = p.definition_list_start() {
-                if count > 0 {
+                if !starts.is_empty() {
                     push_inline(&mut terms, Inline::LineBreak);
                 }
                 append_inlines(&mut terms, term);
-                count += 1;
+                starts.push(std::mem::replace(&mut start, p.pos));
             }
-            if count == 0 || !p.eat_str(":=") {
+            if starts.is_empty() || !p.eat_str(":=") {
+                p.undefined_terms.extend(starts);
                 return None;
             }
             p.whitespace();
@@ -1176,7 +1186,7 @@ impl<'a> Parser<'a> {
     fn multiline_definition(&mut self) -> Option<Vec<Block>> {
         self.attempt(|p| {
             p.whitespace();
-            if !p.eat('\n') {
+            if !p.eat('\n') || p.is_unclosed("=:\n") {
                 return None;
             }
             let start = p.pos;
@@ -1188,6 +1198,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 if p.at_end() {
+                    p.unclosed.insert("=:\n", start..p.pos);
                     return None;
                 }
                 p.pos += 1;

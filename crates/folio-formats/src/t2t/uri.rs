@@ -221,7 +221,8 @@ fn email_query(input: &[char], at: usize) -> Option<usize> {
 }
 
 /// `try uri <|> emailAddress`, as used by the reader's `url` inline.
-pub(super) fn autolink(input: &[char], at: usize) -> Option<Autolink> {
+/// `has_at_sign` is whether there is an `@` before the next white space.
+pub(super) fn autolink(input: &[char], at: usize, has_at_sign: bool) -> Option<Autolink> {
     if let Some(end) = t2t_uri(input, at) {
         let address: String = input[at..end].iter().collect();
         return Some(Autolink {
@@ -230,7 +231,7 @@ pub(super) fn autolink(input: &[char], at: usize) -> Option<Autolink> {
             target: address,
         });
     }
-    email_address(input, at)
+    has_at_sign.then(|| email_address(input, at)).flatten()
 }
 
 #[cfg(test)]
@@ -239,7 +240,7 @@ mod tests {
 
     fn link(text: &str) -> Option<(usize, String, String)> {
         let input: Vec<char> = text.chars().collect();
-        autolink(&input, 0).map(|found| (found.end, found.target, found.text))
+        autolink(&input, 0, true).map(|found| (found.end, found.target, found.text))
     }
 
     #[test]

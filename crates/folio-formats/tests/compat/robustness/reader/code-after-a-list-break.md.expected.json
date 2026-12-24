@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"```"}]},{"t":"Plain","c":[{"t":"Str","c":"a."},{"t":"Space"},{"t":"Str","c":"low"},{"t":"Space"},{"t":"Str","c":"$$tide"},{"t":"SoftBreak"},{"t":"Code","c":[["",[],[]],"gauge"]},{"t":"Space"},{"t":"Str","c":"reading"}]}]]}]}

@@ -18,7 +18,8 @@ use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
     QuoteType, Target,
 };
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 /// Default nesting budget for emphasis and strong emphasis.
 const MAX_NESTING: usize = 6;
@@ -143,6 +144,7 @@ pub(super) fn parse(
         state: &mut state,
         failed: HashSet::new(),
         closings: LastMarks::default(),
+        last_close_tags: RefCell::default(),
     };
     let parsed = parser.many_blocks();
     if let Some(abort) = parser.state.aborted {
@@ -211,6 +213,8 @@ struct Parser<'s> {
     /// Rule attempts known to fail: (rule, position, nesting budget).
     failed: HashSet<(u32, usize, usize)>,
     closings: LastMarks,
+    /// Where each element is closed last.
+    last_close_tags: RefCell<HashMap<String, Option<usize>>>,
 }
 
 fn is_list_start_char(ch: char) -> bool {
@@ -511,6 +515,7 @@ impl<'s> Parser<'s> {
             state: &mut *self.state,
             failed: HashSet::new(),
             closings: LastMarks::default(),
+            last_close_tags: RefCell::default(),
         };
         rule(&mut parser)
     }
@@ -641,13 +646,33 @@ impl<'s> Parser<'s> {
     }
 
     fn close_tag_at(&self, index: usize, name: &str) -> Option<usize> {
+        // Reading the attributes of every other tag would take too long.
+        let is_close = self.looking_at_from(index, "</")
+            && name.chars().zip(index + 2..).all(|(ch, at)| {
+                self.char_at(at)
+                    .is_some_and(|c| c.eq_ignore_ascii_case(&ch))
+            });
+        if !is_close {
+            return None;
+        }
         self.html_tag_at(index)
             .filter(|tag| tag.closing && tag.name == name)
             .map(|tag| tag.end)
     }
 
+    /// Whether the element is closed at `from` or later.
+    fn closes_later(&self, name: &str, from: usize) -> bool {
+        let mut last = self.last_close_tags.borrow_mut();
+        let last = last.entry(name.to_owned()).or_insert_with(|| {
+            (0..self.src.len())
+                .rev()
+                .find(|at| self.close_tag_at(*at, name).is_some())
+        });
+        last.is_some_and(|last| last >= from)
+    }
+
     fn html_comment(&mut self) -> bool {
-        if !self.looking_at("<!--") {
+        if !self.looking_at("<!--") || !self.closings.occurs_from(&self.src, "-->", self.pos) {
             return false;
         }
         let mut at = self.pos + 4;
@@ -669,6 +694,9 @@ impl<'s> Parser<'s> {
             return Some(String::new());
         }
         let start = tag.end;
+        if !self.closes_later(name, start) {
+            return None;
+        }
         let mut at = start;
         while at < self.src.len() {
             if let Some(end) = self.close_tag_at(at, name) {
@@ -687,6 +715,9 @@ impl<'s> Parser<'s> {
     fn inlines_in_tags(&mut self, name: &str) -> Option<Vec<Inline>> {
         let tag = self.open_tag_here(name)?;
         let mark = self.mark();
+        if !tag.self_closing() && !self.closes_later(name, tag.end) {
+            return None;
+        }
         self.pos = tag.end;
         if tag.self_closing() {
             return Some(Vec::new());
@@ -2210,6 +2241,9 @@ impl<'s> Parser<'s> {
                     return None;
                 };
                 let body_start = self.pos + open.len();
+                if !self.closings.occurs_from(&self.src, close, body_start) {
+                    return None;
+                }
                 let mut at = body_start;
                 while at < self.src.len() {
                     if self.looking_at_from(at, close) {
@@ -2309,6 +2343,9 @@ impl<'s> Parser<'s> {
             return Some(Vec::new());
         }
         let start = tag.end;
+        if !self.closes_later("nowiki", start) {
+            return None;
+        }
         let mut at = start;
         while at < self.src.len() {
             if let Some(end) = self.close_tag_at(at, "nowiki") {
