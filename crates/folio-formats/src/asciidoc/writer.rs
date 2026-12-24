@@ -391,9 +391,9 @@ impl State<'_> {
         let [Block::Plain(inlines)] = content else {
             return self.blocks(content);
         };
-        let [Inline::Image(image_attr, alt, target)] = inlines.as_slice() else {
+        if inlines.is_empty() || !inlines.iter().all(|inline| matches!(inline, Inline::Image(..))) {
             return self.blocks(content);
-        };
+        }
         let mut whole = Doc::default();
         if let Some(short) = caption.long.first().and_then(|block| match block {
             Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
@@ -442,12 +442,12 @@ impl State<'_> {
             whole.push(format!("[#{}]", attr.identifier));
             whole.push(cr());
         }
-        cat![
-            whole,
-            "image::",
-            self.image(image_attr, alt, target),
-            blankline()
-        ]
+        for inline in inlines {
+            if let Inline::Image(image_attr, alt, target) = inline {
+                whole.push(cat!["image::", self.image(image_attr, alt, target), cr()]);
+            }
+        }
+        cat![whole, blankline()]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
