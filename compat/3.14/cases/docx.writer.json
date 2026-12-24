@@ -408,7 +408,7 @@
       "known-gap",
       "docx-writer-before-body"
     ],
-    "known_gap": "text included before the body is ignored",
+    "known_gap": "Pandoc inserts include-before-body HTML directly into word/document.xml, producing elements outside WordprocessingML and a broken DOCX. Two reproduced HTML snippets have this same invalid-package result; do not copy it into DOCX output.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

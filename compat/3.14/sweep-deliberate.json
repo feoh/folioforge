@@ -18,5 +18,10 @@
     "writer": "chunkedhtml",
     "contains": "a b",
     "reason": "Pandoc emits a data attribute whose name contains a space, producing invalid HTML."
+  },
+  {
+    "writer": "docx",
+    "contains": "include-before-body",
+    "reason": "Pandoc copies included HTML into word/document.xml outside WordprocessingML, producing a broken DOCX."
   }
 ]
