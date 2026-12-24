@@ -86,6 +86,32 @@ fn main_name(name: &str) -> &str {
     }
 }
 
+/// The documents that already differed, by `reader>writer`. A document that is
+/// not listed matched the reference once.
+const BASELINE: &str = "compat/3.14/sweep-baseline.json";
+
+type Baseline = BTreeMap<String, BTreeSet<String>>;
+
+fn read_baseline(root: &Path) -> Result<Baseline, String> {
+    let text = fs::read_to_string(root.join(BASELINE))
+        .map_err(|error| format!("cannot read {BASELINE}: {error}"))?;
+    serde_json::from_str(&text).map_err(|error| format!("invalid {BASELINE}: {error}"))
+}
+
+/// The documents of one route that differ now and did not before, and the
+/// number of those that differed before and match now.
+fn compare_with_baseline(
+    before: Option<&BTreeSet<String>>,
+    now: &BTreeSet<String>,
+) -> (Vec<String>, usize) {
+    let empty = BTreeSet::new();
+    let before = before.unwrap_or(&empty);
+    (
+        now.difference(before).cloned().collect(),
+        before.difference(now).count(),
+    )
+}
+
 struct Job {
     reader: String,
     writer: String,
@@ -497,8 +523,10 @@ fn documents(root: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Every reader and input that the cases name, spread over a reader's dialects.
-fn reader_inputs(cases: &[Case]) -> BTreeSet<(String, PathBuf)> {
+fn reader_inputs(root: &Path, cases: &[Case]) -> BTreeSet<(String, PathBuf)> {
     let mut inputs = BTreeSet::new();
+    // What a sweep pinned is a part of another input.
+    let pinned = root.join(PINNED);
     for case in cases {
         let reader = base_format(&case.reader);
         let small = fs::metadata(&case.input).is_ok_and(|data| data.len() <= MAX_FIXTURE_BYTES);
@@ -506,6 +534,9 @@ fn reader_inputs(cases: &[Case]) -> BTreeSet<(String, PathBuf)> {
             continue;
         }
         let input = fs::canonicalize(&case.input).unwrap_or_else(|_| case.input.clone());
+        if input.starts_with(&pinned) {
+            continue;
+        }
         let group = DIALECTS.iter().find(|group| group.contains(&reader));
         for reader in group.map_or(&[reader][..], |group| group) {
             inputs.insert(((*reader).to_owned(), input.clone()));
@@ -760,8 +791,90 @@ fn relative_css(input: &Path, root: &Path, path: &str) -> String {
     format!("{}{path}", "../".repeat(depth))
 }
 
+/// Names every document that a change made different, without shrinking it.
+/// UPDATE removes those that match now from the baseline; it never adds any.
+fn report_regressions(
+    root: &Path,
+    cases: &[Case],
+    work: &[Job],
+    differing: &[(usize, (&Job, String))],
+    update: bool,
+) -> Result<(), String> {
+    let name = |path: &Path| {
+        path.strip_prefix(root)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    };
+    let recorded = cases
+        .iter()
+        .filter(|case| case.known_gap.is_some())
+        .map(|case| {
+            let input = fs::canonicalize(&case.input).unwrap_or_else(|_| case.input.clone());
+            (route(case), name(&input))
+        })
+        .collect::<BTreeSet<_>>();
+    let mut routes = work
+        .iter()
+        .map(|job| (format!("{}>{}", job.reader, job.writer), BTreeSet::new()))
+        .collect::<Baseline>();
+    let mut details = BTreeMap::new();
+    for (_, (job, detail)) in differing {
+        let route = format!("{}>{}", job.reader, job.writer);
+        let input = name(&job.input);
+        details.insert((route.clone(), input.clone()), detail);
+        routes.entry(route).or_default().insert(input);
+    }
+    let mut baseline = read_baseline(root)?;
+    let (mut regressions, mut matching) = (0, 0);
+    for (route, now) in &routes {
+        let (new, fixed) = compare_with_baseline(baseline.get(route), now);
+        matching += fixed;
+        for input in new {
+            if recorded.contains(&(route.clone(), input.clone())) {
+                continue;
+            }
+            regressions += 1;
+            if regressions <= 20 {
+                println!(
+                    "REGRESSION {route} {input}\n  {}",
+                    details[&(route.clone(), input.clone())]
+                );
+            }
+        }
+        if update && let Some(before) = baseline.get_mut(route) {
+            before.retain(|input| now.contains(input));
+        }
+    }
+    if update {
+        baseline.retain(|_, inputs| !inputs.is_empty());
+        let text = serde_json::to_string_pretty(&baseline).map_err(|error| error.to_string())?;
+        fs::write(root.join(BASELINE), text + "\n")
+            .map_err(|error| format!("cannot write {BASELINE}: {error}"))?;
+    }
+    println!(
+        "CHECK {} conversions: {regressions} matched Pandoc before and differ now, {matching} differed before and match now",
+        work.len()
+    );
+    if regressions == 0 {
+        Ok(())
+    } else {
+        Err(format!("{regressions} documents got worse"))
+    }
+}
+
+fn route(case: &Case) -> String {
+    format!(
+        "{}>{}",
+        base_format(&case.reader),
+        base_format(&case.writer)
+    )
+}
+
 pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let mut pin_report = None;
+    let mut check = false;
+    let mut update = false;
     let mut filter = PairFilter::default();
     let mut report_path = None;
     let mut jobs = std::thread::available_parallelism().map_or(1, |count| count.get().div_ceil(2));
@@ -772,6 +885,10 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         let name = argument.to_str().unwrap_or_default();
         if name == "--standalone" {
             standalone = true;
+        } else if name == "--check" {
+            check = true;
+        } else if name == "--update-baseline" {
+            (check, update) = (true, true);
         } else if matches!(
             name,
             "--readers" | "--writers" | "--jobs" | "--report" | "--pin"
@@ -799,9 +916,12 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let (config, positionals) = parse_config(&rest)?;
     if !positionals.is_empty() {
         return Err(
-            "usage: xtask sweep [--writers A,B] [--readers A,B] [--standalone] [--jobs N] [--report PATH]\n       xtask sweep --pin REPORT"
+            "usage: xtask sweep [--writers A,B] [--readers A,B] [--standalone] [--jobs N] [--report PATH]\n       xtask sweep --check [--writers A,B] [--readers A,B]\n       xtask sweep --pin REPORT"
                 .into(),
         );
+    }
+    if check && standalone {
+        return Err("the baseline of --check holds fragments, not --standalone output".into());
     }
     filter.check(&reference_pairs()?)?;
     let root = fs::canonicalize(Path::new(ROOT).join("../.."))
@@ -841,7 +961,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         }));
     }
     work.extend(
-        reader_inputs(&cases)
+        reader_inputs(&root, &cases)
             .into_iter()
             .filter(|(reader, _)| filter.selects_reader(reader))
             .map(|(reader, input)| Job {
@@ -870,6 +990,9 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let both_failed = runner.both_failed.load(Ordering::Relaxed);
     if both_failed > 0 {
         println!("Both programs failed on {both_failed} conversions, which compare nothing");
+    }
+    if check {
+        return report_regressions(&root, &cases, &work, &differing, update);
     }
     eprintln!("Shrinking {} differing documents...", differing.len());
     let shrunk = in_parallel(&differing, jobs, |(number, (job, detail))| {
@@ -973,7 +1096,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{shape, shrink_document, shrink_text};
+    use super::{compare_with_baseline, shape, shrink_document, shrink_text};
     use serde_json::{Value, json};
 
     fn document(blocks: Value) -> Value {
@@ -1008,6 +1131,14 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let rows: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(rows, json!([{"id": "a"}, {"id": "b"}]));
+    }
+
+    #[test]
+    fn only_documents_that_matched_before_are_regressions() {
+        let set = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        let (new, fixed) = compare_with_baseline(Some(&set(&["a", "b"])), &set(&["b", "c"]));
+        assert_eq!((new, fixed), (vec!["c".to_owned()], 1));
+        assert_eq!(compare_with_baseline(None, &set(&["a"])).0, ["a"]);
     }
 
     #[test]

@@ -126,6 +126,9 @@ impl Renderer<'_> {
                 };
                 cat![mark, cr()]
             }
+            Inline::Emph(inner) if self.in_inline_math && shape::stringify(inner) == "′" => {
+                self.inlines(inner)?
+            }
             Inline::Emph(inner) if plain => {
                 if self.on("gutenberg") && !self.in_inline_math {
                     self.delimited("_", inner, "_")?
@@ -252,10 +255,15 @@ impl Renderer<'_> {
 
     /// Markup around contents; spaces at the edges move outside it.
     fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
+        let has_inner = !inner.is_empty();
         let (before, inner, after) = shape::split_edge_spaces(inner);
         let contents = self.inlines(inner)?;
         if contents.is_empty() {
-            return Ok(contents);
+            return Ok(if has_inner {
+                cat![open, close]
+            } else {
+                contents
+            });
         }
         Ok(cat![
             if before { space() } else { Doc::default() },
@@ -401,7 +409,7 @@ impl Renderer<'_> {
         }
     }
 
-    fn raw_inline(&self, format: &str, raw: &str) -> Doc {
+    pub(super) fn raw_inline(&self, format: &str, raw: &str) -> Doc {
         if self.variant == Variant::Markua {
             return if format == "markua" {
                 text(raw)
@@ -755,7 +763,8 @@ fn semicolons(parts: Vec<Doc>) -> Doc {
 
 fn destination(target: &Target) -> String {
     let url = if target.url.contains([' ', '\n', '\t']) {
-        format!("<{}>", target.url)
+        let url = target.url.replace('<', "\\<").replace('>', "\\>");
+        format!("<{url}>")
     } else {
         target.url.clone()
     };

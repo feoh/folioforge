@@ -178,7 +178,6 @@
     "id": "markdown-phpextra-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_phpextra"
   },
@@ -194,7 +193,6 @@
     "id": "markdown-phpextra-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_phpextra"
   },
@@ -210,7 +208,6 @@
     "id": "markdown-phpextra-writer-sweep-c7ce0c4f",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-c7ce0c4f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-c7ce0c4f.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_phpextra"
   },
@@ -226,7 +223,6 @@
     "id": "markdown-phpextra-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_phpextra"
   },
@@ -242,7 +238,6 @@
     "id": "markdown-phpextra-writer-sweep-2e3c53cf",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-2e3c53cf.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-2e3c53cf.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_phpextra"
   },

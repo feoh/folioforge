@@ -290,6 +290,9 @@ impl Renderer<'_> {
                 line.push_str(&" ".repeat(missing - before));
                 line.push_str(" |");
             }
+            if cells.is_empty() {
+                line.push('|');
+            }
             cat![line, cr()]
         };
         let mut rule = String::from("|");
@@ -300,6 +303,9 @@ impl Renderer<'_> {
                 Alignment::Right => format!("{}:", "-".repeat(width + 1)),
                 Alignment::Center => format!(":{}:", "-".repeat(*width)),
             });
+            rule.push('|');
+        }
+        if table.columns.is_empty() {
             rule.push('|');
         }
         let mut out = cat![line(&head), rule, cr()];
