@@ -518,20 +518,29 @@ impl Renderer<'_> {
                 let next = index + 1;
                 if let Some(Inline::Str(text)) = inlines.get(next) {
                     if text.starts_with('\u{a0}') {
-                        rendered.push(Doc::text(&format!("\\strut ~{}", escape(text.trim_start_matches('\u{a0}')))));
+                        rendered.push(Doc::text(&format!(
+                            "\\strut ~{}",
+                            escape(text.trim_start_matches('\u{a0}'))
+                        )));
                         index += 1;
                     } else if matches!(inlines.get(next), Some(Inline::Space))
                         && let Some(Inline::Str(text)) = inlines.get(next + 1)
                         && text.starts_with('\u{a0}')
                     {
-                        rendered.push(Doc::text(&format!("\\strut  ~{}", escape(text.trim_start_matches('\u{a0}')))));
+                        rendered.push(Doc::text(&format!(
+                            "\\strut  ~{}",
+                            escape(text.trim_start_matches('\u{a0}'))
+                        )));
                         index += 2;
                     }
                 } else if matches!(inlines.get(next), Some(Inline::Space))
                     && let Some(Inline::Str(text)) = inlines.get(next + 1)
                     && text.starts_with('\u{a0}')
                 {
-                    rendered.push(Doc::text(&format!("\\strut  ~{}", escape(text.trim_start_matches('\u{a0}')))));
+                    rendered.push(Doc::text(&format!(
+                        "\\strut  ~{}",
+                        escape(text.trim_start_matches('\u{a0}'))
+                    )));
                     index += 2;
                 }
             }
@@ -607,8 +616,7 @@ impl Renderer<'_> {
             }
             Inline::Math(MathType::InlineMath, source) => Doc::text(&format!("${source}$")),
             Inline::Math(MathType::DisplayMath, source) => {
-                Doc::text(&format!("\\startformula {source} \\stopformula"))
-                    .then(Doc::space())
+                Doc::text(&format!("\\startformula {source} \\stopformula")).then(Doc::space())
             }
             Inline::RawInline(format, text) if matches!(format.as_str(), "context" | "tex") => {
                 Doc::text(text)
