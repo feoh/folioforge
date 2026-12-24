@@ -114,7 +114,6 @@
     "id": "docbook-writer-sweep-646b2d94",
     "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-646b2d94.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-646b2d94.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "docbook"
   }

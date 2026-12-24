@@ -590,7 +590,9 @@ impl DocBook<'_> {
         for cell in cells {
             self.doc.fresh_line();
             self.doc.open_block("entry", &[]);
-            self.blocks(cell)?;
+            if !matches!(cell, [Block::Plain(inlines)] if matches!(inlines.as_slice(), [Inline::LineBreak])) {
+                self.blocks(cell)?;
+            }
             self.doc.close_block("entry");
         }
         self.doc.close_block("row");
