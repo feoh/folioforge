@@ -263,6 +263,7 @@ impl DocBook<'_> {
             }
             Block::CodeBlock(attr, code) => {
                 let language = code_language(attr)
+                    .filter(|language| !language.eq_ignore_ascii_case("php"))
                     .map(|language| attribute("language", language))
                     .into_iter()
                     .collect::<Vec<_>>();
