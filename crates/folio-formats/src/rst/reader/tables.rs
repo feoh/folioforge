@@ -199,19 +199,17 @@ impl Parser<'_, '_> {
             if self.blank_line_at(self.pos) {
                 let blank_start = self.pos;
                 self.blank_lines();
-                if next_ruler.is_none() {
-                    next_ruler = Some(self.simple_table_closer(ruler, self.pos));
-                }
-                if !matches!(next_ruler, Some(Some(_))) {
+                let Some(ruler_position) =
+                    next_ruler.or_else(|| self.simple_table_closer(ruler, self.pos))
+                else {
                     self.pos = blank_start;
                     break;
-                }
+                };
+                next_ruler = Some(ruler_position);
                 continue;
             }
             let line = self.any_line().unwrap_or_default();
-            if next_ruler
-                .is_some_and(|position| position.is_some_and(|position| self.pos > position))
-            {
+            if next_ruler.is_some_and(|position| self.pos > position) {
                 next_ruler = None;
             }
             let line = line.trim_end();
