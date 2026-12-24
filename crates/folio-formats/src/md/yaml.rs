@@ -38,12 +38,86 @@ pub(crate) fn metadata_block(source: &str) -> Option<(&str, usize)> {
 
 /// Parse a metadata mapping. `None` means valid YAML that is not a mapping.
 pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, String> {
+    // The parser limits how many nodes aliases repeat, not how much text. What
+    // it cannot read here, it reports below.
+    if source.contains('*')
+        && let Ok(TextBytes(bytes)) = serde_yaml::from_str(source)
+        && !crate::repetition::may_copy(bytes.saturating_sub(source.len()))
+    {
+        return Err("aliases repeat more text than the limit allows".to_owned());
+    }
     let value: serde_yaml::Value =
         serde_yaml::from_str(source).map_err(|error| describe(&error.to_string()))?;
     match value {
         serde_yaml::Value::Null => Ok(Some(BTreeMap::new())),
         serde_yaml::Value::Mapping(entries) => convert_mapping(entries).map(Some),
         _ => Ok(None),
+    }
+}
+
+/// The bytes of text in a YAML document with its aliases followed. Reading it
+/// copies no text.
+struct TextBytes(usize);
+
+impl<'de> serde::Deserialize<'de> for TextBytes {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Count;
+
+        impl<'de> serde::de::Visitor<'de> for Count {
+            type Value = TextBytes;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a YAML value")
+            }
+            fn visit_unit<E>(self) -> Result<TextBytes, E> {
+                Ok(TextBytes(0))
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<TextBytes, E> {
+                Ok(TextBytes(0))
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<TextBytes, E> {
+                Ok(TextBytes(0))
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<TextBytes, E> {
+                Ok(TextBytes(0))
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<TextBytes, E> {
+                Ok(TextBytes(0))
+            }
+            fn visit_str<E>(self, text: &str) -> Result<TextBytes, E> {
+                Ok(TextBytes(text.len()))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut items: A,
+            ) -> Result<TextBytes, A::Error> {
+                let mut total = 0_usize;
+                while let Some(TextBytes(bytes)) = items.next_element()? {
+                    total = total.saturating_add(bytes);
+                }
+                Ok(TextBytes(total))
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut entries: A,
+            ) -> Result<TextBytes, A::Error> {
+                let mut total = 0_usize;
+                while let Some((TextBytes(key), TextBytes(value))) = entries.next_entry()? {
+                    total = total.saturating_add(key).saturating_add(value);
+                }
+                Ok(TextBytes(total))
+            }
+            fn visit_enum<A: serde::de::EnumAccess<'de>>(
+                self,
+                tagged: A,
+            ) -> Result<TextBytes, A::Error> {
+                use serde::de::VariantAccess;
+                let (TextBytes(_), value) = tagged.variant()?;
+                value.newtype_variant()
+            }
+        }
+
+        deserializer.deserialize_any(Count)
     }
 }
 
@@ -155,6 +229,25 @@ pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
 mod tests {
     use super::{Value, mapping};
     use crate::repetition::CopyBudget;
+
+    #[test]
+    fn text_that_aliases_repeat_is_charged_before_it_is_copied() {
+        let source = "tide: &tide \"west quay\"\nlist: [*tide, *tide, !note *tide]\n";
+        // An alias cannot carry a tag; the parser reports that itself.
+        assert!(mapping(source).is_err());
+        let source = format!(
+            "tide: &tide \"{}\"\nlist: [*tide, *tide]\n",
+            "x".repeat(100)
+        );
+        let read = |bytes| {
+            let budget = CopyBudget::new(bytes);
+            budget.within(|| mapping(&source))
+        };
+        assert!(read(300).is_ok());
+        assert!(read(20).unwrap_err().contains("aliases"));
+        let tagged = "tide: !note &tide [a, {b: 1.5, c: true, d: ~}]\nagain: *tide\n";
+        assert!(mapping(tagged).unwrap().is_some());
+    }
 
     #[test]
     fn flow_sibling_aliases_and_literal_alias_like_text_are_accepted() {
