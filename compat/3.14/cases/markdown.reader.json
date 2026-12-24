@@ -682,10 +682,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/bbcode-fluxbb-writer-caption-note-order.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "bbcode-fluxbb-writer-caption-note-order"
     ],
-    "known_gap": "the image's note is numbered before the caption's",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

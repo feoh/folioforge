@@ -355,9 +355,12 @@ impl Renderer {
                 self.close_tags(&tags);
             }
             Block::Figure(_, caption, children) => {
+                // Pandoc assigns note numbers in the caption before the figure body,
+                // even though it writes the body first.
+                let caption = self.separately(|this| this.blocks(&caption.long));
                 self.enclosed(children);
                 self.out.line();
-                self.blocks(&caption.long);
+                self.out.text(&caption.finish());
             }
         }
     }
