@@ -45,6 +45,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         changes: Vec::new(),
         notes: Vec::new(),
         active_note: None,
+        in_link: false,
         capitals: false,
         in_figure: false,
         in_cell: false,
@@ -390,6 +391,7 @@ struct Renderer<'a> {
     changes: Vec<Change>,
     notes: Vec<Vec<Block>>,
     active_note: Option<usize>,
+    in_link: bool,
     capitals: bool,
     in_figure: bool,
     in_cell: bool,
@@ -880,13 +882,20 @@ impl Renderer<'_> {
             Inline::RawInline(format, text) if format == "ansi" => Doc::text(&self.text(text)),
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(_, children, target) => {
-                // Control characters could end the terminal sequence early.
-                let address: String = target
-                    .url
-                    .chars()
-                    .filter(|ch| !ch.is_control() || *ch == '\n')
-                    .collect();
-                self.wrapped(Change::Link(address), children)
+                if self.in_link {
+                    self.inlines(children)
+                } else {
+                    // Control characters could end the terminal sequence early.
+                    let address: String = target
+                        .url
+                        .chars()
+                        .filter(|ch| !ch.is_control() || *ch == '\n')
+                        .collect();
+                    self.in_link = true;
+                    let content = self.inlines(children);
+                    self.in_link = false;
+                    self.styled(Change::Link(address), content)
+                }
             }
             Inline::Image(..) if self.in_figure => "[image]".into(),
             Inline::Image(_, alt, _) => {
