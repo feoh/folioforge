@@ -861,10 +861,7 @@ impl Renderer<'_> {
         } else {
             String::new()
         };
-        if missing_level {
-            return Ok(cat![" ", contents, suffix, blankline()]);
-        }
-        if level < 3 && keeps_breaks || setext {
+        if !missing_level && (level < 3 && keeps_breaks || setext) {
             let mark = if level == 1 { "=" } else { "-" };
             let width = contents.offset();
             return Ok(cat![
@@ -887,7 +884,7 @@ impl Renderer<'_> {
         }
         Ok(cat![
             before,
-            "#".repeat(level),
+            "#".repeat(if missing_level { 0 } else { level }),
             " ",
             contents,
             suffix,

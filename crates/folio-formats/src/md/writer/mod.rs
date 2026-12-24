@@ -103,6 +103,7 @@ impl Writer for MarkdownWriter {
         // Notes of the metadata before the first heading start a paragraph.
         if options.markup.reference_location == BlockPosition::Section
             && metadata_has_notes
+            && variables.is_some()
             && matches!(blocks.first(), Some(Block::Header(..)))
         {
             body.insert(0, '\n');
