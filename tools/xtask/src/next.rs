@@ -5,6 +5,7 @@
 //! context a full matrix or test log would fill.
 
 use super::{Case, Config, ROOT, Scratch, base_format, command_args, matrix_fixtures, parity};
+use super::{CaseFailure, in_parallel, pdf_engine_ready, run_case};
 use super::{parse_cases, parse_config, resolve_writer_option, sha256, verify_config};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -105,8 +106,132 @@ pub(super) fn gate(args: &[OsString]) -> Result<(), String> {
         }
         println!("ok {name}");
     }
+    if cached(CACHED_PANDOC).is_some() && cached(CACHED_ARCHIVE).is_some() {
+        build_cli(&root)?;
+        let (config, _) = parse_config(&[])?;
+        let report: Value = serde_json::from_slice(
+            &fs::read(matrix_results(&root, &config)?).map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| format!("invalid matrix report: {error}"))?;
+        let failed = report["cases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| row["status"] == "failed")
+            .collect::<Vec<_>>();
+        for row in failed.iter().take(20) {
+            let detail = row["detail"].as_str().unwrap_or_default();
+            println!(
+                "FAIL {}: {}",
+                row["case_id"].as_str().unwrap_or_default(),
+                detail.chars().take(300).collect::<String>()
+            );
+        }
+        if !failed.is_empty() {
+            return Err(format!(
+                "gate failed: {} compatibility cases differ from Pandoc",
+                failed.len()
+            ));
+        }
+        println!("ok compat");
+    } else {
+        println!("SKIPPED compat: no cached pinned Pandoc");
+    }
     println!("GATE PASSED");
     Ok(())
+}
+
+fn build_cli(root: &Path) -> Result<(), String> {
+    let status = cargo()
+        .args(["build", "-q", "--locked", "--offline", "-p", "folio-cli"])
+        .current_dir(root)
+        .status()
+        .map_err(|error| format!("cannot run cargo: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Folioforge does not build; fix that first".into())
+    }
+}
+
+/// TEXT, a case file, without the known gap of case ID.
+fn without_known_gap(text: &str, id: &str) -> Option<String> {
+    let start = text.find(&format!("\"id\": {}", serde_json::to_string(id).ok()?))?;
+    let end = start + text[start..].find("\n  }")?;
+    let mut lines = text[start..end]
+        .lines()
+        .filter(|line| {
+            let line = line.trim_start();
+            !line.starts_with("\"known_gap\":") && line.trim_end_matches(',') != "\"known-gap\""
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if lines.ends_with(',') {
+        lines.pop();
+    }
+    let changed = format!("{}{lines}{}", &text[..start], &text[end..]);
+    serde_json::from_str::<Value>(&changed).ok()?;
+    (lines != text[start..end]).then_some(changed)
+}
+
+/// Runs every case with a known gap. Those that match now lose the mark, and
+/// the others are returned with their difference, in the order of the files.
+fn known_gaps(
+    root: &Path,
+    config: &Config,
+    home: &Path,
+    scratch: &Scratch,
+    cases: &[Case],
+) -> Result<Vec<Gap>, String> {
+    let marked = cases
+        .iter()
+        .filter(|case| {
+            case.known_gap.is_some()
+                && (base_format(&case.writer) != "pdf"
+                    || pdf_engine_ready(config, case.compare_as == "pdf-raster"))
+        })
+        .collect::<Vec<_>>();
+    let results = in_parallel(&marked, half_the_cores(), |case| {
+        run_case(config, home, scratch, case, "matrix")
+    });
+    let mut open = Vec::new();
+    for (case, result) in marked.iter().zip(results) {
+        let detail = match result {
+            Err(CaseFailure::Candidate(detail)) => detail,
+            Err(CaseFailure::Reference(error)) => {
+                return Err(format!("case {}: Pandoc: {error}", case.id));
+            }
+            Ok(_) => {
+                let file = case_file(root, &case.id)
+                    .ok_or_else(|| format!("no file holds case {}", case.id))?;
+                let path = root.join(&file);
+                let text = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+                let text = without_known_gap(&text, &case.id)
+                    .ok_or_else(|| format!("remove known_gap from {} in {file}", case.id))?;
+                fs::write(&path, text).map_err(|error| error.to_string())?;
+                println!(
+                    "CLOSED {}: it matches now; known_gap removed from {file}",
+                    case.id
+                );
+                continue;
+            }
+        };
+        open.push(Gap {
+            label: case.id.clone(),
+            owner: parity::owner_of(case)?.to_owned(),
+            kind: "case_evidence",
+            status: "candidate_gap".into(),
+            detail: format!(
+                "{}: {detail}",
+                case.known_gap.as_deref().unwrap_or_default()
+            ),
+        });
+    }
+    Ok(open)
+}
+
+fn half_the_cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get().div_ceil(2))
 }
 
 fn hash_files(directory: &Path, digest: &mut Sha256) -> Result<(), String> {
@@ -163,7 +288,7 @@ fn matrix_results(root: &Path, config: &Config) -> Result<PathBuf, String> {
         return Ok(report);
     }
     eprintln!("Running the full matrix once for this build...");
-    let jobs = std::thread::available_parallelism().map_or(1, |count| count.get().div_ceil(2));
+    let jobs = half_the_cores();
     let partial = report.with_extension("partial");
     let mut command = Command::new(env::current_exe().map_err(|error| error.to_string())?);
     command.args(["compat", "matrix", "--jobs", &jobs.to_string()]);
@@ -376,7 +501,7 @@ fn describe(
                 check_command(reader, writer)
             ));
             if case.known_gap.is_some() {
-                text.push_str("When it matches, delete known_gap from the case.\n");
+                text.push_str("When it matches, the next run of `xtask next` removes known_gap from the case.\n");
             }
         }
         "routes" => {
@@ -448,23 +573,33 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         return Err("usage: xtask next [--task SLUG] [--skip GAP]...".into());
     }
     let root = root()?;
-    if !cargo()
-        .args(["build", "-q", "--locked", "--offline", "-p", "folio-cli"])
-        .current_dir(&root)
-        .status()
-        .map_err(|error| format!("cannot run cargo: {error}"))?
-        .success()
+    if let Some(task) = &task
+        && !parity::is_owner(task)
     {
-        return Err("Folioforge does not build; fix that first".into());
+        return Err(format!(
+            "{task} owns no ledger rows; run xtask next without --task to list the owners"
+        ));
     }
+    build_cli(&root)?;
     let cases = parse_cases()?;
     let scratch =
         Scratch::new().map_err(|error| format!("cannot create scratch directory: {error}"))?;
     let home = scratch.0.join("home");
     verify_config(&config, &home)?;
-    let report = matrix_results(&root, &config)?;
-    let ledger = parity::build(&config, &home, &cases, &[report])?;
-    let all = gaps(&ledger);
+    // The recorded gaps come first. They need no matrix, which takes far longer.
+    let known = known_gaps(&root, &config, &home, &scratch, &cases)?;
+    let recorded = task.as_ref().is_some_and(|task| {
+        known
+            .iter()
+            .any(|gap| &gap.owner == task && !skipped.contains(&gap.label))
+    });
+    let cases = parse_cases()?;
+    let all = if recorded {
+        known
+    } else {
+        let report = matrix_results(&root, &config)?;
+        gaps(&parity::build(&config, &home, &cases, &[report])?)
+    };
 
     let Some(task) = task else {
         let mut counts = BTreeMap::<&str, usize>::new();
@@ -477,11 +612,6 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         println!("Pick one with --task SLUG.");
         return Ok(());
     };
-    if !parity::is_owner(&task) {
-        return Err(format!(
-            "{task} owns no ledger rows; run xtask next without --task to list the owners"
-        ));
-    }
     let own = all
         .iter()
         .filter(|gap| gap.owner == task)
@@ -508,7 +638,11 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         );
         return Ok(());
     };
-    println!("{} open gaps for {task}\n", own.len());
+    println!(
+        "{} {} gaps for {task}\n",
+        own.len(),
+        if recorded { "recorded" } else { "open" }
+    );
     let manifest: Value = serde_json::from_str(super::REFERENCE_INVENTORY)
         .map_err(|error| format!("invalid reference inventory: {error}"))?;
     print!("{}", describe(&root, &config, &cases, &manifest, gap)?);
@@ -521,8 +655,27 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_command, gaps, quote};
+    use super::{check_command, gaps, quote, without_known_gap};
     use serde_json::json;
+
+    #[test]
+    fn a_closed_gap_loses_its_mark_and_nothing_else() {
+        let case = |id: &str, tail: &str| {
+            format!(
+                "  {{\n    \"id\": \"{id}\",\n    \"feature_ids\": [\n      \"known-gap\",\n      \"{id}\"\n    ],\n    \"expected_exit\": 0{tail}\n  }}"
+            )
+        };
+        let marked = ",\n    \"known_gap\": \"why, exactly\"";
+        let text = format!("[\n{},\n{}\n]\n", case("a", marked), case("ab", marked));
+        let changed = without_known_gap(&text, "a").unwrap();
+        let rows: serde_json::Value = serde_json::from_str(&changed).unwrap();
+        assert_eq!(
+            rows[0],
+            json!({"id": "a", "feature_ids": ["a"], "expected_exit": 0})
+        );
+        assert_eq!(rows[1]["known_gap"], "why, exactly");
+        assert_eq!(without_known_gap(&changed, "a"), None);
+    }
 
     #[test]
     fn a_failing_case_is_one_gap_and_comes_before_engine_routes() {

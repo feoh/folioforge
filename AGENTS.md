@@ -4,11 +4,11 @@
 
 Follow these steps in order. They hold for every model and every subagent.
 
-1. Run `cargo run -q --locked --offline -p xtask -- next --task SLUG` in your worktree. It prints one open gap with its reproduction and its check. Work on that gap only. Do not look for gaps by reading the ledger, the manifest or old comments.
-2. Reproduce it with the two printed commands. If the outputs already agree, delete `known_gap` from the case and go to step 5.
+1. Run `cargo run -q --locked --offline -p xtask -- next --task SLUG` in your worktree. It prints one open gap with its reproduction and its check, and it removes `known_gap` from every case that matches now (`CLOSED` lines). Work on that gap only, but fix its cause: other gaps often share it. Do not look for gaps by reading the ledger, the manifest or old comments.
+2. Reproduce it with the two printed commands. A gap that `sweep` pinned has a shrunk document; compare a few variants of it to find the rule that Pandoc follows.
 3. Fix the cause in the adapter, in general form. Never edit an expected output, a normalization or the comparator to make a case pass.
-4. Run the printed check. Do not run the matrix or the workspace tests after each edit.
-5. Commit, then go back to step 1. After about five gaps, or when none is left, run `cargo run -q --locked --offline -p xtask -- gate`, merge into the release line and push.
+4. Run step 1's command again. A `CLOSED` line for your gap means that it is fixed. Then run the old gap's check, which shows whether you broke another case of that format. Do not run the matrix or the workspace tests after each edit.
+5. Commit the fix together with the changed case files, then go on with the gap that step 1 printed. After about five gaps, or when none is left, run `cargo run -q --locked --offline -p xtask -- gate`, merge into the release line and push.
 
 Limits that stop a loop:
 

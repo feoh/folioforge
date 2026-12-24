@@ -182,6 +182,12 @@ fn case_task(case: &Case, reader: &str, writer: &str) -> Result<&'static str, St
         .map_or_else(|| route_task(reader, writer), Ok)
 }
 
+/// The task that owns a case, for a caller without a ledger.
+pub(super) fn owner_of(case: &Case) -> Result<&'static str, String> {
+    let [reader, writer] = [&case.reader, &case.writer].map(|name| super::base_format(name));
+    case_task(case, reader, writer)
+}
+
 /// The owner of the first unfinished case, so a row that summarizes many cases
 /// goes to the task that can finish it.
 fn unfinished_owner<'a>(

@@ -10,8 +10,10 @@ cargo run -q --locked --offline -p xtask -- sweep --pin R.json                  
 cargo run -q --locked --offline -p xtask -- gate              # format, lint and tests before a merge
 ```
 
-`next` builds the CLI, runs the matrix once per build and case set (reports are kept in
-`target/xtask`) and prints the first open gap. `--skip GAP` moves on to another. `--pandoc` and
+`next` builds the CLI, runs the cases with `known_gap`, removes the field from those that match and
+prints the first of the others. When a task has none left, it runs the matrix once per build and case
+set (reports are kept in `target/xtask`) and prints what else the ledger holds. `gate` runs the same
+matrix and fails if any case does. `--skip GAP` moves on to another. `--pandoc` and
 `--archive` default to the cached pinned copies under `~/.cache` in every `compat` command, and
 their SHA-256 is always checked.
 
