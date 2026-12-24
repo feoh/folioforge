@@ -256,13 +256,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-table-body-row-without-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "zimwiki-writer-table-body-row-without-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a body row without cells is written differently"
+    "expected_warnings": []
   },
   {
     "id": "zimwiki-writer-cell-code-nested-list",

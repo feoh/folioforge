@@ -177,7 +177,9 @@ impl Renderer {
                 Alignment::Center => format!(":{}:", "-".repeat(width.saturating_sub(2))),
             })
             .collect();
-        rows.insert(1, rules);
+        if !table.columns.is_empty() {
+            rows.insert(1, rules);
+        }
         for row in &rows {
             output.push_str(&format!("|{}|\n", row.join("|")));
         }
