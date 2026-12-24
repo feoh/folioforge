@@ -1,0 +1,5 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+<info><title>names</title><id>folioforge-names</id><updated>2026-12-23T00:00:00Z</updated></info>
+<citation><layout><names variable="author"><name form="short"/></names></layout></citation>
+<bibliography subsequent-author-substitute="---" second-field-align="flush"><layout><text variable="publisher"/><names variable="author"><name><name-part name="family" font-style="italic" suffix="*"/></name></names><text variable="title" prefix=" "/></layout></bibliography>
+</style>

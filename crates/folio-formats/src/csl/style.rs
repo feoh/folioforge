@@ -376,7 +376,6 @@ pub(super) struct CitationOptions {
     pub(super) add_given_name: bool,
     pub(super) given_name_rule: GivenNameRule,
     pub(super) add_year_suffix: bool,
-    pub(super) near_note_distance: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -585,11 +584,6 @@ fn citation_options(source: &Xml) -> CitationOptions {
             _ => GivenNameRule::ByCite,
         },
         add_year_suffix: source.value("disambiguate-add-year-suffix") == "true",
-        near_note_distance: source
-            .value("near-note-distance")
-            .trim()
-            .parse()
-            .unwrap_or(5),
     }
 }
 

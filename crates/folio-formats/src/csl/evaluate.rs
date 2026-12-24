@@ -102,7 +102,7 @@ pub(super) struct Evaluator<'a> {
     /// Whether the output only serves to tell references apart. Text case
     /// does not do that.
     pub(super) comparing: Option<Compared>,
-    /// Whether the area shows the year suffix with a variable of its own.
+    /// Whether the style shows the year suffix with a variable of its own.
     pub(super) explicit_year_suffix: bool,
     pub(super) year_suffix_done: bool,
     /// Variables that a substitution already rendered.
@@ -282,8 +282,7 @@ impl<'a> Evaluator<'a> {
             }
             Kind::Macro(name) => {
                 let Some(children) = self.style.macros.get(name) else {
-                    self.error
-                        .get_or_insert_with(|| format!("the style has no macro {name}"));
+                    self.warnings.push(format!("undefined macro {name}"));
                     return Node::Empty;
                 };
                 let outer = std::mem::take(&mut self.called);
@@ -537,11 +536,13 @@ impl<'a> Evaluator<'a> {
                     ));
                 }
                 let label = self.text(&label.unwrap_or_default());
-                let suffix = if self.explicit_year_suffix || label.is_empty() {
+                let done = self.explicit_year_suffix || self.year_suffix_done;
+                let suffix = if done || label.is_empty() {
                     Node::Empty
                 } else {
                     self.year_suffix()
                 };
+                self.year_suffix_done |= !suffix.is_empty();
                 Node::Join(String::new(), vec![label, suffix])
             }
             "locator" => match &self.cite.locator {

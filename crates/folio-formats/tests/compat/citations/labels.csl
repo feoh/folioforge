@@ -1,0 +1,5 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+<info><title>labels</title><id>folioforge-labels</id><updated>2026-12-23T00:00:00Z</updated></info>
+<citation disambiguate-add-year-suffix="true"><layout><text variable="citation-label"/></layout></citation>
+<bibliography><layout><text variable="citation-label"/><date variable="issued" prefix=" "><date-part name="year"/></date><text term="no date" prefix=" "/></layout></bibliography>
+</style>

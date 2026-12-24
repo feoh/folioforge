@@ -1,0 +1,4 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+<info><title>notes</title><id>folioforge-notes</id><updated>2026-12-23T00:00:00Z</updated></info>
+<citation><layout suffix="." delimiter="; "><choose><if position="near-note"><text value="near"/></if><else-if position="subsequent"><text value="later"/></else-if></choose><names variable="author"><name/></names><text variable="publisher" prefix=" "/><text variable="first-reference-note-number" prefix=" n"/></layout></citation>
+</style>

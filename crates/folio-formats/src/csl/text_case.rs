@@ -155,7 +155,6 @@ fn transform_all(case: TextCase, inlines: &mut [Inline], state: &mut State) {
 
 fn space(state: &mut State) {
     *state = match state {
-        State::Start => State::Start,
         State::SentenceStart | State::AfterStop => State::SentenceStart,
         _ => State::Middle,
     };
@@ -189,6 +188,7 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
                 space(state);
                 *state
             }
+            '-' | '/' | '–' | '—' => State::Middle,
             _ if matches!(state, State::Start | State::SentenceStart) => *state,
             _ => State::Middle,
         };
@@ -203,10 +203,14 @@ fn changes_all(case: TextCase) -> bool {
 
 fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
     let letter = word.chars().nth(1).is_none();
-    // Some single letters that end a text do not start a sentence.
-    let stays = last && letter && (case == TextCase::Sentence || is_small(word));
+    // A single letter that ends a text does not start a sentence.
+    let stays = last && letter;
     let starts = state == State::Start || (state == State::SentenceStart && !stays);
+    let digits = case != TextCase::Title && !word.chars().all(char::is_alphabetic);
     match case {
+        TextCase::CapitalizeFirst | TextCase::CapitalizeAll | TextCase::Sentence if digits => {
+            word.to_owned()
+        }
         TextCase::Lowercase => word.to_lowercase(),
         TextCase::Uppercase => word.to_uppercase(),
         TextCase::CapitalizeFirst if state == State::Start => capitalized(word),

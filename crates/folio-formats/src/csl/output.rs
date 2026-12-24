@@ -5,7 +5,7 @@ use super::budget::Budget;
 use super::locale::Locales;
 use super::markup::{may_merge, push_inline};
 use super::style::{Display, Format, Vertical};
-use folio_core::model::{Attr, Inline};
+use folio_core::model::{Attr, Block, Inline};
 
 /// A part of the output that later steps have to find again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -20,6 +20,37 @@ pub(super) enum Tag {
     CitationNumber,
     Title,
     Locator,
+}
+
+/// Stands between two strings that stay apart, while they are one for the
+/// punctuation rules. [`split_at_breaks`] takes it out. Text has no such
+/// character, as Unicode sets it aside for internal use.
+pub(super) const BREAK: char = '\u{fdd0}';
+
+/// Divide strings at every [`BREAK`].
+pub(super) fn split_at_breaks(inlines: Vec<Inline>) -> Vec<Inline> {
+    let mut output = Vec::with_capacity(inlines.len());
+    for mut inline in inlines {
+        match &mut inline {
+            Inline::Str(text) if text.contains(BREAK) => {
+                let parts = text.split(BREAK).filter(|part| !part.is_empty());
+                output.extend(parts.map(|part| Inline::Str(part.to_owned())));
+                continue;
+            }
+            Inline::Note(blocks) => {
+                if let [Block::Para(content)] = blocks.as_mut_slice() {
+                    *content = split_at_breaks(std::mem::take(content));
+                }
+            }
+            inline => {
+                if let Some(children) = children_mut(inline) {
+                    *children = split_at_breaks(std::mem::take(children));
+                }
+            }
+        }
+        output.push(inline);
+    }
+    output
 }
 
 #[derive(Clone, Debug, Default)]
@@ -167,6 +198,24 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::NoCase(child) => child.find_mut(tag),
+            Self::Empty | Self::Text(_) => None,
+        }
+    }
+
+    /// The first part with output, if it has a tag.
+    pub(super) fn leading_mut(&mut self, tag: Tag) -> Option<&mut Self> {
+        if matches!(self, Self::Tagged(own, _) if *own == tag) {
+            return Some(self);
+        }
+        match self {
+            Self::Join(_, children) => {
+                let first = children.iter_mut().find(|child| !child.is_empty());
+                first.and_then(|child| child.leading_mut(tag))
+            }
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::NoCase(child) => child.leading_mut(tag),
             Self::Empty | Self::Text(_) => None,
         }
     }
@@ -449,6 +498,36 @@ fn remove_first(inlines: &mut Vec<Inline>, left: char) {
         Some(inline) => {
             if let Some(children) = children_mut(inline) {
                 remove_first(children, left);
+            }
+        }
+        None => {}
+    }
+}
+
+/// Drop the punctuation that a footnote would start with, and one space.
+pub(super) fn drop_leading_marks(inlines: &mut Vec<Inline>) {
+    while matches!(first_character(inlines), Some(',' | '.' | ';' | ':')) {
+        remove_first_character(inlines);
+    }
+    if first_character(inlines) == Some(' ') {
+        remove_first_character(inlines);
+    }
+}
+
+fn remove_first_character(inlines: &mut Vec<Inline>) {
+    match inlines.first_mut() {
+        Some(Inline::Str(text)) => {
+            text.remove(0);
+            if text.is_empty() {
+                inlines.remove(0);
+            }
+        }
+        Some(Inline::Space | Inline::SoftBreak) => {
+            inlines.remove(0);
+        }
+        Some(inline) => {
+            if let Some(children) = children_mut(inline) {
+                remove_first_character(children);
             }
         }
         None => {}

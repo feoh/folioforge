@@ -1,6 +1,8 @@
 //! Locators at the start of a citation suffix, such as `, pp. 3-4 and more`.
 
+use super::output;
 use super::rich_text;
+use crate::layout::blocks::is_punctuation;
 use folio_core::model::Inline;
 use std::ops::Range;
 
@@ -96,6 +98,27 @@ pub(super) fn split(
     }
 }
 
+/// The text after a locator in the pieces that the reference leaves it in:
+/// every mark and space of a string is one of its own.
+pub(super) fn pieces(mut inlines: Vec<Inline>) -> Vec<Inline> {
+    for inline in &mut inlines {
+        if let Inline::Str(text) = inline {
+            let mut joined = String::with_capacity(text.len());
+            let mut in_word = false;
+            for (index, character) in text.char_indices() {
+                let mark = is_punctuation(character) || is_space(character);
+                if index > 0 && !(in_word && !mark) {
+                    joined.push(output::BREAK);
+                }
+                in_word = !mark;
+                joined.push(character);
+            }
+            *text = joined;
+        }
+    }
+    inlines
+}
+
 /// The locator that starts a suffix, and its place there with any braces.
 fn find(
     characters: &[char],
@@ -147,6 +170,11 @@ fn find(
         let Some(after) = word(characters, next) else {
             break;
         };
+        // Roman numerals only count directly after the label or in brackets.
+        let bracketed = matches!(characters[next], '(' | '[' | '{');
+        if !bracketed && !characters[next..after].iter().any(char::is_ascii_digit) {
+            break;
+        }
         text.push_str(if comma { ", " } else { " " });
         text.extend(&characters[next..after]);
         end = after;
