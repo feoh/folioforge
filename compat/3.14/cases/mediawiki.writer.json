@@ -48,6 +48,18 @@
     "expected_warnings": []
   },
   {
+    "id": "mediawiki-writer-preserves-markdown-html-attribute",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/mediawiki/writer/markdown-attribute.json",
+    "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/markdown-attribute.json",
+    "compare_as": "text",
+    "feature_ids": ["mediawiki-writer", "html-attributes", "markdown-attribute"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "mediawiki-writer-inline-code-escaping",
     "reader": "json",
     "writer": "mediawiki",
