@@ -232,7 +232,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "blank lines are missing"
+    "known_gap": "blank lines around dropped raw HTML blocks are missing. Adding one newline for every dropped raw block makes the writer, inline, list, edge, and raw-HTML cases regress, so the block-context separator rule remains unresolved"
   },
   {
     "id": "zimwiki-writer-image-empty-string",
