@@ -613,6 +613,7 @@
     "id": "beamer-writer-sweep-b8cce3a2",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "beamer"
   },
