@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 const REQUIRED_CASE_IDS: &[&str] = &["pandoc-types-1.23.1.2-all-constructors"];
 
 /// The witan tasks that own the ledger's rows. Family tasks own the parity
-/// gaps for their names; the others own cross-cutting options and single
-/// writers. Every one must be open while it owns an outstanding row.
+/// gaps for their names; the others own cross-cutting options, the package and
+/// slide writers, and PDF. Every one must be open while it owns an outstanding row.
 const TASK_MARKDOWN_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c";
 const TASK_LIGHTWEIGHT_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac";
 const TASK_WIKI_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-wiki-and-foru-35342a";
@@ -19,14 +19,9 @@ const TASK_XML_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-docbook-jat
 const TASK_BIB_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-bibliography--6c4dfb";
 const TASK_CROSS_FORMAT_OPTIONS: &str =
     "tk-close-remaining-cross-format-option-gaps-for-tem-36526b";
-const TASK_OFFICE_OPTIONS: &str = "tk-support-office-reference-and-track-change-option-944db6";
-const TASK_DOCX_WRITER: &str = "tk-write-docx-from-folioforge-s-document-model-37c7af";
-const TASK_ODT_WRITERS: &str = "tk-write-fodt-opendocument-from-folioforge-s-docume-1eb5ae";
-const TASK_EPUB_READER: &str = "tk-read-epub-into-folioforge-s-document-model-bae6a3";
-const TASK_EPUB_WRITER: &str = "tk-write-epub-epub2-epub3-from-folioforge-s-documen-86f944";
-const TASK_PPTX_WRITER: &str = "tk-write-pptx-from-folioforge-s-document-model-ac92f1";
-const TASK_BEAMER: &str = "tk-write-beamer-from-folioforge-s-document-model-485fc6";
-const TASK_SLIDES_WRITERS: &str = "tk-write-dzslides-revealjs-s5-slideous-slidy-from-f-4f9bb1";
+
+const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
+const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
 
 /// Every task that may own a ledger row.
 const OWNERS: &[&str] = &[
@@ -37,14 +32,8 @@ const OWNERS: &[&str] = &[
     TASK_XML_FAMILY,
     TASK_BIB_FAMILY,
     TASK_CROSS_FORMAT_OPTIONS,
-    TASK_OFFICE_OPTIONS,
-    TASK_DOCX_WRITER,
-    TASK_ODT_WRITERS,
-    TASK_EPUB_READER,
-    TASK_EPUB_WRITER,
-    TASK_PPTX_WRITER,
-    TASK_BEAMER,
-    TASK_SLIDES_WRITERS,
+    TASK_PACKAGE_WRITERS,
+    TASK_PDF,
 ];
 
 pub(super) fn is_owner(task: &str) -> bool {
@@ -69,12 +58,12 @@ fn feature_task(feature: &str) -> Option<&'static str> {
 /// The witan task that owns one manifest `conversion_options` row.
 fn option_task(option: &str) -> Option<&'static str> {
     Some(match option {
-        "--reference-doc/--track-changes" => TASK_OFFICE_OPTIONS,
+        "--reference-doc/--track-changes" => TASK_PACKAGE_WRITERS,
         "--citeproc/--csl"
         | "--citation-abbreviations/--natbib/--biblatex"
         | "--bibliography"
         | "--ipynb-output" => TASK_BIB_FAMILY,
-        "--pdf-engine" | "--pdf-engine-opt" => TASK_TEX_FAMILY,
+        "--pdf-engine" | "--pdf-engine-opt" => TASK_PDF,
         "--toc/--table-of-contents/--toc-depth"
         | "--math-method/--mathml/--webtex/--katex/--mathjax/--gladtex" => TASK_MARKDOWN_FAMILY,
         "--tab-stop/--preserve-tabs" => TASK_LIGHTWEIGHT_FAMILY,
@@ -126,7 +115,7 @@ fn name_task(direction: &str, name: &str) -> Option<&'static str> {
         (
             _,
             "latex" | "typst" | "man" | "mdoc" | "rtf" | "context" | "texinfo" | "ms" | "plain"
-            | "ansi" | "vimdoc" | "pdf",
+            | "ansi" | "vimdoc",
         ) => TASK_TEX_FAMILY,
         (
             _,
@@ -151,14 +140,14 @@ fn name_task(direction: &str, name: &str) -> Option<&'static str> {
             "bibtex" | "biblatex" | "csljson" | "endnotexml" | "ris" | "csv" | "tsv" | "ipynb"
             | "xlsx",
         ) => TASK_BIB_FAMILY,
+        ("writer", "pdf") => TASK_PDF,
         ("reader", "docx" | "odt" | "fodt" | "pptx") => TASK_BIB_FAMILY,
-        ("writer", "docx") => TASK_DOCX_WRITER,
-        ("writer", "odt" | "fodt" | "opendocument") => TASK_ODT_WRITERS,
-        ("reader", "epub") => TASK_EPUB_READER,
-        ("writer", "epub" | "epub2" | "epub3" | "chunkedhtml") => TASK_EPUB_WRITER,
-        ("writer", "pptx") => TASK_PPTX_WRITER,
-        ("writer", "beamer") => TASK_BEAMER,
-        ("writer", "dzslides" | "revealjs" | "s5" | "slideous" | "slidy") => TASK_SLIDES_WRITERS,
+        ("reader", "epub")
+        | (
+            "writer",
+            "docx" | "odt" | "fodt" | "opendocument" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+            | "pptx" | "beamer" | "dzslides" | "revealjs" | "s5" | "slideous" | "slidy",
+        ) => TASK_PACKAGE_WRITERS,
         _ => return None,
     })
 }
@@ -378,6 +367,15 @@ fn option_status(declared: &str) -> Status {
     }
 }
 
+/// Whether the manifest's text says that an option is not finished.
+pub(super) fn declares_limit(declared: &str) -> bool {
+    let normalized = declared.to_ascii_lowercase();
+    option_status(declared) == Status::CandidateGap
+        || ["partial", "subset", "remain", "incomplete", "only for"]
+            .iter()
+            .any(|word| normalized.contains(word))
+}
+
 /// The option spellings a row needs evidence for. A short flag followed by a
 /// long one is the same option written twice, so either spelling will do.
 fn option_spellings(option: &str) -> Vec<Vec<&str>> {
@@ -478,10 +476,7 @@ fn option_evidence<'a>(
         })
         .map(|flags| flags.join("/"))
         .collect::<Vec<_>>();
-    let limited = ["partial", "subset", "remain", "incomplete", "only for"]
-        .iter()
-        .any(|word| declared.to_ascii_lowercase().contains(word));
-    if limited {
+    if declares_limit(declared) {
         finding.status = Status::CandidateGap;
         finding.detail =
             Some("its cases pass, but the manifest declares a remaining limitation".to_owned());
@@ -1100,7 +1095,7 @@ pub(super) fn run(
 mod tests {
     use super::{
         Completeness, EXIT_STATUS_CAUSE, Finding, REQUIRED_CASE_IDS, Results, Status,
-        TASK_BIB_FAMILY, TASK_CROSS_FORMAT_OPTIONS, TASK_DOCX_WRITER, TASK_TEX_FAMILY,
+        TASK_BIB_FAMILY, TASK_CROSS_FORMAT_OPTIONS, TASK_PACKAGE_WRITERS, TASK_PDF,
         TASK_WIKI_FAMILY, TASK_XML_FAMILY, direction_owner, feature_task, name_task,
         option_evidence, option_spellings, option_status, option_task, outstanding_summary,
         owner_for_cause, require_case_references, route_task,
@@ -1186,7 +1181,7 @@ mod tests {
     #[test]
     fn office_reader_and_writer_rows_have_different_owners() {
         assert_eq!(name_task("reader", "docx"), Some(TASK_BIB_FAMILY));
-        assert_eq!(name_task("writer", "docx"), Some(TASK_DOCX_WRITER));
+        assert_eq!(name_task("writer", "docx"), Some(TASK_PACKAGE_WRITERS));
     }
 
     #[test]
@@ -1270,12 +1265,12 @@ mod tests {
     fn exit_status_gaps_belong_to_the_reader_family() {
         let mut finding = Finding::untested("not run");
         assert_eq!(
-            owner_for_cause(&finding, "csv", TASK_DOCX_WRITER),
-            TASK_DOCX_WRITER
+            owner_for_cause(&finding, "csv", TASK_PACKAGE_WRITERS),
+            TASK_PACKAGE_WRITERS
         );
         finding.cause = Some(EXIT_STATUS_CAUSE);
         assert_eq!(
-            owner_for_cause(&finding, "csv", TASK_DOCX_WRITER),
+            owner_for_cause(&finding, "csv", TASK_PACKAGE_WRITERS),
             TASK_BIB_FAMILY
         );
     }
@@ -1285,7 +1280,7 @@ mod tests {
         assert_eq!(route_task("json", "bbcode"), Ok(TASK_WIKI_FAMILY));
         assert_eq!(route_task("bibtex", "json"), Ok(TASK_BIB_FAMILY));
         assert_eq!(route_task("json", "json"), Ok(TASK_XML_FAMILY));
-        assert_eq!(route_task("docbook", "pdf"), Ok(TASK_TEX_FAMILY));
+        assert_eq!(route_task("docbook", "pdf"), Ok(TASK_PDF));
         assert!(route_task("json", "unknown").is_err());
     }
 

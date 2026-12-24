@@ -1646,14 +1646,15 @@ fn run_case(
         case.expected_exit == 0 && case.candidate_exit.is_none_or(|exit| exit == 0)
     } else {
         let (expected, actual) = (reference.status.code(), native.status.code());
-        if expected != actual {
+        let declared = (Some(case.expected_exit), case.candidate_exit);
+        if expected != actual && (expected, actual) != declared {
             return Err(CaseFailure::Candidate(format!(
                 "{} route {reader}→{writer}: Pandoc exits {expected:?}, Folioforge {actual:?}: {}",
                 case.id,
                 String::from_utf8_lossy(&native.stderr)
             )));
         }
-        reference.status.success()
+        reference.status.success() && native.status.success()
     };
     // A reader route always emits Pandoc JSON, even for a pair case whose
     // `compare_as` describes the writer's output format.

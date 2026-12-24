@@ -404,5 +404,98 @@
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ]
+  },
+  {
+    "id": "docx-writer-before-body",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-before-body.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-before-body.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-before-body"
+    ],
+    "known_gap": "text included before the body is ignored",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx",
+      "--include-before-body=../options/before.html"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-language-variable",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-language-variable.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-language-variable.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-language-variable"
+    ],
+    "known_gap": "the language is taken only from the metadata",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx",
+      "--variable=lang=de"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-direction",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-direction.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-direction.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-direction"
+    ],
+    "known_gap": "w:bidi and w:rtl are missing",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx",
+      "--metadata=dir=rtl"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-numbers-after-shift",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-numbers-after-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-numbers-after-shift.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-numbers-after-shift"
+    ],
+    "known_gap": "numbers start at level one, not at the shallowest shifted level",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx",
+      "--number-sections",
+      "--shift-heading-level-by=2"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
   }
 ]

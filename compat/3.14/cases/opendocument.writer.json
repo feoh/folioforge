@@ -722,5 +722,25 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-direction",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/known-gaps/opendocument-writer-direction.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/opendocument-writer-direction.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-direction"
+    ],
+    "known_gap": "automatic paragraph styles are numbered in another order",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone",
+      "--metadata=dir=rtl"
+    ]
   }
 ]

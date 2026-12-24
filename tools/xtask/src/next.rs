@@ -249,6 +249,10 @@ fn gaps(ledger: &Value) -> Vec<Gap> {
         found.push(gap("routes", label, row));
     }
     for row in unfinished("conversion_options") {
+        // A case that passes the option may differ for another reason.
+        if explained(row) && !parity::declares_limit(&text(row, "declared_status")) {
+            continue;
+        }
         found.push(gap("conversion_options", text(row, "option"), row));
     }
     for row in unfinished("directions") {
@@ -537,13 +541,19 @@ mod tests {
                 with(row("candidate_gap", &[]), json!({"reader": "rst", "writer": "man"})),
                 with(row("observed_empty", &[]), json!({"reader": "rst", "writer": "bibtex"})),
             ],
-            "conversion_options": [],
+            "conversion_options": [
+                with(row("candidate_gap", &["c1"]), json!({"option": "--to", "declared_status": "implemented"})),
+                with(row("candidate_gap", &["c1"]), json!({"option": "--toc", "declared_status": "partial"})),
+            ],
             "directions": [
                 with(row("candidate_gap", &["c1"]), json!({"direction": "reader", "name": "rst"})),
             ],
         }));
         let labels = found.iter().map(|gap| gap.label.as_str());
-        assert_eq!(labels.collect::<Vec<_>>(), ["c1", "rst:man", "rst:pdf"]);
+        assert_eq!(
+            labels.collect::<Vec<_>>(),
+            ["c1", "rst:man", "--toc", "rst:pdf"]
+        );
     }
 
     #[test]

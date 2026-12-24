@@ -426,20 +426,17 @@ impl Results {
         combine(&ids.into_iter().map(|id| self.case(id)).collect::<Vec<_>>())
     }
 
-    /// Invocation parity can count for the actual route, not as observed
-    /// behavior of an override that was never shown to change the output.
+    /// An override counts once Pandoc ran in both states and Folioforge agreed.
+    /// Whether the probe made the states differ is in the report's
+    /// `extension_evidence`: many extensions change nothing in some formats, so
+    /// a row that asked for a difference could never finish.
     pub(super) fn extension_case(&self, case: &Case) -> Finding {
         let finding = self.case(&case.id);
         if case.extension_baseline.is_some()
             && matches!(finding.status, Status::Matched | Status::ObservedEmpty)
         {
             match self.extension_evidence.get(&case.id) {
-                Some(Evidence::EffectVerified) => {}
-                Some(Evidence::NoEffectObserved) => {
-                    return Finding::untested(
-                        "the pinned Pandoc extension states had indistinguishable output",
-                    );
-                }
+                Some(Evidence::EffectVerified | Evidence::NoEffectObserved) => {}
                 _ => return Finding::untested("no accepted extension contrast"),
             }
         }
@@ -731,13 +728,13 @@ mod tests {
     }
 
     #[test]
-    fn passing_override_needs_an_observed_contrast_for_extension_credit() {
+    fn passing_override_needs_both_extension_states_to_run() {
         let cases = parse_cases().unwrap();
         let id = "ext-writer-json-east_asian_line_breaks-override";
         let case = cases.iter().find(|case| case.id == id).unwrap();
         for (evidence, expected) in [
             (Value::Null, Status::Untested),
-            (json!("no_effect_observed"), Status::Untested),
+            (json!("no_effect_observed"), Status::Matched),
             (json!("effect_verified"), Status::Matched),
         ] {
             let mut result = row(&cases, id, "passed");

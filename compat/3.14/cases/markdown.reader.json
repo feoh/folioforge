@@ -570,6 +570,7 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-locator-words-afrikaans.expected.json",
     "compare_as": "text",
     "feature_ids": [
+      "citeproc",
       "known-gap",
       "citeproc-locator-words-afrikaans"
     ],
@@ -589,6 +590,7 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-nested-locator-note-number.expected.json",
     "compare_as": "json",
     "feature_ids": [
+      "citeproc",
       "known-gap",
       "citeproc-nested-locator-note-number"
     ],
@@ -608,6 +610,7 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.expected.json",
     "compare_as": "text",
     "feature_ids": [
+      "citeproc",
       "known-gap",
       "citeproc-csl-block-line-break"
     ],
@@ -627,6 +630,7 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-year-with-leading-zero.expected.json",
     "compare_as": "text",
     "feature_ids": [
+      "citeproc",
       "known-gap",
       "citeproc-year-with-leading-zero"
     ],
@@ -784,6 +788,7 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-year-range-in-bib-file.expected.json",
     "compare_as": "text",
     "feature_ids": [
+      "citeproc",
       "known-gap",
       "citeproc-year-range-in-bib-file"
     ],
@@ -794,6 +799,482 @@
     "writer_options": [
       "--citeproc",
       "--bibliography=year-range.bib"
+    ]
+  },
+  {
+    "id": "latex-writer-idiomatic-code-in-note",
+    "reader": "markdown",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/known-gaps/latex-writer-idiomatic-code-in-note.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-idiomatic-code-in-note.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-idiomatic-code-in-note"
+    ],
+    "known_gap": "fancyvrb is not loaded and \\VerbatimFootnotes not set for code in a note",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone",
+      "--syntax-highlighting=idiomatic"
+    ]
+  },
+  {
+    "id": "org-writer-template-math-field",
+    "reader": "markdown",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/known-gaps/org-writer-template-math-field.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/org-writer-template-math-field.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "org-writer-template-math-field"
+    ],
+    "known_gap": "math is false in Pandoc templates without math",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--template=plain-math.template"
+    ]
+  },
+  {
+    "id": "rst-writer-template-math-field",
+    "reader": "markdown",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/rst-writer-template-math-field.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/rst-writer-template-math-field.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-template-math-field"
+    ],
+    "known_gap": "math is false in Pandoc templates without math",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--template=plain-math.template"
+    ]
+  },
+  {
+    "id": "rst-writer-after-body-with-substitution",
+    "reader": "markdown",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/rst-writer-after-body-with-substitution.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/rst-writer-after-body-with-substitution.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-after-body-with-substitution"
+    ],
+    "known_gap": "a blank line is missing before included text after substitutions",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--include-after-body=../options/after.html"
+    ]
+  },
+  {
+    "id": "latex-writer-template-text-before-body",
+    "reader": "markdown",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/known-gaps/latex-writer-template-text-before-body.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-template-text-before-body.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-template-text-before-body"
+    ],
+    "known_gap": "the first body line does not wrap with the text before it",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--template=prefix-body.template"
+    ]
+  },
+  {
+    "id": "context-writer-template-text-before-body",
+    "reader": "markdown",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/known-gaps/context-writer-template-text-before-body.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/context-writer-template-text-before-body.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "context-writer-template-text-before-body"
+    ],
+    "known_gap": "the first body line does not wrap with the text before it",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--template=prefix-body.template"
+    ]
+  },
+  {
+    "id": "man-writer-raw-header-include-spaces",
+    "reader": "markdown",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/known-gaps/man-writer-raw-header-include-spaces.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/man-writer-raw-header-include-spaces.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-raw-header-include-spaces"
+    ],
+    "known_gap": "one of two spaces around a dropped raw inline is lost",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "markdown-reader-preserved-tab-list",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-preserved-tab-list.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-preserved-tab-list.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "markdown-reader-preserved-tab-list"
+    ],
+    "known_gap": "a list marker followed by a preserved tab is no list",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--preserve-tabs"
+    ]
+  },
+  {
+    "id": "markdown-reader-tab-stop-definition",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-tab-stop-definition.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-tab-stop-definition.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "markdown-reader-tab-stop-definition"
+    ],
+    "known_gap": "a definition is read as a code block",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--tab-stop=2"
+    ]
+  },
+  {
+    "id": "ipynb-writer-missing-image",
+    "reader": "markdown",
+    "writer": "ipynb",
+    "input": "crates/folio-formats/tests/compat/known-gaps/ipynb-writer-missing-image.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/ipynb-writer-missing-image.expected.json",
+    "compare_as": "ipynb",
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-missing-image"
+    ],
+    "known_gap": "the exit status is 1 instead of 99",
+    "expected_exit": 99,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-missing-image",
+    "reader": "markdown",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/pptx-writer-missing-image.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/pptx-writer-missing-image.expected.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-missing-image"
+    ],
+    "known_gap": "the exit status is 1 instead of 99",
+    "expected_exit": 99,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-missing-image",
+    "reader": "markdown",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/known-gaps/chunkedhtml-writer-missing-image.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/chunkedhtml-writer-missing-image.expected.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-missing-image"
+    ],
+    "known_gap": "the exit status is 1 instead of 99",
+    "expected_exit": 99,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-data-uri-image",
+    "reader": "markdown",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/known-gaps/latex-writer-data-uri-image.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-data-uri-image.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-data-uri-image"
+    ],
+    "known_gap": "the image is left out in Pandoc",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-data-uri-image",
+    "reader": "markdown",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/typst-writer-data-uri-image.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/typst-writer-data-uri-image.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-data-uri-image"
+    ],
+    "known_gap": "Pandoc writes the bytes of the image",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-data-uri-image",
+    "reader": "markdown",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/known-gaps/icml-writer-data-uri-image.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/icml-writer-data-uri-image.expected.json",
+    "compare_as": "icml",
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-data-uri-image"
+    ],
+    "known_gap": "Pandoc writes the bytes of the image",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "defaults-file-ipynb-output",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/known-gaps/defaults-file-ipynb-output.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/defaults-file-ipynb-output.expected.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "known-gap",
+      "defaults-file-ipynb-output"
+    ],
+    "known_gap": "Pandoc accepts no value of this key",
+    "expected_exit": 64,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--defaults=ipynb-output.yaml"
+    ]
+  },
+  {
+    "id": "citeproc-unknown-bibliography-type",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-unknown-bibliography-type.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-unknown-bibliography-type.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-unknown-bibliography-type"
+    ],
+    "known_gap": "the exit status is 1 instead of 4",
+    "expected_exit": 4,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=references.txt"
+    ]
+  },
+  {
+    "id": "citeproc-literal-date-order",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-literal-date-order.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-literal-date-order.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-literal-date-order"
+    ],
+    "known_gap": "a date given as text is sorted last",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-literal-date-order.csl"
+    ]
+  },
+  {
+    "id": "citeproc-literal-date-month",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-literal-date-month.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-literal-date-month.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-literal-date-month"
+    ],
+    "known_gap": "a date given as text shows where the style asks for the month only",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-literal-date-month.csl"
+    ]
+  },
+  {
+    "id": "citeproc-added-names-same-family",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-added-names-same-family.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-added-names-same-family.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-added-names-same-family"
+    ],
+    "known_gap": "names are added that differ only in the given name",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-added-names-same-family.csl"
+    ]
+  },
+  {
+    "id": "citeproc-et-al-min-alone",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-et-al-min-alone.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-et-al-min-alone.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-et-al-min-alone"
+    ],
+    "known_gap": "et-al-min has an effect without et-al-use-first",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-et-al-min-alone.csl"
+    ]
+  },
+  {
+    "id": "citeproc-short-form-of-substituted",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-short-form-of-substituted.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-short-form-of-substituted.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-short-form-of-substituted"
+    ],
+    "known_gap": "the short form of a substituted variable is hidden",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-short-form-of-substituted.csl"
+    ]
+  },
+  {
+    "id": "citeproc-collapse-without-date",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-collapse-without-date.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-collapse-without-date.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-collapse-without-date"
+    ],
+    "known_gap": "a delimiter stands between collapsed items without names or a date",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-collapse-without-date.csl"
+    ]
+  },
+  {
+    "id": "citeproc-sentence-case-after-stop",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-sentence-case-after-stop.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-sentence-case-after-stop.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-sentence-case-after-stop"
+    ],
+    "known_gap": "the last word after a full stop is capitalized",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-sentence-case-after-stop.csl"
+    ]
+  },
+  {
+    "id": "citeproc-empty-brackets",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-brackets.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-brackets.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "known-gap",
+      "citeproc-empty-brackets"
+    ],
+    "known_gap": "empty brackets after an author-in-text citation stay",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-empty-brackets.csl"
     ]
   }
 ]
