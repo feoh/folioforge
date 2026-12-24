@@ -5,7 +5,10 @@
 //! per-conversion directory, with bounded elapsed time and output size.
 
 mod images;
+mod tex_math;
 mod untrusted;
+
+use crate::latex::engine::math_source;
 
 use crate::registry::{
     ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
@@ -131,18 +134,20 @@ impl Writer for PdfWriter {
         }
         let mut image_count = 0;
         let mut has_raw_inline = false;
-        let mut has_math = false;
+        let mut has_tex_math = false;
+        let route = resolve_route(options.pdf_engine.as_deref())?;
         walk_document_inlines(document, &mut |event| {
             match event {
                 InlineEvent::Start(InlineStart::Image(..)) => image_count += 1,
                 InlineEvent::Raw(..) => has_raw_inline = true,
-                InlineEvent::Math(..) => has_math = true,
+                InlineEvent::Math(_, source) => {
+                    validate_engine_math(route, source)?;
+                    has_tex_math |= route.intermediate == Intermediate::Latex;
+                }
                 _ => {}
             }
-            Ok::<(), std::convert::Infallible>(())
-        })
-        .expect("infallible inline visitor");
-        let route = resolve_route(options.pdf_engine.as_deref())?;
+            Ok::<(), FormatError>(())
+        })?;
         if !options.pdf_engine_options.is_empty()
             && !matches!(route.engine, "pdflatex" | "xelatex" | "lualatex")
         {
@@ -157,15 +162,10 @@ impl Writer for PdfWriter {
                 "raw markup is unsupported because PDF engines execute intermediate source",
             ));
         }
-        if has_math
-            && matches!(
-                route.intermediate,
-                Intermediate::Latex | Intermediate::Context
-            )
-        {
+        if has_tex_math && !tex_math::reviewed_configuration(document, options) {
             return Err(FormatError::new(
                 "pdf",
-                "math is unsupported with TeX-based PDF engines until engine input is sandboxed",
+                "math is unsupported with customized TeX templates, non-prose metadata, or language switches",
             ));
         }
         images::check_references(route.engine, image_count, context)?;
@@ -269,6 +269,30 @@ fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
                 format!("unsupported PDF engine {executable:?}; choose a documented engine"),
             )
         })
+}
+
+fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatError> {
+    if !matches!(
+        route.intermediate,
+        Intermediate::Latex | Intermediate::Context
+    ) {
+        return Ok(());
+    }
+    if !matches!(route.engine, "pdflatex" | "xelatex") {
+        return Err(FormatError::new(
+            "pdf",
+            format!("math is unsupported with the {} PDF engine", route.engine),
+        ));
+    }
+    // Check the very same source that the LaTeX writer encloses in math
+    // delimiters. Full display environments never pass this grammar.
+    if !tex_math::supported(&math_source(source)) {
+        return Err(FormatError::new(
+            "pdf",
+            "math is unsupported outside the PDF formula subset",
+        ));
+    }
+    Ok(())
 }
 
 fn render_intermediate(

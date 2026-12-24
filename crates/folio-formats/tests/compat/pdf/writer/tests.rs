@@ -16,6 +16,17 @@ use std::time::Duration;
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+fn empty_conversion_context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
 struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {
@@ -401,31 +412,135 @@ fn raw_tex_is_rejected_before_it_can_execute_inside_an_engine() {
 }
 
 #[test]
-fn tex_math_is_rejected_until_external_engine_input_is_sandboxed() {
-    let mut document = Document::empty();
-    document.blocks.push(Block::Para(vec![Inline::Math(
-        MathType::InlineMath,
-        r"\input{private-file}".into(),
-    )]));
-    let mut context = ConversionContext::new(ResourceOptions {
-        input_base: PathBuf::from("."),
-        allowed_roots: Vec::new(),
-        search_paths: Vec::new(),
-        quotas: Default::default(),
-        source: None,
-    })
-    .unwrap();
-    let mut output = BufferedOutput::default();
-    let error = PdfWriter
-        .write(
-            &document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut output,
-        )
-        .unwrap_err();
-    assert!(error.to_string().contains("math is unsupported"));
-    assert!(output.main.is_empty());
+fn supported_formulae_reach_only_the_validated_tex_routes() {
+    for engine in [
+        "pdflatex", "xelatex", "lualatex", "context", "latexmk", "tectonic",
+    ] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, engine, "success");
+        let options = FormatOptions {
+            pdf_engine: Some(executable.to_string_lossy().into_owned()),
+            ..FormatOptions::default()
+        };
+        let mut document = Document::empty();
+        document.blocks.push(Block::Para(vec![
+            Inline::Math(MathType::InlineMath, "x^2 + y^2".into()),
+            Inline::Space,
+            Inline::Math(MathType::DisplayMath, r"\frac{1}{2}".into()),
+        ]));
+        let mut context = empty_conversion_context();
+        let mut output = BufferedOutput::default();
+        let result = PdfWriter.write(&document, &options, &mut context, &mut output);
+        if matches!(engine, "pdflatex" | "xelatex") {
+            result.unwrap();
+            let source = fs::read_to_string(scratch.0.join("input.log")).unwrap();
+            assert!(source.contains(r"\(x^2 + y^2\)"), "{engine}");
+            assert!(source.contains(r"\[\frac{1}{2}\]"), "{engine}");
+        } else {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("math is unsupported")
+            );
+            assert!(!scratch.0.join("args.log").exists(), "{engine}");
+            assert!(output.main.is_empty());
+        }
+    }
+}
+
+#[test]
+fn unsupported_tex_formula_in_a_note_or_metadata_never_reaches_the_engine() {
+    for in_metadata in [false, true] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, "pdflatex", "success");
+        let options = FormatOptions {
+            pdf_engine: Some(executable.to_string_lossy().into_owned()),
+            ..FormatOptions::default()
+        };
+        let mut document = Document::empty();
+        let formula = Inline::Math(MathType::InlineMath, r"\sqrt[3]{8}".into());
+        if in_metadata {
+            document
+                .metadata
+                .insert("title".into(), MetaValue::Inlines(vec![formula]));
+        } else {
+            document
+                .blocks
+                .push(Block::Para(vec![Inline::Note(vec![Block::Para(vec![
+                    formula,
+                ])])]));
+        }
+        let mut context = empty_conversion_context();
+        let mut output = BufferedOutput::default();
+        let error = PdfWriter
+            .write(&document, &options, &mut context, &mut output)
+            .unwrap_err();
+        assert!(error.to_string().contains("math is unsupported"));
+        assert!(!scratch.0.join("args.log").exists());
+        assert!(output.main.is_empty());
+    }
+}
+
+#[test]
+fn accepted_tex_formulae_require_the_reviewed_document_configuration() {
+    for field in [
+        "title",
+        "documentclass",
+        "metadata formula",
+        "local language",
+    ] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, "pdflatex", "success");
+        let options = FormatOptions {
+            pdf_engine: Some(executable.to_string_lossy().into_owned()),
+            ..FormatOptions::default()
+        };
+        let mut document = Document::empty();
+        let formula = Inline::Math(MathType::InlineMath, "x^2".into());
+        document.blocks.push(Block::Para(vec![formula.clone()]));
+        match field {
+            "title" => {
+                document
+                    .metadata
+                    .insert(field.into(), MetaValue::String("Formula".into()));
+            }
+            "documentclass" => {
+                document
+                    .metadata
+                    .insert(field.into(), MetaValue::String("article".into()));
+            }
+            "metadata formula" => {
+                document
+                    .metadata
+                    .insert("title".into(), MetaValue::Inlines(vec![formula]));
+            }
+            "local language" => {
+                let mut attr = Attr::empty();
+                attr.key_values.push(("lang".into(), "en".into()));
+                document
+                    .blocks
+                    .push(Block::Para(vec![Inline::Span(attr, vec![formula])]));
+            }
+            _ => unreachable!(),
+        }
+        let mut context = empty_conversion_context();
+        let mut output = BufferedOutput::default();
+        let result = PdfWriter.write(&document, &options, &mut context, &mut output);
+        if field == "title" {
+            result.unwrap();
+            assert!(scratch.0.join("args.log").exists());
+        } else {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("math is unsupported with customized TeX")
+            );
+            assert!(!scratch.0.join("args.log").exists(), "{field}");
+            assert!(output.main.is_empty());
+        }
+    }
 }
 
 const PNG: &[u8] = include_bytes!("raster-swatch.png");

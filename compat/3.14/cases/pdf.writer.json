@@ -41,6 +41,19 @@
     "expected_warnings": []
   },
   {
+    "id": "pdf-writer-basic-formulae",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/basic-formulae.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/basic-formulae.json",
+    "pdf_engines": ["pdflatex", "xelatex"],
+    "compare_as": "pdf",
+    "feature_ids": ["pdf-writer", "inline-math", "display-math"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "pdf-writer-ordinary-release-summary",
     "reader": "json",
     "writer": "pdf",
