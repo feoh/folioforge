@@ -493,6 +493,9 @@ impl Renderer<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         for block in blocks {
+            if !result.is_empty() && matches!(block, Block::CodeBlock(_, text) if text.is_empty()) {
+                continue;
+            }
             let rendered = self.block(block);
             result = result.above_blank(rendered);
         }
