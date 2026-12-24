@@ -195,16 +195,18 @@ impl Output<'_> {
         if let Some(index) = self.media.iter().position(|media| media.source == source) {
             return Ok(index);
         }
+        let number = self
+            .reference
+            .last_image
+            .checked_add(self.media.len())
+            .and_then(|last| last.checked_add(1))
+            .ok_or("reference image numbering exceeds the supported range")?;
         let asset = load_picture(self.document, self.context, source)
             .ok_or_else(|| format!("file '{source}' not found in resource path"))?;
         let media_type = media_type(&asset, source);
         self.media.push(Media {
             source: source.to_owned(),
-            file: format!(
-                "image{}{}",
-                self.reference.last_image + self.media.len() + 1,
-                file_extension(&media_type)
-            ),
+            file: format!("image{number}{}", file_extension(&media_type)),
             media_type,
             bytes: asset.bytes,
         });
@@ -364,7 +366,7 @@ impl Output<'_> {
             self.parts
                 .insert(format!("ppt/media/{}", media.file), media.bytes.to_vec());
         }
-        self.presentation(slides, notes > 0);
+        self.presentation(slides, notes > 0)?;
         self.add("docProps/core.xml", self.core_properties());
         self.add("docProps/custom.xml", self.custom_properties());
         let package = [
@@ -400,7 +402,7 @@ impl Output<'_> {
 
     /// The presentation part. Slides and the notes master go between the slide
     /// master and what else the reference document relates to.
-    fn presentation(&mut self, slides: usize, has_notes: bool) {
+    fn presentation(&mut self, slides: usize, has_notes: bool) -> Result<(), String> {
         let number = |id: &str| id.strip_prefix("rId")?.parse::<usize>().ok();
         let kept: Vec<_> = self
             .reference
@@ -428,15 +430,17 @@ impl Output<'_> {
             .filter(|number| *number > last_master)
             .min()
             .unwrap_or(last_master);
-        let first_slide = last_master + 1;
-        let notes_id = first_slide + slides;
+        let first_slide = relationship_offset(last_master, 1)?;
+        let notes_id = relationship_offset(first_slide, slides)?;
         let moved = |number: usize| {
             if number <= last_master {
-                number
+                Ok(number)
             } else {
-                number.saturating_sub(first) + notes_id + usize::from(has_notes)
+                let base = relationship_offset(notes_id, usize::from(has_notes))?;
+                relationship_offset(base, number.saturating_sub(first))
             }
         };
+        // The generated slide relationship IDs end before `notes_id`.
         let mut entries: String = (1..=slides)
             .map(|slide| {
                 format!(
@@ -453,7 +457,7 @@ impl Output<'_> {
         for (number, relationship) in &kept {
             entries.push_str(&format!(
                 "<Relationship Id=\"rId{}\" Type=\"{}\" Target=\"{}\" />",
-                moved(*number),
+                moved(*number)?,
                 relationship.kind,
                 relationship.target
             ));
@@ -482,8 +486,10 @@ impl Output<'_> {
                 continue;
             }
             content.push_str(&renumbered(&child.source, |id| {
-                number(id).map(|number| format!("rId{}", moved(number)))
-            }));
+                number(id)
+                    .map(|number| moved(number).map(|id| format!("rId{id}")))
+                    .transpose()
+            })?);
             if child.name == "sldMasterIdLst" {
                 if has_notes {
                     content.push_str(&format!(
@@ -495,6 +501,7 @@ impl Output<'_> {
         }
         content.push_str("</p:presentation>");
         self.add("ppt/presentation.xml", content);
+        Ok(())
     }
 
     fn content_types(&self) -> String {
@@ -713,8 +720,17 @@ fn related_ids(source: &str) -> impl Iterator<Item = &str> {
         .filter_map(|rest| rest.split('"').next())
 }
 
+fn relationship_offset(number: usize, offset: usize) -> Result<usize, String> {
+    number
+        .checked_add(offset)
+        .ok_or_else(|| "reference relationship numbering exceeds the supported range".to_owned())
+}
+
 /// Replace the relationship that each `r:id` attribute names.
-fn renumbered(source: &str, replace: impl Fn(&str) -> Option<String>) -> String {
+fn renumbered(
+    source: &str,
+    replace: impl Fn(&str) -> Result<Option<String>, String>,
+) -> Result<String, String> {
     const ATTRIBUTE: &str = "r:id=\"";
     let mut output = String::with_capacity(source.len());
     let mut rest = source;
@@ -723,9 +739,12 @@ fn renumbered(source: &str, replace: impl Fn(&str) -> Option<String>) -> String 
         output.push_str(head);
         let end = tail.find('"').unwrap_or(tail.len());
         let id = &tail[..end];
-        output.push_str(&replace(id).unwrap_or_else(|| id.to_owned()));
+        match replace(id)? {
+            Some(id) => output.push_str(&id),
+            None => output.push_str(id),
+        }
         rest = &tail[end..];
     }
     output.push_str(rest);
-    output
+    Ok(output)
 }
