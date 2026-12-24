@@ -800,7 +800,7 @@ impl Renderer<'_> {
         let widths: Vec<usize> = table
             .columns
             .iter()
-            .map(|column| column.width.map_or(rest, share).max(1))
+            .map(|column| column.width.map_or(rest, share))
             .collect();
         let rule = || {
             join(

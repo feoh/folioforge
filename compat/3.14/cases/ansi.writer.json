@@ -559,7 +559,6 @@
     "id": "ansi-writer-sweep-17e8cb2c",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-17e8cb2c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-17e8cb2c.json",
-    "known_gap": "Tiny declared table widths (0.01) make Pandoc flatten the one-text/one-empty-row table; wider variants match, but no safe general rule was found after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
@@ -834,7 +833,6 @@
     "id": "ansi-writer-sweep-420ad2b9",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-420ad2b9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-420ad2b9.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ansi"
   },
