@@ -344,10 +344,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-display-math-in-formatting.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-display-math-in-formatting"
     ],
-    "known_gap": "a displayed formula inside formatting does not make the next paragraph a first paragraph",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

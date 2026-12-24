@@ -831,8 +831,18 @@ impl DocumentWriter<'_> {
 fn is_display(inline: &Inline) -> bool {
     match inline {
         Inline::Math(MathType::DisplayMath, _) => true,
-        Inline::Span(_, content) => {
-            matches!(content.as_slice(), [Inline::Math(MathType::DisplayMath, _)])
+        Inline::Emph(content)
+        | Inline::Underline(content)
+        | Inline::Strong(content)
+        | Inline::Strikeout(content)
+        | Inline::Superscript(content)
+        | Inline::Subscript(content)
+        | Inline::SmallCaps(content)
+        | Inline::Quoted(_, content)
+        | Inline::Cite(_, content)
+        | Inline::Span(_, content) => content.iter().any(is_display),
+        Inline::Link(_, content, _) | Inline::Image(_, content, _) => {
+            content.iter().any(is_display)
         }
         _ => false,
     }
