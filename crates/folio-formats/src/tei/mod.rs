@@ -134,7 +134,7 @@ impl Tei<'_> {
                 self.doc.close_block("quote");
             }
             Block::CodeBlock(attr, code) => {
-                let language = code_language(attr).unwrap_or_default();
+                let language = code_language(attr, false).unwrap_or_default();
                 self.doc.raw(&format!("<ab type='codeblock {language}'>"));
                 self.doc.fresh_line();
                 self.doc.flush_start();

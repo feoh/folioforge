@@ -91,6 +91,11 @@ fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("docbook", message)
 }
 
+fn line_is_empty(line: &[Inline]) -> bool {
+    line.iter()
+        .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty()))
+}
+
 struct DocBook<'a> {
     doc: XmlDoc,
     version: DocBookVersion,
@@ -239,11 +244,12 @@ impl DocBook<'_> {
             Block::Para(inlines) => self.paragraph(&[], inlines),
             Block::LineBlock(lines) => {
                 self.doc.open("literallayout", &[]);
+                let start = lines.iter().position(|line| !line_is_empty(line)).unwrap_or(0);
                 let end = lines
                     .iter()
-                    .rposition(|line| !text_of(line).is_empty())
-                    .map_or(0, |index| index + 1);
-                for (index, line) in lines[..end].iter().enumerate() {
+                    .rposition(|line| !line_is_empty(line))
+                    .map_or(start, |index| index + 1);
+                for (index, line) in lines[start..end].iter().enumerate() {
                     if index > 0 {
                         self.doc.fresh_line();
                     }
@@ -266,8 +272,7 @@ impl DocBook<'_> {
                 self.doc.close_block("blockquote");
             }
             Block::CodeBlock(attr, code) => {
-                let language = code_language(attr)
-                    .filter(|language| !language.eq_ignore_ascii_case("php"))
+                let language = code_language(attr, true)
                     .map(|language| attribute("language", language))
                     .into_iter()
                     .collect::<Vec<_>>();

@@ -415,17 +415,28 @@ pub(crate) fn key_value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
 
 /// Language of a code block or code span: a class that names a language is
 /// kept as written, and a file extension becomes the name of its language.
-pub(crate) fn code_language(attr: &Attr) -> Option<String> {
+pub(crate) fn code_language(attr: &Attr, allow_extensions: bool) -> Option<String> {
     attr.classes.iter().find_map(|class| {
         let language = crate::highlight::reference_language(class)
-            .or_else(|| crate::highlight::file_name_language(class));
-        language.map(|language| {
-            if language.eq_ignore_ascii_case(class) {
-                class.clone()
-            } else {
-                language.to_owned()
+            .or_else(|| crate::highlight::short_name_language(class));
+        if let Some(language) = language {
+            // Pandoc's PHP highlighter name is a short alias, not the language's
+            // long name, so XML writers do not attach it as a language label.
+            if !class.eq_ignore_ascii_case("php") && language.eq_ignore_ascii_case(class) {
+                return Some(class.clone());
             }
-        })
+            // Pandoc's TEI writer names these aliases directly, but does not
+            // accept file-extension aliases such as `cpp`.
+            if !allow_extensions
+                && matches!(class.to_ascii_lowercase().as_str(), "py" | "sh")
+            {
+                return Some(language.to_owned());
+            }
+        }
+        allow_extensions
+            .then(|| crate::highlight::file_name_language(class))
+            .flatten()
+            .map(str::to_owned)
     })
 }
 
