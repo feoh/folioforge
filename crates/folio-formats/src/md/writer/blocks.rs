@@ -787,6 +787,7 @@ impl Renderer<'_> {
     // Headings
 
     fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let missing_level = level <= 0;
         let level = usize::try_from(level).unwrap_or(1).clamp(1, 1024);
         if self.variant == Variant::Plain {
             return self.plain_header(level, inlines);
@@ -819,6 +820,9 @@ impl Renderer<'_> {
         } else {
             String::new()
         };
+        if missing_level {
+            return Ok(cat![" ", contents, suffix, blankline()]);
+        }
         if level < 3 && keeps_breaks || setext {
             let mark = if level == 1 { "=" } else { "-" };
             let width = contents.offset();
