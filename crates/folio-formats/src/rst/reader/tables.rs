@@ -194,17 +194,26 @@ impl Parser<'_, '_> {
             indices.push(indices.last()? + width);
         }
         let mut parts: Vec<Vec<SimpleRow>> = vec![Vec::new()];
+        let mut next_ruler = None;
         while !self.at_eof() {
             if self.blank_line_at(self.pos) {
                 let blank_start = self.pos;
                 self.blank_lines();
-                if !self.has_simple_table_closer(ruler) {
+                if next_ruler.is_none() {
+                    next_ruler = Some(self.simple_table_closer(ruler, self.pos));
+                }
+                if !matches!(next_ruler, Some(Some(_))) {
                     self.pos = blank_start;
                     break;
                 }
                 continue;
             }
             let line = self.any_line().unwrap_or_default();
+            if next_ruler
+                .is_some_and(|position| position.is_some_and(|position| self.pos > position))
+            {
+                next_ruler = None;
+            }
             let line = line.trim_end();
             if line == ruler {
                 if self.at_eof() || self.blank_line_at(self.pos) {
@@ -302,8 +311,8 @@ impl Parser<'_, '_> {
     /// Blank lines may separate rows in a simple table. Keep them inside only
     /// when the matching closing ruler is still ahead; otherwise leave them
     /// for the surrounding block parser.
-    fn has_simple_table_closer(&self, ruler: &str) -> bool {
-        let mut start = self.pos;
+    fn simple_table_closer(&self, ruler: &str, from: usize) -> Option<usize> {
+        let mut start = from;
         while start < self.c.len() {
             let end = self.c[start..]
                 .iter()
@@ -311,11 +320,11 @@ impl Parser<'_, '_> {
                 .map_or(self.c.len(), |offset| start + offset);
             let line: String = self.c[start..end].iter().collect();
             if line.trim_end() == ruler {
-                return true;
+                return Some(start);
             }
             start = end.saturating_add(1);
         }
-        false
+        None
     }
 }
 
