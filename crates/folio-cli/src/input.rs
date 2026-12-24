@@ -233,7 +233,14 @@ fn parse(
         .reader(format)
         .map_err(|error| error.to_string())?
         .read(normalized.as_deref().unwrap_or(bytes), options, context)
-        .map_err(|error| Failure::new(reader_failure_status(format), error.to_string()))
+        .map_err(|error| {
+            let status = if error.file_access_denied {
+                1
+            } else {
+                reader_failure_status(format)
+            };
+            Failure::new(status, error.to_string())
+        })
 }
 
 /// Remove carriage returns, and expand tabs for the readers that do not

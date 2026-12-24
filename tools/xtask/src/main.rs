@@ -1379,6 +1379,14 @@ fn declared_route(case: &Case, route: &str) -> bool {
     }
 }
 
+/// Whether a feature ID says its fixture probes a loss. Whole words only, so
+/// that `glossary` does not.
+fn names_loss(feature: &str) -> bool {
+    feature
+        .split('-')
+        .any(|word| matches!(word, "loss" | "lossy"))
+}
+
 /// Rejects loss evidence whose absence from the output would prove nothing:
 /// punctuation may only be escaped, and package bytes are compressed.
 fn check_reference_loss_text(compare_as: &str, lost: &[String]) -> Result<(), String> {
@@ -2307,7 +2315,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                     let lossy_features = case
                         .features
                         .iter()
-                        .filter(|feature| feature.contains("loss"))
+                        .filter(|feature| names_loss(feature))
                         .cloned()
                         .collect::<Vec<_>>();
                     if lossy_features.is_empty() {
@@ -2654,7 +2662,7 @@ mod tests {
         Case, CaseFailure, CaseOutcome, Config, Scratch, Shard, Strict, Value,
         apply_normalization_exceptions, base_format, case_supports_engine,
         check_reference_loss_text, compare, compare_json, compare_text, ensure_conformance_gate,
-        ensure_matrix_gate, in_parallel, json_difference, matrix_report, parse_cases,
+        ensure_matrix_gate, in_parallel, json_difference, matrix_report, names_loss, parse_cases,
         pdf_engine_ready, reference_pairs, settle, shard_for, spec_matches, verify_reference_loss,
     };
     use std::process::Command;
@@ -2836,6 +2844,21 @@ mod tests {
         assert!(check_reference_loss_text("zip", &lost).is_err());
         // Its absence could mean only that the writer escaped it.
         assert!(check_reference_loss_text("html", &["<b>".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn every_case_named_for_a_loss_pins_its_evidence() {
+        assert!(names_loss("profile-loss") && names_loss("lossy-raw-html"));
+        assert!(!names_loss("latex-reader-glossary"));
+        let unproven = parse_cases()
+            .unwrap()
+            .into_iter()
+            .filter(|case| case.features.iter().any(|feature| names_loss(feature)))
+            .filter(|case| !matches!(case.compare_as.as_str(), "zip" | "pdf"))
+            .filter(|case| case.reference_loss_text.is_empty())
+            .map(|case| case.id)
+            .collect::<Vec<_>>();
+        assert_eq!(unproven, Vec::<String>::new());
     }
 
     #[test]

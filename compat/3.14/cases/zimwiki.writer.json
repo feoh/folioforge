@@ -31,6 +31,7 @@
     "json_document": "crates/folio-formats/tests/compat/zimwiki/writer/raw-html.json",
     "compare_as": "text",
     "feature_ids": ["zimwiki-writer", "raw-html", "checkbox-html-loss"],
+    "reference_loss_text": ["checkbox", "discard"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

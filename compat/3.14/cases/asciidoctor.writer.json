@@ -96,6 +96,7 @@
       "lossy-fallback",
       "multiblock-footnote"
     ],
+    "reference_loss_text": ["second note paragraph", "carefully"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

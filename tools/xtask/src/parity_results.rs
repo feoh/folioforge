@@ -163,7 +163,10 @@ pub(super) struct Results {
 
 fn probes_loss(case: &Case) -> bool {
     !case.reference_loss_text.is_empty()
-        || case.features.iter().any(|feature| feature.contains("loss"))
+        || case
+            .features
+            .iter()
+            .any(|feature| crate::names_loss(feature))
 }
 
 fn text<'a>(row: &'a Value, field: &str, path: &Path) -> Result<&'a str, String> {
@@ -479,12 +482,23 @@ mod tests {
     const CANDIDATE: &str = "aaaa";
     const REFERENCE: &str = "bbbb";
 
-    // Registered cases: a plain one, an expected failure, a loss without
-    // pinned evidence and a loss with it.
+    // Registered cases: a plain one, an expected failure and two losses with
+    // pinned evidence, one of which `parse_unproven_cases` removes.
     const PLAIN_CASE: &str = "pandoc-types-1.23.1.2-all-constructors";
     const EXIT_CASE: &str = "csv-reader-unclosed-quote";
     const UNPROVEN_LOSS_CASE: &str = "ms-writer-unsupported-raw-html";
     const PROVEN_LOSS_CASE: &str = "html5-writer-raw-tex-loss";
+
+    fn parse_unproven_cases() -> Vec<Case> {
+        let mut cases = parse_cases().unwrap();
+        cases
+            .iter_mut()
+            .find(|case| case.id == UNPROVEN_LOSS_CASE)
+            .unwrap()
+            .reference_loss_text
+            .clear();
+        cases
+    }
 
     fn row(cases: &[Case], id: &str, status: &str) -> Value {
         let case = cases.iter().find(|case| case.id == id).unwrap();
@@ -617,7 +631,7 @@ mod tests {
 
     #[test]
     fn a_loss_needs_verified_pinned_evidence() {
-        let cases = parse_cases().unwrap();
+        let cases = parse_unproven_cases();
         let claimed = |id: &str| {
             let mut claimed = row(&cases, id, "observed_lossy");
             claimed["reference_loss_verified"] = json!(true);

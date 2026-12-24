@@ -80,6 +80,7 @@
       "unsupported-raw-html",
       "lossy-construct"
     ],
+    "reference_loss_text": ["unsupported"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

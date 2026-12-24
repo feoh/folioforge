@@ -21,12 +21,40 @@ const MAX_EVALUATION_DEPTH: u32 = 1536;
 const MAX_OUTPUT: usize = 4_000_000;
 
 #[derive(Debug)]
-pub(super) struct Failure(pub(super) String);
+pub(super) struct Failure {
+    pub(super) message: String,
+    /// The failure is the refusal to open a file.
+    pub(super) file_access_denied: bool,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            file_access_denied: false,
+        }
+    }
+}
 
 pub(super) type Outcome<T> = Result<T, Failure>;
 
 pub(super) fn fail<T>(message: impl Into<String>) -> Outcome<T> {
-    Err(Failure(message.into()))
+    Err(Failure::from(message.into()))
+}
+
+pub(super) fn deny_file<T>(message: String) -> Outcome<T> {
+    Err(Failure {
+        message,
+        file_access_denied: true,
+    })
+}
+
+/// Only module sources interpret an initial `@` as a package specifier.
+fn deny_module_source<T>(source: &Value, message: String) -> Outcome<T> {
+    match source {
+        Value::Str(path) if !path.starts_with('@') => deny_file(message),
+        _ => fail(message),
+    }
 }
 
 #[derive(Debug)]
@@ -609,7 +637,10 @@ impl Evaluator {
                 self.import(import)?;
                 Value::None
             }
-            Expr::Include(include) => return denied(include.to_untyped()),
+            Expr::Include(include) => {
+                let source = self.expression(include.source())?;
+                return deny_module_source(&source, unsupported(include.to_untyped()));
+            }
             Expr::Math(math) => Value::Content(self.math(math)?),
             other => return denied(other.to_untyped()),
         })
@@ -1113,8 +1144,9 @@ impl Evaluator {
     }
 
     fn import(&mut self, import: ast::ModuleImport<'_>) -> Outcome<()> {
-        let Value::Module(module) = self.expression(import.source())? else {
-            return denied(import.to_untyped());
+        let module = match self.expression(import.source())? {
+            Value::Module(module) => module,
+            source => return deny_module_source(&source, unsupported(import.to_untyped())),
         };
         if let Some(name) = import.new_name() {
             self.define(name.get(), Value::Module(module));
@@ -1413,7 +1445,7 @@ impl Evaluator {
         scope: Vec<(Rc<str>, Value)>,
     ) -> Outcome<Value> {
         self.spend(source.len())?;
-        super::check_nesting(source).map_err(Failure)?;
+        super::check_nesting(source).map_err(Failure::from)?;
         let root = match mode {
             "markup" => typst_syntax::parse(source),
             "math" => typst_syntax::parse_math(source),
@@ -1422,7 +1454,7 @@ impl Evaluator {
         if let Some(error) = root.errors().first() {
             return fail(format!("eval: {}", error.message));
         }
-        super::check_tree_limits(&root).map_err(Failure)?;
+        super::check_tree_limits(&root).map_err(Failure::from)?;
         let caller = std::mem::replace(&mut self.scopes, vec![scope.into_iter().collect()]);
         let frame = self.enter();
         let result = if let Some(markup) = root.cast::<ast::Markup<'_>>() {
@@ -1600,8 +1632,12 @@ fn integer(value: ast::Int<'_>) -> Value {
 
 /// Reject syntax that needs files or packages, or that is not supported.
 fn denied<T>(node: &SyntaxNode) -> Outcome<T> {
+    fail(unsupported(node))
+}
+
+fn unsupported(node: &SyntaxNode) -> String {
     let source: String = source_text(node).chars().take(200).collect();
-    fail(format!("unsupported or unsafe Typst syntax: {source:?}"))
+    format!("unsupported or unsafe Typst syntax: {source:?}")
 }
 
 pub(super) fn merge(left: &[(Rc<str>, Value)], right: &[(Rc<str>, Value)]) -> Value {

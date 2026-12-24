@@ -1,7 +1,7 @@
 //! The part of Typst's standard library that a document converter needs:
 //! operators, modules, constructors and built-in functions.
 use super::elements;
-use super::eval::{Evaluator, Failure, Outcome, fail, items, merge};
+use super::eval::{Evaluator, Failure, Outcome, deny_file, fail, items, merge};
 use super::names::{EMOJI, SYMBOLS};
 use super::show::Selector;
 use super::value::{
@@ -325,7 +325,7 @@ const fn builtin(name: &'static str, run: Run) -> Builtin {
 }
 
 fn overflow() -> Failure {
-    Failure("integer overflow".to_owned())
+    Failure::from("integer overflow".to_owned())
 }
 
 pub(super) fn nth(arguments: &Arguments, index: usize) -> Outcome<&Value> {
@@ -1181,20 +1181,24 @@ fn panic(_: &mut Evaluator, arguments: Arguments) -> Outcome<Value> {
 }
 
 fn denied_file(_: &mut Evaluator, arguments: Arguments) -> Outcome<Value> {
-    let source = arguments.positional.first().map(Value::repr);
-    fail(format!(
+    deny_read(arguments.positional.first())
+}
+
+fn deny_read<T>(source: Option<&Value>) -> Outcome<T> {
+    let message = format!(
         "unsupported or unsafe Typst syntax: reading {} is not allowed",
-        source.unwrap_or_default()
-    ))
+        source.map(Value::repr).unwrap_or_default()
+    );
+    match source {
+        Some(Value::Str(_)) => deny_file(message),
+        _ => fail(message),
+    }
 }
 
 fn data(arguments: Arguments) -> Outcome<Rc<Vec<u8>>> {
     match arguments.positional.first() {
         Some(Value::Bytes(bytes)) => Ok(bytes.clone()),
-        source => fail(format!(
-            "unsupported or unsafe Typst syntax: reading {} is not allowed",
-            source.map(Value::repr).unwrap_or_default()
-        )),
+        source => deny_read(source),
     }
 }
 
