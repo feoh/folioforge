@@ -526,9 +526,7 @@ fn shallowest_section_heading(blocks: &[Block]) -> Option<i64> {
         .iter()
         .filter_map(|block| match block {
             Block::Header(level, _, _) => Some(*level),
-            Block::Div(_, children) | Block::BlockQuote(children) => {
-                shallowest_section_heading(children)
-            }
+            Block::Div(_, children) => shallowest_section_heading(children),
             Block::Figure(_, _, children) => shallowest_section_heading(children),
             _ => None,
         })
@@ -542,9 +540,7 @@ fn shift_headings(blocks: &mut [Block], shift: i64) {
     for block in blocks {
         match block {
             Block::Header(level, _, _) => *level = level.saturating_add(shift),
-            Block::Div(_, children) | Block::BlockQuote(children) => {
-                shift_headings(children, shift);
-            }
+            Block::Div(_, children) => shift_headings(children, shift),
             Block::Figure(_, _, children) => shift_headings(children, shift),
             _ => {}
         }
