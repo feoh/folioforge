@@ -408,8 +408,15 @@ impl Writer {
             output.push_str("</m:eqArr>");
             return;
         }
-        let columns = array
-            .columns
+        let inferred_columns;
+        let columns = if array.columns.is_empty() {
+            let count = array.rows.iter().map(Vec::len).max().unwrap_or(0);
+            inferred_columns = vec![ColumnAlignment::Center; count];
+            inferred_columns.as_slice()
+        } else {
+            array.columns.as_slice()
+        };
+        let columns = columns
             .iter()
             .map(|alignment| {
                 let alignment = match alignment {

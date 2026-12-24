@@ -32,10 +32,6 @@ impl Renderer<'_> {
             .filter(|notes| *notes != BookNotes::Web)
     }
 
-    pub(super) fn is_epub3(&self) -> bool {
-        self.epub_notes() == Some(BookNotes::Epub3)
-    }
-
     /// Whether attributes that only direct the writer are left out.
     pub(super) fn omits_directives(&self) -> bool {
         self.epub_notes() == Some(BookNotes::Epub2)

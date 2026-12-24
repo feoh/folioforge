@@ -324,10 +324,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-author-blocks.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-author-blocks"
     ],
-    "known_gap": "an author of blocks gives an author line",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -346,10 +344,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-display-math-in-formatting.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-display-math-in-formatting"
     ],
-    "known_gap": "a displayed formula inside formatting does not make the next paragraph a first paragraph",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -368,10 +364,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-heading-below-level-one"
     ],
-    "known_gap": "headings below level 1 get other section numbers",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -391,10 +385,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-list-item-empty-table.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-list-item-empty-table"
     ],
-    "known_gap": "the list marker goes to the table instead of the paragraph after it",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -416,7 +408,7 @@
       "known-gap",
       "docx-writer-before-body"
     ],
-    "known_gap": "text included before the body is ignored",
+    "known_gap": "deliberate: Pandoc inserts include-before-body HTML directly into word/document.xml, producing elements outside WordprocessingML and a broken DOCX. Two reproduced HTML snippets have this same invalid-package result; do not copy it into DOCX output.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -436,10 +428,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-language-variable.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-language-variable"
     ],
-    "known_gap": "the language is taken only from the metadata",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -462,7 +452,7 @@
       "known-gap",
       "docx-writer-direction"
     ],
-    "known_gap": "w:bidi and w:rtl are missing",
+    "known_gap": "Two attempts to seed DOCX paragraph and run direction from document and CLI metadata still leave this mismatch; the CLI dir override is not reflected in the rendered DOCX metadata context.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -482,10 +472,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-numbers-after-shift.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-numbers-after-shift"
     ],
-    "known_gap": "numbers start at level one, not at the shallowest shifted level",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -510,7 +498,6 @@
     "id": "docx-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -532,7 +519,6 @@
     "id": "docx-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -554,7 +540,6 @@
     "id": "docx-writer-sweep-5f59e66a",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5f59e66a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5f59e66a.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -576,7 +561,6 @@
     "id": "docx-writer-sweep-513d27b2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-513d27b2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-513d27b2.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -598,7 +582,6 @@
     "id": "docx-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -620,7 +603,6 @@
     "id": "docx-writer-sweep-abbf410d",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-abbf410d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-abbf410d.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -642,7 +624,6 @@
     "id": "docx-writer-sweep-082648a0",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -664,7 +645,6 @@
     "id": "docx-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -686,7 +666,6 @@
     "id": "docx-writer-sweep-76f5c5c2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-76f5c5c2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-76f5c5c2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -708,7 +687,7 @@
     "id": "docx-writer-sweep-3693c50b",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3693c50b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3693c50b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Mixed default and explicit column widths produce Pandoc's auto table width, but this adapter does not preserve the explicit-width signal needed for its fixed table layout.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -730,7 +709,6 @@
     "id": "docx-writer-sweep-b8cce3a2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b8cce3a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b8cce3a2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -752,7 +730,6 @@
     "id": "docx-writer-sweep-4b739274",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-4b739274.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-4b739274.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -774,7 +751,6 @@
     "id": "docx-writer-sweep-59f85830",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59f85830.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59f85830.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -796,7 +772,7 @@
     "id": "docx-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/odf/writer/images.json",
     "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "This image-heavy case still differs across requested dimensions, implicit DPI sizing, SVG embedding and generated relationships; these are separate image packaging and sizing paths rather than one safe size adjustment.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -812,12 +788,12 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "docx-writer-sweep-b41ca391"
     ],
     "id": "docx-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b41ca391.json",
+
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -839,7 +815,6 @@
     "id": "docx-writer-sweep-6238c63d",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-6238c63d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-6238c63d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -861,7 +836,7 @@
     "id": "docx-writer-sweep-c9269694",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-c9269694.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-c9269694.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts to switch list paragraphs inside notes to FootnoteText also changed existing note-list paragraph styles that Pandoc emits as Compact; list style depends on note context beyond a general in-note rule.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -971,7 +946,6 @@
     "id": "docx-writer-sweep-1c41e6bf",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-1c41e6bf.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-1c41e6bf.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -993,7 +967,6 @@
     "id": "docx-writer-sweep-f6c302ff",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-f6c302ff.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-f6c302ff.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1015,7 +988,6 @@
     "id": "docx-writer-sweep-cabffff8",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-cabffff8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-cabffff8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1059,7 +1031,6 @@
     "id": "docx-writer-sweep-b2c7fe98",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b2c7fe98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1235,7 +1206,6 @@
     "id": "docx-writer-sweep-fbf396a7",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-fbf396a7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-fbf396a7.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

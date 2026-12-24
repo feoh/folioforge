@@ -145,7 +145,6 @@
     "id": "chunkedhtml-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -161,7 +160,6 @@
     "id": "chunkedhtml-writer-sweep-60ec6c7c",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-60ec6c7c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-60ec6c7c.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -177,7 +175,6 @@
     "id": "chunkedhtml-writer-sweep-166fcbd8",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-166fcbd8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-166fcbd8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -193,7 +190,7 @@
     "id": "chunkedhtml-writer-sweep-dd7933e6",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Inline code inside a LineBlock wraps at different soft line breaks in both chunkedhtml and html; this is shared HTML rendering, not chunk packaging. Defer to the HTML writer cause.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -209,7 +206,6 @@
     "id": "chunkedhtml-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -240,7 +236,7 @@
     "id": "chunkedhtml-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc emits data-a b=\"1\" for an attribute name containing a space, which is invalid HTML. The shared HTML renderer intentionally omits this invalid attribute instead of copying Pandoc's broken output.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -256,7 +252,7 @@
     "id": "chunkedhtml-writer-sweep-0036bbd7",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0036bbd7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0036bbd7.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Pandoc wraps long inline text and code at different soft line breaks in both chunkedhtml and html. This is shared HTML formatting, not chunk packaging; the wrapper variant is recorded by chunkedhtml-writer-sweep-dd7933e6.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -272,7 +268,7 @@
     "id": "chunkedhtml-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Whitespace/control characters in a Str differ in chunkedhtml and html: Pandoc collapses one tab-following space that Folioforge preserves. This is shared HTML text whitespace formatting, not chunk packaging.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -288,7 +284,7 @@
     "id": "chunkedhtml-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "A newline in MetaList author content is flattened to a space by both chunkedhtml and standalone html. Pandoc retains a raw newline in the attribute; this is shared HTML metadata rendering, not chunk packaging.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -304,7 +300,6 @@
     "id": "chunkedhtml-writer-sweep-7ceacd2a",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-7ceacd2a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-7ceacd2a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -320,7 +315,6 @@
     "id": "chunkedhtml-writer-sweep-5af0db94",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-5af0db94.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-5af0db94.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   }

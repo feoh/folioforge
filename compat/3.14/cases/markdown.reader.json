@@ -764,10 +764,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-title-note-language.expected.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-title-note-language"
     ],
-    "known_gap": "a title note's text has no language",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

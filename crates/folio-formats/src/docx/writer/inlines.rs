@@ -108,6 +108,7 @@ impl DocumentWriter<'_> {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",
                     };
+                    let source = indent_lines(source);
                     let text = format!("{delimiter}{source}{delimiter}");
                     output.push_str(&self.text(&text, run));
                 }
@@ -137,7 +138,8 @@ impl DocumentWriter<'_> {
         let tooltip = if target.title.is_empty() {
             String::new()
         } else {
-            format!(" w:tooltip=\"{}\"", escape(&target.title))
+            let title = indent_lines(&target.title).replace('\n', " ");
+            format!(" w:tooltip=\"{}\"", escape(&title))
         };
         if let Some(anchor) = target.url.strip_prefix('#') {
             output.push_str(&format!(
@@ -354,4 +356,19 @@ fn splits(content: &[Inline]) -> bool {
         .filter(|inline| matches!(inline, Inline::Math(MathType::DisplayMath, _)))
         .count();
     displayed > 0 && displayed < content.len()
+}
+
+/// Text as Pandoc lays it out inside an element: every line but the first is
+/// indented, unless it is empty.
+fn indent_lines(text: &str) -> String {
+    let mut lines = text.split('\n');
+    let mut output = lines.next().unwrap_or_default().to_owned();
+    for line in lines {
+        output.push('\n');
+        if !line.is_empty() {
+            output.push_str("    ");
+            output.push_str(line);
+        }
+    }
+    output
 }

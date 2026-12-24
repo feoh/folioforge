@@ -691,12 +691,34 @@ impl DocumentWriter<'_> {
         self.metadata("lang")
             .map(metadata_text)
             .filter(|language| !language.is_empty())
+            .or_else(|| match self.options.template.variables.value("lang") {
+                Some(crate::template::TemplateValue::Text(language)) => {
+                    let language = language.render(None);
+                    (!language.is_empty()).then_some(language)
+                }
+                _ => None,
+            })
     }
 
     /// Lines of the body, from the title to the section properties.
     pub(super) fn document_body(&mut self) -> String {
+        let direction = self
+            .options
+            .template
+            .metadata
+            .iter()
+            .rev()
+            .find(|(key, _)| key == "dir")
+            .map(|(_, value)| metadata_text(value))
+            .or_else(|| self.metadata("dir").map(metadata_text));
+        let right_to_left = match direction.as_deref() {
+            Some("rtl") => Some(true),
+            Some("ltr") => Some(false),
+            _ => None,
+        };
         let run = super::RunFormat {
             language: self.language(),
+            right_to_left,
             ..super::RunFormat::default()
         };
         let mut lines = Vec::new();
@@ -715,18 +737,28 @@ impl DocumentWriter<'_> {
         ] {
             let values = self
                 .metadata(key)
-                .map(metadata_list)
+                .filter(|value| key != "author" || !matches!(value, MetaValue::Blocks(_)))
+                .map(|value| match value {
+                    MetaValue::List(_) if key != "author" => Vec::new(),
+                    _ => metadata_list(value),
+                })
                 .unwrap_or_default()
                 .into_iter()
                 .map(metadata_inlines)
                 .filter(|content| !content.is_empty())
                 .collect::<Vec<_>>();
             for content in values {
+                let outer_note_context =
+                    std::mem::replace(&mut self.note_context, (None, run.language.clone(), false));
                 let runs = self.inlines(&content, &run);
+                self.note_context = outer_note_context;
                 heading(style, runs);
             }
         }
-        let format = super::BlockFormat::default();
+        let format = super::BlockFormat {
+            right_to_left,
+            ..super::BlockFormat::default()
+        };
         let summary = match self.metadata("abstract") {
             Some(MetaValue::Blocks(blocks)) => blocks.clone(),
             Some(other) => {

@@ -36,7 +36,14 @@ impl DocumentWriter<'_> {
         if !below {
             self.table_caption(table, format, run, output);
         }
-        let has_widths = table.columns.iter().any(|column| column.width.is_some());
+        let has_any_widths = table.columns.iter().any(|column| column.width.is_some());
+        let has_widths =
+            table.columns.is_empty() || table.columns.iter().all(|column| column.width.is_some());
+        let layout = if has_any_widths {
+            "<w:tblLayout w:type=\"fixed\" />"
+        } else {
+            ""
+        };
         let share = 1.0 / table.columns.len().max(1) as f64;
         let widths = table
             .columns
@@ -70,10 +77,10 @@ impl DocumentWriter<'_> {
                     "<w:tblW w:type=\"pct\" w:w=\"{}\" />",
                     (total * 5000.0).round_ties_even() as i64
                 ),
-                "<w:tblLayout w:type=\"fixed\" />",
+                layout,
             )
         } else {
-            ("<w:tblW w:type=\"auto\" w:w=\"0\" />".to_owned(), "")
+            ("<w:tblW w:type=\"auto\" w:w=\"0\" />".to_owned(), layout)
         };
         let caption = stringify_blocks(&table.caption.long);
         let caption = if caption.is_empty() {
@@ -211,8 +218,15 @@ impl DocumentWriter<'_> {
         if table.caption.long.is_empty() {
             return;
         }
+        // Plain text in a list is compact, also as a caption.
+        let is_plain = matches!(table.caption.long.as_slice(), [Block::Plain(_)]);
+        let style = if format.list.is_some() && is_plain {
+            "Compact"
+        } else {
+            "Table Caption"
+        };
         let caption = BlockFormat {
-            style: Some(self.paragraph_style("Table Caption")),
+            style: Some(self.paragraph_style(style)),
             list: None,
             in_table: format.in_table || format.list.is_some(),
             ..format.clone()

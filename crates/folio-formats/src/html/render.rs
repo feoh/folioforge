@@ -462,13 +462,13 @@ impl<'a> Renderer<'a> {
                     .filter(|class| *class != "section"),
             );
         push_classes(&mut attributes, classes);
-        attributes.extend(key_values(
-            borrow_pairs(div)
-                .filter(|(name, _)| attribute(heading, name).is_none())
-                .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
-                .chain(self.heading_pairs(heading)),
-            self.html5,
-        ));
+        let mut pairs = borrow_pairs(div)
+            .filter(|(name, _)| attribute(heading, name).is_none())
+            .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
+            .chain(self.heading_pairs(heading))
+            .collect::<Vec<_>>();
+        pairs.sort_by_key(|(name, _)| !is_role(name));
+        attributes.extend(key_values(pairs, self.html5));
         attributes
     }
 
@@ -476,9 +476,7 @@ impl<'a> Renderer<'a> {
     /// the book comes first.
     fn heading_pairs<'h>(&self, heading: &'h Attr) -> Vec<(&'h str, &'h str)> {
         let mut pairs = borrow_pairs(heading).collect::<Vec<_>>();
-        if self.is_epub3() {
-            pairs.sort_by_key(|(name, _)| !is_role(name));
-        }
+        pairs.sort_by_key(|(name, _)| !is_role(name));
         pairs
     }
 

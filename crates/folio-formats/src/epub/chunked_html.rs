@@ -3,7 +3,6 @@
 use super::{
     chapters::{self, FileIndex},
     reader::unescape_uri,
-    walk::{self, Rewrite},
     writer::{add_metadata_options, first_title},
 };
 use crate::{
@@ -83,7 +82,7 @@ impl Writer for ChunkedHtmlWriter {
         }
         add_metadata_options(&mut document, options);
         crate::html::warn_about_math(&document, options, context);
-        let images = image_urls(&document.blocks);
+        let images = image_urls(&document);
         let has_math = has_math(&document.blocks);
         let mut blocks = std::mem::take(&mut document.blocks);
         let document = &document;
@@ -96,7 +95,7 @@ impl Writer for ChunkedHtmlWriter {
             .unwrap_or_default();
 
         // The pages start at level 1, whatever the document starts with.
-        let shallowest = crate::passes::shallowest_heading(&blocks).map(|shallowest| {
+        let shallowest = shallowest_section_heading(&blocks).map(|shallowest| {
             shift_headings(&mut blocks, 1_i64.saturating_sub(shallowest));
             1
         });
@@ -310,10 +309,42 @@ fn site_map(entries: &[Entry], index: &FileIndex) -> Vec<Value> {
         .collect()
 }
 
-fn image_urls(blocks: &[Block]) -> Vec<String> {
+fn image_urls(document: &Document) -> Vec<String> {
     let mut urls = Vec::new();
-    crate::xml_doc::visit_images(blocks, &mut |target| urls.push(target.url.clone()));
+    crate::xml_doc::visit_images(&document.blocks, &mut |target| {
+        urls.push(target.url.clone());
+    });
+    for value in document.metadata.values() {
+        metadata_image_urls(value, &mut urls);
+    }
     urls
+}
+
+fn metadata_image_urls(value: &MetaValue, urls: &mut Vec<String>) {
+    match value {
+        MetaValue::Map(entries) => {
+            for value in entries.values() {
+                metadata_image_urls(value, urls);
+            }
+        }
+        MetaValue::List(values) => {
+            for value in values {
+                metadata_image_urls(value, urls);
+            }
+        }
+        MetaValue::Blocks(blocks) => {
+            crate::xml_doc::visit_images(blocks, &mut |target| {
+                urls.push(target.url.clone());
+            });
+        }
+        MetaValue::Inlines(inlines) => {
+            let blocks = [Block::Plain(inlines.clone())];
+            crate::xml_doc::visit_images(&blocks, &mut |target| {
+                urls.push(target.url.clone());
+            });
+        }
+        MetaValue::Bool(_) | MetaValue::String(_) => {}
+    }
 }
 
 fn has_math(blocks: &[Block]) -> bool {
@@ -333,6 +364,9 @@ fn add_images(
     members: &mut BTreeMap<String, Member>,
 ) -> Result<(), FormatError> {
     for url in urls {
+        if url.is_empty() {
+            return Err(FormatError::missing_resource(FORMAT, "."));
+        }
         if url.starts_with("data:") {
             continue;
         }
@@ -522,17 +556,29 @@ impl<'a> Site<'a> {
     }
 }
 
+fn shallowest_section_heading(blocks: &[Block]) -> Option<i64> {
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Header(level, _, _) => Some(*level),
+            Block::Div(_, children) => shallowest_section_heading(children),
+            Block::Figure(_, _, children) => shallowest_section_heading(children),
+            _ => None,
+        })
+        .min()
+}
+
 fn shift_headings(blocks: &mut [Block], shift: i64) {
-    struct Shift(i64);
-    impl Rewrite for Shift {
-        fn block(&mut self, block: &mut Block) {
-            if let Block::Header(level, _, _) = block {
-                *level = level.saturating_add(self.0);
-            }
-        }
+    if shift == 0 {
+        return;
     }
-    if shift != 0 {
-        walk::blocks(blocks, &mut Shift(shift));
+    for block in blocks {
+        match block {
+            Block::Header(level, _, _) => *level = level.saturating_add(shift),
+            Block::Div(_, children) => shift_headings(children, shift),
+            Block::Figure(_, _, children) => shift_headings(children, shift),
+            _ => {}
+        }
     }
 }
 

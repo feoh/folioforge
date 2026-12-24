@@ -400,6 +400,9 @@ struct Renderer<'a> {
     error: Option<FormatError>,
 }
 
+/// Gaps that one cell may add to its width by spanning columns.
+const MAX_CELL_GAPS: usize = 10_000;
+
 impl Renderer<'_> {
     /// The title, subtitle, authors and date, centered above a rule.
     fn title_block(&mut self, document: &Document) -> crate::layout::Doc {
@@ -851,11 +854,13 @@ impl Renderer<'_> {
                     cells.push(None);
                     column += 1;
                 }
-                let span = usize::try_from(cell.column_span)
-                    .unwrap_or(1)
-                    .clamp(1, columns.len().max(1));
+                let asked = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let span = asked.min(columns.len().max(1));
                 let covered: Vec<usize> = columns.iter().skip(start).take(span).copied().collect();
-                widths.push(covered.iter().sum::<usize>() + span.saturating_sub(1));
+                // A gap belongs to every column that the cell asks for, also past
+                // the last one. No line is that wide, so the number is bounded.
+                let gaps = (asked - 1).min(MAX_CELL_GAPS);
+                widths.push(covered.iter().sum::<usize>() + gaps);
                 cells.push(Some(cell));
                 column = start + span;
             }

@@ -19,7 +19,7 @@ use crate::{
     },
 };
 use folio_core::{
-    model::{Attr, Block, DiagnosticCode, Document, Inline, MathType},
+    model::{Attr, Block, DiagnosticCode, Document, Inline, MathType, Table},
     resource::ConversionContext,
 };
 use numbering::{Marker, NumberedLists};
@@ -122,14 +122,17 @@ impl RunFormat {
                 output.push_str(&self.run("<w:softHyphen />"));
             }
             for (east_asian, piece) in split_east_asian_words(part) {
+                let text = escape(piece);
+                if text.is_empty() {
+                    continue;
+                }
                 let format = Self {
                     east_asian,
                     ..self.clone()
                 };
-                output.push_str(&format.run(&format!(
-                    "<w:{tag} xml:space=\"preserve\">{}</w:{tag}>",
-                    escape(piece)
-                )));
+                output.push_str(
+                    &format.run(&format!("<w:{tag} xml:space=\"preserve\">{text}</w:{tag}>")),
+                );
             }
         }
         output
@@ -231,6 +234,7 @@ struct DocumentWriter<'a> {
     /// even the rest of an outer table for ordinary text.
     left_table: bool,
     section_numbers: Vec<i64>,
+    section_level_shift: i64,
     /// How many blocks other than divisions are open.
     containers: usize,
     /// A part or chapter came before.
@@ -518,7 +522,9 @@ impl DocumentWriter<'_> {
             }
             Block::Div(attr, children) => self.div(attr, children, format, run, output),
             Block::Table(table) => {
-                self.item_starts = false;
+                if table_has_content(table) {
+                    self.item_starts = false;
+                }
                 self.with_bookmark(&table.attr.identifier, output, |writer, output| {
                     writer.table(table, format, run, output);
                 });
@@ -576,7 +582,7 @@ impl DocumentWriter<'_> {
             }
         }
         if is_split {
-            self.first_paragraph = outer_first;
+            self.first_paragraph = outer_first || content.last().is_some_and(is_display);
         }
     }
 
@@ -596,13 +602,41 @@ impl DocumentWriter<'_> {
         format: &BlockFormat,
         run: &RunFormat,
     ) -> String {
+        let mut heading_format = format.clone();
+        let mut heading_run = run.clone();
+        if let Some(language) = attribute(attr, "lang") {
+            heading_run.language = Some(language.to_owned());
+        }
+        match attribute(attr, "dir") {
+            Some("rtl") => {
+                heading_format.right_to_left = Some(true);
+                heading_run.right_to_left = Some(true);
+            }
+            Some("ltr") => {
+                heading_format.right_to_left = Some(false);
+                heading_run.right_to_left = Some(false);
+            }
+            _ => {}
+        }
+        let format = &heading_format;
+        let run = &heading_run;
+        let outer_note_context = std::mem::replace(
+            &mut self.note_context,
+            (
+                format.right_to_left,
+                run.language.clone(),
+                format.in_table || format.list.is_some(),
+            ),
+        );
         let style = self.paragraph_style(&format!("Heading {level}"));
         let mut number = String::new();
         if self.options.number_sections
             && self.containers == 0
             && !attr.classes.iter().any(|class| class == "unnumbered")
         {
-            if let Some(text) = self.next_section_number(level) {
+            if let Some(text) =
+                self.next_section_number(level.saturating_add(self.section_level_shift))
+            {
                 let numbered = RunFormat {
                     style: Some("SectionNumber".to_owned()),
                     ..run.clone()
@@ -624,7 +658,9 @@ impl DocumentWriter<'_> {
                 escape(&bookmark_name(&attr.identifier))
             ));
         }
-        format!("<w:p>{properties}{runs}</w:p>")
+        let paragraph = format!("<w:p>{properties}{runs}</w:p>");
+        self.note_context = outer_note_context;
+        paragraph
     }
 
     /// Whether a heading starts a part or a chapter, which get a section of
@@ -683,6 +719,11 @@ impl DocumentWriter<'_> {
         run: &RunFormat,
         output: &mut Vec<String>,
     ) {
+        if items.is_empty() {
+            self.item_starts = false;
+            self.first_paragraph = true;
+            return;
+        }
         let number = self.lists.start(marker);
         let inner = BlockFormat {
             list: Some(ListPlace {
@@ -770,6 +811,10 @@ impl DocumentWriter<'_> {
             }
             _ => None,
         };
+        let heading_owns_div_id = matches!(
+            children.first(),
+            Some(Block::Header(_, heading, _)) if heading.identifier == attr.identifier
+        );
         // Text after the division goes on as if it were not there.
         let outer_first = self.first_paragraph;
         self.first_paragraph = true;
@@ -777,6 +822,8 @@ impl DocumentWriter<'_> {
             let mut children = children.to_vec();
             children[0] = heading;
             output.append(&mut self.blocks(&children, &inner, &inner_run));
+        } else if heading_owns_div_id {
+            output.append(&mut self.blocks(children, &inner, &inner_run));
         } else {
             self.with_bookmark(&attr.identifier, output, |writer, output| {
                 output.append(&mut writer.blocks(children, &inner, &inner_run));
@@ -828,11 +875,43 @@ impl DocumentWriter<'_> {
 }
 
 /// Whether an inline is a displayed formula, alone in a span or not.
+fn table_has_content(table: &Table) -> bool {
+    !table.caption.long.is_empty()
+        || table
+            .caption
+            .short
+            .as_ref()
+            .is_some_and(|content| !content.is_empty())
+        || table
+            .head
+            .rows
+            .iter()
+            .chain(
+                table
+                    .bodies
+                    .iter()
+                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+            )
+            .chain(&table.foot.rows)
+            .flat_map(|row| &row.cells)
+            .any(|cell| !cell.blocks.is_empty())
+}
+
 fn is_display(inline: &Inline) -> bool {
     match inline {
         Inline::Math(MathType::DisplayMath, _) => true,
-        Inline::Span(_, content) => {
-            matches!(content.as_slice(), [Inline::Math(MathType::DisplayMath, _)])
+        Inline::Emph(content)
+        | Inline::Underline(content)
+        | Inline::Strong(content)
+        | Inline::Strikeout(content)
+        | Inline::Superscript(content)
+        | Inline::Subscript(content)
+        | Inline::SmallCaps(content)
+        | Inline::Quoted(_, content)
+        | Inline::Cite(_, content)
+        | Inline::Span(_, content) => content.iter().any(is_display),
+        Inline::Link(_, content, _) | Inline::Image(_, content, _) => {
+            content.iter().any(is_display)
         }
         _ => false,
     }
@@ -914,6 +993,10 @@ fn encode(
         item_starts: false,
         left_table: false,
         section_numbers: options.number_offset.clone(),
+        section_level_shift: crate::passes::section_level_shift(
+            crate::passes::shallowest_heading(&document.blocks),
+            &options.number_offset,
+        ),
         containers: 0,
         follows_division: false,
         custom_paragraph_styles: BTreeMap::new(),
