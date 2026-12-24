@@ -280,13 +280,16 @@ impl Renderer {
     fn table_row(&mut self, cells: &[Option<&Cell>]) -> Vec<String> {
         let outer = std::mem::replace(&mut self.in_cell, true);
         let quotes = std::mem::take(&mut self.quotes);
-        let cells = cells
+        let mut cells: Vec<String> = cells
             .iter()
             .map(|cell| {
                 cell.map(|cell| self.blocks(&cell.blocks).replace('\n', "\\\\ "))
                     .unwrap_or_default()
             })
             .collect();
+        if cells.is_empty() {
+            cells.push(String::new());
+        }
         self.in_cell = outer;
         self.quotes = quotes;
         cells
