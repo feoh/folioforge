@@ -46,6 +46,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         notes: Vec::new(),
         active_note: None,
         in_link: false,
+        in_definition: false,
         capitals: false,
         in_figure: false,
         in_cell: false,
@@ -392,6 +393,7 @@ struct Renderer<'a> {
     notes: Vec<Vec<Block>>,
     active_note: Option<usize>,
     in_link: bool,
+    in_definition: bool,
     capitals: bool,
     in_figure: bool,
     in_cell: bool,
@@ -578,7 +580,9 @@ impl Renderer<'_> {
                 .then(content),
             None => content,
         };
-        if self.active_note.is_some() {
+        if self.in_definition {
+            content
+        } else if self.active_note.is_some() {
             content.then(Doc::text("\n"))
         } else {
             Doc::blank().then(content).then(Doc::blank())
@@ -625,7 +629,9 @@ impl Renderer<'_> {
         for (((_, definitions), term), width) in items.iter().zip(terms).zip(widths) {
             let mut content = Doc::empty();
             for blocks in definitions {
+                let outer = std::mem::replace(&mut self.in_definition, true);
                 let rendered = self.blocks(blocks);
+                self.in_definition = outer;
                 content = content.above_blank(rendered);
             }
             let start = Doc::text(&" ".repeat(widest - width)).then(term);
