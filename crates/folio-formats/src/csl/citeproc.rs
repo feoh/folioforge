@@ -124,6 +124,9 @@ fn process_within(
     report
         .warnings
         .retain(|warning| seen.insert(warning.clone()));
+    report
+        .warnings
+        .extend(processor.undefined_macros.into_warnings());
     Ok(report)
 }
 
@@ -486,10 +489,7 @@ fn positioned(
         }
         let mut items: Vec<CitationItem> = Vec::with_capacity(group.citations.len());
         for citation in &group.citations {
-            let (found, mut suffix) = locator::split(&citation.suffix, words);
-            if found.is_some() {
-                suffix = locator::pieces(suffix);
-            }
+            let (found, suffix) = locator::split(&citation.suffix, words);
             let position = match (&previous, last_note.contains_key(&citation.id)) {
                 (_, false) => Position::First,
                 (Some((id, before)), true) if *id == citation.id => match (before, &found) {
@@ -635,7 +635,6 @@ impl Visitor for Placer<'_> {
                 content
             }
         };
-        *content = output::split_at_breaks(std::mem::take(content));
     }
 
     fn list(&mut self, inlines: &mut Vec<Inline>) {
@@ -646,30 +645,41 @@ impl Visitor for Placer<'_> {
 /// A footnote at the end of a citation, or before punctuation in it, follows
 /// the text without a space.
 fn drop_spaces_before_notes(inlines: &mut Vec<Inline>) {
-    for index in (1..inlines.len()).rev() {
-        let ends = match inlines.get(index + 1) {
-            Some(Inline::Str(text)) => text.starts_with(is_punctuation),
-            next => next.is_none(),
-        };
-        if ends && matches!(inlines[index], Inline::Note(_)) && is_space(&inlines[index - 1]) {
-            inlines.remove(index - 1);
+    let mut kept = 0;
+    for index in 0..inlines.len() {
+        let space_before_note =
+            is_space(&inlines[index]) && matches!(inlines.get(index + 1), Some(Inline::Note(_)));
+        let ends = space_before_note
+            && match inlines.get(index + 2) {
+                Some(Inline::Str(text)) => text.starts_with(is_punctuation),
+                next => next.is_none(),
+            };
+        if !ends {
+            inlines.swap(kept, index);
+            kept += 1;
         }
     }
+    inlines.truncate(kept);
 }
 
 /// The author, if apart, and the rest of a citation in running text.
 fn joined(rendered: RenderedCitation) -> Vec<Inline> {
     let mut content = rendered.author;
+    if content.is_empty() {
+        return rendered.body;
+    }
     let separated = matches!(
         output::first_character(&rendered.body),
         None | Some(',' | ';' | '.')
     );
-    if !content.is_empty() && !separated {
+    if !separated {
         push_inline(&mut content, Inline::Space);
     }
-    for inline in rendered.body {
-        push_inline(&mut content, inline);
+    let mut body = rendered.body.into_iter();
+    if let Some(first) = body.next() {
+        push_inline(&mut content, first);
     }
+    content.extend(body);
     content
 }
 
@@ -1010,6 +1020,22 @@ mod tests {
         format!(
             r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">{macros}<macro name="m{depth}">{content}</macro><citation><layout><text macro="m0"/></layout></citation></style>"#
         )
+    }
+
+    #[test]
+    fn citation_titles_keep_literal_noncharacters() {
+        let mut document = papers(1, 1, |_, _| "A.".into());
+        let Some(MetaValue::List(references)) = document.metadata.get_mut("references") else {
+            panic!("missing references");
+        };
+        let MetaValue::Map(reference) = &mut references[0] else {
+            panic!("missing reference fields");
+        };
+        let title = "Coast\u{fdd0}line";
+        reference.insert("title".into(), MetaValue::String(title.into()));
+        let style = r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><citation><layout><text variable="title"/></layout></citation></style>"#;
+        run(&mut document, Some(style), &Budget::default()).unwrap();
+        assert_eq!(citation(&document, 0), title);
     }
 
     #[test]

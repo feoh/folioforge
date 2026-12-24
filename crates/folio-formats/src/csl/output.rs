@@ -5,7 +5,7 @@ use super::budget::Budget;
 use super::locale::Locales;
 use super::markup::{may_merge, push_inline};
 use super::style::{Display, Format, Vertical};
-use folio_core::model::{Attr, Block, Inline};
+use folio_core::model::{Attr, Inline};
 
 /// A part of the output that later steps have to find again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -20,37 +20,6 @@ pub(super) enum Tag {
     CitationNumber,
     Title,
     Locator,
-}
-
-/// Stands between two strings that stay apart, while they are one for the
-/// punctuation rules. [`split_at_breaks`] takes it out. Text has no such
-/// character, as Unicode sets it aside for internal use.
-pub(super) const BREAK: char = '\u{fdd0}';
-
-/// Divide strings at every [`BREAK`].
-pub(super) fn split_at_breaks(inlines: Vec<Inline>) -> Vec<Inline> {
-    let mut output = Vec::with_capacity(inlines.len());
-    for mut inline in inlines {
-        match &mut inline {
-            Inline::Str(text) if text.contains(BREAK) => {
-                let parts = text.split(BREAK).filter(|part| !part.is_empty());
-                output.extend(parts.map(|part| Inline::Str(part.to_owned())));
-                continue;
-            }
-            Inline::Note(blocks) => {
-                if let [Block::Para(content)] = blocks.as_mut_slice() {
-                    *content = split_at_breaks(std::mem::take(content));
-                }
-            }
-            inline => {
-                if let Some(children) = children_mut(inline) {
-                    *children = split_at_breaks(std::mem::take(children));
-                }
-            }
-        }
-        output.push(inline);
-    }
-    output
 }
 
 #[derive(Clone, Debug, Default)]
@@ -386,6 +355,51 @@ pub(super) fn append(output: &mut Vec<Inline>, mut next: Vec<Inline>) {
     }
 }
 
+/// Append already assembled citation pieces, merging only at the seam.
+/// Adjacent strings inside `next` may be distinct pieces after a locator.
+pub(super) fn append_pieces(output: &mut Vec<Inline>, next: Vec<Inline>) {
+    if output.is_empty() {
+        *output = next;
+        return;
+    }
+    let mut next = next.into_iter().peekable();
+    'seam: while let Some(mut first) = next.next() {
+        while let (Some(left), Some(right)) = (
+            last_character(output),
+            first_character(std::slice::from_ref(&first)),
+        ) {
+            match meet(left, right) {
+                Meeting::Keep => break,
+                Meeting::DropRight => {
+                    if trim_first(&mut first, left) {
+                        if matches!(first, Inline::Str(_))
+                            && matches!(next.peek(), Some(Inline::Str(_)))
+                        {
+                            break 'seam;
+                        }
+                        continue 'seam;
+                    }
+                }
+                Meeting::DropLeft => {
+                    let length = output.len();
+                    let string = matches!(output.last(), Some(Inline::Str(_)));
+                    remove_last(output);
+                    if string
+                        && output.len() < length
+                        && matches!(output.last(), Some(Inline::Str(_)))
+                    {
+                        output.push(first);
+                        break 'seam;
+                    }
+                }
+            }
+        }
+        push_inline(output, first);
+        break;
+    }
+    output.extend(next);
+}
+
 /// Drop the punctuation at the start of a text that gives way to a character
 /// before it.
 pub(super) fn meet_across(left: Option<char>, next: &mut Vec<Inline>) {
@@ -482,56 +496,68 @@ pub(super) fn first_character(inlines: &[Inline]) -> Option<char> {
 /// Remove the first character and those directly after it that also give way
 /// to the character on the left. Markup that becomes empty stays.
 fn remove_first(inlines: &mut Vec<Inline>, left: char) {
-    match inlines.first_mut() {
-        Some(Inline::Str(text)) => {
+    if inlines
+        .first_mut()
+        .is_some_and(|first| trim_first(first, left))
+    {
+        inlines.remove(0);
+    }
+}
+
+/// Trim a single inline that meets the left character, and say if it is gone.
+fn trim_first(inline: &mut Inline, left: char) -> bool {
+    match inline {
+        Inline::Str(text) => {
             let end = text
                 .find(|right| !matches!(meet(left, right), Meeting::DropRight))
                 .unwrap_or(text.len());
             text.drain(..end);
-            if text.is_empty() {
-                inlines.remove(0);
-            }
+            text.is_empty()
         }
-        Some(Inline::Space | Inline::SoftBreak) => {
-            inlines.remove(0);
-        }
-        Some(inline) => {
+        Inline::Space | Inline::SoftBreak => true,
+        inline => {
             if let Some(children) = children_mut(inline) {
                 remove_first(children, left);
             }
+            false
         }
-        None => {}
     }
 }
 
 /// Drop the punctuation that a footnote would start with, and one space.
 pub(super) fn drop_leading_marks(inlines: &mut Vec<Inline>) {
-    while matches!(first_character(inlines), Some(',' | '.' | ';' | ':')) {
-        remove_first_character(inlines);
-    }
-    if first_character(inlines) == Some(' ') {
-        remove_first_character(inlines);
-    }
-}
-
-fn remove_first_character(inlines: &mut Vec<Inline>) {
-    match inlines.first_mut() {
-        Some(Inline::Str(text)) => {
-            text.remove(0);
-            if text.is_empty() {
-                inlines.remove(0);
+    let mut consumed = 0;
+    for inline in &mut *inlines {
+        match inline {
+            Inline::Str(text) if !text.is_empty() => {
+                let marks = text
+                    .find(|c| !matches!(c, ',' | '.' | ';' | ':'))
+                    .unwrap_or(text.len());
+                let space = usize::from(text[marks..].starts_with(' '));
+                let end = marks + space;
+                let whole = end == text.len();
+                if whole {
+                    consumed += 1;
+                } else {
+                    text.drain(..end);
+                }
+                if !whole || space != 0 {
+                    break;
+                }
+            }
+            Inline::Space | Inline::SoftBreak => {
+                consumed += 1;
+                break;
+            }
+            inline => {
+                if let Some(children) = children_mut(inline) {
+                    drop_leading_marks(children);
+                }
+                break;
             }
         }
-        Some(Inline::Space | Inline::SoftBreak) => {
-            inlines.remove(0);
-        }
-        Some(inline) => {
-            if let Some(children) = children_mut(inline) {
-                remove_first_character(children);
-            }
-        }
-        None => {}
     }
+    inlines.drain(..consumed);
 }
 
 pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
@@ -691,5 +717,39 @@ fn ends_with_stop(inlines: &[Inline]) -> bool {
         Some(Inline::Str(text)) => text.ends_with(['.', ',', '?', '!']),
         Some(inline) => children(inline).is_some_and(|children| ends_with_stop(children)),
         None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joining_citation_pieces_does_not_merge_across_a_break_after_trimming() {
+        let text = |text: &str| Inline::Str(text.into());
+        let mut left = vec![text("Vol.")];
+        append_pieces(&mut left, vec![text("."), text("Harbor")]);
+        assert_eq!(left, [text("Vol."), text("Harbor")]);
+
+        let mut left = vec![text("Harbor"), text(" ")];
+        append_pieces(&mut left, vec![text(", 2001")]);
+        assert_eq!(left, [text("Harbor"), text(", 2001")]);
+    }
+
+    #[test]
+    fn note_prefix_trimming_preserves_markup_and_drops_only_one_space() {
+        let text = |text: &str| Inline::Str(text.into());
+        let mut body = vec![
+            text(".,"),
+            text(";;"),
+            Inline::Emph(vec![text(":"), text(".,  Épilogue")]),
+            text("!"),
+        ];
+        drop_leading_marks(&mut body);
+        assert_eq!(body, [Inline::Emph(vec![text(" Épilogue")]), text("!")]);
+
+        let mut body = vec![text("."), Inline::SoftBreak, text(". Next")];
+        drop_leading_marks(&mut body);
+        assert_eq!(body, [text(". Next")]);
     }
 }

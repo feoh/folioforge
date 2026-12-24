@@ -55,6 +55,12 @@ fn org_writer_matches_pandoc_ordinary_document_oracle_and_drops_metadata() {
 }
 
 #[test]
+fn org_writer_keeps_a_roman_numeral_after_a_page_number() {
+    let input = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Cite","c":[[{"citationId":"reed","citationPrefix":[],"citationSuffix":[{"t":"Str","c":", p. 3, iv"}],"citationMode":{"t":"NormalCitation"},"citationNoteNum":1,"citationHash":0}],[]]}]}]}"#;
+    assert_eq!(write(input), "[cite:@reed p. 3, iv]\n");
+}
+
+#[test]
 fn org_writer_handles_empty_minimal_and_intentionally_lossy_content() {
     assert_eq!(
         write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),

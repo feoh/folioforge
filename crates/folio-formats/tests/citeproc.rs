@@ -496,14 +496,44 @@ fn styles_that_refer_to_themselves_or_grow_without_bound_are_rejected() {
 }
 
 #[test]
-fn an_undefined_macro_is_a_warning() {
-    let source = style(r#"<text macro="none"/><text variable="title"/>"#, "");
-    let report = process(&mut slice(), &source).unwrap();
-    assert!(
-        report.warnings.contains(&"undefined macro none".to_owned()),
-        "{:?}",
-        report.warnings
-    );
+fn an_undefined_macro_is_warned_once_across_citations_and_bibliography() {
+    let source = r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+        <citation><layout><text macro="none"/><text macro="none"/><text variable="title"/></layout></citation>
+        <bibliography><layout><text macro="none"/><text macro="bib"/><text variable="title"/></layout></bibliography>
+        </style>"#;
+    let report = process(&mut slice(), source).unwrap();
+    let warnings: Vec<_> = report
+        .warnings
+        .iter()
+        .filter(|s| s.starts_with("undefined macro "))
+        .collect();
+    assert_eq!(warnings, ["undefined macro bib", "undefined macro none"]);
+}
+
+#[test]
+fn an_undefined_macro_used_only_for_sorting_is_an_error() {
+    for area in ["citation", "bibliography"] {
+        let source = format!(
+            r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+            <citation>{citation}<layout><text variable="title"/></layout></citation>
+            <bibliography>{bibliography}<layout><text variable="title"/></layout></bibliography>
+            </style>"#,
+            citation = if area == "citation" {
+                r#"<sort><key macro="missing"/></sort>"#
+            } else {
+                ""
+            },
+            bibliography = if area == "bibliography" {
+                r#"<sort><key macro="missing"/></sort>"#
+            } else {
+                ""
+            },
+        );
+        assert_eq!(
+            process(&mut slice(), &source).unwrap_err(),
+            "the style has no macro missing"
+        );
+    }
 }
 
 #[test]

@@ -4,11 +4,14 @@ use super::Abbreviations;
 use super::budget::{self, Budget};
 use super::collation::CollationKey;
 use super::disambiguate::Disambiguation;
-use super::evaluate::{Cite, Compared, Entry, Evaluator, Mode, identifier_url, is_english};
+use super::evaluate::{
+    Cite, Compared, Entry, Evaluator, Mode, UndefinedMacros, identifier_url, is_english,
+};
 use super::item::Item;
 use super::locale::{self, Locales};
+use super::locator;
 use super::markup::push_inline;
-use super::output::{self, Node, Tag, append, link, span};
+use super::output::{self, Node, Tag, append, append_pieces, link, span};
 use super::render_names::{Identities, Identity};
 use super::sort;
 use super::style::{Area, Collapse, Display, Format, Position, Style, SubstituteRule};
@@ -57,6 +60,7 @@ pub(super) struct Processor<'a> {
     pub(super) link_citations: bool,
     pub(super) link_bibliography: bool,
     pub(super) warnings: Vec<String>,
+    pub(super) undefined_macros: UndefinedMacros,
     /// Sort keys of the entries inside a citation.
     citation_keys: Vec<Keys>,
     /// Whether the style places the year suffix itself, in either area.
@@ -173,6 +177,7 @@ impl<'a> Processor<'a> {
             link_citations: false,
             link_bibliography: true,
             warnings: Vec::new(),
+            undefined_macros: UndefinedMacros::default(),
             citation_keys: Vec::new(),
             explicit_suffix: explicit(&style.citation)
                 || style.bibliography.as_ref().is_some_and(explicit),
@@ -247,6 +252,7 @@ impl<'a> Processor<'a> {
         evaluator.links = self.link_bibliography;
         evaluator.comparing = comparing;
         evaluator.explicit_year_suffix = self.explicit_suffix;
+        evaluator.undefined_macros = comparing.is_none().then_some(&self.undefined_macros);
         let nodes = evaluator.sequence(&area.children);
         self.budget.check()?;
         match evaluator.error {
@@ -466,7 +472,7 @@ impl<'a> Processor<'a> {
                 let delimiter = if by_year { after } else { layout };
                 self.append_delimiter(&mut body, delimiter, &chunk);
             }
-            append(&mut body, chunk);
+            append_pieces(&mut body, chunk);
         }
         let format = &self.style.citation.format;
         if body.is_empty() {
@@ -474,8 +480,8 @@ impl<'a> Processor<'a> {
         }
         // The formatting of the layout covers its affixes.
         let mut whole = output::style_text(&format.prefix);
-        append(&mut whole, body);
-        append(&mut whole, output::style_text(&format.suffix));
+        append_pieces(&mut whole, body);
+        append_pieces(&mut whole, output::style_text(&format.suffix));
         let whole = output::decorated(format, whole);
         Ok(RenderedCitation {
             author,
@@ -519,7 +525,7 @@ impl<'a> Processor<'a> {
         let collapses = self.style.citation_options.collapse.is_some();
         let separated = matches!(output::first_character(next), Some(',' | ';' | '.'));
         if collapses || !separated {
-            append(output, output::style_text(delimiter));
+            append_pieces(output, output::style_text(delimiter));
         }
     }
 
@@ -549,10 +555,10 @@ impl<'a> Processor<'a> {
                     self.append_delimiter(&mut output, delimiter, &next);
                 }
                 collapsed = end > index + 1;
-                append(&mut output, next);
+                append_pieces(&mut output, next);
                 if collapsed {
-                    append(&mut output, vec![Inline::Str("–".into())]);
-                    append(&mut output, self.finished(&pieces[end]));
+                    append_pieces(&mut output, vec![Inline::Str("–".into())]);
+                    append_pieces(&mut output, self.finished(&pieces[end]));
                     index = end;
                 }
                 index += 1;
@@ -607,7 +613,7 @@ impl<'a> Processor<'a> {
                     };
                     self.append_delimiter(&mut output, delimiter, &next);
                 }
-                append(&mut output, next);
+                append_pieces(&mut output, next);
                 self.append_suffixes(&mut group, run, &mut output);
             }
         }
@@ -675,8 +681,8 @@ impl<'a> Processor<'a> {
                 piece.node.take(Tag::Year);
             }
             if self.is_shown(piece) {
-                append(output, output::style_text(delimiter));
-                append(output, self.finished(piece));
+                append_pieces(output, output::style_text(delimiter));
+                append_pieces(output, self.finished(piece));
             }
             index = end + 1;
         }
@@ -708,15 +714,15 @@ impl<'a> Processor<'a> {
             append(&mut output, vec![Inline::Space]);
         }
         append(&mut output, core);
-        let suffix = piece.item.suffix.clone();
-        if let Some(first) = output::first_character(&suffix) {
-            if first.is_alphanumeric() {
-                append(&mut output, output::style_text(", "));
-            }
-        } else if !suffix.is_empty() {
+        let suffix = &piece.item.suffix;
+        if output::first_character(suffix).map_or(!suffix.is_empty(), char::is_alphanumeric) {
             append(&mut output, output::style_text(", "));
         }
-        append(&mut output, suffix);
+        if piece.item.cite.locator.is_some() {
+            append_pieces(&mut output, locator::pieces(suffix, self.budget));
+        } else {
+            append(&mut output, suffix.clone());
+        }
         output
     }
 
@@ -746,7 +752,9 @@ impl<'a> Processor<'a> {
             );
             evaluator.links = self.link_bibliography;
             evaluator.explicit_year_suffix = self.explicit_suffix;
+            evaluator.undefined_macros = Some(&self.undefined_macros);
             let mut nodes = evaluator.sequence(&area.children);
+            budget.check()?;
             if let Some(error) = evaluator.error {
                 return Err(error);
             }
