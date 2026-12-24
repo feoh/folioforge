@@ -772,7 +772,7 @@
     "id": "ansi-writer-sweep-b0512948",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-b0512948.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-b0512948.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Nested table cell containing a code block then header omits Pandoc's blank line; changing cell trimming did not affect it, so the table layout cause remains unresolved after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
