@@ -44,6 +44,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         columns: options.columns,
         changes: Vec::new(),
         notes: Vec::new(),
+        active_note: None,
         capitals: false,
         in_figure: false,
         in_cell: false,
@@ -388,6 +389,7 @@ struct Renderer<'a> {
     columns: usize,
     changes: Vec<Change>,
     notes: Vec<Vec<Block>>,
+    active_note: Option<usize>,
     capitals: bool,
     in_figure: bool,
     in_cell: bool,
@@ -635,7 +637,9 @@ impl Renderer<'_> {
         let mut contents = Vec::new();
         while index < self.notes.len() {
             let note = std::mem::take(&mut self.notes[index]);
+            let outer_note = self.active_note.replace(index);
             contents.push(self.blocks(&note));
+            self.active_note = outer_note;
             index += 1;
         }
         if contents.is_empty() {
@@ -884,9 +888,14 @@ impl Renderer<'_> {
                 self.inlines(alt).inside(open, "]")
             }
             Inline::Note(content) => {
-                self.notes.push(content.clone());
-                self.notes
-                    .len()
+                let index = match self.active_note {
+                    Some(index) => index + 1,
+                    None => {
+                        self.notes.push(content.clone());
+                        self.notes.len()
+                    }
+                };
+                index
                     .to_string()
                     .chars()
                     .filter_map(superscript)
