@@ -1025,6 +1025,12 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, false);
         let contents = self.blocks(inner)?;
         self.in_list = outer;
+        if matches!(self.variant, Variant::CommonMark | Variant::Markdown)
+            && attr.classes.iter().any(|class| class == "sourceCode")
+            && matches!(inner, [Block::CodeBlock(..)])
+        {
+            return Ok(cat![contents.chomp(), blankline()]);
+        }
         if self.variant == Variant::Markua {
             let marker = if attr.classes.iter().any(|class| class == "blurb") {
                 "B> "

@@ -510,7 +510,6 @@
     "id": "markdown-writer-sweep-f0f6d482",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f0f6d482.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f0f6d482.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
