@@ -539,13 +539,13 @@ impl Renderer<'_> {
 
     fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
         let change = || {
-            if level <= 2 {
+            if (1..=2).contains(&level) {
                 Change::Bold
             } else {
                 Change::Italic
             }
         };
-        let outer = std::mem::replace(&mut self.capitals, level <= 1);
+        let outer = std::mem::replace(&mut self.capitals, level == 1);
         let content = self.inlines(title);
         self.capitals = outer;
         let content = self.styled(change(), content);
