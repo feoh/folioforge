@@ -16,7 +16,7 @@ const KNOWN_ATTRIBUTES: &[&str] = &[
     "formtarget", "headers", "height", "hidden", "high", "href", "hreflang", "http-equiv", "id",
     "imagesizes", "imagesrcset", "inputmode", "integrity", "is", "ismap", "itemid", "itemprop",
     "itemref", "itemscope", "itemtype", "kind", "lang", "list", "loading", "loop", "low",
-    "manifest", "max", "maxlength", "media", "method", "min", "minlength", "multiple", "muted",
+    "manifest", "markdown", "max", "maxlength", "media", "method", "min", "minlength", "multiple", "muted",
     "name", "nomodule", "nonce", "novalidate", "onabort", "onafterprint", "onauxclick",
     "onbeforeprint", "onbeforeunload", "onblur", "oncancel", "oncanplay", "oncanplaythrough",
     "onchange", "onclick", "onclose", "oncontextmenu", "oncopy", "oncuechange", "oncut",

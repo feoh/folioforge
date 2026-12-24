@@ -91,6 +91,16 @@ fn mediawiki_writer_preserves_raw_html_as_reference_does() {
 }
 
 #[test]
+fn mediawiki_writer_preserves_markdown_html_attributes() {
+    assert_eq!(
+        render_json(include_bytes!(
+            "compat/mediawiki/writer/markdown-attribute.json"
+        )),
+        include_str!("compat/mediawiki/writer/markdown-attribute.mediawiki")
+    );
+}
+
+#[test]
 fn mediawiki_writer_renders_notes_with_references_section() {
     assert_eq!(
         render_json(include_bytes!("compat/mediawiki/writer/notes.json")),
