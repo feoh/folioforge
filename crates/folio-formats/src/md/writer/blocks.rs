@@ -800,17 +800,22 @@ impl Renderer<'_> {
                             .iter()
                             .find(|next| !next.is_empty())
                             .is_some_and(|next| {
-                                matches!(next.first(), Some(Block::CodeBlock(..) | Block::Plain(..)))
+                                matches!(
+                                    next.first(),
+                                    Some(Block::CodeBlock(..) | Block::Plain(..))
+                                )
                             })
                     {
                         continue;
                     }
                     let contents = self.blocks(definition)?;
-                    out.push(if matches!(definition.first(), Some(Block::CodeBlock(..))) {
-                        contents.nestle()
-                    } else {
-                        contents
-                    });
+                    out.push(
+                        if matches!(definition.first(), Some(Block::CodeBlock(..))) {
+                            contents.nestle()
+                        } else {
+                            contents
+                        },
+                    );
                     out.push(blankline());
                 }
                 if term.is_empty() && definitions.iter().all(Vec::is_empty) {
