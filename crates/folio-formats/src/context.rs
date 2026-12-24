@@ -606,7 +606,7 @@ impl Renderer<'_> {
             }
             Inline::Math(MathType::InlineMath, source) => Doc::text(&format!("${source}$")),
             Inline::Math(MathType::DisplayMath, source) => {
-                Doc::text(&format!("\\startformula {} \\stopformula", source.trim()))
+                Doc::text(&format!("\\startformula {source} \\stopformula"))
                     .then(Doc::space())
             }
             Inline::RawInline(format, text) if matches!(format.as_str(), "context" | "tex") => {
