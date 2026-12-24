@@ -175,7 +175,6 @@
     "id": "chunkedhtml-writer-sweep-166fcbd8",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-166fcbd8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-166fcbd8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -191,7 +190,7 @@
     "id": "chunkedhtml-writer-sweep-dd7933e6",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Inline code inside a LineBlock wraps at different soft line breaks in both chunkedhtml and html; this is shared HTML rendering, not chunk packaging. Defer to the HTML writer cause.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
