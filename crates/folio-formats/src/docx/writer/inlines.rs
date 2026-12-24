@@ -108,6 +108,7 @@ impl DocumentWriter<'_> {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",
                     };
+                    let source = source.replace('\n', "\n    ");
                     let text = format!("{delimiter}{source}{delimiter}");
                     output.push_str(&self.text(&text, run));
                 }
