@@ -385,10 +385,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-list-item-empty-table.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-list-item-empty-table"
     ],
-    "known_gap": "the list marker goes to the table instead of the paragraph after it",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

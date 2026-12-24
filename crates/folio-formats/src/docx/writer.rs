@@ -19,7 +19,7 @@ use crate::{
     },
 };
 use folio_core::{
-    model::{Attr, Block, DiagnosticCode, Document, Inline, MathType},
+    model::{Attr, Block, DiagnosticCode, Document, Inline, MathType, Table},
     resource::ConversionContext,
 };
 use numbering::{Marker, NumberedLists};
@@ -519,7 +519,9 @@ impl DocumentWriter<'_> {
             }
             Block::Div(attr, children) => self.div(attr, children, format, run, output),
             Block::Table(table) => {
-                self.item_starts = false;
+                if table_has_content(table) {
+                    self.item_starts = false;
+                }
                 self.with_bookmark(&table.attr.identifier, output, |writer, output| {
                     writer.table(table, format, run, output);
                 });
@@ -829,6 +831,24 @@ impl DocumentWriter<'_> {
 }
 
 /// Whether an inline is a displayed formula, alone in a span or not.
+fn table_has_content(table: &Table) -> bool {
+    !table.caption.long.is_empty()
+        || table.caption.short.as_ref().is_some_and(|content| !content.is_empty())
+        || table
+            .head
+            .rows
+            .iter()
+            .chain(
+                table
+                    .bodies
+                    .iter()
+                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+            )
+            .chain(&table.foot.rows)
+            .flat_map(|row| &row.cells)
+            .any(|cell| !cell.blocks.is_empty())
+}
+
 fn is_display(inline: &Inline) -> bool {
     match inline {
         Inline::Math(MathType::DisplayMath, _) => true,
