@@ -324,10 +324,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-author-blocks.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-author-blocks"
     ],
-    "known_gap": "an author of blocks gives an author line",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

@@ -715,6 +715,7 @@ impl DocumentWriter<'_> {
         ] {
             let values = self
                 .metadata(key)
+                .filter(|value| key != "author" || !matches!(value, MetaValue::Blocks(_)))
                 .map(metadata_list)
                 .unwrap_or_default()
                 .into_iter()
