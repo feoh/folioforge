@@ -44,6 +44,9 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         columns: options.columns,
         changes: Vec::new(),
         notes: Vec::new(),
+        active_note: None,
+        in_link: false,
+        in_definition: false,
         capitals: false,
         in_figure: false,
         in_cell: false,
@@ -388,6 +391,9 @@ struct Renderer<'a> {
     columns: usize,
     changes: Vec<Change>,
     notes: Vec<Vec<Block>>,
+    active_note: Option<usize>,
+    in_link: bool,
+    in_definition: bool,
     capitals: bool,
     in_figure: bool,
     in_cell: bool,
@@ -489,6 +495,9 @@ impl Renderer<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         for block in blocks {
+            if !result.is_empty() && matches!(block, Block::CodeBlock(_, text) if text.is_empty()) {
+                continue;
+            }
             let rendered = self.block(block);
             result = result.above_blank(rendered);
         }
@@ -499,8 +508,24 @@ impl Renderer<'_> {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
             Block::LineBlock(lines) => {
-                let lines: Vec<Doc> = lines.iter().map(|line| self.inlines(line)).collect();
-                join(lines, &Doc::text("\n"))
+                let mut rendered: Vec<(Doc, bool)> = lines
+                    .iter()
+                    .map(|line| {
+                        let empty_string =
+                            matches!(line.as_slice(), [Inline::Str(text)] if text.is_empty());
+                        (self.inlines(line), empty_string)
+                    })
+                    .collect();
+                while rendered.first().is_some_and(|(line, _)| line.is_empty()) {
+                    rendered.remove(0);
+                }
+                while rendered
+                    .last()
+                    .is_some_and(|(line, empty_string)| line.is_empty() && *empty_string)
+                {
+                    rendered.pop();
+                }
+                join(rendered.into_iter().map(|(line, _)| line), &Doc::text("\n"))
             }
             Block::Header(level, attr, title) => self.heading(*level, attr, title),
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
@@ -509,16 +534,32 @@ impl Renderer<'_> {
             }
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => Doc::cr().then("─".repeat(RULE_WIDTH)).then(Doc::blank()),
-            Block::BlockQuote(children) => Doc::cr()
-                .then(self.blocks(children).chomp_blank().prefixed("│ "))
-                .then(Doc::blank()),
+            Block::BlockQuote(children) => {
+                let content = self.blocks(children).chomp_blank();
+                if content.is_empty() {
+                    Doc::empty()
+                } else {
+                    Doc::cr().then(content.prefixed("│ ")).then(Doc::blank())
+                }
+            }
             Block::Div(_, children) => self.blocks(children),
             Block::BulletList(items) => {
-                let items: Vec<Doc> = items
+                let ends_in_list = items.last().is_some_and(|item| {
+                    matches!(
+                        item.last(),
+                        Some(Block::OrderedList(_, _) | Block::DefinitionList(_))
+                    )
+                });
+                let rendered: Vec<Doc> = items
                     .iter()
                     .map(|item| self.blocks(item).trim_blank().chomp_blank().hang(2, "• "))
                     .collect();
-                join(items, &Doc::blank())
+                let list = join(rendered, &Doc::blank());
+                if ends_in_list {
+                    list.then(Doc::blank())
+                } else {
+                    list
+                }
             }
             Block::OrderedList(attributes, items) => {
                 let markers = markers(*attributes, items.len());
@@ -532,13 +573,13 @@ impl Renderer<'_> {
 
     fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
         let change = || {
-            if level <= 2 {
+            if (1..=2).contains(&level) {
                 Change::Bold
             } else {
                 Change::Italic
             }
         };
-        let outer = std::mem::replace(&mut self.capitals, level <= 1);
+        let outer = std::mem::replace(&mut self.capitals, level == 1);
         let content = self.inlines(title);
         self.capitals = outer;
         let content = self.styled(change(), content);
@@ -555,7 +596,13 @@ impl Renderer<'_> {
                 .then(content),
             None => content,
         };
-        Doc::blank().then(content).then(Doc::blank())
+        if self.in_definition {
+            content
+        } else if self.active_note.is_some() {
+            content.then(Doc::text("\n"))
+        } else {
+            Doc::blank().then(content).then(Doc::blank())
+        }
     }
 
     fn ordered_items(&mut self, markers: &[String], items: &[Vec<Block>]) -> Doc {
@@ -568,9 +615,14 @@ impl Renderer<'_> {
             .iter()
             .zip(markers)
             .map(|(item, marker)| {
-                self.blocks(item)
-                    .chomp_blank()
-                    .hang(widest + 1, format!("{marker:>widest$} "))
+                let content = self.blocks(item).chomp_blank();
+                let start = format!("{marker:>widest$}");
+                let start = if content.is_empty() {
+                    start
+                } else {
+                    format!("{start} ")
+                };
+                content.hang(widest + 1, start)
             })
             .collect();
         join(items, &Doc::blank())
@@ -580,8 +632,27 @@ impl Renderer<'_> {
         let terms: Vec<Doc> = items
             .iter()
             .map(|(term, _)| {
+                let mut term = term.clone();
+                let line_prefix = match term.first_mut() {
+                    Some(Inline::Str(text)) if text.starts_with('\n') => {
+                        text.remove(0);
+                        true
+                    }
+                    _ => false,
+                };
+                if let Some(Inline::Str(text)) = term.last_mut() {
+                    while text.ends_with('\n') {
+                        text.pop();
+                    }
+                }
+                let term = term.strip_suffix(&[Inline::LineBreak]).unwrap_or(&term);
                 let content = self.inlines(term);
-                self.styled(Change::Bold, content)
+                let content = self.styled(Change::Bold, content);
+                if line_prefix {
+                    Doc::text(" ").then(Doc::text("\n")).then(content)
+                } else {
+                    content
+                }
             })
             .collect();
         let widths: Vec<usize> = terms
@@ -593,11 +664,23 @@ impl Renderer<'_> {
         for (((_, definitions), term), width) in items.iter().zip(terms).zip(widths) {
             let mut content = Doc::empty();
             for blocks in definitions {
+                let outer = std::mem::replace(&mut self.in_definition, true);
                 let rendered = self.blocks(blocks);
+                self.in_definition = outer;
                 content = content.above_blank(rendered);
             }
-            let start = Doc::text(&" ".repeat(widest - width)).then(term).then(" ");
-            result = result.above_blank(content.hang(widest + 1, start));
+            let rendered = if width > self.columns / 4 + 1 && !content.is_empty() {
+                term.then(Doc::text("\n")).then(content.nest(4))
+            } else {
+                let start = Doc::text(&" ".repeat(widest - width)).then(term);
+                let start = if content.is_empty() {
+                    start
+                } else {
+                    start.then(" ")
+                };
+                content.hang(widest + 1, start)
+            };
+            result = result.above_blank(rendered);
         }
         result.then(Doc::blank())
     }
@@ -621,7 +704,11 @@ impl Renderer<'_> {
             }
         };
         self.in_figure = outer;
-        let caption = self.blocks(&caption.long).chomp_blank().nest(2);
+        let rendered_caption: Vec<Doc> =
+            caption.long.iter().map(|block| self.block(block)).collect();
+        let caption = join(rendered_caption, &Doc::text("\n"))
+            .chomp_blank()
+            .nest(2);
         body.above_blank(caption)
     }
 
@@ -630,7 +717,9 @@ impl Renderer<'_> {
         let mut contents = Vec::new();
         while index < self.notes.len() {
             let note = std::mem::take(&mut self.notes[index]);
+            let outer_note = self.active_note.replace(index);
             contents.push(self.blocks(&note));
+            self.active_note = outer_note;
             index += 1;
         }
         if contents.is_empty() {
@@ -642,7 +731,12 @@ impl Renderer<'_> {
             .enumerate()
             .map(|(index, content)| {
                 let marker = format!("{}.", index + 1);
-                content.hang(widest + 1, format!("{marker:>widest$} "))
+                let start = if content.is_empty() {
+                    format!("{marker:>widest$}")
+                } else {
+                    format!("{marker:>widest$} ")
+                };
+                content.hang(widest + 1, start)
             })
             .collect();
         let indent = match self.options.wrap {
@@ -711,7 +805,7 @@ impl Renderer<'_> {
         let widths: Vec<usize> = table
             .columns
             .iter()
-            .map(|column| column.width.map_or(rest, share).max(1))
+            .map(|column| column.width.map_or(rest, share))
             .collect();
         let rule = || {
             join(
@@ -719,7 +813,15 @@ impl Renderer<'_> {
                 &Doc::space(),
             )
         };
-        let caption = self.blocks(&table.caption.long).chomp_blank().nest(2);
+        let rendered_caption: Vec<Doc> = table
+            .caption
+            .long
+            .iter()
+            .map(|block| self.block(block))
+            .collect();
+        let caption = join(rendered_caption, &Doc::text("\n"))
+            .chomp_blank()
+            .nest(2);
         let mut result = Doc::empty();
         result = result.above(self.rows(&table.head.rows, &widths));
         result = result.above(rule());
@@ -753,7 +855,7 @@ impl Renderer<'_> {
                     .unwrap_or(1)
                     .clamp(1, columns.len().max(1));
                 let covered: Vec<usize> = columns.iter().skip(start).take(span).copied().collect();
-                widths.push(covered.iter().sum::<usize>() + covered.len().saturating_sub(1));
+                widths.push(covered.iter().sum::<usize>() + span.saturating_sub(1));
                 cells.push(Some(cell));
                 column = start + span;
             }
@@ -809,8 +911,28 @@ impl Renderer<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let empty_wrapper = |inline: &Inline| match inline {
+            Inline::Emph(children)
+            | Inline::Strong(children)
+            | Inline::Underline(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children) => children.is_empty(),
+            Inline::Span(_, children) | Inline::Quoted(_, children) => children.is_empty(),
+            _ => false,
+        };
+        let end = if !self.capitals
+            && inlines.last().is_some_and(empty_wrapper)
+            && inlines
+                .get(inlines.len().saturating_sub(2))
+                .is_some_and(|inline| matches!(inline, Inline::Space))
+        {
+            inlines.len() - 2
+        } else {
+            inlines.len()
+        };
         let mut result = Doc::empty();
-        for inline in inlines {
+        for inline in &inlines[..end] {
             result.push(self.inline(inline));
         }
         result
@@ -841,6 +963,7 @@ impl Renderer<'_> {
             }
             Inline::Code(_, text) => {
                 let text = self.text(text);
+                let text = if text.trim().is_empty() { "" } else { &text };
                 let mut content = Doc::from(" ");
                 for (index, word) in text.split([' ', '\n']).enumerate() {
                     if index > 0 {
@@ -864,9 +987,20 @@ impl Renderer<'_> {
             Inline::RawInline(format, text) if format == "ansi" => Doc::text(&self.text(text)),
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(_, children, target) => {
-                // Control characters could end the terminal sequence early.
-                let address: String = target.url.chars().filter(|ch| !ch.is_control()).collect();
-                self.wrapped(Change::Link(address), children)
+                if self.in_link {
+                    self.inlines(children)
+                } else {
+                    // Control characters could end the terminal sequence early.
+                    let address: String = target
+                        .url
+                        .chars()
+                        .filter(|ch| !ch.is_control() || *ch == '\n')
+                        .collect();
+                    self.in_link = true;
+                    let content = self.inlines(children);
+                    self.in_link = false;
+                    self.styled(Change::Link(address), content)
+                }
             }
             Inline::Image(..) if self.in_figure => "[image]".into(),
             Inline::Image(_, alt, _) => {
@@ -874,9 +1008,14 @@ impl Renderer<'_> {
                 self.inlines(alt).inside(open, "]")
             }
             Inline::Note(content) => {
-                self.notes.push(content.clone());
-                self.notes
-                    .len()
+                let index = match self.active_note {
+                    Some(index) => index + 1,
+                    None => {
+                        self.notes.push(content.clone());
+                        self.notes.len()
+                    }
+                };
+                index
                     .to_string()
                     .chars()
                     .filter_map(superscript)

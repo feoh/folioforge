@@ -469,7 +469,6 @@
     "id": "context-writer-sweep-cfef9dc7",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-cfef9dc7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-cfef9dc7.json",
-    "known_gap": "found by xtask sweep in 12 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -485,7 +484,6 @@
     "id": "context-writer-sweep-eee2d312",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-eee2d312.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-eee2d312.json",
-    "known_gap": "found by xtask sweep in 11 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -501,7 +499,6 @@
     "id": "context-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -517,7 +514,6 @@
     "id": "context-writer-sweep-082648a0",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-082648a0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-082648a0.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -533,7 +529,6 @@
     "id": "context-writer-sweep-f404cebe",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-f404cebe.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-f404cebe.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -549,7 +544,7 @@
     "id": "context-writer-sweep-ef723384",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ef723384.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ef723384.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Nested section Divs close the outer ConTeXt section after the inner section; Pandoc closes the outer before opening the inner and still emits a final stop. No safe section-boundary rule found after two attempts.",
     "reader": "json",
     "writer": "context"
   },
@@ -565,7 +560,6 @@
     "id": "context-writer-sweep-de42cbeb",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-de42cbeb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-de42cbeb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -581,7 +575,6 @@
     "id": "context-writer-sweep-6af390b0",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-6af390b0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-6af390b0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -597,7 +590,6 @@
     "id": "context-writer-sweep-65d61693",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-65d61693.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-65d61693.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -613,7 +605,6 @@
     "id": "context-writer-sweep-ce62258a",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ce62258a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-ce62258a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -629,7 +620,6 @@
     "id": "context-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },

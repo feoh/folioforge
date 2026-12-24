@@ -130,8 +130,9 @@ impl Renderer<'_> {
 
     fn section_start(&mut self, command: &str, attr: &Attr, title: &[Inline]) -> Doc {
         let mut arguments = Vec::new();
+        let title = self.inlines(title);
         if !title.is_empty() {
-            arguments.push(self.inlines(title).inside("title={", "}"));
+            arguments.push(title.inside("title={", "}"));
         }
         if !attr.identifier.is_empty() {
             arguments.push(format!("reference={{{}}}", label(&attr.identifier)).into());
@@ -139,7 +140,12 @@ impl Renderer<'_> {
         if has_class(attr, "unnumbered") {
             arguments.push("number=no,incrementnumber=no".into());
         }
-        Doc::from(command).then(joined(arguments).inside("[", "]"))
+        let command = Doc::from(command);
+        if arguments.is_empty() {
+            command
+        } else {
+            command.then(joined(arguments).inside("[", "]"))
+        }
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
@@ -319,8 +325,9 @@ impl Renderer<'_> {
         if !attr.identifier.is_empty() {
             arguments.push(format!("reference={}", label(&attr.identifier)).into());
         }
-        if !caption.long.is_empty() {
-            let title = self.inlines(&caption_inlines(caption));
+        let title_inlines = caption_inlines(caption);
+        if !title_inlines.is_empty() {
+            let title = self.inlines(&title_inlines);
             arguments.push(title.inside("title={", "}"));
         }
         if let Some(short) = &caption.short {
@@ -504,12 +511,43 @@ impl Renderer<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
-        concat(
-            inlines
-                .iter()
-                .map(|inline| self.inline(inline))
-                .collect::<Vec<_>>(),
-        )
+        let mut rendered = Vec::with_capacity(inlines.len());
+        let mut index = 0;
+        while index < inlines.len() {
+            rendered.push(self.inline(&inlines[index]));
+            if matches!(inlines[index], Inline::LineBreak) {
+                let next = index + 1;
+                if let Some(Inline::Str(text)) = inlines.get(next) {
+                    if text.starts_with('\u{a0}') {
+                        rendered.push(Doc::text(&format!(
+                            "\\strut ~{}",
+                            escape(text.trim_start_matches('\u{a0}'))
+                        )));
+                        index += 1;
+                    } else if matches!(inlines.get(next), Some(Inline::Space))
+                        && let Some(Inline::Str(text)) = inlines.get(next + 1)
+                        && text.starts_with('\u{a0}')
+                    {
+                        rendered.push(Doc::text(&format!(
+                            "\\strut  ~{}",
+                            escape(text.trim_start_matches('\u{a0}'))
+                        )));
+                        index += 2;
+                    }
+                } else if matches!(inlines.get(next), Some(Inline::Space))
+                    && let Some(Inline::Str(text)) = inlines.get(next + 1)
+                    && text.starts_with('\u{a0}')
+                {
+                    rendered.push(Doc::text(&format!(
+                        "\\strut  ~{}",
+                        escape(text.trim_start_matches('\u{a0}'))
+                    )));
+                    index += 2;
+                }
+            }
+            index += 1;
+        }
+        concat(rendered)
     }
 
     fn switch(&mut self, command: &str, children: &[Inline]) -> Doc {
@@ -579,8 +617,7 @@ impl Renderer<'_> {
             }
             Inline::Math(MathType::InlineMath, source) => Doc::text(&format!("${source}$")),
             Inline::Math(MathType::DisplayMath, source) => {
-                Doc::text(&format!("\\startformula {} \\stopformula", source.trim()))
-                    .then(Doc::space())
+                Doc::text(&format!("\\startformula {source} \\stopformula")).then(Doc::space())
             }
             Inline::RawInline(format, text) if matches!(format.as_str(), "context" | "tex") => {
                 Doc::text(text)
@@ -802,7 +839,7 @@ fn leading_heading(mut block: &Block) -> Option<i64> {
 }
 
 fn wrap_div(attr: &Attr, content: Doc) -> Doc {
-    if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
+    if attr.identifier == "refs" {
         return Doc::from("\\startcslreferences")
             .above(content)
             .above("\\stopcslreferences")
@@ -810,8 +847,11 @@ fn wrap_div(attr: &Attr, content: Doc) -> Doc {
     }
     let mut content = content;
     if !attr.identifier.is_empty() {
-        content =
-            Doc::from(format!("\\reference[{}]{{}}%", label(&attr.identifier))).above(content);
+        content = Doc::from(format!(
+            "\\reference[{}]{{}}%",
+            identifier_label(&attr.identifier)
+        ))
+        .above(content);
     }
     if let Some(direction) = direction(attr) {
         content = Doc::from(format!("\\startalignment[{direction}]"))
@@ -898,12 +938,30 @@ fn contains_code(block: &Block) -> bool {
     }
 }
 
+fn caption_block_inlines(block: &Block) -> Vec<Inline> {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
+        Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
+        Block::BulletList(items) | Block::OrderedList(_, items) => items
+            .iter()
+            .flat_map(|item| item.iter())
+            .flat_map(caption_block_inlines)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn caption_inlines(caption: &Caption) -> Vec<Inline> {
     let mut joined = Vec::new();
     for block in &caption.long {
         let mut inlines = match block {
             Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
             Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
+            Block::BulletList(items) | Block::OrderedList(_, items) => items
+                .iter()
+                .flat_map(|item| item.iter())
+                .flat_map(caption_block_inlines)
+                .collect(),
             _ => continue,
         };
         if !joined.is_empty() {
@@ -1046,7 +1104,7 @@ fn length(value: &str) -> Option<String> {
     let number: f64 = number.parse().ok().filter(|number: &f64| *number < 1e6)?;
     match unit.trim() {
         "%" => Some(format!("{}\\textwidth", short_decimal(number / 100.0, 5))),
-        "" | "px" => Some(format!("{}in", short_decimal(number / 96.0, 5))),
+        "" | "px" => Some(format!("{}in", short_decimal(number.floor() / 96.0, 5))),
         "inch" => Some(format!("{}in", short_decimal(number, 5))),
         unit @ ("in" | "cm" | "mm" | "pt" | "pc" | "em") => {
             Some(format!("{}{unit}", short_decimal(number, 5)))
@@ -1060,6 +1118,18 @@ fn length(value: &str) -> Option<String> {
 fn label(identifier: &str) -> String {
     let mut out = String::with_capacity(identifier.len());
     for ch in escape(identifier).chars() {
+        if "\\#[]\",{}%()|=".contains(ch) {
+            out.push_str(&format!("ux{:x}", u32::from(ch)));
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn identifier_label(identifier: &str) -> String {
+    let mut out = String::with_capacity(identifier.len());
+    for ch in identifier.chars() {
         if "\\#[]\",{}%()|=".contains(ch) {
             out.push_str(&format!("ux{:x}", u32::from(ch)));
         } else {
