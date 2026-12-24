@@ -276,11 +276,7 @@ impl State<'_> {
                     Some(Inline::Math(MathType::DisplayMath, _))
                 ) =>
             {
-                if matches!(inlines.first(), Some(Inline::Str(text)) if text.starts_with("@)")) {
-                    text("{empty}")
-                } else {
-                    Doc::default()
-                }
+                Doc::default()
             }
             _ => text("{blank}"),
         };
@@ -390,112 +386,45 @@ impl State<'_> {
         ]
     }
 
+    /// Every image that stands alone gets the caption; other blocks stay as
+    /// they are.
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
-        let mut images = Vec::new();
+        let mut whole = Doc::default();
         for block in content {
             let Block::Plain(inlines) = block else {
-                return self.blocks(content);
+                whole.push(self.block(block));
+                continue;
             };
-            if inlines.is_empty()
-                || !inlines
-                    .iter()
-                    .all(|inline| matches!(inline, Inline::Image(..)))
-            {
-                return self.blocks(content);
-            }
-            images.extend(inlines);
-        }
-        if images.is_empty() {
-            return self.blocks(content);
-        }
-        let mut whole = Doc::default();
-        if let Some(short) = caption.long.first().and_then(|block| match block {
-            Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
-            _ => None,
-        }) {
-            whole.push(cat![
-                ".",
-                self.inlines(trim_inlines(short)).nowrap(),
-                if caption.long.len() > 1 { " +" } else { "" },
-                cr()
-            ]);
-        }
-        let has_short_prefix = caption
-            .long
-            .first()
-            .is_some_and(|block| matches!(block, Block::Plain(_) | Block::Para(_)));
-        let long = if has_short_prefix {
-            &caption.long[1..]
-        } else {
-            &caption.long
-        };
-        for (index, block) in long.iter().enumerate() {
-            let rendered = if let Block::BulletList(items) = block {
-                let mut contents = Doc::default();
-                for item in items {
-                    for item_block in item {
-                        match item_block {
-                            Block::Plain(inlines) | Block::Para(inlines) => {
-                                contents.push(self.inlines(inlines));
-                            }
-                            other => contents.push(self.block(other)),
-                        }
-                    }
-                }
-                contents
-            } else {
-                self.block(block)
+            let [Inline::Image(image_attr, alt, target)] = inlines.as_slice() else {
+                whole.push(self.block(block));
+                continue;
             };
-            whole.push(rendered.nowrap().chomp());
-            if index + 1 < long.len() {
-                whole.push(cat![" +", cr()]);
-            } else {
+            whole.push(self.caption(caption));
+            if !attr.identifier.is_empty() {
+                whole.push(format!("[#{}]", attr.identifier));
                 whole.push(cr());
             }
+            whole.push(cat![
+                "image::",
+                self.image(image_attr, alt, target),
+                blankline()
+            ]);
         }
-        if !attr.identifier.is_empty() {
-            whole.push(format!("[#{}]", attr.identifier));
-            whole.push(cr());
+        whole
+    }
+
+    /// A caption is one line of text, whatever blocks it has.
+    fn caption(&mut self, caption: &Caption) -> Doc {
+        if caption.long.is_empty() {
+            return Doc::default();
         }
-        for inline in images.iter().take(1) {
-            if let Inline::Image(image_attr, alt, target) = inline {
-                whole.push(cat!["image::", self.image(image_attr, alt, target), cr()]);
-            }
-        }
-        cat![whole, blankline(), cr()]
+        let inlines = crate::wiki::blocks_to_inlines(&caption.long);
+        cat![".", self.inlines(trim_inlines(&inlines)).nowrap(), cr()]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
         let mut whole = Doc::default();
-        if let Some(short) = table.caption.long.first().and_then(|block| match block {
-            Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
-            _ => None,
-        }) {
-            whole.push(cat![
-                ".",
-                self.inlines(trim_inlines(short)).nowrap(),
-                if table.caption.long.len() > 1 {
-                    " +"
-                } else {
-                    ""
-                },
-                cr()
-            ]);
-            for (index, block) in table.caption.long[1..].iter().enumerate() {
-                whole.push(self.block(block).nowrap().chomp());
-                if index + 1 < table.caption.long.len() - 1 {
-                    whole.push(cat![" +", cr()]);
-                } else {
-                    whole.push(cr());
-                }
-            }
-        } else if !table.caption.long.is_empty() {
-            whole.push(cat![
-                ".",
-                self.blocks(&table.caption.long).nowrap().chomp(),
-                cr()
-            ]);
-        }
+        whole.push(self.caption(&table.caption));
         self.table_level += 1;
         whole.push(table_attributes(table));
         whole.push(cr());
@@ -798,7 +727,19 @@ impl State<'_> {
 
 /// Text that would start an ordered list or a block attribute line.
 fn needs_guard(contents: &str) -> bool {
-    begins_with_ordered_marker(contents) || (contents.starts_with('[') && contents.ends_with(']'))
+    begins_with_ordered_marker(contents)
+        || begins_with_example_marker(contents)
+        || (contents.starts_with('[') && contents.ends_with(']'))
+}
+
+/// Whether text starts like an example list: `(@)`, `(@label)`, `@)` or `@.`.
+fn begins_with_example_marker(contents: &str) -> bool {
+    let rest = contents.strip_prefix('(').unwrap_or(contents);
+    rest.strip_prefix('@').is_some_and(|rest| {
+        rest.trim_start_matches(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '-'))
+            .strip_prefix([')', '.'])
+            .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+    })
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -818,7 +759,6 @@ fn is_boundary(inline: &Inline, edge: Edge) -> bool {
         }
         .is_some_and(|ch| ch.is_whitespace() || is_punctuation(ch)),
         Inline::Link(..) | Inline::Image(..) | Inline::Quoted(..) => edge == Edge::End,
-        Inline::Strikeout(_) => false,
         _ => false,
     }
 }
