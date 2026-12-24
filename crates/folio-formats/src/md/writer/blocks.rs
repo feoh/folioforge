@@ -807,6 +807,9 @@ impl Renderer<'_> {
                     });
                     out.push(blankline());
                 }
+                if term.is_empty() && definitions.iter().all(Vec::is_empty) {
+                    out.push(blankline());
+                }
             }
         }
         self.in_list = outer;
