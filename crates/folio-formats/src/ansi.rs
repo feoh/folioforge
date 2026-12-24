@@ -616,9 +616,27 @@ impl Renderer<'_> {
         let terms: Vec<Doc> = items
             .iter()
             .map(|(term, _)| {
-                let term = term.strip_suffix(&[Inline::LineBreak]).unwrap_or(term);
+                let mut term = term.clone();
+                let line_prefix = match term.first_mut() {
+                    Some(Inline::Str(text)) if text.starts_with('\n') => {
+                        text.remove(0);
+                        true
+                    }
+                    _ => false,
+                };
+                if let Some(Inline::Str(text)) = term.last_mut() {
+                    while text.ends_with('\n') {
+                        text.pop();
+                    }
+                }
+                let term = term.strip_suffix(&[Inline::LineBreak]).unwrap_or(&term);
                 let content = self.inlines(term);
-                self.styled(Change::Bold, content)
+                let content = self.styled(Change::Bold, content);
+                if line_prefix {
+                    Doc::text(" ").then(Doc::text("\n")).then(content)
+                } else {
+                    content
+                }
             })
             .collect();
         let widths: Vec<usize> = terms
