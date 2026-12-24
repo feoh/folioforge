@@ -682,7 +682,6 @@
     "id": "ansi-writer-sweep-99b5a91d",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-99b5a91d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-99b5a91d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ansi"
   },

@@ -635,13 +635,18 @@ impl Renderer<'_> {
                 self.in_definition = outer;
                 content = content.above_blank(rendered);
             }
-            let start = Doc::text(&" ".repeat(widest - width)).then(term);
-            let start = if content.is_empty() {
-                start
+            let rendered = if width > self.columns / 4 + 1 && !content.is_empty() {
+                term.then(Doc::text("\n")).then(content.nest(4))
             } else {
-                start.then(" ")
+                let start = Doc::text(&" ".repeat(widest - width)).then(term);
+                let start = if content.is_empty() {
+                    start
+                } else {
+                    start.then(" ")
+                };
+                content.hang(widest + 1, start)
             };
-            result = result.above_blank(content.hang(widest + 1, start));
+            result = result.above_blank(rendered);
         }
         result.then(Doc::blank())
     }
