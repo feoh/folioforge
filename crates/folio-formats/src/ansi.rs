@@ -871,7 +871,11 @@ impl Renderer<'_> {
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(_, children, target) => {
                 // Control characters could end the terminal sequence early.
-                let address: String = target.url.chars().filter(|ch| !ch.is_control()).collect();
+                let address: String = target
+                    .url
+                    .chars()
+                    .filter(|ch| !ch.is_control() || *ch == '\n')
+                    .collect();
                 self.wrapped(Change::Link(address), children)
             }
             Inline::Image(..) if self.in_figure => "[image]".into(),
