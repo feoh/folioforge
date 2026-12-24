@@ -133,8 +133,9 @@ fn syntax_error_message(text: &[char], error: &dialect::ParseError) -> String {
         .map_or(text.len(), |offset| line_start + offset);
     let line: String = text[line_start..line_end].iter().collect();
     format!(
-        "Error at (line {line_number}, column {column}):\n{}\n{line}\n{:>column$}",
-        error.message, "^"
+        "Error at (line {line_number}, column {column}):\n{}\n{line}\n{}^",
+        error.message,
+        " ".repeat(column - 1)
     )
 }
 

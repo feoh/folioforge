@@ -12,7 +12,7 @@ use super::notes::Notes;
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::identifiers::IdentifierOptions;
-use folio_core::model::{Document, MetaValue};
+use folio_core::model::{Block, Document, MetaValue};
 use folio_core::resource::ConversionContext;
 
 /// The grammar recurses once per block; parsing runs on a thread whose
@@ -36,7 +36,7 @@ impl Reader for MuseReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let options = muse_options(options)?;
         if source.len() > MAX_NORMALIZED_SOURCE_BYTES {
@@ -49,10 +49,21 @@ impl Reader for MuseReader {
             .map_err(|error| FormatError::new("muse", format!("input is not UTF-8: {error}")))?;
         let text = normalize_source(text, options.tab_stop, options.preserve_tabs)?;
         let budgets = crate::repetition::Budgets::current();
+        let max_nesting = context.validation_limits().max_depth;
         std::thread::Builder::new()
             .name("muse-reader".into())
             .stack_size(PARSER_STACK_BYTES)
-            .spawn(move || budgets.within(|| read_text(&text, options)))
+            .spawn(move || {
+                let document = budgets.within(|| read_text(&text, options))?;
+                // Only this thread has the stack to drop what is nested deeper.
+                if is_nested_deeper(&document.blocks, max_nesting) {
+                    return Err(FormatError::new(
+                        "muse",
+                        format!("markup is nested more than {max_nesting} levels deep"),
+                    ));
+                }
+                Ok(document)
+            })
             .map_err(|error| {
                 FormatError::new("muse", format!("cannot start the Muse parser: {error}"))
             })?
@@ -64,6 +75,23 @@ impl Reader for MuseReader {
                 ))
             })
     }
+}
+
+/// Whether lists, quotations or divisions are inside each other in more than
+/// this many levels.
+fn is_nested_deeper(blocks: &[Block], levels: usize) -> bool {
+    let deeper = |blocks: &[Block]| levels == 0 || is_nested_deeper(blocks, levels - 1);
+    blocks.iter().any(|block| match block {
+        Block::BlockQuote(blocks) | Block::Div(_, blocks) => deeper(blocks),
+        Block::OrderedList(_, items) | Block::BulletList(items) => {
+            items.iter().any(|item| deeper(item))
+        }
+        Block::DefinitionList(items) => items
+            .iter()
+            .flat_map(|(_, definitions)| definitions)
+            .any(|definition| deeper(definition)),
+        _ => false,
+    })
 }
 
 /// Apply ordered extension overrides to the `muse` defaults.

@@ -133,6 +133,11 @@ fn spans_are_cut_to_a_grid_within_the_limit() {
         "<table><tr><td colspan=60 rowspan=1000></td></tr></table>",
     )
     .unwrap();
+    // Here the spans of the first row decide how many columns there are.
+    let wide = "{|\n| colspan=1000000000 rowspan=1000000000 | a\n|}";
+    let error = read("mediawiki", wide).unwrap_err();
+    assert!(error.contains("cells than the limit"), "{error}");
+    read("mediawiki", "{|\n| colspan=60 rowspan=1000000000 | a\n|}").unwrap();
 }
 
 #[test]

@@ -543,11 +543,22 @@ impl Budget {
 
 /// Report a node limit, unless that was the last thing reported.
 fn report_once(message: &str, diagnostics: &mut Vec<Diagnostic>) {
-    let is_reported = diagnostics
-        .last()
-        .is_some_and(|last| last.code == DiagnosticCode::NodeLimitExceeded);
-    if !is_reported {
+    if !is_last_reported(DiagnosticCode::NodeLimitExceeded, diagnostics) {
         diagnostics.push(Diagnostic::new(DiagnosticCode::NodeLimitExceeded, message));
+    }
+}
+
+fn is_last_reported(code: DiagnosticCode, diagnostics: &[Diagnostic]) -> bool {
+    diagnostics.last().is_some_and(|last| last.code == code)
+}
+
+/// The outer part of a path. The path to what is nested too deeply has
+/// thousands of characters.
+fn outer_path(path: &str) -> String {
+    const SHOWN: usize = 60;
+    match path.char_indices().nth(SHOWN) {
+        Some((end, _)) => format!("{}...", &path[..end]),
+        None => path.to_owned(),
     }
 }
 
@@ -559,10 +570,17 @@ fn visit(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> bool {
     if depth > limits.max_depth {
-        diagnostics.push(Diagnostic::new(
-            DiagnosticCode::NestingLimitExceeded,
-            format!("nesting limit exceeded at {path}"),
-        ));
+        // A document can be too deep in as many places as it has nodes.
+        if !is_last_reported(DiagnosticCode::NestingLimitExceeded, diagnostics) {
+            diagnostics.push(Diagnostic::new(
+                DiagnosticCode::NestingLimitExceeded,
+                format!(
+                    "content is nested more than {} levels deep at {}",
+                    limits.max_depth,
+                    outer_path(path)
+                ),
+            ));
+        }
         return false;
     }
     if budget.nodes == 0 {
