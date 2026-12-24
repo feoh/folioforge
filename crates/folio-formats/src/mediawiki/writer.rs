@@ -395,7 +395,13 @@ impl Renderer {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) {
-        for inline in inlines {
+        for (index, inline) in inlines.iter().enumerate() {
+            if index > 0
+                && matches!(&inlines[index - 1], Inline::Str(text) if text.ends_with('['))
+                && matches!(inline, Inline::Link(_, _, _))
+            {
+                self.out.text("<nowiki/>");
+            }
             self.inline(inline);
         }
     }

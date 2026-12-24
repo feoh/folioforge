@@ -237,13 +237,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-bracket-before-link.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "mediawiki-writer-bracket-before-link"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "an opening bracket before a link is not separated with nowiki"
+    "expected_warnings": []
   },
   {
     "id": "mediawiki-writer-link-text-equals-address",
@@ -337,7 +335,6 @@
     "id": "mediawiki-writer-sweep-136e1fa4",
     "input": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-136e1fa4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/mediawiki-writer-sweep-136e1fa4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "mediawiki"
   },
