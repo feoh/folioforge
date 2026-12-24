@@ -187,7 +187,6 @@
     "id": "fb2-writer-sweep-0c2ac8da",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-0c2ac8da.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-0c2ac8da.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "fb2"
   },
@@ -203,7 +202,6 @@
     "id": "fb2-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "fb2"
   },
@@ -219,7 +217,6 @@
     "id": "fb2-writer-sweep-3b2c6c01",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-3b2c6c01.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-3b2c6c01.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "fb2"
   },
@@ -235,7 +232,7 @@
     "id": "fb2-writer-sweep-97ef73ae",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-97ef73ae.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-97ef73ae.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "found by xtask sweep in 1 fixture(s); missing-resource Figure image with empty alt should fall back to the caption. Two probes confirmed Pandoc emits the caption while FolioForge emits an empty paragraph; the intended fallback was not recovered.",
     "reader": "json",
     "writer": "fb2"
   },
@@ -267,7 +264,6 @@
     "id": "fb2-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "fb2"
   },
@@ -283,7 +279,6 @@
     "id": "fb2-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "fb2"
   },

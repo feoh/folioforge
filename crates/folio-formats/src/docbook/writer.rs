@@ -91,6 +91,11 @@ fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("docbook", message)
 }
 
+fn line_is_empty(line: &[Inline]) -> bool {
+    line.iter()
+        .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty()))
+}
+
 struct DocBook<'a> {
     doc: XmlDoc,
     version: DocBookVersion,
@@ -239,7 +244,15 @@ impl DocBook<'_> {
             Block::Para(inlines) => self.paragraph(&[], inlines),
             Block::LineBlock(lines) => {
                 self.doc.open("literallayout", &[]);
-                for (index, line) in lines.iter().enumerate() {
+                let start = lines
+                    .iter()
+                    .position(|line| !line_is_empty(line))
+                    .unwrap_or(0);
+                let end = lines
+                    .iter()
+                    .rposition(|line| !line_is_empty(line))
+                    .map_or(start, |index| index + 1);
+                for (index, line) in lines[start..end].iter().enumerate() {
                     if index > 0 {
                         self.doc.fresh_line();
                     }
@@ -275,7 +288,9 @@ impl DocBook<'_> {
                 self.doc.flush_end();
             }
             Block::RawBlock(format, markup) => {
-                if format == "docbook" || format == "html" && self.version == DocBookVersion::V4 {
+                if format.eq_ignore_ascii_case("docbook")
+                    || format.eq_ignore_ascii_case("html") && self.version == DocBookVersion::V4
+                {
                     self.doc.raw(markup);
                 }
             }
@@ -578,7 +593,10 @@ impl DocBook<'_> {
         for cell in cells {
             self.doc.fresh_line();
             self.doc.open_block("entry", &[]);
-            self.blocks(cell)?;
+            if !matches!(cell, [Block::Plain(inlines)] if matches!(inlines.as_slice(), [Inline::LineBreak]))
+            {
+                self.blocks(cell)?;
+            }
             self.doc.close_block("entry");
         }
         self.doc.close_block("row");
@@ -650,7 +668,7 @@ impl DocBook<'_> {
             }
             Inline::Math(kind, source) => self.math(*kind, source),
             Inline::RawInline(format, markup) => {
-                if matches!(format.as_str(), "docbook" | "html") {
+                if format.eq_ignore_ascii_case("docbook") || format.eq_ignore_ascii_case("html") {
                     self.doc.raw(markup);
                 }
             }

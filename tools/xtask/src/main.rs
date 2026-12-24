@@ -804,6 +804,11 @@ fn base_env(home: &Path) -> BTreeMap<String, String> {
     env.insert("LANG".into(), "C.UTF-8".into());
     env.insert("LC_ALL".into(), "C.UTF-8".into());
     env.insert("TZ".into(), "UTC".into());
+    // Pandoc fetches remote images. A proxy that refuses every connection keeps
+    // results from depending on the network and on what a server answers.
+    for name in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"] {
+        env.insert(name.into(), "http://127.0.0.1:9".into());
+    }
     env
 }
 

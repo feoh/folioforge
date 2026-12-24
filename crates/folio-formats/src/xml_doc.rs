@@ -413,19 +413,26 @@ pub(crate) fn key_value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// Language of a code block or code span: a class that names a language is
-/// kept as written, and a file extension becomes the name of its language.
+/// Language of a code block or code span: a class that is the full name of a
+/// language is kept as written, and a file extension, alone or at the end of a
+/// file name, becomes the name of its language. A short name such as `php`
+/// counts for neither, although code of that class is highlighted.
 pub(crate) fn code_language(attr: &Attr) -> Option<String> {
+    use crate::highlight::{file_name_language, reference_language, short_name_language};
     attr.classes.iter().find_map(|class| {
-        let language = crate::highlight::reference_language(class)
-            .or_else(|| crate::highlight::file_name_language(class));
-        language.map(|language| {
-            if language.eq_ignore_ascii_case(class) {
-                class.clone()
-            } else {
-                language.to_owned()
-            }
-        })
+        let is_full_name = !class.eq_ignore_ascii_case("php")
+            && reference_language(class)
+                // Of the names in this table, only those with a space are full.
+                .or_else(|| short_name_language(class).filter(|_| class.contains(' ')))
+                .is_some_and(|language| language.eq_ignore_ascii_case(class));
+        if is_full_name {
+            Some(class.clone())
+        } else if class.contains('.') {
+            file_name_language(class).map(str::to_owned)
+        } else {
+            // Only the extension of a file name is taken as it is spelled.
+            file_name_language(&class.to_ascii_lowercase()).map(str::to_owned)
+        }
     })
 }
 

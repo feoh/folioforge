@@ -523,8 +523,10 @@ fn documents(root: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Every reader and input that the cases name, spread over a reader's dialects.
-fn reader_inputs(cases: &[Case]) -> BTreeSet<(String, PathBuf)> {
+fn reader_inputs(root: &Path, cases: &[Case]) -> BTreeSet<(String, PathBuf)> {
     let mut inputs = BTreeSet::new();
+    // What a sweep pinned is a part of another input.
+    let pinned = root.join(PINNED);
     for case in cases {
         let reader = base_format(&case.reader);
         let small = fs::metadata(&case.input).is_ok_and(|data| data.len() <= MAX_FIXTURE_BYTES);
@@ -532,6 +534,9 @@ fn reader_inputs(cases: &[Case]) -> BTreeSet<(String, PathBuf)> {
             continue;
         }
         let input = fs::canonicalize(&case.input).unwrap_or_else(|_| case.input.clone());
+        if input.starts_with(&pinned) {
+            continue;
+        }
         let group = DIALECTS.iter().find(|group| group.contains(&reader));
         for reader in group.map_or(&[reader][..], |group| group) {
             inputs.insert(((*reader).to_owned(), input.clone()));
@@ -956,7 +961,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         }));
     }
     work.extend(
-        reader_inputs(&cases)
+        reader_inputs(&root, &cases)
             .into_iter()
             .filter(|(reader, _)| filter.selects_reader(reader))
             .map(|(reader, input)| Job {

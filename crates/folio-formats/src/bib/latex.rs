@@ -96,10 +96,28 @@ fn push_text(inline: &Inline, text: &mut String) {
 /// Inlines joined with the reference builder's rules: adjacent strings and
 /// like emphasis merge, and runs of spaces and breaks collapse.
 #[derive(Default)]
-pub(super) struct Inlines(pub Vec<Inline>);
+pub(super) struct Inlines(pub Vec<Inline>, pub(super) bool);
 
 impl Inlines {
+    pub(super) fn separate_next(&mut self) {
+        self.1 = true;
+    }
+
+    pub(super) fn trim_trailing_space(&mut self) {
+        if self
+            .0
+            .last()
+            .is_some_and(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        {
+            self.0.pop();
+        }
+    }
+
     pub(super) fn push(&mut self, inline: Inline) {
+        if std::mem::replace(&mut self.1, false) {
+            self.0.push(inline);
+            return;
+        }
         let Some(last) = self.0.pop() else {
             self.0.push(inline);
             return;
@@ -242,7 +260,7 @@ struct Parser<'a> {
     quotes: usize,
     /// Closing delimiters already known to be missing from a position on,
     /// so that repeated unclosed math does not rescan the field.
-    missing_close: Vec<(&'static str, usize)>,
+    missing_close: Vec<(String, usize)>,
     /// Set when the field cannot be parsed; parsing stops at once.
     failed: bool,
 }
@@ -465,12 +483,12 @@ impl Parser<'_> {
     }
 
     /// Raw text up to `close`, which is consumed; `None` leaves the position.
-    fn raw_until(&mut self, close: &'static str) -> Option<String> {
+    fn raw_until(&mut self, close: &str) -> Option<String> {
         let start = self.pos;
         if self
             .missing_close
             .iter()
-            .any(|&(missing, from)| missing == close && start >= from)
+            .any(|(missing, from)| missing == close && start >= *from)
         {
             return None;
         }
@@ -491,7 +509,7 @@ impl Parser<'_> {
             }
         }
         self.pos = start;
-        self.missing_close.push((close, start));
+        self.missing_close.push((close.to_owned(), start));
         None
     }
 
@@ -645,6 +663,56 @@ impl Parser<'_> {
             return;
         }
         let starred = self.peek() == Some('*');
+        if crate::latex::reader::is_quantity(&name) {
+            let arguments_start = self.pos;
+            loop {
+                let before = self.pos;
+                self.skip_blanks();
+                if self.raw_group('[', ']').is_none() && self.raw_group('{', '}').is_none() {
+                    self.pos = before;
+                    break;
+                }
+            }
+            let arguments: String = self.chars[arguments_start..self.pos].iter().collect();
+            match crate::latex::reader::quantity_inlines(&name, &arguments) {
+                Some(inlines) => out.append(inlines),
+                None => out.push(Inline::RawInline(
+                    "latex".into(),
+                    self.chars[start..self.pos].iter().collect(),
+                )),
+            }
+            return;
+        }
+        let acronym_form = match name.as_str() {
+            "Ac" | "Gls" | "ac" | "gls" => Some("singular+short"),
+            "Acp" | "Glspl" | "acp" | "glspl" => Some("plural+short"),
+            "Acf" | "Acrfull" | "acf" | "acrfull" => Some("singular+full"),
+            "Acs" | "Acrshort" | "acs" | "acrshort" => Some("singular+abbrv"),
+            "Acsp" | "acsp" => Some("plural+abbrv"),
+            "Acl" | "Acrlong" | "acl" | "acrlong" => Some("singular+long"),
+            _ => None,
+        };
+        if let Some(form) = acronym_form {
+            self.pos += usize::from(starred);
+            let label = self.braced_text();
+            let shown = if form.starts_with("plural") {
+                format!("{label}s")
+            } else {
+                label.clone()
+            };
+            out.push(Inline::Span(
+                Attr {
+                    identifier: String::new(),
+                    classes: Vec::new(),
+                    key_values: vec![
+                        ("acronym-label".into(), label),
+                        ("acronym-form".into(), form.into()),
+                    ],
+                },
+                vec![Inline::Str(shown)],
+            ));
+            return;
+        }
         if let Some(command) = citations::command(&name, starred) {
             self.pos += usize::from(starred);
             match self.citation(&command, start) {
@@ -723,6 +791,52 @@ impl Parser<'_> {
             return;
         }
         match name.as_str() {
+            "begin" if self.peek() == Some('{') => {
+                let environment = self.braced_text();
+                let math = crate::latex::reader::is_math_environment(&environment)
+                    .then(|| self.raw_until(&format!("\\end{{{environment}}}")))
+                    .flatten()
+                    .and_then(|contents| {
+                        crate::latex::reader::math_environment(&environment, &contents)
+                    });
+                if let Some(math) = math {
+                    out.push(math);
+                } else {
+                    out.trim_trailing_space();
+                    out.separate_next();
+                }
+            }
+            "end" if self.peek() == Some('{') => {
+                self.braced_text();
+                out.trim_trailing_space();
+                out.separate_next();
+                self.skip_blanks();
+            }
+            "hskip" | "vskip" => {
+                self.skip_blanks();
+                self.skip_latex_length();
+                loop {
+                    let before = self.pos;
+                    self.skip_blanks();
+                    let word_start = self.pos;
+                    while self.peek().is_some_and(|ch| ch.is_ascii_alphabetic()) {
+                        self.pos += 1;
+                    }
+                    let word: String = self.chars[word_start..self.pos].iter().collect();
+                    if !matches!(word.as_str(), "plus" | "minus") {
+                        self.pos = before;
+                        break;
+                    }
+                    self.skip_blanks();
+                    self.skip_latex_length();
+                }
+                let raw: String = self.chars[start..self.pos].iter().collect();
+                out.push(Inline::RawInline("latex".into(), raw));
+            }
+            "item" => {
+                self.raw_group('[', ']');
+                out.separate_next();
+            }
             "texttt" => {
                 let argument = self.token();
                 out.push(Inline::Code(Attr::empty(), stringify(&argument)));
@@ -853,6 +967,33 @@ impl Parser<'_> {
                 out.push(Inline::Code(Attr::empty(), url));
             }
             _ => self.raw_command(start, out),
+        }
+    }
+
+    /// A signed TeX length, including a control-word length such as `\\textwidth`.
+    fn skip_latex_length(&mut self) {
+        if matches!(self.peek(), Some('+' | '-')) {
+            self.pos += 1;
+        }
+        if self.peek() == Some('\\') {
+            self.pos += 1;
+            while self.peek().is_some_and(|ch| ch.is_ascii_alphabetic()) {
+                self.pos += 1;
+            }
+            return;
+        }
+        let mut number = false;
+        while self
+            .peek()
+            .is_some_and(|ch| ch.is_ascii_digit() || ch == '.')
+        {
+            number |= self.peek().is_some_and(|ch| ch.is_ascii_digit());
+            self.pos += 1;
+        }
+        if number {
+            while self.peek().is_some_and(|ch| ch.is_ascii_alphabetic()) {
+                self.pos += 1;
+            }
         }
     }
 
@@ -1009,7 +1150,7 @@ fn single_group(mut inlines: Vec<Inline>) -> Result<Vec<Inline>, Vec<Inline>> {
 }
 
 fn enclosed(open: &str, inlines: Vec<Inline>, close: &str) -> Inline {
-    let mut content = Inlines(vec![Inline::Str(open.to_owned())]);
+    let mut content = Inlines(vec![Inline::Str(open.to_owned())], false);
     content.append(inlines);
     content.push(Inline::Str(close.to_owned()));
     Inline::Span(Attr::empty(), content.0)
@@ -1150,6 +1291,62 @@ mod tests {
     fn paragraphs_split_on_blank_lines_and_par() {
         assert_eq!(paragraphs("a\n\nb \\par c").unwrap().len(), 3);
         assert_eq!(paragraphs("cost 5$ only"), None);
+    }
+
+    #[test]
+    fn siunitx_commands_match_the_latex_reader() {
+        assert_eq!(read(r"\SI{3}{\second}"), [s("3\u{a0}s")]);
+        assert_eq!(
+            read(r"\SI{5}{\kilo\meter\per\second}"),
+            [s("5\u{a0}km\u{a0}s"), Inline::Superscript(vec![s("−1")])]
+        );
+        assert_eq!(read(r"\qty{4}{\milli\metre}"), [s("4\u{a0}mm")]);
+        assert_eq!(
+            read(r"\unit{\meter\squared}"),
+            [s("m"), Inline::Superscript(vec![s("2")])]
+        );
+        assert_eq!(read(r"\si{\degreeCelsius}"), [s("°C")]);
+        assert_eq!(read(r"\SIrange{1}{2}{\meter}"), [s("1\u{a0}m–2\u{a0}m")]);
+        assert_eq!(read(r"\ang{45}"), [s("45°")]);
+        assert_eq!(
+            read(r"\num{1.5e-3}"),
+            [s("1.5\u{a0}×\u{a0}10"), Inline::Superscript(vec![s("−3")])]
+        );
+        assert_eq!(read(r"\num{-2}"), [s("−2")]);
+    }
+
+    #[test]
+    fn bibliography_environments_and_skip_lengths_match_pandoc() {
+        assert_eq!(read(r"\begin{quote}quoted\end{quote}"), [s("quoted")]);
+        assert_eq!(
+            read(r"\begin{equation}x^2 + y\end{equation}"),
+            [Inline::Math(
+                MathType::DisplayMath,
+                "\\begin{equation}\nx^2 + y\n\\end{equation}".into()
+            )]
+        );
+        assert_eq!(
+            read(r"\begin{align*}x\end{align*}"),
+            [Inline::Math(
+                MathType::DisplayMath,
+                "\\begin{align*}\nx\n\\end{align*}".into()
+            )]
+        );
+        assert_eq!(
+            read(r"\begin{itemize}\item one\item[label]two\end{itemize}"),
+            [s("one"), s("two")]
+        );
+        assert_eq!(
+            read(r"\hskip 1.5cm plus 2pt minus 1pt"),
+            [Inline::RawInline(
+                "latex".into(),
+                "\\hskip 1.5cm plus 2pt minus 1pt".into()
+            )]
+        );
+        assert_eq!(
+            read(r"\hskip-3pt"),
+            [Inline::RawInline("latex".into(), "\\hskip-3pt".into())]
+        );
     }
 
     #[test]

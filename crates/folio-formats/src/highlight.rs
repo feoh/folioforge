@@ -190,9 +190,9 @@ pub(crate) fn highlighter_language(class: &str) -> Option<&'static str> {
 
 /// The language of a short name that is not also a long name or an extension.
 #[rustfmt::skip]
-fn short_name_language(class: &str) -> Option<&'static str> {
+pub(crate) fn short_name_language(class: &str) -> Option<&'static str> {
     Some(match class.to_ascii_lowercase().as_str() {
-        "actionscript" => "actionscript 2.0",
+        "actionscript" | "actionscript 2.0" => "actionscript 2.0",
         "apache" => "apache",
         "common lisp" | "commonlisp" => "common lisp",
         "debiancontrol" => "debiancontrol",
@@ -250,7 +250,9 @@ fn short_name_language(class: &str) -> Option<&'static str> {
 /// languages that no file has as its extension do not count.
 #[rustfmt::skip]
 pub(crate) fn file_name_language(class: &str) -> Option<&'static str> {
-    let (_, extension) = class.rsplit_once('.')?;
+    let extension = class
+        .rsplit_once('.')
+        .map_or(class, |(_, extension)| extension);
     match extension {
         "C" => return Some("c"),
         "H" => return Some("c++"),

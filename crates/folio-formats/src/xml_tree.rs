@@ -273,6 +273,7 @@ struct Parser<'a> {
 impl Parser<'_> {
     fn parse(&mut self, source: &str, entity_depth: usize) -> Result<(), String> {
         let mut reader = Reader::from_str(source);
+        reader.config_mut().check_end_names = false;
         let base = self.stack.len();
         loop {
             let position = reader.buffer_position();
@@ -286,9 +287,26 @@ impl Parser<'_> {
                     let (element, _) = self.element(&event).map_err(failure)?;
                     self.close(element).map_err(failure)?;
                 }
-                Event::End(_) => {
+                Event::End(event) => {
                     if self.stack.len() <= base {
                         return Err(failure("unexpected end tag".into()));
+                    }
+                    let qualified = std::str::from_utf8(event.name().into_inner())
+                        .map_err(|cause| failure(cause.to_string()))?;
+                    let (prefix, name) = qualified.split_once(':').unwrap_or(("", qualified));
+                    let namespace = self
+                        .stack
+                        .iter()
+                        .rev()
+                        .flat_map(|(_, declared)| declared)
+                        .find(|(declared, _)| declared == prefix)
+                        .map_or("", |(_, namespace)| namespace.as_ref());
+                    let (open, _) = self.stack.last().expect("end tag has an open element");
+                    if open.name != name || open.namespace.as_ref() != namespace {
+                        return Err(failure(format!(
+                            "end tag `{qualified}` does not match `{}`",
+                            open.qualified_name()
+                        )));
                     }
                     if let Some((element, _)) = self.stack.pop() {
                         self.close(element).map_err(failure)?;
@@ -732,6 +750,24 @@ mod tests {
             &children[0].namespace,
             &children[0].attribute_namespaces[0].1
         ));
+    }
+
+    #[test]
+    fn end_tags_match_expanded_names_not_namespace_prefixes() {
+        let limits = ValidationLimits::default();
+        for source in [
+            r#"<a:r xmlns:a="u" xmlns:b="u"><a:x></b:x></a:r>"#,
+            r#"<r xmlns:a="u"><a:x xmlns:b="u"></b:x></r>"#,
+            r#"<r xmlns="u" xmlns:b="u"><x></b:x></r>"#,
+        ] {
+            assert!(parse(source, limits).is_ok(), "{source}");
+        }
+        for source in [
+            r#"<a:r xmlns:a="u" xmlns:b="v"><a:x></b:x></a:r>"#,
+            r#"<r xmlns:a="u" xmlns:b="u"><a:x></b:y></r>"#,
+        ] {
+            assert!(parse(source, limits).is_err(), "{source}");
+        }
     }
 
     #[test]

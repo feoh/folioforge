@@ -354,7 +354,7 @@ impl Jats<'_> {
                 self.doc.close(tag);
             }
             Block::RawBlock(format, markup) => {
-                if format == "jats" {
+                if format.eq_ignore_ascii_case("jats") {
                     self.doc.raw(markup);
                 }
             }
@@ -808,7 +808,7 @@ impl Jats<'_> {
             }
             Inline::Math(kind, source) => self.math(*kind, source),
             Inline::RawInline(format, markup) => {
-                if format == "jats" {
+                if format.eq_ignore_ascii_case("jats") {
                     self.doc.raw(markup);
                 }
             }

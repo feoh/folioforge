@@ -452,7 +452,6 @@
     "id": "epub-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -474,7 +473,6 @@
     "id": "epub-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],

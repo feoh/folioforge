@@ -312,7 +312,7 @@ impl CellWriter<'_> {
             })? {
                 ResolvedResource::Embedded { asset, .. } => asset,
                 ResolvedResource::Remote(_) => {
-                    return Err(invalid(format!("remote image {url} cannot be embedded")));
+                    return Err(FormatError::missing_resource("ipynb", url));
                 }
             },
         };

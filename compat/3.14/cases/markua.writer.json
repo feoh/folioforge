@@ -288,7 +288,6 @@
     "id": "markua-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -336,7 +335,6 @@
     "id": "markua-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -416,7 +414,6 @@
     "id": "markua-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -464,7 +461,6 @@
     "id": "markua-writer-sweep-f17a6c52",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-f17a6c52.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-f17a6c52.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -560,7 +556,6 @@
     "id": "markua-writer-sweep-367fd897",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-367fd897.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-367fd897.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },

@@ -217,6 +217,9 @@ fn known_gaps(
                 continue;
             }
         };
+        if is_deliberate(case.known_gap.as_deref().unwrap_or_default()) {
+            continue;
+        }
         open.push(Gap {
             label: case.id.clone(),
             owner: parity::owner_of(case)?.to_owned(),
@@ -229,6 +232,11 @@ fn known_gaps(
         });
     }
     Ok(open)
+}
+
+/// Whether the text of a known gap says that it is to stay.
+fn is_deliberate(known_gap: &str) -> bool {
+    known_gap.starts_with("deliberate: ")
 }
 
 fn half_the_cores() -> usize {
@@ -367,6 +375,10 @@ fn gaps(ledger: &Value) -> Vec<Gap> {
     };
     let mut found = cases
         .iter()
+        .filter(|row| {
+            let detail = text(row, "status_detail");
+            !is_deliberate(detail.strip_prefix("known gap: ").unwrap_or_default())
+        })
         .map(|row| gap("case_evidence", text(row, "case_id"), row))
         .collect::<Vec<_>>();
     let routes = unfinished("routes");
@@ -692,7 +704,10 @@ mod tests {
             row
         };
         let found = gaps(&json!({
-            "case_evidence": [with(row("candidate_gap", &[]), json!({"case_id": "c1"}))],
+            "case_evidence": [
+                with(row("candidate_gap", &[]), json!({"case_id": "c1"})),
+                with(row("candidate_gap", &[]), json!({"case_id": "c2", "status_detail": "known gap: deliberate: broken XML: /0"})),
+            ],
             "routes": [
                 with(row("conditional_unmeasured", &[]), json!({"reader": "rst", "writer": "pdf"})),
                 with(row("candidate_gap", &["c1"]), json!({"reader": "rst", "writer": "json"})),
