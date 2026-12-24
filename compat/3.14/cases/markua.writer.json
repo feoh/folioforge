@@ -335,7 +335,6 @@
     "id": "markua-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },

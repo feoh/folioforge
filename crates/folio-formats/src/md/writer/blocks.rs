@@ -792,6 +792,10 @@ impl Renderer<'_> {
     // Headings
 
     fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        if level <= 0 && self.variant != Variant::Plain {
+            let contents = self.inlines(&shape::without_breaks(inlines))?.nowrap();
+            return Ok(cat![" ", contents, blankline()]);
+        }
         let level = usize::try_from(level).unwrap_or(1).clamp(1, 1024);
         if self.variant == Variant::Plain {
             return self.plain_header(level, inlines);
