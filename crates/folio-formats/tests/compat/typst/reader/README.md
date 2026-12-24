@@ -6,6 +6,8 @@ All Typst source fixtures and the SVG asset are original test data contributed f
 
 `malformed.typ` is an intentionally truncated function call; the reference exits with status 64 and reports an unexpected end of input. `file-access.typ` attempts a relative `include` outside the fixture directory. The reference tries to open the requested file and fails because it is absent. Folioforge never opens other files for `include`, `import` or `read`, which makes these an error like an absent file; its security test plants a sentinel and verifies its bytes remain unchanged.
 
+`data-file-missing.typ` and `package-missing.typ`, written on 2026-12-23, pin the reference's two exit statuses for them: 1 when a file named by `include`, `import` or a data loader cannot be opened, and 64 for a package that is not installed, as for any other Typst error. Folioforge exits the same way whether or not a named file exists.
+
 `markup.typ`, `elements.typ`, `tables.typ`, `math.typ` and `programs.typ` collect short original probes, one or more per paragraph, of markup rules, element functions, table layout, math and the scripting language. `template.typ` and `article.typ` are whole documents built from set rules, show rules and a template function. Their expected JSON was captured with the pinned oracle. Several expectations record reference behavior that differs from the Typst compiler: set rules and variables in a content block stay in effect after it, a `show`-`set` rule with an `if` removes the element, dividing a length multiplies it, and `√x` puts the operand in the index.
 
 `slashes-in-headings.typ` was written for Folioforge: double slashes after a word in headings and list items are text for Pandoc, and start a comment elsewhere.

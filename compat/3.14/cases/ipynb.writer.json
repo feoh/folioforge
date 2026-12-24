@@ -7,6 +7,7 @@
     "json_document": "crates/folio-formats/tests/compat/ipynb/writer/independent-probe.json",
     "compare_as": "ipynb",
     "feature_ids": ["ipynb-markdown-cell", "ipynb-generated-cell-id", "ipynb-lossy-notebook-fields"],
+    "reference_loss_text": ["Notebook probe"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

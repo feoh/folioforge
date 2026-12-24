@@ -2,6 +2,15 @@
 title: Tidepool survey handbook
 author: Mara Quill
 date: 2024-05-11
+references:
+- id: quill2023
+  type: article-journal
+  author:
+  - family: Quill
+    given: Mara
+  title: Limpet counts at Gannet Cove
+  container-title: Shore Notes
+  issued: 2023
 ---
 
 # Survey day

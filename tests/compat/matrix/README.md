@@ -17,4 +17,6 @@ pandoc --from=native --to=json tests/compat/matrix/native.native |
 pandoc --from=native --to=xml --standalone tests/compat/matrix/native.native > tests/compat/matrix/xml.xml
 ```
 
+`gfm.md`, `commonmark_x.md` and `native.native` (and so `json.json` and `xml.xml`) carry one invented `references` entry, so that the `biblatex`, `bibtex` and `csljson` writers have something to compare. Among the readers that are not bibliography formats, only these, `markdown`, `jats` and `bits` can express a reference under their default extensions; the other formats' bibliography outputs are empty for any input.
+
 The `features` in `matrix-fixtures.json` list what pinned Pandoc 3.14 finds in each file, so a construct Pandoc drops while reading (an FB2 table, for example) is not claimed. No expected output is stored: both programs run on every matrix run.

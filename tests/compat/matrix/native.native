@@ -5,6 +5,18 @@ Pandoc
           [ ( "author" , MetaList [ MetaInlines [ Str "Mara" , Space , Str "Quill" ] ] )
           , ( "date" , MetaInlines [ Str "2024-05-11" ] )
           , ( "draft" , MetaBool True )
+          , ( "references"
+            , MetaList
+                [ MetaMap
+                    ( fromList
+                        [ ( "author" , MetaList [ MetaMap ( fromList [ ( "family" , MetaInlines [ Str "Quill" ] ) , ( "given" , MetaInlines [ Str "Mara" ] ) ] ) ] )
+                        , ( "container-title" , MetaInlines [ Str "Shore" , Space , Str "Notes" ] )
+                        , ( "id" , MetaString "quill2023" )
+                        , ( "issued" , MetaString "2023" )
+                        , ( "title" , MetaInlines [ Str "Limpet" , Space , Str "counts" , Space , Str "at" , Space , Str "Gannet" , Space , Str "Cove" ] )
+                        , ( "type" , MetaString "article-journal" )
+                        ] )
+                ] )
           , ( "title" , MetaInlines [ Str "Tidepool" , Space , Str "survey" , Space , Str "handbook" ] )
           ]
     }

@@ -59,7 +59,7 @@
     "compare_as": "text",
     "feature_ids": [
       "org-writer",
-      "lossy-raw-block"
+      "raw-block-export-block"
     ],
     "expected_exit": 0,
     "expected_errors": [],
