@@ -49,7 +49,11 @@ impl Renderer<'_> {
         let mut out = Doc::default();
         for (index, inline) in inlines.iter().enumerate() {
             let next = inlines.get(index + 1);
+            // A preserved line break stays where the source has it.
+            let kept_break =
+                matches!(inline, Inline::SoftBreak) && self.options.wrap == WrapMode::Preserve;
             if matches!(inline, Inline::Space | Inline::SoftBreak)
+                && !kept_break
                 && next.is_some_and(|next| reads_as_marker(next, unescaped))
                 && matches!(
                     inlines.get(index + 2),

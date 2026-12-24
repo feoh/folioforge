@@ -4,6 +4,7 @@
 //! the same Pandoc binary as the ledger run. See "Ledger statuses" in
 //! `compat/3.14/CONFORMANCE.md` for what each status means.
 
+use super::extension_cases::{Evidence, REFUSED_FEATURE};
 use super::{Case, base_format, declared_route, matrix_fixtures};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,6 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(super) const EXIT_STATUS_CAUSE: &str = "exit-status difference on malformed input";
+/// A reader refuses an extension that it could only ignore.
+const REFUSED_CAUSE: &str = "extension refused deliberately";
 
 /// A ledger row's status. The order ranks repeated results for one case: any
 /// difference wins, and a measurement wins over a run that could not measure.
@@ -155,6 +158,7 @@ struct RouteResult {
 #[derive(Default)]
 pub(super) struct Results {
     cases: BTreeMap<String, Finding>,
+    extension_evidence: BTreeMap<String, Evidence>,
     routes: Vec<RouteResult>,
     accepted: Vec<Value>,
     rejected: Vec<Value>,
@@ -219,7 +223,17 @@ fn case_finding(case: &Case, row: &Value, path: &Path) -> Result<Option<Finding>
             "{}: Pandoc exits {}, Folioforge exits {exit}",
             case.id, case.expected_exit
         ));
-        finding.cause = Some(EXIT_STATUS_CAUSE);
+        finding.cause = Some(
+            if case
+                .features
+                .iter()
+                .any(|feature| feature == REFUSED_FEATURE)
+            {
+                REFUSED_CAUSE
+            } else {
+                EXIT_STATUS_CAUSE
+            },
+        );
     } else if probes_loss(case) {
         let proven = !case.reference_loss_text.is_empty()
             && row["reference_loss_verified"].as_bool() == Some(true);
@@ -347,8 +361,8 @@ impl Results {
                     case.writer
                 ));
             }
-            // `compat reader json` also runs every JSON→X writer case, but to
-            // JSON and with X's options. Neither outcome describes the case.
+            // `compat reader json` can project any JSON→X writer case onto
+            // bare JSON, including X = json+EXT. Neither outcome describes it.
             let route = row["route"].as_str().unwrap_or("matrix");
             if !declared_route(case, route) {
                 self.off_route += 1;
@@ -357,6 +371,15 @@ impl Results {
             let Some(finding) = case_finding(case, row, path)? else {
                 continue;
             };
+            if let Some(evidence) = Evidence::ALL
+                .into_iter()
+                .find(|evidence| row["extension_evidence"] == evidence.as_str())
+            {
+                self.extension_evidence
+                    .entry(id.to_owned())
+                    .and_modify(|known| *known = (*known).max(evidence))
+                    .or_insert(evidence);
+            }
             match self.cases.get(id) {
                 Some(known) if known.status >= finding.status => {}
                 _ => {
@@ -403,6 +426,26 @@ impl Results {
         combine(&ids.into_iter().map(|id| self.case(id)).collect::<Vec<_>>())
     }
 
+    /// Invocation parity can count for the actual route, not as observed
+    /// behavior of an override that was never shown to change the output.
+    pub(super) fn extension_case(&self, case: &Case) -> Finding {
+        let finding = self.case(&case.id);
+        if case.extension_baseline.is_some()
+            && matches!(finding.status, Status::Matched | Status::ObservedEmpty)
+        {
+            match self.extension_evidence.get(&case.id) {
+                Some(Evidence::EffectVerified) => {}
+                Some(Evidence::NoEffectObserved) => {
+                    return Finding::untested(
+                        "the pinned Pandoc extension states had indistinguishable output",
+                    );
+                }
+                _ => return Finding::untested("no accepted extension contrast"),
+            }
+        }
+        finding
+    }
+
     /// A direction's own cases, plus generated results whose other side is JSON.
     /// A generated pair of two real formats cannot say which side is at fault,
     /// so it counts only on its route row.
@@ -442,12 +485,25 @@ impl Results {
 
     /// The report's record of which result files were used.
     pub(super) fn sources(&self) -> Value {
+        let extension_evidence_counts: BTreeMap<_, _> = Evidence::ALL
+            .into_iter()
+            .map(|evidence| {
+                (
+                    evidence.as_str(),
+                    self.extension_evidence
+                        .values()
+                        .filter(|known| **known == evidence)
+                        .count(),
+                )
+            })
+            .collect();
         json!({
             "accepted_count": self.accepted.len(),
             "rejected_count": self.rejected.len(),
             "cases_with_results": self.cases.len(),
             "generated_route_results": self.routes.len(),
             "off_route_results_ignored": self.off_route,
+            "extension_evidence_counts": extension_evidence_counts,
             "accepted": self.accepted,
             "rejected": self.rejected,
         })
@@ -660,6 +716,36 @@ mod tests {
             let results = load(&cases, &[report(vec![off_route])]);
             assert_eq!(results.case(&pair.id).status, Status::Untested);
             assert_eq!(results.sources()["off_route_results_ignored"], 1);
+        }
+    }
+
+    #[test]
+    fn projecting_a_signed_json_writer_to_bare_json_does_not_count() {
+        let cases = parse_cases().unwrap();
+        let id = "ext-writer-json-east_asian_line_breaks-override";
+        let mut off_route = row(&cases, id, "passed");
+        off_route["route"] = json!("reader");
+        let results = load(&cases, &[report(vec![off_route])]);
+        assert_eq!(results.case(id).status, Status::Untested);
+        assert_eq!(results.sources()["off_route_results_ignored"], 1);
+    }
+
+    #[test]
+    fn passing_override_needs_an_observed_contrast_for_extension_credit() {
+        let cases = parse_cases().unwrap();
+        let id = "ext-writer-json-east_asian_line_breaks-override";
+        let case = cases.iter().find(|case| case.id == id).unwrap();
+        for (evidence, expected) in [
+            (Value::Null, Status::Untested),
+            (json!("no_effect_observed"), Status::Untested),
+            (json!("effect_verified"), Status::Matched),
+        ] {
+            let mut result = row(&cases, id, "passed");
+            result["route"] = json!("writer");
+            result["extension_evidence"] = evidence;
+            let results = load(&cases, &[report(vec![result])]);
+            assert_eq!(results.case(id).status, Status::Matched);
+            assert_eq!(results.extension_case(case).status, expected);
         }
     }
 

@@ -7,13 +7,15 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 mod archive;
 mod benchmark;
 mod default_look;
 mod epub_identity;
+mod extension_cases;
 mod matrix_fixtures;
 mod next;
 mod parity;
@@ -170,9 +172,12 @@ struct Case {
     writer: String,
     input: PathBuf,
     json_document: PathBuf,
+    /// Text that replaces the input when the case runs; see `extension_cases`.
+    passage: Option<String>,
     compare_as: String,
     features: Vec<String>,
     writer_spec: Option<String>,
+    extension_baseline: Option<String>,
     reader_options: Vec<String>,
     writer_options: Vec<String>,
     normalization_exceptions: Vec<String>,
@@ -183,6 +188,8 @@ struct Case {
     candidate_exit: Option<i32>,
     expected_errors: Vec<String>,
     expected_warnings: Vec<String>,
+    expect_empty_stderr: bool,
+    expected_output_contains: Vec<String>,
     /// Plain words in the source that the pinned reference drops from its
     /// output. This is what makes an observed loss a proven reference loss.
     reference_loss_text: Vec<String>,
@@ -191,6 +198,12 @@ struct Case {
     /// Why Folioforge is known to differ on this case. The case must then
     /// differ: a match fails the run until the field is removed.
     known_gap: Option<String>,
+}
+
+impl Case {
+    fn writer_spec(&self) -> &str {
+        self.writer_spec.as_deref().unwrap_or(&self.writer)
+    }
 }
 
 #[derive(Debug)]
@@ -252,6 +265,16 @@ impl Scratch {
         ));
         fs::create_dir_all(&path)?;
         Ok(Self(path))
+    }
+
+    /// Writes a case's generated input to a directory of its own.
+    fn write_passage(&self, case_id: &str, text: &str) -> Result<PathBuf, String> {
+        let directory = self.0.join(case_id);
+        let path = directory.join("passage");
+        fs::create_dir_all(&directory)
+            .and_then(|()| fs::write(&path, text))
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+        Ok(path)
     }
 }
 impl Drop for Scratch {
@@ -396,7 +419,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| "cannot locate workspace root from xtask manifest".to_owned())?;
-    let rows = case_rows(root)?;
+    let rows = extension_cases::expand(root, case_rows(root)?)?;
     let mut seen = BTreeSet::new();
     for row in &rows {
         if let Some(id) = row.get("id").and_then(Value::as_str)
@@ -529,9 +552,11 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 writer: string("writer")?,
                 input: path("input")?,
                 json_document: path("json_document")?,
+                passage: optional_string("passage")?,
                 compare_as: string("compare_as")?,
                 features: strings("feature_ids")?,
                 writer_spec,
+                extension_baseline: optional_string("extension_baseline")?,
                 reader_options,
                 writer_options,
                 normalization_exceptions,
@@ -550,6 +575,17 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                     .map(|exit| exit as i32),
                 expected_errors: strings("expected_errors")?,
                 expected_warnings: strings("expected_warnings")?,
+                expect_empty_stderr: match row.get("expect_empty_stderr") {
+                    None => false,
+                    Some(Value::Bool(value)) => *value,
+                    Some(_) => {
+                        return Err("case field 'expect_empty_stderr' must be a boolean".into());
+                    }
+                },
+                expected_output_contains: match row.get("expected_output_contains") {
+                    None => Vec::new(),
+                    Some(_) => strings("expected_output_contains")?,
+                },
                 reference_loss_text,
                 expected_matrix_diff: optional_string("expected_matrix_diff")?,
                 expected_matrix_diff_reason: optional_string("expected_matrix_diff_reason")?,
@@ -871,7 +907,7 @@ fn run_candidate(
     Ok(output)
 }
 
-fn check_expected(case: &Case, output: &Output, side: &str) -> Result<(), String> {
+fn check_expected(case: &Case, output: &Output, side: &str, on_route: bool) -> Result<(), String> {
     let status = output.status.code().unwrap_or(-1);
     let expected_exit = if side == "Folioforge" {
         case.candidate_exit.unwrap_or(case.expected_exit)
@@ -889,6 +925,12 @@ fn check_expected(case: &Case, output: &Output, side: &str) -> Result<(), String
         ));
     }
     let stderr = String::from_utf8_lossy(&output.stderr);
+    if case.expect_empty_stderr && !stderr.is_empty() {
+        return Err(format!(
+            "{side} {} expected empty stderr: {stderr}",
+            case.id
+        ));
+    }
     for expected in &case.expected_errors {
         if !stderr.contains(expected) {
             return Err(format!(
@@ -903,6 +945,17 @@ fn check_expected(case: &Case, output: &Output, side: &str) -> Result<(), String
                 "{} {} missing expected warning {:?}: {}",
                 side, case.id, expected, stderr
             ));
+        }
+    }
+    if on_route && !case.expected_output_contains.is_empty() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for expected in &case.expected_output_contains {
+            if !stdout.contains(expected) {
+                return Err(format!(
+                    "{side} {} missing expected output {expected:?}",
+                    case.id
+                ));
+            }
         }
     }
     Ok(())
@@ -957,12 +1010,12 @@ fn json_difference(expected: &Value, actual: &Value, pointer: &str) -> Option<St
     }
 }
 
-fn compare_json(expected: &[u8], actual: &[u8]) -> Result<(), String> {
+fn compare_json(expected: &[u8], actual: &[u8]) -> Result<Option<String>, String> {
     let expected: Value = serde_json::from_slice(expected)
         .map_err(|error| format!("reference emitted invalid JSON: {error}"))?;
     let actual: Value = serde_json::from_slice(actual)
         .map_err(|error| format!("Folioforge emitted invalid JSON: {error}"))?;
-    json_difference(&expected, &actual, "").map_or(Ok(()), Err)
+    Ok(json_difference(&expected, &actual, ""))
 }
 
 /// Cells without an identifier get a random version 4 UUID on every run.
@@ -986,26 +1039,26 @@ fn is_random_uuid(text: &str) -> bool {
         })
 }
 
-fn compare_ipynb(expected: &[u8], actual: &[u8]) -> Result<(), String> {
+fn compare_ipynb(expected: &[u8], actual: &[u8]) -> Result<Option<String>, String> {
     let mut expected: Value = serde_json::from_slice(expected)
         .map_err(|error| format!("reference emitted invalid notebook JSON: {error}"))?;
     let mut actual: Value = serde_json::from_slice(actual)
         .map_err(|error| format!("Folioforge emitted invalid notebook JSON: {error}"))?;
     normalize_generated_cell_ids(&mut expected);
     normalize_generated_cell_ids(&mut actual);
-    json_difference(&expected, &actual, "").map_or(Ok(()), Err)
+    Ok(json_difference(&expected, &actual, ""))
 }
 
-fn compare_text(expected: &[u8], actual: &[u8]) -> Result<(), String> {
+fn compare_text(expected: &[u8], actual: &[u8]) -> Option<String> {
     if expected == actual {
-        return Ok(());
+        return None;
     }
     let position = expected
         .iter()
         .zip(actual)
         .position(|(left, right)| left != right)
         .unwrap_or_else(|| expected.len().min(actual.len()));
-    Err(format!(
+    Some(format!(
         "text differs at byte {position} (reference {} bytes, Folioforge {} bytes)",
         expected.len(),
         actual.len()
@@ -1135,10 +1188,32 @@ fn compare_with_normalizations(
     config: &Config,
     normalization_exceptions: &[String],
 ) -> Result<(), String> {
+    normalized_difference(
+        kind,
+        expected,
+        actual,
+        scratch,
+        label,
+        config,
+        normalization_exceptions,
+    )?
+    .map_or(Ok(()), Err)
+}
+
+/// A comparison error is not evidence that the two outputs differ.
+fn normalized_difference(
+    kind: &str,
+    expected: &[u8],
+    actual: &[u8],
+    scratch: &Scratch,
+    label: &str,
+    config: &Config,
+    normalization_exceptions: &[String],
+) -> Result<Option<String>, String> {
     match kind {
         "json" => compare_json(expected, actual),
         "ipynb" => compare_ipynb(expected, actual),
-        "text" => compare_text(expected, actual),
+        "text" => Ok(compare_text(expected, actual)),
         "html" | "xml" | "icml" | "zip" => {
             let left =
                 normalize_structural(kind, expected, scratch, &format!("{label}-reference"))?;
@@ -1146,7 +1221,7 @@ fn compare_with_normalizations(
                 normalize_structural(kind, actual, scratch, &format!("{label}-folioforge"))?;
             let left = apply_normalization_exceptions(kind, normalization_exceptions, left)?;
             let right = apply_normalization_exceptions(kind, normalization_exceptions, right)?;
-            json_difference(&left, &right, "").map_or(Ok(()), Err)
+            Ok(json_difference(&left, &right, ""))
         }
         "zip-default-look" | "xml-default-look" => {
             let kind = kind.trim_end_matches("-default-look");
@@ -1158,7 +1233,7 @@ fn compare_with_normalizations(
             let left = normalized(expected, "reference")?;
             let right = normalized(actual, "folioforge")?;
             let compare = |left: &Value, right: &Value| json_difference(left, right, "");
-            default_look::difference(kind, left, right, compare)?.map_or(Ok(()), Err)
+            default_look::difference(kind, left, right, compare)
         }
         "pdf" | "pdf-raster" => {
             let tools = config.pdf_tools_dir.as_deref().ok_or_else(|| {
@@ -1367,14 +1442,15 @@ struct CaseOutcome {
     reference_empty: bool,
     candidate_empty: bool,
     reference_loss_verified: bool,
+    extension_evidence: Option<extension_cases::Evidence>,
 }
 
 /// Whether ROUTE runs the case from its own reader to its own writer. `reader`
 /// and `writer` replace the other side with JSON.
 fn declared_route(case: &Case, route: &str) -> bool {
     match route {
-        "reader" => base_format(&case.writer) == "json",
-        "writer" => base_format(&case.reader) == "json",
+        "reader" => case.writer_spec() == "json",
+        "writer" => case.reader == "json",
         _ => true,
     }
 }
@@ -1474,8 +1550,8 @@ fn in_parallel<T: Sync, R: Send>(
     jobs: usize,
     work: impl Fn(&T) -> R + Sync,
 ) -> Vec<R> {
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let done = std::sync::Mutex::new(Vec::with_capacity(items.len()));
+    let next = AtomicUsize::new(0);
+    let done = Mutex::new(Vec::with_capacity(items.len()));
     std::thread::scope(|scope| {
         for _ in 0..jobs.clamp(1, items.len().max(1)) {
             scope.spawn(|| {
@@ -1508,16 +1584,21 @@ fn run_case(
 ) -> Result<CaseOutcome, CaseFailure> {
     let (reader, writer, input) = match route {
         "reader" => (case.reader.as_str(), "json", case.input.as_path()),
-        "writer" => ("json", case.writer.as_str(), case.json_document.as_path()),
+        "writer" => ("json", case.writer_spec(), case.json_document.as_path()),
         _ => (
             case.reader.as_str(),
-            case.writer.as_str(),
+            case.writer_spec(),
             case.input.as_path(),
         ),
     };
-    let writer_spec = case.writer_spec.as_deref().unwrap_or(writer);
-    let mut pandoc_args = command_args(route, reader, writer_spec);
-    let mut folioforge_args = command_args(route, reader, writer_spec);
+    let passage = case
+        .passage
+        .as_deref()
+        .map(|text| scratch.write_passage(&case.id, text))
+        .transpose()?;
+    let input = passage.as_deref().unwrap_or(input);
+    let mut pandoc_args = command_args(route, reader, writer);
+    let mut folioforge_args = command_args(route, reader, writer);
     pandoc_args.extend(case.reader_options.iter().cloned());
     folioforge_args.extend(case.reader_options.iter().cloned());
     let case_document_path = Path::new(ROOT).join("../../").join(&case.json_document);
@@ -1529,7 +1610,7 @@ fn run_case(
         .collect::<Vec<_>>();
     pandoc_args.extend(writer_options.iter().cloned());
     folioforge_args.extend(writer_options);
-    if writer == "pdf" {
+    if base_format(writer) == "pdf" {
         let engine = config
             .pdf_engine
             .as_ref()
@@ -1558,10 +1639,11 @@ fn run_case(
     )?;
     // The declared exits and messages hold only on the case's own route. On
     // another one the two programs need only agree with each other.
-    let succeeds = if declared_route(case, route) {
-        check_expected(case, &reference, "Pandoc").map_err(CaseFailure::Reference)?;
-        check_expected(case, &native, "Folioforge")?;
-        case.expected_exit == 0
+    let on_route = declared_route(case, route);
+    let succeeds = if on_route {
+        check_expected(case, &reference, "Pandoc", on_route).map_err(CaseFailure::Reference)?;
+        check_expected(case, &native, "Folioforge", on_route)?;
+        case.expected_exit == 0 && case.candidate_exit.is_none_or(|exit| exit == 0)
     } else {
         let (expected, actual) = (reference.status.code(), native.status.code());
         if expected != actual {
@@ -1598,8 +1680,88 @@ fn run_case(
             )
         })?;
     }
-    let reference_loss_verified =
-        !case.reference_loss_text.is_empty() && declared_route(case, route);
+    let extension_evidence = if !case
+        .features
+        .iter()
+        .any(|feature| feature == extension_cases::FEATURE)
+    {
+        None
+    } else if !on_route || case.extension_baseline.is_none() {
+        Some(extension_cases::Evidence::InvocationOnly)
+    } else if case
+        .features
+        .iter()
+        .any(|feature| feature == extension_cases::REFUSED_FEATURE)
+    {
+        extension_cases::check_sourcepos(reader, &reference.stdout, &native.stderr)
+            .map_err(|error| format!("{}: {error}", case.id))?;
+        Some(extension_cases::Evidence::Refused)
+    } else {
+        // Keep the input path, working directory and options identical: relative
+        // path extensions may behave differently with stdin or a second file.
+        let baseline = case
+            .extension_baseline
+            .as_deref()
+            .expect("override has a baseline");
+        let baseline_arg = if case.writer_spec.is_some() {
+            (1, format!("--to={baseline}"))
+        } else {
+            (0, format!("--from={baseline}"))
+        };
+        pandoc_args[baseline_arg.0] = baseline_arg.1.clone();
+        let baseline = run_reference(
+            &config.pandoc,
+            home,
+            &extra_paths,
+            &pandoc_args,
+            Some(input),
+            &case.pandoc_data_dirs,
+        )
+        .map_err(CaseFailure::Reference)?;
+        check_expected(case, &baseline, "Pandoc default", on_route)
+            .map_err(CaseFailure::Reference)?;
+        let difference = normalized_difference(
+            compare_as,
+            &baseline.stdout,
+            &reference.stdout,
+            scratch,
+            &format!("{}-oracle-contrast", case.id),
+            config,
+            &case.normalization_exceptions,
+        )
+        .map_err(|error| {
+            format!(
+                "{} cannot compare Pandoc extension states: {error}",
+                case.id
+            )
+        })?;
+        Some(if difference.is_some() {
+            folioforge_args[baseline_arg.0] = baseline_arg.1;
+            let native_baseline = run_candidate(
+                &config.folioforge,
+                home,
+                &extra_paths,
+                &folioforge_args,
+                input,
+                &case.pandoc_data_dirs,
+            )?;
+            check_expected(case, &native_baseline, "Folioforge", on_route)?;
+            compare_with_normalizations(
+                compare_as,
+                &baseline.stdout,
+                &native_baseline.stdout,
+                scratch,
+                &format!("{}-default", case.id),
+                config,
+                &case.normalization_exceptions,
+            )
+            .map_err(|diff| format!("{} extension default failed: {diff}", case.id))?;
+            extension_cases::Evidence::EffectVerified
+        } else {
+            extension_cases::Evidence::NoEffectObserved
+        })
+    };
+    let reference_loss_verified = !case.reference_loss_text.is_empty() && on_route;
     if reference_loss_verified {
         let source =
             fs::read(input).map_err(|error| format!("cannot read {}: {error}", input.display()))?;
@@ -1607,14 +1769,16 @@ fn run_case(
             .map_err(|error| CaseFailure::Reference(format!("{}: {error}", case.id)))?;
     }
     println!(
-        "PASS {} {route} {reader}→{writer} [{}]",
+        "PASS {} {route} {reader}→{writer} [{}]{}",
         case.id,
-        case.features.join(", ")
+        case.features.join(", "),
+        extension_evidence.map_or_else(String::new, |evidence| format!(" ({})", evidence.as_str()))
     );
     Ok(CaseOutcome {
         reference_empty: reference.stdout.is_empty(),
         candidate_empty: native.stdout.is_empty(),
         reference_loss_verified,
+        extension_evidence,
     })
 }
 
@@ -1672,6 +1836,7 @@ fn conformance_report(
             "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
             "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
+            "extension_evidence": outcome.and_then(|value| value.extension_evidence).map(extension_cases::Evidence::as_str),
         })
     });
     Ok(serde_json::json!({
@@ -1759,9 +1924,9 @@ fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&
         .iter()
         .filter(|case| match command {
             "reader" => spec_matches(&case.reader, &names[0]),
-            "writer" => case.reader == "json" && spec_matches(&case.writer, &names[0]),
+            "writer" => case.reader == "json" && spec_matches(case.writer_spec(), &names[0]),
             "pair" => {
-                spec_matches(&case.reader, &names[0]) && spec_matches(&case.writer, &names[1])
+                spec_matches(&case.reader, &names[0]) && spec_matches(case.writer_spec(), &names[1])
             }
             _ => true,
         })
@@ -2343,6 +2508,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
             "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
+            "extension_evidence": outcome.and_then(|value| value.extension_evidence).map(extension_cases::Evidence::as_str),
         })
     });
     let registered_fixture_pairs = fixture_pairs
@@ -2812,6 +2978,7 @@ mod tests {
             reference_empty: false,
             candidate_empty: false,
             reference_loss_verified: false,
+            extension_evidence: None,
         };
         let differs = || Err(CaseFailure::Candidate("/a differs".to_owned()));
         let settled = |case: &Case, result| settle(case, "pair", result).err().unwrap();
@@ -2975,6 +3142,30 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn signed_json_writer_selectors_use_the_effective_writer_spec() {
+        let cases = super::parse_cases().unwrap();
+        let signed = "json+east_asian_line_breaks".to_owned();
+        for (route, names) in [
+            ("writer", vec![signed.clone()]),
+            ("pair", vec!["json".into(), signed]),
+        ] {
+            let selected = super::select_cases(&cases, route, &names);
+            assert_eq!(selected.len(), 1);
+            assert_eq!(
+                selected[0].id,
+                "ext-writer-json-east_asian_line_breaks-override"
+            );
+            assert!(super::declared_route(selected[0], route));
+            assert!(!super::declared_route(selected[0], "reader"));
+        }
+        assert!(
+            super::select_cases(&cases, "writer", &["json".into()])
+                .iter()
+                .any(|case| case.writer_spec() == "json+east_asian_line_breaks")
+        );
+    }
+
     fn config() -> Config {
         Config {
             pandoc: PathBuf::new(),
@@ -2996,7 +3187,8 @@ mod tests {
                 br#"{"blocks":[{"t":"Para","c":[{"t":"Str","c":"kept"}]}]}"#,
                 br#"{"blocks":[{"t":"Para","c":[{"t":"Str","c":"kept"}]}]}"#
             )
-            .is_ok()
+            .unwrap()
+            .is_none()
         );
     }
 
@@ -3018,14 +3210,15 @@ mod tests {
         let right = br#"{"blocks":[{"t":"Table","c":[["right","left"]]}]}"#;
         assert!(
             compare_json(left, right)
-                .unwrap_err()
+                .unwrap()
+                .unwrap()
                 .contains("/blocks/0/c/0/0")
         );
     }
 
     #[test]
     fn wrong_target_dialect_fails_exact_text_comparison() {
-        assert!(compare_text(b"<p>x</p>\n", b"\\text{x}\n").is_err());
+        assert!(compare_text(b"<p>x</p>\n", b"\\text{x}\n").is_some());
     }
 
     #[test]

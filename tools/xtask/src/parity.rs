@@ -1,3 +1,4 @@
+use super::extension_cases::{FEATURE as EXTENSION_FEATURE, OPTION as EXTENSION_OPTION};
 use super::parity_results::{EXIT_STATUS_CAUSE, Finding, Results, Status};
 use super::{Case, Config, native_names, sha256};
 use serde_json::{Map, Value, json};
@@ -430,6 +431,9 @@ fn option_evidence<'a>(
         .iter()
         .filter(|case| {
             named.contains(case.id.as_str())
+                // Extension overrides are part of a format name, not a flag.
+                || (option == EXTENSION_OPTION
+                    && case.features.iter().any(|feature| feature == EXTENSION_FEATURE))
                 || spellings
                     .iter()
                     .flatten()
@@ -438,7 +442,17 @@ fn option_evidence<'a>(
         .map(|case| case.id.as_str())
         .collect();
     let declared_status = option_status(declared);
-    let mut finding = results.cases(ids.iter().copied());
+    let mut finding = if option == EXTENSION_OPTION {
+        super::parity_results::combine(
+            &cases
+                .iter()
+                .filter(|case| ids.contains(case.id.as_str()))
+                .map(|case| results.extension_case(case))
+                .collect::<Vec<_>>(),
+        )
+    } else {
+        results.cases(ids.iter().copied())
+    };
     if declared_status == Status::CandidateGap {
         if finding.status != Status::CandidateGap {
             finding.detail = Some("the manifest declares unsupported behavior".to_owned());
@@ -453,8 +467,10 @@ fn option_evidence<'a>(
         }
         return (ids, finding);
     }
+    // The sweep expands every listed extension, so its row needs no flag.
     let unexercised = spellings
         .iter()
+        .filter(|_| option != EXTENSION_OPTION || ids.is_empty())
         .filter(|flags| {
             !cases
                 .iter()

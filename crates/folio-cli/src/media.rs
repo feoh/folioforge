@@ -64,9 +64,20 @@ impl Extracted {
 
     /// Write a file beside `path`, whose place it takes later.
     fn stage(&mut self, path: PathBuf, bytes: &[u8]) -> io::Result<()> {
-        // A file that may not be written may not be replaced either.
-        let permissions = match OpenOptions::new().write(true).open(&path) {
-            Ok(file) => Some(file.metadata()?.permissions()),
+        let not_regular = || io::Error::other(format!("{} is not a regular file", path.display()));
+        // Reject an existing pipe before the write-open. std has no portable
+        // nonblocking/no-follow open: this check assumes a stable directory.
+        let permissions = match fs::symlink_metadata(&path) {
+            Ok(metadata) if !metadata.is_file() => return Err(not_regular()),
+            Ok(_) => {
+                // A file that may not be written may not be replaced either.
+                let file = OpenOptions::new().write(true).open(&path)?;
+                let metadata = file.metadata()?;
+                if !metadata.is_file() {
+                    return Err(not_regular());
+                }
+                Some(metadata.permissions())
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
@@ -323,6 +334,18 @@ mod tests {
         extracted.write(&target, "a.png", b"a").unwrap();
         extracted.keep().unwrap();
         assert!(target.join("a.png").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_in_the_way_is_refused() {
+        let root = directory("socket");
+        let _socket = std::os::unix::net::UnixListener::bind(root.join("a.png")).unwrap();
+        let mut extracted = Extracted::default();
+        let error = extracted.write(&root, "a.png", b"a").unwrap_err();
+        assert!(error.to_string().contains("not a regular file"));
+        drop(extracted);
         fs::remove_dir_all(root).unwrap();
     }
 

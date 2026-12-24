@@ -482,7 +482,7 @@ impl<'a> TextReader<'a> {
             .filter(|name| {
                 !matches!(
                     name.as_str(),
-                    "Standard" | "Table Heading" | "Table Contents"
+                    "Standard" | "Table" | "Table Heading" | "Table Contents"
                 )
             });
         let mut inlines = Vec::new();

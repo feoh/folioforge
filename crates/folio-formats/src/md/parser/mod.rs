@@ -536,7 +536,8 @@ impl<'o> Parser<'o> {
             let without_references = raw.contains(['[', '@']).then(|| {
                 let number = self.note_number;
                 self.unresolved = true;
-                let inlines = self.nested_inlines(raw.to_owned());
+                // A space before closing marks is not part of the heading.
+                let inlines = self.nested_inlines(raw.trim_end().to_owned());
                 self.unresolved = false;
                 self.note_number = number;
                 inlines
