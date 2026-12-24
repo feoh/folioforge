@@ -40,6 +40,13 @@ fn part(package: &[u8], name: &str) -> String {
 }
 
 #[test]
+fn reference_relationship_offsets_do_not_wrap() {
+    assert_eq!(relationship_offset(3, 2), Ok(5));
+    assert_eq!(relationship_offset(usize::MAX - 1, 1), Ok(usize::MAX));
+    assert!(relationship_offset(usize::MAX, 1).is_err());
+}
+
+#[test]
 fn the_shipped_reference_file_holds_the_embedded_parts() {
     let file = include_bytes!("../../../../../tests/compat/pptx/writer/reference.pptx");
     let from_file = Reference::open(Some(file), &context()).unwrap();
