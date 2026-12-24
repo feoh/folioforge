@@ -699,6 +699,11 @@ impl DocumentWriter<'_> {
         run: &RunFormat,
         output: &mut Vec<String>,
     ) {
+        if items.is_empty() {
+            self.item_starts = false;
+            self.first_paragraph = true;
+            return;
+        }
         let number = self.lists.start(marker);
         let inner = BlockFormat {
             list: Some(ListPlace {

@@ -561,7 +561,6 @@
     "id": "docx-writer-sweep-513d27b2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-513d27b2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-513d27b2.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
