@@ -743,7 +743,15 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
-            let label = self.lead(term)?;
+            let ordered_marker = self.variant != Variant::Markua
+                && matches!(term.as_slice(), [Inline::Span(attr, inner)]
+                    if is_empty_attr(attr)
+                        && escape::ordered_marker_length(&shape::stringify(inner)).is_some());
+            let label = if ordered_marker {
+                self.inlines(term)?
+            } else {
+                self.lead(term)?
+            };
             if native {
                 let plain = self.variant == Variant::Plain;
                 let tight = matches!(
