@@ -837,8 +837,11 @@ fn wrap_div(attr: &Attr, content: Doc) -> Doc {
     }
     let mut content = content;
     if !attr.identifier.is_empty() {
-        content =
-            Doc::from(format!("\\reference[{}]{{}}%", label(&attr.identifier))).above(content);
+        content = Doc::from(format!(
+            "\\reference[{}]{{}}%",
+            identifier_label(&attr.identifier)
+        ))
+        .above(content);
     }
     if let Some(direction) = direction(attr) {
         content = Doc::from(format!("\\startalignment[{direction}]"))
@@ -925,12 +928,30 @@ fn contains_code(block: &Block) -> bool {
     }
 }
 
+fn caption_block_inlines(block: &Block) -> Vec<Inline> {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
+        Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
+        Block::BulletList(items) | Block::OrderedList(_, items) => items
+            .iter()
+            .flat_map(|item| item.iter())
+            .flat_map(caption_block_inlines)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn caption_inlines(caption: &Caption) -> Vec<Inline> {
     let mut joined = Vec::new();
     for block in &caption.long {
         let mut inlines = match block {
             Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
             Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
+            Block::BulletList(items) | Block::OrderedList(_, items) => items
+                .iter()
+                .flat_map(|item| item.iter())
+                .flat_map(caption_block_inlines)
+                .collect(),
             _ => continue,
         };
         if !joined.is_empty() {
@@ -1086,6 +1107,18 @@ fn length(value: &str) -> Option<String> {
 fn label(identifier: &str) -> String {
     let mut out = String::with_capacity(identifier.len());
     for ch in escape(identifier).chars() {
+        if "\\#[]\",{}%()|=".contains(ch) {
+            out.push_str(&format!("ux{:x}", u32::from(ch)));
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn identifier_label(identifier: &str) -> String {
+    let mut out = String::with_capacity(identifier.len());
+    for ch in identifier.chars() {
         if "\\#[]\",{}%()|=".contains(ch) {
             out.push_str(&format!("ux{:x}", u32::from(ch)));
         } else {
