@@ -138,7 +138,8 @@ impl DocumentWriter<'_> {
         let tooltip = if target.title.is_empty() {
             String::new()
         } else {
-            format!(" w:tooltip=\"{}\"", escape(&target.title))
+            let title = target.title.replace('\n', "     ");
+            format!(" w:tooltip=\"{}\"", escape(&title))
         };
         if let Some(anchor) = target.url.strip_prefix('#') {
             output.push_str(&format!(
