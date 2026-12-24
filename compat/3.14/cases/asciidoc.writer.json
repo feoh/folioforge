@@ -606,7 +606,7 @@
     "id": "asciidoc-writer-sweep-7ac18d7c",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7ac18d7c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7ac18d7c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two attempts, moving leading whitespace out of emphasis changes a previously matching djot no-break-space case; skipped until delimiter handling can preserve NBSP placement",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -622,7 +622,6 @@
     "id": "asciidoc-writer-sweep-b616fcc2",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-b616fcc2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-b616fcc2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -638,7 +637,6 @@
     "id": "asciidoc-writer-sweep-933cc5ec",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-933cc5ec.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-933cc5ec.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },

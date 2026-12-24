@@ -716,7 +716,9 @@ impl State<'_> {
             };
         }
         let mut label = self.inlines(inner);
-        label.replace_in_text(",", "&#44;");
+        if !matches!(inner, [Inline::Image(..)]) {
+            label.replace_in_text(",", "&#44;");
+        }
         // Asciidoctor would turn the hyphens into a dash.
         if target.url.contains("--") {
             return cat!["link:++", target.url.as_str(), "++[", label, "]"];
