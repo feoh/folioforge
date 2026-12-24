@@ -137,8 +137,8 @@ impl Renderer {
                 let marks = "=".repeat(usize::try_from(*level).unwrap_or(0));
                 let automatic = stringify(inlines).replace(' ', "_");
                 if !attr.identifier.is_empty() && attr.identifier != automatic {
-                    self.out
-                        .text(&format!("<span id=\"{}\"></span>", attr.identifier));
+                    let id = escape(&attr.identifier).replace("&amp;", "&");
+                    self.out.text(&format!("<span id=\"{id}\"></span>"));
                     self.out.line();
                 }
                 self.out.text(&marks);

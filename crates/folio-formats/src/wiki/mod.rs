@@ -203,10 +203,16 @@ pub(crate) fn image_query(attr: &Attr) -> String {
 
 fn image_query_pixels(attr: &Attr, name: &str) -> Option<u64> {
     let value = &attr.key_values.iter().find(|(key, _)| key == name)?.1;
-    if let Some(amount) = value.strip_suffix("cm").and_then(|text| text.parse::<f64>().ok()) {
+    if let Some(amount) = value
+        .strip_suffix("cm")
+        .and_then(|text| text.parse::<f64>().ok())
+    {
         return Some((amount * 37.795) as u64);
     }
-    if let Some(amount) = value.strip_suffix("mm").and_then(|text| text.parse::<f64>().ok()) {
+    if let Some(amount) = value
+        .strip_suffix("mm")
+        .and_then(|text| text.parse::<f64>().ok())
+    {
         return Some((amount * 3.7795) as u64);
     }
     pixels(attr, name)
