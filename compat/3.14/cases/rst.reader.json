@@ -167,7 +167,8 @@
       "rst-reader",
       "simple-tables",
       "grid-tables",
-      "table-spans"
+      "table-spans",
+      "blank-row-in-simple-table"
     ],
     "expected_exit": 0,
     "expected_errors": [],
