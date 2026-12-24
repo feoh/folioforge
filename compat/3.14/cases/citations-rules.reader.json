@@ -1,0 +1,177 @@
+[
+  {
+    "id": "citations-locators",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/locators.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/locators.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=locators.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-locators"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-bare-note-start",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/bare-note-start.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/bare-note-start.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=bare-notes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-bare-note-start"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-locator-in-notes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/locator-in-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/locator-in-notes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=bare-notes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-locator-in-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-note-marks",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/note-marks.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/note-marks.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=notes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-note-marks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-labels",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/labels.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/labels.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=labels.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-labels"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-placed-suffix",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/placed-suffix.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/placed-suffix.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=placed-suffix.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-placed-suffix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "no printed form"
+    ]
+  },
+  {
+    "id": "citations-raised",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/raised.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/raised.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=raised.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-raised"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "undefined macro missing"
+    ]
+  },
+  {
+    "id": "citations-punctuation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/punctuation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/punctuation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=titles.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-punctuation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

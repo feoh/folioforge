@@ -496,6 +496,47 @@ fn styles_that_refer_to_themselves_or_grow_without_bound_are_rejected() {
 }
 
 #[test]
+fn an_undefined_macro_is_warned_once_across_citations_and_bibliography() {
+    let source = r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+        <citation><layout><text macro="none"/><text macro="none"/><text variable="title"/></layout></citation>
+        <bibliography><layout><text macro="none"/><text macro="bib"/><text variable="title"/></layout></bibliography>
+        </style>"#;
+    let report = process(&mut slice(), source).unwrap();
+    let warnings: Vec<_> = report
+        .warnings
+        .iter()
+        .filter(|s| s.starts_with("undefined macro "))
+        .collect();
+    assert_eq!(warnings, ["undefined macro bib", "undefined macro none"]);
+}
+
+#[test]
+fn an_undefined_macro_used_only_for_sorting_is_an_error() {
+    for area in ["citation", "bibliography"] {
+        let source = format!(
+            r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+            <citation>{citation}<layout><text variable="title"/></layout></citation>
+            <bibliography>{bibliography}<layout><text variable="title"/></layout></bibliography>
+            </style>"#,
+            citation = if area == "citation" {
+                r#"<sort><key macro="missing"/></sort>"#
+            } else {
+                ""
+            },
+            bibliography = if area == "bibliography" {
+                r#"<sort><key macro="missing"/></sort>"#
+            } else {
+                ""
+            },
+        );
+        assert_eq!(
+            process(&mut slice(), &source).unwrap_err(),
+            "the style has no macro missing"
+        );
+    }
+}
+
+#[test]
 fn malformed_styles_are_errors() {
     for source in [
         "",
@@ -506,7 +547,6 @@ fn malformed_styles_are_errors() {
         "<style><citation/></style>",
         r#"<style><citation><layout><foo/></layout></citation></style>"#,
         r#"<style><citation><layout><text/></layout></citation></style>"#,
-        r#"<style><citation><layout><text macro="none"/></layout></citation></style>"#,
         &format!(
             "<style><citation><layout>{}{}</layout></citation></style>",
             "<group>".repeat(5000),

@@ -15,6 +15,7 @@ use super::style::{
 };
 use super::text_case;
 use folio_core::model::Inline;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -50,6 +51,30 @@ pub(super) enum Mode {
     Citation,
     Bibliography,
     Sort,
+}
+
+const UNDEFINED_MACRO: &str = "undefined macro ";
+
+/// The distinct missing macros encountered while rendering a document.
+#[derive(Default)]
+pub(super) struct UndefinedMacros(RefCell<HashSet<String>>);
+
+impl UndefinedMacros {
+    fn record(&self, name: &str, budget: &Budget) {
+        let mut names = self.0.borrow_mut();
+        if !names.contains(name) && budget.retain_diagnostic(name, UNDEFINED_MACRO) {
+            names.insert(name.to_owned());
+        }
+    }
+
+    pub(super) fn into_warnings(self) -> Vec<String> {
+        let mut names: Vec<_> = self.0.into_inner().into_iter().collect();
+        names.sort_unstable();
+        names
+            .into_iter()
+            .map(|name| format!("{UNDEFINED_MACRO}{name}"))
+            .collect()
+    }
 }
 
 /// A reference with what the processor knows about it.
@@ -102,7 +127,7 @@ pub(super) struct Evaluator<'a> {
     /// Whether the output only serves to tell references apart. Text case
     /// does not do that.
     pub(super) comparing: Option<Compared>,
-    /// Whether the area shows the year suffix with a variable of its own.
+    /// Whether the style shows the year suffix with a variable of its own.
     pub(super) explicit_year_suffix: bool,
     pub(super) year_suffix_done: bool,
     /// Variables that a substitution already rendered.
@@ -126,6 +151,7 @@ pub(super) struct Evaluator<'a> {
     filled: usize,
     depth: usize,
     pub(super) warnings: Vec<String>,
+    pub(super) undefined_macros: Option<&'a UndefinedMacros>,
     pub(super) error: Option<String>,
 }
 
@@ -200,6 +226,7 @@ impl<'a> Evaluator<'a> {
             filled: 0,
             depth: 0,
             warnings: Vec::new(),
+            undefined_macros: None,
             error: None,
         }
     }
@@ -282,8 +309,11 @@ impl<'a> Evaluator<'a> {
             }
             Kind::Macro(name) => {
                 let Some(children) = self.style.macros.get(name) else {
-                    self.error
-                        .get_or_insert_with(|| format!("the style has no macro {name}"));
+                    if self.mode == Mode::Sort {
+                        self.error = Some(format!("the style has no macro {name}"));
+                    } else if let Some(undefined_macros) = self.undefined_macros {
+                        undefined_macros.record(name, self.budget);
+                    }
                     return Node::Empty;
                 };
                 let outer = std::mem::take(&mut self.called);
@@ -537,11 +567,13 @@ impl<'a> Evaluator<'a> {
                     ));
                 }
                 let label = self.text(&label.unwrap_or_default());
-                let suffix = if self.explicit_year_suffix || label.is_empty() {
+                let done = self.explicit_year_suffix || self.year_suffix_done;
+                let suffix = if done || label.is_empty() {
                     Node::Empty
                 } else {
                     self.year_suffix()
                 };
+                self.year_suffix_done |= !suffix.is_empty();
                 Node::Join(String::new(), vec![label, suffix])
             }
             "locator" => match &self.cite.locator {
@@ -787,7 +819,28 @@ fn strip_periods(inlines: &mut [Inline]) {
 
 #[cfg(test)]
 mod tests {
-    use super::suffix_letters;
+    use super::{Budget, UndefinedMacros, suffix_letters};
+
+    #[test]
+    fn undefined_macros_are_charged_once_and_stay_held() {
+        let macros = UndefinedMacros::default();
+        let full = Budget::default();
+        let names = UndefinedMacros::default();
+        names.record("title", &full);
+        let budget = Budget::new(u64::MAX, full.work());
+        let held = budget.held();
+        macros.record("title", &budget);
+        budget.release(held, 0);
+        for _ in 0..3 {
+            macros.record("title", &budget);
+        }
+        assert_eq!(budget.work(), full.work());
+        budget.check().unwrap();
+
+        macros.record("names", &budget);
+        assert!(budget.check().is_err());
+        assert_eq!(macros.into_warnings(), ["undefined macro title"]);
+    }
 
     #[test]
     fn year_suffixes_continue_after_z() {

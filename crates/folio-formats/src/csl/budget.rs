@@ -32,6 +32,7 @@ pub(super) struct Budget {
     held_limit: u64,
     work: Cell<u64>,
     held: Cell<u64>,
+    retained: Cell<u64>,
     exhausted: Cell<bool>,
 }
 
@@ -48,6 +49,7 @@ impl Budget {
             held_limit,
             work: Cell::new(0),
             held: Cell::new(0),
+            retained: Cell::new(0),
             exhausted: Cell::new(false),
         }
     }
@@ -74,12 +76,27 @@ impl Budget {
     /// Charge for something new that stays until [`Budget::release`].
     pub(super) fn hold(&self, units: u64) -> bool {
         self.held.set(self.held.get().saturating_add(units));
-        if self.held.get() > self.held_limit {
+        self.charge_memory(units)
+    }
+
+    /// Charge for a diagnostic that outlives every rendering scope. Account
+    /// for its name in the set and for the warning returned to the caller.
+    pub(super) fn retain_diagnostic(&self, name: &str, prefix: &str) -> bool {
+        let bytes = (name.len() as u64 * 2 + prefix.len() as u64) * TEXT;
+        let storage = 4 * size_of::<String>() as u64;
+        let units = bytes + storage;
+        self.retained.set(self.retained.get().saturating_add(units));
+        self.charge_memory(units)
+    }
+
+    fn charge_memory(&self, units: u64) -> bool {
+        if self.held.get().saturating_add(self.retained.get()) > self.held_limit {
             self.exhausted.set(true);
         }
         self.spend(units)
     }
 
+    /// The portion that can be released at the end of a rendering scope.
     pub(super) fn held(&self) -> u64 {
         self.held.get()
     }

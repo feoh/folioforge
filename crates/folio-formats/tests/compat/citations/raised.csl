@@ -1,0 +1,5 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+<info><title>raised</title><id>folioforge-raised</id><updated>2026-12-23T00:00:00Z</updated></info>
+<citation><layout suffix="." delimiter="; "><text variable="citation-number" vertical-align="sup"/></layout></citation>
+<bibliography><layout><text macro="missing"/><text variable="title" text-case="sentence"/></layout></bibliography>
+</style>

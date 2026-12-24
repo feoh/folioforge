@@ -1,6 +1,9 @@
 //! Locators at the start of a citation suffix, such as `, pp. 3-4 and more`.
 
+use super::budget::Budget;
+use super::markup::push_inline;
 use super::rich_text;
+use crate::layout::blocks::is_punctuation;
 use folio_core::model::Inline;
 use std::ops::Range;
 
@@ -84,22 +87,84 @@ fn is_space(character: char) -> bool {
     character.is_whitespace()
 }
 
-/// Split a citation suffix into its locator and the text that follows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LocatorUse {
+    Citeproc,
+    Writer,
+}
+
+/// Split a citeproc suffix into its locator and the text that follows.
 pub(super) fn split(
     suffix: &[Inline],
     words: &[(String, &'static str)],
 ) -> (Option<Locator>, Vec<Inline>) {
+    split_with(suffix, words, LocatorUse::Citeproc)
+}
+
+fn split_with(
+    suffix: &[Inline],
+    words: &[(String, &'static str)],
+    locator_use: LocatorUse,
+) -> (Option<Locator>, Vec<Inline>) {
     let source = Characters::new(suffix);
-    match find(&source.characters, words) {
+    match find(&source.characters, words, locator_use) {
         Some((locator, place)) => (locator, source.rest(suffix, place.end)),
         None => (None, suffix.to_vec()),
     }
+}
+
+/// Boundaries inside one suffix string: each mark and space is its own piece.
+fn piece_starts(text: &str) -> impl Iterator<Item = usize> {
+    let mut in_word = false;
+    std::iter::once(0).chain(text.char_indices().filter_map(move |(index, character)| {
+        let word = !(is_punctuation(character) || is_space(character));
+        let starts = index > 0 && !(in_word && word);
+        in_word = word;
+        starts.then_some(index)
+    }))
+}
+
+/// Copy the text after a locator, preserving its breaks as separate inlines.
+/// The caller has charged for copying the original suffix. Charge for each
+/// additional node before allocating any of the pieces.
+pub(super) fn pieces(inlines: &[Inline], budget: &Budget) -> Vec<Inline> {
+    let mut extra = 0;
+    for inline in inlines {
+        if let Inline::Str(text) = inline {
+            if !budget.spend(text.len() as u64) {
+                return Vec::new();
+            }
+            extra += piece_starts(text).count() - 1;
+        }
+    }
+    if !budget.hold((extra as u64).saturating_mul(size_of::<Inline>() as u64)) {
+        return Vec::new();
+    }
+    let mut pieces = Vec::with_capacity(inlines.len() + extra);
+    for inline in inlines {
+        if let Inline::Str(text) = inline {
+            let mut start = 0;
+            for (index, end) in piece_starts(text).skip(1).chain([text.len()]).enumerate() {
+                let piece = Inline::Str(text[start..end].to_owned());
+                if index == 0 {
+                    push_inline(&mut pieces, piece);
+                } else {
+                    pieces.push(piece);
+                }
+                start = end;
+            }
+        } else {
+            push_inline(&mut pieces, inline.clone());
+        }
+    }
+    pieces
 }
 
 /// The locator that starts a suffix, and its place there with any braces.
 fn find(
     characters: &[char],
     words: &[(String, &'static str)],
+    locator_use: LocatorUse,
 ) -> Option<(Option<Locator>, Range<usize>)> {
     let mut start = 0;
     if characters.first() == Some(&',') {
@@ -147,6 +212,13 @@ fn find(
         let Some(after) = word(characters, next) else {
             break;
         };
+        // Citeproc only counts Roman numerals after the label or in brackets.
+        if locator_use == LocatorUse::Citeproc {
+            let bracketed = matches!(characters[next], '(' | '[' | '{');
+            if !bracketed && !characters[next..after].iter().any(char::is_ascii_digit) {
+                break;
+            }
+        }
         text.push_str(if comma { ", " } else { " " });
         text.extend(&characters[next..after]);
         end = after;
@@ -189,7 +261,7 @@ fn split_english(suffix: &[Inline]) -> (Option<Locator>, Vec<Inline>) {
         ("vol.", "volume"),
     ];
     let words = WORDS.map(|(word, label)| (word.to_owned(), label));
-    split(suffix, &words)
+    split_with(suffix, &words, LocatorUse::Writer)
 }
 
 /// A page locator at the start of a suffix, without its label, and the rest of
@@ -213,7 +285,7 @@ pub(crate) fn org_locator(suffix: &[Inline]) -> Option<(String, Vec<Inline>)> {
         .map(|word| (word.to_owned(), "locator"))
         .collect();
     let source = Characters::new(suffix);
-    let (_, place) = find(&source.characters, &words)?;
+    let (_, place) = find(&source.characters, &words, LocatorUse::Writer)?;
     let spelled = source.characters[place.clone()].iter().collect::<String>();
     let spelled = spelled
         .strip_prefix('{')
@@ -383,6 +455,7 @@ mod tests {
             (" 33", "page<33>"),
             (", iv", "-, iv"),
             (", p. iv foo", "page<iv> foo"),
+            (", p. 3, iv", "page<3>, iv"),
             (", pp. 33-35, 7 and more", "page<33-35, 7> and more"),
             (", chap. 2 and passim", "chapter<2> and passim"),
             (", p. 3 (4)", "page<3 (4)>"),
@@ -403,5 +476,28 @@ mod tests {
         ] {
             assert_eq!(read(suffix), expected, "{suffix}");
         }
+    }
+
+    #[test]
+    fn page_locators_for_bibliography_writers_keep_roman_continuations() {
+        let suffix = text_inlines(", p. 3, iv");
+        assert_eq!(page_locator(&suffix), Some(("3, iv".into(), Vec::new())));
+    }
+
+    #[test]
+    fn locator_suffix_pieces_are_charged_before_allocation() {
+        let suffix = [Inline::Str("d-e.f".into())];
+        let expected = ["d", "-", "e", ".", "f"].map(|text| Inline::Str(text.into()));
+        let needed = super::super::budget::weight(&expected);
+        let budget = Budget::new(u64::MAX, needed - 1);
+        assert!(budget.inlines(&suffix));
+        assert!(pieces(&suffix, &budget).is_empty());
+        assert!(budget.check().is_err());
+
+        let budget = Budget::new(u64::MAX, needed);
+        assert!(budget.inlines(&suffix));
+        assert_eq!(pieces(&suffix, &budget), expected);
+        assert_eq!(budget.held(), needed);
+        budget.check().unwrap();
     }
 }
