@@ -1,5 +1,38 @@
 [
   {
+    "id": "markua-writer-standalone-without-metadata",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+    "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+    "writer_options": [
+      "--wrap=none",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "empty-metadata",
+      "standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-asides-and-blurbs",
+    "reader": "html",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/html/reader/markua-asides.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/markua-asides.json",
+    "writer_options": ["--columns=32"],
+    "compare_as": "text",
+    "feature_ids": ["aside", "blurb", "nested-blocks", "wrap-auto"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markua-writer-independent-probe",
     "reader": "json",
     "writer": "markua",

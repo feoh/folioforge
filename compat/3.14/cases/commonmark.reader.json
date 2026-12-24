@@ -1,5 +1,21 @@
 [
   {
+    "id": "commonmark-reader-footnotes-with-spaces",
+    "reader": "commonmark+footnotes",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/footnotes-with-spaces.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/footnotes-with-spaces.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "footnotes",
+      "label-normalization",
+      "nested-references"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-reader-indented-tab-stop-2",
     "reader": "commonmark",
     "writer": "json",

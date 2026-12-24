@@ -1,5 +1,26 @@
 [
   {
+    "id": "html5-writer-custom-template-nested-toc",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections-markdown.json",
+    "writer_options": [
+      "--toc",
+      "--toc-depth=3",
+      "--template=toc-probe.html"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "custom-template",
+      "table-of-contents",
+      "standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html5-writer-minimal-paragraph",
     "reader": "json",
     "writer": "html5",

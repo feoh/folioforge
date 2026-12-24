@@ -5,7 +5,9 @@
 //! text here and parsed only after every link reference definition is known.
 use super::Extensions;
 use super::attributes::{append_attributes, parse_attributes};
-use super::scan::{LinkRefDefinition, normalize_label, parse_link_reference_definition};
+use super::scan::{
+    LinkRefDefinition, footnote_label, normalize_label, parse_link_reference_definition,
+};
 use folio_core::model::{Alignment, Attr, ListNumberDelimiter, ListNumberStyle};
 use std::collections::HashMap;
 
@@ -814,7 +816,9 @@ impl Parser<'_> {
         let content = std::mem::take(&mut self.nodes[paragraph].content);
         let mut rest = content.as_str();
         while rest.trim_start_matches(' ').starts_with('[') {
-            let Some((definition, consumed)) = parse_link_reference_definition(rest) else {
+            let Some((definition, consumed)) =
+                parse_link_reference_definition(rest, self.ext.attributes)
+            else {
                 break;
             };
             self.references
@@ -1294,16 +1298,10 @@ fn task_marker(rest: &[u8]) -> Option<bool> {
 
 fn footnote_definition_start(rest: &[u8]) -> Option<(String, usize)> {
     let text = std::str::from_utf8(rest).ok()?;
-    let body = text.strip_prefix("[^")?;
-    let close = body.find(']')?;
-    let label = &body[..close];
-    if label.trim().is_empty() || label.contains('[') {
-        return None;
-    }
-    let after = body[close + 1..].strip_prefix(':')?;
-    let consumed = 2 + close + 2;
+    let (label, length) = footnote_label(text)?;
+    let after = text[length..].strip_prefix(':')?;
     let spaces = after.len() - after.trim_start_matches([' ', '\t']).len();
-    Some((normalize_label(label), consumed + spaces))
+    Some((normalize_label(label), length + 1 + spaces))
 }
 
 const BLOCK_TAGS: &[&str] = &[

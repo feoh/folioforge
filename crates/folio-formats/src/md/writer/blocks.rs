@@ -988,6 +988,17 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, false);
         let contents = self.blocks(inner)?;
         self.in_list = outer;
+        if self.variant == Variant::Markua {
+            let marker = if attr.classes.iter().any(|class| class == "blurb") {
+                "B> "
+            } else if attr.classes.iter().any(|class| class == "aside") {
+                "A> "
+            } else {
+                return Ok(cat![contents.chomp(), blankline()]);
+            };
+            let contents = contents.chomp();
+            return Ok(cat![prefixed(marker, contents), blankline()]);
+        }
         let (contents, unmarked) = if self.variant == Variant::Plain {
             (contents.clone().chomp(), contents)
         } else {
@@ -1020,7 +1031,7 @@ impl Renderer<'_> {
         let tagged = native
             || (self.on("raw_html")
                 && (self.variant == Variant::CommonMark || self.on("markdown_attribute")));
-        if tagged && self.variant != Variant::Markua {
+        if tagged {
             let open = html::open_tag_doc("div", attr, !native && self.on("markdown_attribute"));
             return Ok(cat![
                 open,

@@ -305,6 +305,7 @@ fn parse_normalized_document_blocks(
                 label,
                 url: format!("#{identifier}"),
                 title: String::new(),
+                attr: Attr::empty(),
             },
         );
         added = true;

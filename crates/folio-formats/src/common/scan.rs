@@ -1,5 +1,7 @@
 //! Lexical scanners shared by the CommonMark block and inline parsers.
+use super::attributes::parse_attributes;
 use super::entities::NAMED_ENTITIES;
+use folio_core::model::Attr;
 
 const MAX_LABEL_LENGTH: usize = 999;
 const MAX_PAREN_DEPTH: usize = 32;
@@ -9,6 +11,7 @@ pub(super) struct LinkRefDefinition {
     pub label: String,
     pub url: String,
     pub title: String,
+    pub attr: Attr,
 }
 
 /// Case-fold and collapse whitespace so labels compare as the spec requires.
@@ -20,6 +23,14 @@ pub(super) fn normalize_label(label: &str) -> String {
         .to_lowercase()
         .to_uppercase()
         .to_lowercase()
+}
+
+/// A footnote label can contain blanks, but cannot cross a source line.
+pub(super) fn footnote_label(text: &str) -> Option<(&str, usize)> {
+    let body = text.strip_prefix("[^")?;
+    let close = body.find(['[', ']', '\n'])?;
+    let label = &body[..close];
+    (body.as_bytes()[close] == b']' && !label.trim().is_empty()).then_some((label, close + 3))
 }
 
 pub(super) fn is_ascii_punctuation(ch: char) -> bool {
@@ -313,7 +324,10 @@ fn at_line_end(text: &str) -> Option<usize> {
 }
 
 /// Parse one link reference definition at the start of paragraph text.
-pub(super) fn parse_link_reference_definition(text: &str) -> Option<(LinkRefDefinition, usize)> {
+pub(super) fn parse_link_reference_definition(
+    text: &str,
+    attributes: bool,
+) -> Option<(LinkRefDefinition, usize)> {
     let indent = text.bytes().take_while(|byte| *byte == b' ').count();
     if indent > 3 {
         return None;
@@ -331,26 +345,37 @@ pub(super) fn parse_link_reference_definition(text: &str) -> Option<(LinkRefDefi
     let separator = skip_spaces_and_newline(&text[index..]);
     if separator > 0
         && let Some((title, consumed)) = parse_link_title(&text[index + separator..])
-        && let Some(end) = at_line_end(&text[index + separator + consumed..])
+        && let Some((attr, end)) = reference_end(&text[index + separator + consumed..], attributes)
     {
         return Some((
             LinkRefDefinition {
                 label: label.to_owned(),
                 url,
                 title,
+                attr,
             },
             index + separator + consumed + end,
         ));
     }
-    let end = at_line_end(&text[after_destination..])?;
+    let (attr, end) = reference_end(&text[after_destination..], attributes)?;
     Some((
         LinkRefDefinition {
             label: label.to_owned(),
             url,
             title: String::new(),
+            attr,
         },
         after_destination + end,
     ))
+}
+
+fn reference_end(text: &str, attributes: bool) -> Option<(Attr, usize)> {
+    let spaces = skip_spaces(text);
+    if attributes && let Some((attr, length)) = parse_attributes(&text[spaces..]) {
+        let consumed = spaces + length;
+        return Some((attr, consumed + at_line_end(&text[consumed..])?));
+    }
+    Some((Attr::empty(), at_line_end(text)?))
 }
 
 fn tag_name_len(text: &str) -> usize {

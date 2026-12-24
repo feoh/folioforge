@@ -1,5 +1,21 @@
 [
   {
+    "id": "html-reader-markua-asides",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/markua-asides.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/markua-asides.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "aside",
+      "epub-type",
+      "nested-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html-reader-empty",
     "reader": "html",
     "writer": "json",

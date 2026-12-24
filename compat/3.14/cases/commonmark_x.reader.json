@@ -1,5 +1,55 @@
 [
   {
+    "id": "commonmark_x-reader-footnotes-with-spaces",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/footnotes-with-spaces.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/footnotes-with-spaces.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "footnotes",
+      "label-normalization",
+      "nested-references"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-link-reference-attributes-default",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/reference-attributes.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/reference-attributes.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "attributes",
+      "reference-links",
+      "images",
+      "nested-reference-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-link-reference-attributes-disabled",
+    "reader": "commonmark_x-attributes",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/reference-attributes.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/reference-attributes-disabled.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "attributes",
+      "reference-links",
+      "images",
+      "nested-reference-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-x-reader-indented-tab-stop-2",
     "reader": "commonmark_x",
     "writer": "json",

@@ -3,12 +3,14 @@
 //! Text is accumulated as raw strings and converted at the end the way Pandoc's
 //! builder does: whitespace runs become `Space`/`SoftBreak`, adjacent `Str`s merge.
 use super::Extensions;
-use super::attributes::{parse_attributes, parse_raw_attribute, prepend_attributes};
+use super::attributes::{
+    append_attributes, parse_attributes, parse_raw_attribute, prepend_attributes,
+};
 use super::emoji::EMOJI;
 use super::scan::{
-    LinkRefDefinition, autolink, decode_entity, inline_html, is_ascii_punctuation, is_punctuation,
-    is_unicode_whitespace, normalize_label, parse_link_destination, parse_link_label,
-    parse_link_title,
+    LinkRefDefinition, autolink, decode_entity, footnote_label, inline_html, is_ascii_punctuation,
+    is_punctuation, is_unicode_whitespace, normalize_label, parse_link_destination,
+    parse_link_label, parse_link_title,
 };
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 use std::cell::Cell;
@@ -376,18 +378,12 @@ impl InlineParser<'_, '_> {
 
     fn open_bracket(&mut self) {
         if self.ctx.ext.footnotes
-            && self.rest().starts_with("[^")
-            && let Some(close) = self.rest().find(']')
+            && let Some((label, length)) = footnote_label(self.rest())
+            && let Some(blocks) = self.ctx.footnotes.get(&normalize_label(label))
         {
-            let label = &self.rest()[2..close];
-            if !label.is_empty()
-                && !label.contains(|ch: char| ch.is_whitespace() || ch == '[')
-                && let Some(blocks) = self.ctx.footnotes.get(&normalize_label(label))
-            {
-                self.pieces.push(Piece::Node(Inline::Note(blocks.clone())));
-                self.pos += close + 1;
-                return;
-            }
+            self.pieces.push(Piece::Node(Inline::Note(blocks.clone())));
+            self.pos += length;
+            return;
         }
         self.pieces.push(Piece::Bracket("["));
         self.brackets.push(Bracket {
@@ -431,8 +427,9 @@ impl InlineParser<'_, '_> {
             self.pos = after + consumed;
             return;
         }
-        let Some((mut target, end)) =
-            inline_target.or_else(|| self.reference_target(bracket.text_start))
+        let Some((mut target, attr, end)) = inline_target
+            .map(|(target, end)| (target, Attr::empty(), end))
+            .or_else(|| self.reference_target(bracket.text_start))
         else {
             self.brackets.pop();
             self.push_text("]");
@@ -448,9 +445,9 @@ impl InlineParser<'_, '_> {
         }
         self.pieces.push(self.nested(
             if bracket.image {
-                Inline::Image(Attr::empty(), inlines, target)
+                Inline::Image(attr, inlines, target)
             } else {
-                Inline::Link(Attr::empty(), inlines, target)
+                Inline::Link(attr, inlines, target)
             },
             depth,
         ));
@@ -475,7 +472,7 @@ impl InlineParser<'_, '_> {
     }
 
     /// Resolve a full, collapsed or shortcut reference after `]`.
-    fn reference_target(&self, text_start: usize) -> Option<(Target, usize)> {
+    fn reference_target(&self, text_start: usize) -> Option<(Target, Attr, usize)> {
         let after = self.pos + 1;
         let rest = &self.src[after..];
         let (label, end) = if let Some((label, consumed)) = parse_link_label(rest) {
@@ -493,11 +490,20 @@ impl InlineParser<'_, '_> {
             (label, end)
         };
         let definition = self.ctx.references.get(&normalize_label(label))?;
+        let (attr, end) = if self.ctx.ext.attributes
+            && let Some((mut attr, length)) = parse_attributes(&self.src[end..])
+        {
+            append_attributes(&mut attr, definition.attr.clone());
+            (attr, end + length)
+        } else {
+            (definition.attr.clone(), end)
+        };
         Some((
             Target {
                 url: definition.url.clone(),
                 title: definition.title.clone(),
             },
+            attr,
             end,
         ))
     }

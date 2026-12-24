@@ -30,7 +30,6 @@ Feed the input on standard input to both tools.
 | `<div markdown="1">a</div>`, `-f html -t mediawiki` | `markdown="1"` | `data-markdown="1"` |
 | `[[cite:c]] cite:d`, `-f org -t man` and `-t vimdoc` | plain text; `cite:c` twice | a link request; `cite:c` once |
 | ``` `` c`d `` ``` alone in a paragraph, `-t texinfo` | an `@example` | `@code` |
-| `<aside epub:type="footnote" id="n"><p>b</p></aside>`, `-f html -t markua` | `A> b` | `b` |
 | `Term` and raw HTML in a definition term, `-t plain` | keeps the space at the end | removes it |
 | a control character in text, `-t plain` | writes it | writes its visible symbol |
 | a note in the title with `lang: en-GB`, `-t docx` | sets the language of the note's text | does not |

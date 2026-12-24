@@ -1,5 +1,25 @@
 [
   {
+    "id": "commonmark_x-writer-standalone-without-metadata",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+    "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+    "writer_options": [
+      "--wrap=none",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "empty-metadata",
+      "standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-x-writer-ordinary-release-note",
     "reader": "json",
     "writer": "commonmark_x",
