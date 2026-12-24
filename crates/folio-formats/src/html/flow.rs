@@ -282,6 +282,20 @@ pub(crate) fn flatten(flows: Vec<Flow<'_>>) -> Vec<Flow<'_>> {
     let mut output = Vec::new();
     for flow in flows {
         match flow {
+            Flow::Section(section)
+                if section
+                    .heading
+                    .attr
+                    .key_values
+                    .iter()
+                    .any(|(name, _)| name == "role") =>
+            {
+                output.push(Flow::Section(Section {
+                    flat: true,
+                    children: flatten(section.children),
+                    ..section
+                }));
+            }
             Flow::Section(section) => {
                 let mut children = flatten(section.children);
                 let heading = section.heading;
