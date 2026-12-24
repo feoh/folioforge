@@ -202,7 +202,7 @@
     "id": "fb2-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "known_gap": "Pandoc fetched the fixture's external http://ex.com/d/p.png resource during this run; the output contains fetched response bytes, while FolioForge resolves only locally available resources. Fetching that URL is network-dependent and cannot be reproduced deterministically in the adapter.",
     "reader": "json",
     "writer": "fb2"
   },
