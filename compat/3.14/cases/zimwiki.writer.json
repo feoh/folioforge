@@ -226,13 +226,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-textile-tags-blank-lines.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "zimwiki-writer-textile-tags-blank-lines"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "blank lines around dropped raw HTML blocks are missing. Adding one newline for every dropped raw block makes the writer, inline, list, edge, and raw-HTML cases regress, so the block-context separator rule remains unresolved"
+    "expected_warnings": []
   },
   {
     "id": "zimwiki-writer-image-empty-string",
@@ -304,7 +302,6 @@
     "id": "zimwiki-writer-sweep-941aa86c",
     "input": "crates/folio-formats/tests/compat/sweep/zimwiki-writer-sweep-941aa86c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/zimwiki-writer-sweep-941aa86c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "zimwiki"
   },

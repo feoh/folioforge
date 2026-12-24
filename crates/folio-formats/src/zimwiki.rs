@@ -67,12 +67,7 @@ impl Renderer {
                     &blocks[index - 1],
                     Block::RawBlock(format, text) if format == "html" && text.trim() == "</li>"
                 );
-                let closes_list = matches!(
-                    &blocks[index],
-                    Block::RawBlock(format, text) if format == "html" && matches!(text.trim(), "</ul>" | "</ol>")
-                );
-                let closing_raw_tags = closes_list_item && closes_list;
-                output.push_str(if closing_raw_tags { "\n\n" } else { "\n" });
+                output.push_str(if closes_list_item { "\n\n" } else { "\n" });
             }
             output.push_str(block);
         }
