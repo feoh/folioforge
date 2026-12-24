@@ -597,6 +597,11 @@ impl Renderer<'_> {
                 content = content.above_blank(rendered);
             }
             let start = Doc::text(&" ".repeat(widest - width)).then(term);
+            let start = if content.is_empty() {
+                start
+            } else {
+                start.then(" ")
+            };
             result = result.above_blank(content.hang(widest + 1, start));
         }
         result.then(Doc::blank())
