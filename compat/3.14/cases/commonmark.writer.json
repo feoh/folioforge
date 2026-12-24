@@ -191,7 +191,7 @@
     "id": "commonmark-writer-sweep-90de2e2b",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b.json",
-    "known_gap": "found by xtask sweep in 7 fixture(s); cause not named yet",
+    "known_gap": "Two attempts used trim_end_matches and a leading empty Text node; the pinned case still emits 6 bytes instead of Pandoc's 7. The source-level writer change did not affect CLI output; needs tracing to the executed writer/render path.",
     "reader": "json",
     "writer": "commonmark"
   },
