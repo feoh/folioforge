@@ -293,13 +293,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-heading-identifier-ampersand.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "mediawiki-writer-heading-identifier-ampersand"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "an ampersand in a heading's identifier is escaped"
+    "expected_warnings": []
   },
   {
     "id": "mediawiki-writer-raw-inline-line-end",
