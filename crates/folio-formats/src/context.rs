@@ -324,8 +324,9 @@ impl Renderer<'_> {
         if !attr.identifier.is_empty() {
             arguments.push(format!("reference={}", label(&attr.identifier)).into());
         }
-        if !caption.long.is_empty() {
-            let title = self.inlines(&caption_inlines(caption));
+        let title_inlines = caption_inlines(caption);
+        if !title_inlines.is_empty() {
+            let title = self.inlines(&title_inlines);
             arguments.push(title.inside("title={", "}"));
         }
         if let Some(short) = &caption.short {
