@@ -59,8 +59,24 @@ struct Renderer {
 
 impl Renderer {
     fn blocks(&mut self, blocks: &[Block]) -> String {
-        let blocks: Vec<_> = blocks.iter().map(|block| self.block(block)).collect();
-        blocks.join("\n")
+        let rendered: Vec<_> = blocks.iter().map(|block| self.block(block)).collect();
+        let mut output = String::new();
+        for (index, block) in rendered.iter().enumerate() {
+            if index > 0 {
+                let closes_list_item = matches!(
+                    &blocks[index - 1],
+                    Block::RawBlock(format, text) if format == "html" && text.trim() == "</li>"
+                );
+                let closes_list = matches!(
+                    &blocks[index],
+                    Block::RawBlock(format, text) if format == "html" && matches!(text.trim(), "</ul>" | "</ol>")
+                );
+                let closing_raw_tags = closes_list_item && closes_list;
+                output.push_str(if closing_raw_tags { "\n\n" } else { "\n" });
+            }
+            output.push_str(block);
+        }
+        output
     }
 
     fn block(&mut self, block: &Block) -> String {

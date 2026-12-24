@@ -286,13 +286,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-raw-list-tags-blank-line.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "zimwiki-writer-raw-list-tags-blank-line"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a blank line between raw closing tags is missing"
+    "expected_warnings": []
   },
   {
     "compare_as": "text",
