@@ -153,6 +153,7 @@ impl Engine<'_> {
                 Block::Header(_, attr, heading) => title = Some((attr, heading)),
                 Block::Div(attr, children) => {
                     if let Some(section) = Section::of_div(attr, children) {
+                        let wrapper_target = target(attr);
                         let attr = merged(attr, section.heading);
                         let rendered = if section.level < level {
                             let heading = self.heading(section.level, &attr, section.title);
@@ -170,7 +171,7 @@ impl Engine<'_> {
                                 content: section.content,
                             })
                         };
-                        result = result.above_blank(rendered);
+                        result = result.above_blank(wrapper_target.above(rendered));
                     } else {
                         let rendered = self.block(boundary);
                         result = result.above_blank(rendered);
@@ -239,7 +240,7 @@ impl Engine<'_> {
         let mut rest = blocks;
         while let Some((block, after)) = rest.split_first() {
             rest = after;
-            let (level, attr, title, content) = match block {
+            let (level, attr, title, content, wrapper_target) = match block {
                 Block::Header(level, attr, title) => {
                     let count = rest
                         .iter()
@@ -249,13 +250,20 @@ impl Engine<'_> {
                         .unwrap_or(rest.len());
                     let (content, following) = rest.split_at(count);
                     rest = following;
-                    (*level, attr.clone(), title.as_slice(), content)
+                    (*level, attr.clone(), title.as_slice(), content, Doc::empty())
                 }
                 Block::Div(attr, children)
                     if let Some(section) = Section::of_div(attr, children) =>
                 {
+                    let wrapper_target = target(attr);
                     let attr = merged(attr, section.heading);
-                    (section.level, attr, section.title, section.content)
+                    (
+                        section.level,
+                        attr,
+                        section.title,
+                        section.content,
+                        wrapper_target,
+                    )
                 }
                 _ => {
                     let rendered = self.block(block);
@@ -286,20 +294,17 @@ impl Engine<'_> {
                     .above(content.chomp())
                     .above(format!("\\end{{{name}}}"))
             };
-            result = result.above_blank(rendered);
+            result = result.above_blank(wrapper_target.above(rendered));
         }
         result
     }
 }
 
-/// The wrapper's identifier wins, and the classes of both apply.
+/// Wrapper classes apply alongside the heading's own attributes.
 fn merged(wrapper: &Attr, heading: &Attr) -> Attr {
-    let mut attr = wrapper.clone();
-    if attr.identifier.is_empty() {
-        attr.identifier.clone_from(&heading.identifier);
-    }
-    attr.classes.extend(heading.classes.iter().cloned());
-    attr.key_values.extend(heading.key_values.iter().cloned());
+    let mut attr = heading.clone();
+    attr.classes.splice(0..0, wrapper.classes.iter().cloned());
+    attr.key_values.splice(0..0, wrapper.key_values.iter().cloned());
     attr
 }
 
