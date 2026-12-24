@@ -452,11 +452,7 @@ impl Renderer {
         self.out.line();
         let mut head = unspanned_head(table);
         if let Some(row) = head.next() {
-            if row
-                .iter()
-                .flatten()
-                .any(|cell| !cell.blocks.is_empty())
-            {
+            if row.iter().flatten().any(|cell| !cell.blocks.is_empty()) {
                 self.table_row(&row, "th");
             }
         }
