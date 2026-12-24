@@ -317,7 +317,7 @@
     "id": "zimwiki-writer-sweep-e3e7f79f",
     "input": "crates/folio-formats/tests/compat/sweep/zimwiki-writer-sweep-e3e7f79f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/zimwiki-writer-sweep-e3e7f79f.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "nested list contents in a ZimWiki table header gain a space; this is the same unresolved stringify_blocks separator shape as zimwiki-writer-cell-code-nested-list",
     "reader": "json",
     "writer": "zimwiki"
   }
