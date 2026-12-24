@@ -311,10 +311,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-acronyms.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "bibtex-reader-acronyms"
     ],
-    "known_gap": "acronym commands stay raw",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

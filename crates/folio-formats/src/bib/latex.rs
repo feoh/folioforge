@@ -645,6 +645,36 @@ impl Parser<'_> {
             return;
         }
         let starred = self.peek() == Some('*');
+        let acronym_form = match name.as_str() {
+            "Ac" | "Gls" | "ac" | "gls" => Some("singular+short"),
+            "Acp" | "Glspl" | "acp" | "glspl" => Some("plural+short"),
+            "Acf" | "Acrfull" | "acf" | "acrfull" => Some("singular+full"),
+            "Acs" | "Acrshort" | "acs" | "acrshort" => Some("singular+abbrv"),
+            "Acsp" | "acsp" => Some("plural+abbrv"),
+            "Acl" | "Acrlong" | "acl" | "acrlong" => Some("singular+long"),
+            _ => None,
+        };
+        if let Some(form) = acronym_form {
+            self.pos += usize::from(starred);
+            let label = self.braced_text();
+            let shown = if form.starts_with("plural") {
+                format!("{label}s")
+            } else {
+                label.clone()
+            };
+            out.push(Inline::Span(
+                Attr {
+                    identifier: String::new(),
+                    classes: Vec::new(),
+                    key_values: vec![
+                        ("acronym-label".into(), label),
+                        ("acronym-form".into(), form.into()),
+                    ],
+                },
+                vec![Inline::Str(shown)],
+            ));
+            return;
+        }
         if let Some(command) = citations::command(&name, starred) {
             self.pos += usize::from(starred);
             match self.citation(&command, start) {
