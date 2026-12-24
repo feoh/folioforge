@@ -266,32 +266,22 @@ impl State<'_> {
 
     fn list(&mut self, markers: &[String], items: &[Vec<Block>]) -> Doc {
         let mut contents = Vec::new();
-        for (index, (blocks, marker)) in items.iter().zip(markers).enumerate() {
-            if let [Block::Plain(inlines)] = blocks.as_slice()
-                && inlines.iter().all(|inline| matches!(inline, Inline::Space))
-            {
-                let follows_nested_list = items[..index].iter().any(|item| {
-                    item.iter().any(|block| {
-                        matches!(
-                            block,
-                            Block::BulletList(_)
-                                | Block::OrderedList(..)
-                                | Block::DefinitionList(_)
-                        )
-                    })
-                });
-                let trailing_space = !inlines.is_empty() || !follows_nested_list;
-                if trailing_space {
-                    contents.push(text(&format!("{marker} ")));
-                } else {
-                    contents.push(text(marker));
-                }
-                continue;
-            }
+        let tight = is_tight_list(items);
+        for (blocks, marker) in items.iter().zip(markers) {
             let body = self.inner_blocks(blocks).chomp();
-            contents.push(item(marker, body));
+            // An item whose text is empty keeps the space after its marker in a
+            // loose list, and so does one that is only a space.
+            let is_blank = |inlines: &[Inline]| {
+                (!tight || !inlines.is_empty())
+                    && inlines.iter().all(|inline| matches!(inline, Inline::Space))
+            };
+            if matches!(blocks.as_slice(), [Block::Plain(inlines)] if is_blank(inlines)) {
+                contents.push(text(&format!("{marker} ")));
+            } else {
+                contents.push(item(marker, body));
+            }
         }
-        finish_list(contents, is_tight_list(items))
+        finish_list(contents, tight)
     }
 
     /// Pandoc prints the title of a section once more to look at it, which
@@ -303,16 +293,6 @@ impl State<'_> {
     }
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
-        if *attr == Attr::empty()
-            && let [Block::Div(inner_attr, inner_blocks)] = blocks
-            && *inner_attr == Attr::empty()
-        {
-            return fenced(
-                attr,
-                self.blocks(inner_blocks),
-                ":".repeat(3 + fence_count(inner_blocks)),
-            );
-        }
         if let [Block::Header(level, header, title), rest @ ..] = blocks
             && stays_in_section(*level, rest)
             && (self.outermost || attr.classes.iter().any(|class| class == "section"))
@@ -346,17 +326,22 @@ impl State<'_> {
             return cat![block_attributes(&attr), self.blocks(blocks)];
         }
         let contents = self.blocks(blocks);
-        fenced(attr, contents, ":".repeat(3 + fence_count(blocks)))
+        fenced(
+            attr,
+            contents,
+            ":".repeat(3 + fence_count(blocks, self.outermost)),
+        )
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
-        let count = 1 + fence_count(content) + fence_count(&caption.long);
+        let count =
+            1 + fence_count(content, self.outermost) + fence_count(&caption.long, self.outermost);
         let contents = self.inner_blocks(content);
         let label = self.blocks(&caption.long);
         let caption = fenced(
             &class_attr("caption"),
             label,
-            ":".repeat(3 + fence_count(&caption.long)),
+            ":".repeat(3 + fence_count(&caption.long, self.outermost)),
         );
         fenced(attr, vsep([contents, caption]), ":".repeat(3 + count))
     }
@@ -700,18 +685,31 @@ fn fenced(attr: &Attr, contents: Doc, fence: String) -> Doc {
 }
 
 /// How many fences the blocks open at the start of a line. The fence around
-/// them must be longer than any fence inside it.
-fn fence_count(blocks: &[Block]) -> usize {
+/// them must be longer than any fence inside it. A heading opens a section,
+/// and what is in a section does not count.
+/// In lists and quotations headings open none.
+fn fence_count(blocks: &[Block], outermost: bool) -> usize {
     blocks
         .iter()
+        .take_while(|block| !(outermost && matches!(block, Block::Header(..))))
         .map(|block| match block {
-            Block::Div(_, inner) => 1 + fence_count(inner),
+            Block::Div(_, inner)
+                if outermost && matches!(inner.first(), Some(Block::Header(..))) =>
+            {
+                usize::from(!is_section(inner))
+            }
+            Block::Div(_, inner) => 1 + fence_count(inner, outermost),
             Block::Figure(_, caption, content) => {
-                2 + fence_count(content) + fence_count(&caption.long)
+                2 + fence_count(content, outermost) + fence_count(&caption.long, outermost)
             }
             _ => 0,
         })
         .sum()
+}
+
+/// Whether the blocks are one heading and what belongs to it.
+fn is_section(blocks: &[Block]) -> bool {
+    matches!(blocks, [Block::Header(level, ..), rest @ ..] if stays_in_section(*level, rest))
 }
 
 fn longest_run(source: &str) -> usize {
