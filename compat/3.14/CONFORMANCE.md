@@ -5,6 +5,7 @@
 ```sh
 cargo run -q --locked --offline -p xtask -- next              # open gaps per task
 cargo run -q --locked --offline -p xtask -- next --task SLUG  # one gap: reproduction and check
+cargo run -q --locked --offline -p xtask -- sweep --check --writers A,B          # did a change break something?
 cargo run -q --locked --offline -p xtask -- sweep --writers A,B --report R.json  # differences no case holds
 cargo run -q --locked --offline -p xtask -- sweep --pin R.json                   # make them cases
 cargo run -q --locked --offline -p xtask -- gate              # format, lint and tests before a merge
@@ -28,6 +29,11 @@ document to the nodes that show the difference and groups equal shapes. Without 
 about half an hour; one writer takes a few minutes. `--standalone` adds that option. `--pin` writes one case per
 shape to `cases/`, most frequent first, with its input in `crates/folio-formats/tests/compat/sweep`.
 Formats that share an adapter get one case, for the main name. Sweep a task's formats before closing it.
+
+`sweep --check` is the quick form for a change: it does not shrink, compares with
+`sweep-baseline.json`, which lists the documents that already differed, and fails if a document that
+matched before differs now. `sweep --update-baseline` also removes from that file what matches now;
+run it when a branch is merged, not on the branch.
 
 What a sweep does not count as a gap:
 
