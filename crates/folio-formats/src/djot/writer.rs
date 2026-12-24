@@ -274,7 +274,9 @@ impl State<'_> {
                     item.iter().any(|block| {
                         matches!(
                             block,
-                            Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)
+                            Block::BulletList(_)
+                                | Block::OrderedList(..)
+                                | Block::DefinitionList(_)
                         )
                     })
                 });
