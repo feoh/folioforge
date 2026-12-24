@@ -167,7 +167,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "a width of 80.0% is written; Pandoc leaves it out"
+    "known_gap": "a width of 80.0% is written; Pandoc leaves it out. Omitting XenForo percentage widths also breaks the existing inline and edge-case conformance checks, so the image-context rule remains unresolved"
   },
   {
     "compare_as": "text",
@@ -181,7 +181,7 @@
     "id": "bbcode-xenforo-writer-sweep-9450aa87",
     "input": "crates/folio-formats/tests/compat/sweep/bbcode-xenforo-writer-sweep-9450aa87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/bbcode-xenforo-writer-sweep-9450aa87.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "XenForo percentage image width is written but Pandoc leaves it out; omitting all XenForo percentage widths also breaks existing inline and edge-case conformance checks, so the image-context rule remains unresolved",
     "reader": "json",
     "writer": "bbcode_xenforo"
   }
