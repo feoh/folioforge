@@ -1,0 +1,978 @@
+//! `xtask sweep` compares both programs on every document fixture and every
+//! writer, and on every reader input of the registered cases.
+//!
+//! The matrix runs one fixture per pair, so a clean matrix still hides
+//! differences. The sweep finds them, shrinks each document to what is needed
+//! to show the difference, and groups equal results. `--pin REPORT` then turns
+//! what is left in a report into cases with `known_gap`.
+
+use super::matrix_fixtures::{self, PairFilter};
+use super::{
+    Case, Config, ROOT, Scratch, base_format, command_args, in_parallel, native_names, parse_cases,
+    parse_config, reference_pairs, run_candidate, run_reference, verify_config, write_report,
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const FIXTURE_ROOTS: [&str; 2] = ["crates/folio-formats/tests/compat", "tests/compat"];
+/// Larger fixtures probe limits, not output.
+const MAX_FIXTURE_BYTES: u64 = 300_000;
+/// Runs of both programs that shrinking one document may take.
+const MAX_SHRINK_RUNS: usize = 250;
+/// Seconds that one conversion may take. Pandoc never finishes on some small
+/// documents, which shrinking runs into.
+const SECONDS: u64 = 10;
+/// Readers that take each other's input: a construct of one dialect must also
+/// be treated alike where the dialect does not have it.
+const DIALECTS: [&[&str]; 2] = [
+    &[
+        "markdown",
+        "markdown_github",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_strict",
+        "commonmark",
+        "commonmark_x",
+        "gfm",
+    ],
+    &["jats", "bits"],
+];
+
+/// Where pinned differences live. They are parts of other fixtures, so a sweep
+/// does not read them again.
+const PINNED: &str = "crates/folio-formats/tests/compat/sweep";
+
+/// The format whose adapter this one shares. A shape that differs in both is
+/// pinned for that format only.
+fn main_name(name: &str) -> &str {
+    match name {
+        "html4" | "html5" | "dzslides" | "revealjs" | "s5" | "slideous" | "slidy" => "html",
+        "docbook4" | "docbook5" => "docbook",
+        "epub2" | "epub3" => "epub",
+        "asciidoc_legacy" | "asciidoctor" => "asciidoc",
+        "commonmark_x" | "gfm" => "commonmark",
+        "beamer" => "latex",
+        "ansi" => "plain",
+        "biblatex" => "bibtex",
+        "fodt" | "opendocument" => "odt",
+        "bits" => "jats",
+        _ if name.starts_with("jats") => "jats",
+        _ if name.starts_with("bbcode") => "bbcode",
+        _ if name.starts_with("markdown") => "markdown",
+        _ => name,
+    }
+}
+
+struct Job {
+    reader: String,
+    writer: String,
+    input: PathBuf,
+}
+
+struct Runner<'a> {
+    config: &'a Config,
+    home: &'a Path,
+    scratch: &'a Scratch,
+    standalone: bool,
+    next: AtomicU64,
+    unanswered: AtomicU64,
+}
+
+impl Runner<'_> {
+    /// The arguments of a conversion and the exceptions of its comparison.
+    fn arguments(&self, reader: &str, writer: &str) -> (Vec<String>, Vec<String>) {
+        let mut args = command_args("pair", reader, writer);
+        if self.standalone {
+            args.push("--standalone".into());
+        }
+        let mut exceptions = Vec::new();
+        if let Some(setup) = matrix_fixtures::package_setup(writer) {
+            let path = Path::new(ROOT).join("../../").join(setup.path);
+            args.push(format!("{}={}", setup.option, path.display()));
+            exceptions.extend(setup.exceptions.iter().map(|name| (*name).to_owned()));
+        }
+        (args, exceptions)
+    }
+
+    /// How the programs differ on INPUT, or `None` when they agree.
+    fn difference(&self, reader: &str, writer: &str, input: &Path) -> Option<String> {
+        let (args, exceptions) = self.arguments(reader, writer);
+        let config = self.config;
+        let reference = match run_reference(&config.pandoc, self.home, &[], &args, Some(input), &[])
+        {
+            Ok(output) => output,
+            // Without an answer from Pandoc there is nothing to match.
+            Err(_) => {
+                self.unanswered.fetch_add(1, Ordering::Relaxed);
+                return None;
+            }
+        };
+        let candidate = match run_candidate(&config.folioforge, self.home, &[], &args, input, &[]) {
+            Ok(output) => output,
+            Err(error) => return Some(error),
+        };
+        let label = format!("sweep-{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let kind = matrix_fixtures::comparison_for(writer);
+        let (status, detail, _) = matrix_fixtures::judge(
+            kind,
+            &reference,
+            &candidate,
+            self.scratch,
+            &label,
+            config,
+            &exceptions,
+        );
+        for side in ["reference", "Folioforge"] {
+            let _ = fs::remove_file(self.scratch.0.join(format!("{label}-{side}.{kind}")));
+        }
+        (status == "diff").then(|| detail.unwrap_or_default())
+    }
+
+    /// Whether TEXT, as a file beside the media of its fixture, shows a
+    /// difference of the same kind as DETAIL.
+    fn still(&self, job: &Job, directory: &Path, text: &[u8], detail: &str) -> bool {
+        let name = format!("shrunk-{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let extension = job.input.extension().unwrap_or_default();
+        let input = directory.join(name).with_extension(extension);
+        if fs::write(&input, text).is_err() {
+            return false;
+        }
+        let found = self.difference(&job.reader, &job.writer, &input);
+        let _ = fs::remove_file(&input);
+        found.is_some_and(|found| kind_of(&found) == kind_of(detail))
+    }
+}
+
+/// Exit differences keep their two statuses, so that shrinking a refused
+/// document cannot end at an ordinary difference.
+fn kind_of(detail: &str) -> &str {
+    if detail.starts_with("exit status") {
+        detail.split(':').nth(1).unwrap_or_default()
+    } else {
+        "output"
+    }
+}
+
+/// One way to make a document smaller.
+#[derive(Clone, Debug)]
+enum Step {
+    Remove(Vec<Key>, usize),
+    /// Put the children of a node in its place.
+    Unwrap(Vec<Key>, usize),
+    ClearAttr(Vec<Key>),
+    Halve(Vec<Key>, bool),
+    DropMeta(String),
+}
+
+#[derive(Clone, Debug)]
+enum Key {
+    Field(&'static str),
+    Index(usize),
+}
+
+fn at<'a>(value: &'a mut Value, path: &[Key]) -> Option<&'a mut Value> {
+    path.iter().try_fold(value, |value, key| match key {
+        Key::Field(name) => value.get_mut(*name),
+        Key::Index(index) => value.get_mut(*index),
+    })
+}
+
+fn is_node(value: &Value) -> bool {
+    value["t"].is_string()
+        && !value["t"].as_str().is_some_and(|tag| {
+            tag.starts_with("Align") || tag.starts_with("ColWidth") || tag.starts_with("Meta")
+        })
+}
+
+fn is_attr(value: &Value) -> bool {
+    value.as_array().is_some_and(|parts| {
+        parts.len() == 3 && parts[0].is_string() && parts[1].is_array() && parts[2].is_array()
+    })
+}
+
+/// The children of a container whose place they can take.
+fn children(node: &Value) -> Option<&Vec<Value>> {
+    let content = &node["c"];
+    match node["t"].as_str()? {
+        "Div" | "Span" | "Quoted" | "Cite" => content[1].as_array(),
+        "BlockQuote" | "Emph" | "Strong" | "Underline" | "Strikeout" | "Superscript"
+        | "Subscript" | "SmallCaps" => content.as_array(),
+        "Link" => content[1].as_array(),
+        "Figure" => content[2].as_array(),
+        _ => None,
+    }
+}
+
+/// The steps that keep a document well formed: whole blocks, inlines, list
+/// items and table rows go, but never one of a tuple's parts or a cell, which
+/// would leave a table that no reader makes.
+fn steps(value: &Value, path: &mut Vec<Key>, parent: &str, out: &mut Vec<Step>) {
+    match value {
+        Value::Array(items) => {
+            if is_attr(value) {
+                if value != &json!(["", [], []]) {
+                    out.push(Step::ClearAttr(path.clone()));
+                }
+                return;
+            }
+            let nodes = !items.is_empty() && items.iter().all(is_node);
+            let entries = matches!(
+                parent,
+                "BulletList" | "DefinitionList" | "LineBlock" | "items"
+            ) && items.len() > 1
+                && items.iter().all(Value::is_array);
+            let rows = items.len() > 1
+                && items.iter().all(|row| {
+                    row.as_array()
+                        .is_some_and(|row| row.len() == 2 && is_attr(&row[0]) && row[1].is_array())
+                });
+            if (nodes && (items.len() > 1 || path.len() == 1)) || entries || rows {
+                out.extend((0..items.len()).map(|index| Step::Remove(path.clone(), index)));
+            }
+            if nodes {
+                for (index, item) in items.iter().enumerate() {
+                    if children(item).is_some_and(|inner| !inner.is_empty()) {
+                        out.push(Step::Unwrap(path.clone(), index));
+                    }
+                }
+            }
+            let inner = if parent == "OrderedList" { "items" } else { "" };
+            for (index, item) in items.iter().enumerate() {
+                path.push(Key::Index(index));
+                steps(item, path, inner, out);
+                path.pop();
+            }
+        }
+        Value::Object(_) if value["c"] != Value::Null => {
+            let tag = value["t"].as_str().unwrap_or_default().to_owned();
+            path.push(Key::Field("c"));
+            steps(&value["c"], path, &tag, out);
+            path.pop();
+        }
+        Value::String(text) if text.chars().count() > 1 => {
+            out.push(Step::Halve(path.clone(), true));
+            out.push(Step::Halve(path.clone(), false));
+        }
+        _ => {}
+    }
+}
+
+fn apply(document: &Value, step: &Step) -> Option<Value> {
+    let mut document = document.clone();
+    match step {
+        Step::Remove(path, index) => {
+            let list = at(&mut document, path)?.as_array_mut()?;
+            // An emptied container is a document of its own kind, with its own
+            // differences. Removing the container itself is another step.
+            if *index >= list.len() || (list.len() == 1 && path.len() > 1) {
+                return None;
+            }
+            list.remove(*index);
+        }
+        Step::Unwrap(path, index) => {
+            let list = at(&mut document, path)?.as_array_mut()?;
+            let inner = children(list.get(*index)?)?.clone();
+            list.splice(*index..=*index, inner);
+        }
+        Step::ClearAttr(path) => *at(&mut document, path)? = json!(["", [], []]),
+        Step::Halve(path, front) => {
+            let text = at(&mut document, path)?;
+            let characters = text.as_str()?.chars().collect::<Vec<_>>();
+            let (left, right) = characters.split_at(characters.len() / 2);
+            let half = if *front { left } else { right }.iter().collect::<String>();
+            // So is one whose text became blank.
+            if half.trim().is_empty() {
+                return None;
+            }
+            *text = json!(half);
+        }
+        Step::DropMeta(name) => {
+            document["meta"].as_object_mut()?.remove(name)?;
+        }
+    }
+    Some(document)
+}
+
+/// Removes everything that KEEP does not need, within a number of trials.
+fn shrink_document(mut document: Value, keep: impl Fn(&Value) -> bool) -> Value {
+    let mut left = MAX_SHRINK_RUNS;
+    let mut attempt = |candidate: &Value| {
+        if left == 0 {
+            return None;
+        }
+        left -= 1;
+        Some(keep(candidate))
+    };
+    // Whole runs of top blocks first, which is where most of a fixture goes.
+    let mut size = document["blocks"].as_array().map_or(0, Vec::len);
+    while size > 0 {
+        let mut start = 0;
+        while start < document["blocks"].as_array().map_or(0, Vec::len) {
+            let mut candidate = document.clone();
+            let blocks = candidate["blocks"].as_array_mut().expect("blocks");
+            let end = (start + size).min(blocks.len());
+            blocks.drain(start..end);
+            match attempt(&candidate) {
+                None => return document,
+                Some(true) => document = candidate,
+                Some(false) => start += size,
+            }
+        }
+        size /= 2;
+    }
+    loop {
+        let mut candidates = document["meta"]
+            .as_object()
+            .into_iter()
+            .flat_map(|meta| meta.keys().cloned().map(Step::DropMeta))
+            .collect::<Vec<_>>();
+        steps(
+            &document["blocks"],
+            &mut vec![Key::Field("blocks")],
+            "",
+            &mut candidates,
+        );
+        let before = document.clone();
+        // Later steps first: removing an element leaves earlier paths valid.
+        for step in candidates.iter().rev() {
+            let Some(candidate) = apply(&document, step) else {
+                continue;
+            };
+            if candidate == document {
+                continue;
+            }
+            match attempt(&candidate) {
+                None => return document,
+                Some(true) => document = candidate,
+                Some(false) => {}
+            }
+        }
+        if document == before {
+            return document;
+        }
+    }
+}
+
+/// Removes the lines, then the halves of lines, that KEEP does not need.
+fn shrink_text(text: &str, keep: impl Fn(&str) -> bool) -> String {
+    let mut left = MAX_SHRINK_RUNS;
+    let mut lines = text
+        .split_inclusive('\n')
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut size = lines.len();
+    while size > 0 {
+        let mut start = 0;
+        while start < lines.len() {
+            if left == 0 {
+                return lines.concat();
+            }
+            left -= 1;
+            let mut candidate = lines.clone();
+            candidate.drain(start..(start + size).min(lines.len()));
+            if keep(&candidate.concat()) {
+                lines = candidate;
+            } else {
+                start += size;
+            }
+        }
+        size /= 2;
+    }
+    lines.concat()
+}
+
+/// The shape of a document: its nodes without their text. Documents of one
+/// shape that differ in one writer nearly always share a cause.
+fn shape(value: &Value) -> String {
+    match value {
+        Value::Array(items) => {
+            let inner = items
+                .iter()
+                .map(shape)
+                .filter(|item| !item.is_empty())
+                .collect::<Vec<_>>();
+            inner.join(" ")
+        }
+        Value::Object(fields) if fields.contains_key("blocks") => {
+            let meta = fields["meta"].as_object();
+            let names = meta.map(|meta| meta.keys().cloned().collect::<Vec<_>>().join(","));
+            format!(
+                "{}{}",
+                names
+                    .filter(|names| !names.is_empty())
+                    .map(|names| format!("meta({names}) "))
+                    .unwrap_or_default(),
+                shape(&fields["blocks"])
+            )
+        }
+        Value::Object(_) => {
+            let tag = value["t"].as_str().unwrap_or_default();
+            let inner = shape(&value["c"]);
+            if inner.is_empty() {
+                tag.to_owned()
+            } else {
+                format!("{tag}({inner})")
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+fn files(directory: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let describe = |error| format!("cannot read {}: {error}", directory.display());
+    for entry in fs::read_dir(directory).map_err(describe)? {
+        let path = entry.map_err(describe)?.path();
+        if path.is_dir() {
+            files(&path, out)?;
+        } else {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Every distinct document fixture, in path order.
+fn documents(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut paths = Vec::new();
+    for directory in FIXTURE_ROOTS {
+        files(&root.join(directory), &mut paths)?;
+    }
+    paths.sort();
+    let mut seen = BTreeSet::new();
+    Ok(paths
+        .into_iter()
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .filter(|path| !path.starts_with(root.join(PINNED)))
+        .filter(|path| fs::metadata(path).is_ok_and(|data| data.len() <= MAX_FIXTURE_BYTES))
+        .filter(|path| {
+            let Ok(value) = serde_json::from_slice::<Value>(&fs::read(path).unwrap_or_default())
+            else {
+                return false;
+            };
+            value["pandoc-api-version"].is_array()
+                && value["blocks"].is_array()
+                && seen.insert(Sha256::digest(value.to_string()))
+        })
+        .collect())
+}
+
+/// Every reader and input that the cases name, spread over a reader's dialects.
+fn reader_inputs(cases: &[Case]) -> BTreeSet<(String, PathBuf)> {
+    let mut inputs = BTreeSet::new();
+    for case in cases {
+        let reader = base_format(&case.reader);
+        let small = fs::metadata(&case.input).is_ok_and(|data| data.len() <= MAX_FIXTURE_BYTES);
+        if reader == "json" || !small {
+            continue;
+        }
+        let input = fs::canonicalize(&case.input).unwrap_or_else(|_| case.input.clone());
+        let group = DIALECTS.iter().find(|group| group.contains(&reader));
+        for reader in group.map_or(&[reader][..], |group| group) {
+            inputs.insert(((*reader).to_owned(), input.clone()));
+        }
+    }
+    inputs
+}
+
+/// A directory with copies of the media beside a fixture, so that a shrunk
+/// document finds the same files.
+fn media_directory(scratch: &Scratch, fixture: &Path, number: usize) -> PathBuf {
+    let directory = scratch.0.join(format!("media-{number}"));
+    let _ = fs::create_dir_all(&directory);
+    for entry in fixture
+        .parent()
+        .and_then(|parent| fs::read_dir(parent).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let path = entry.path();
+        if path.is_file() && path.extension().is_none_or(|extension| extension != "json") {
+            let _ = fs::copy(&path, directory.join(entry.file_name()));
+        }
+    }
+    directory
+}
+
+/// The shapes that cases with `known_gap` already hold, by reader and writer.
+fn pinned_shapes(cases: &[Case]) -> BTreeSet<(String, String, String)> {
+    cases
+        .iter()
+        .filter(|case| case.known_gap.is_some())
+        .filter_map(|case| {
+            let text = fs::read_to_string(&case.input).ok()?;
+            let signature = if case.reader == "json" {
+                shape(&serde_json::from_str(&text).ok()?)
+            } else {
+                text
+            };
+            let names = [&case.reader, &case.writer].map(|name| base_format(name).to_owned());
+            let [reader, writer] = names;
+            Some((reader, writer, signature))
+        })
+        .collect()
+}
+
+/// Appends rows to a case file without reformatting what is there.
+fn append_cases(path: &Path, rows: &[Value]) -> Result<(), String> {
+    let old = fs::read_to_string(path).unwrap_or_else(|_| "[]".into());
+    let body = old
+        .trim_end()
+        .strip_suffix(']')
+        .ok_or_else(|| format!("{} is no JSON array", path.display()))?
+        .trim_end();
+    let mut text = body.to_owned();
+    for row in rows {
+        text.push_str(if text == "[" { "\n" } else { ",\n" });
+        let row = serde_json::to_string_pretty(row).map_err(|error| error.to_string())?;
+        text.push_str(&format!("  {}", row.replace('\n', "\n  ")));
+    }
+    text.push_str("\n]\n");
+    fs::write(path, text).map_err(|error| format!("cannot write {}: {error}", path.display()))
+}
+
+/// Pins every group of a report that no case holds yet, most frequent first.
+fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> Result<(), String> {
+    let report: Value = serde_json::from_slice(
+        &fs::read(report).map_err(|error| format!("cannot read {}: {error}", report.display()))?,
+    )
+    .map_err(|error| format!("invalid sweep report: {error}"))?;
+    runner.standalone = report["standalone"] == true;
+    let field = |row: &Value, name: &str| row[name].as_str().unwrap_or_default().to_owned();
+    let mut groups = report["groups"]
+        .as_array()
+        .ok_or("a sweep report has groups")?
+        .iter()
+        .collect::<Vec<_>>();
+    groups.sort_by_key(|group| std::cmp::Reverse(group["members"].as_array().map_or(0, Vec::len)));
+    let held = pinned_shapes(cases);
+    let in_report = groups
+        .iter()
+        .map(|group| {
+            (
+                field(group, "reader"),
+                field(group, "writer"),
+                field(group, "shape"),
+            )
+        })
+        .collect::<BTreeSet<_>>();
+    let directory = root.join(PINNED);
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let mut files = BTreeMap::<String, Vec<Value>>::new();
+    let mut skipped = 0;
+    for group in groups {
+        let (reader, writer) = (field(group, "reader"), field(group, "writer"));
+        let signature = field(group, "shape");
+        let key =
+            |reader: &str, writer: &str| (reader.to_owned(), writer.to_owned(), signature.clone());
+        let shared = key(main_name(&reader), main_name(&writer));
+        let own = key(&reader, &writer);
+        if group["pinned"] == true
+            || held.contains(&own)
+            || held.contains(&shared)
+            || (shared != own && in_report.contains(&shared))
+        {
+            continue;
+        }
+        let members = group["members"].as_array().ok_or("a group has members")?;
+        let smallest = members
+            .iter()
+            .filter(|member| !member["smallest"].is_null())
+            .min_by_key(|member| member["smallest"].to_string().len());
+        let (direction, name) = if reader == "json" {
+            ("writer", &writer)
+        } else {
+            ("reader", &reader)
+        };
+        let source = root.join(field(&members[0], "input"));
+        let text = smallest.map(|member| match &member["smallest"] {
+            Value::String(text) => text.clone(),
+            document => format!("{document}\n"),
+        });
+        let digest = format!(
+            "{:x}",
+            Sha256::digest(format!("{signature}{}", runner.standalone))
+        );
+        let id = format!("{}-{direction}-sweep-{digest:.8}", name.replace('_', "-"));
+        let mut input = directory.join(&id).with_extension(
+            source
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .unwrap_or("txt"),
+        );
+        let written = text.is_some_and(|text| fs::write(&input, text).is_ok());
+        // Without the media beside its fixture, a part may not differ.
+        if !written || runner.difference(&reader, &writer, &input).is_none() {
+            let _ = fs::remove_file(&input);
+            input = source;
+            if runner.difference(&reader, &writer, &input).is_none() {
+                skipped += 1;
+                continue;
+            }
+        }
+        let document = if reader == "json" {
+            input.clone()
+        } else {
+            let path = directory.join(format!("{id}.expected.json"));
+            let args = command_args("reader", &reader, "json");
+            let output = run_reference(
+                &runner.config.pandoc,
+                runner.home,
+                &[],
+                &args,
+                Some(&input),
+                &[],
+            )?;
+            let text = if output.status.success() {
+                output.stdout
+            } else {
+                b"{\"pandoc-api-version\":[1,23,1,2],\"meta\":{},\"blocks\":[]}\n".to_vec()
+            };
+            fs::write(&path, text).map_err(|error| error.to_string())?;
+            path
+        };
+        let relative = |path: &Path| {
+            path.strip_prefix(root)
+                .unwrap_or(path)
+                .display()
+                .to_string()
+        };
+        let reference = run_reference(
+            &runner.config.pandoc,
+            runner.home,
+            &[],
+            &runner.arguments(&reader, &writer).0,
+            Some(&input),
+            &[],
+        )?;
+        let mut options = Vec::new();
+        if runner.standalone {
+            options.push("--standalone".to_owned());
+        }
+        let mut row = json!({
+            "id": id,
+            "reader": reader,
+            "writer": writer,
+            "input": relative(&input),
+            "json_document": relative(&document),
+            "compare_as": matrix_fixtures::comparison_for(&writer),
+            "feature_ids": ["known-gap", id],
+            "known_gap": format!(
+                "found by xtask sweep in {} fixture(s); cause not named yet",
+                members.len()
+            ),
+            "expected_exit": reference.status.code().unwrap_or(1),
+            "expected_errors": [],
+            "expected_warnings": [],
+        });
+        if let Some(setup) = matrix_fixtures::package_setup(&writer) {
+            // The stylesheet path of a case is relative to its input.
+            options.push(if setup.option == "--css" {
+                format!("--css={}", relative_css(&input, root, setup.path))
+            } else {
+                format!("{}={}", setup.option, setup.path)
+            });
+            row["normalization_exceptions"] = json!(setup.exceptions);
+        }
+        if !options.is_empty() {
+            row["writer_options"] = json!(options);
+        }
+        files
+            .entry(format!("{name}.{direction}.json"))
+            .or_default()
+            .push(row);
+    }
+    let mut total = 0;
+    for (file, rows) in &files {
+        println!("{file}: {} pinned", rows.len());
+        total += rows.len();
+        append_cases(&root.join(super::CASES_DIR).join(file), rows)?;
+    }
+    println!("PINNED {total}; {skipped} no longer differ");
+    Ok(())
+}
+
+/// PATH from the directory of INPUT, both below ROOT.
+fn relative_css(input: &Path, root: &Path, path: &str) -> String {
+    let depth = input
+        .parent()
+        .and_then(|parent| parent.strip_prefix(root).ok())
+        .map_or(0, |parent| parent.components().count());
+    format!("{}{path}", "../".repeat(depth))
+}
+
+pub(super) fn run(args: &[OsString]) -> Result<(), String> {
+    let mut pin_report = None;
+    let mut filter = PairFilter::default();
+    let mut report_path = None;
+    let mut jobs = std::thread::available_parallelism().map_or(1, |count| count.get().div_ceil(2));
+    let mut standalone = false;
+    let mut rest = Vec::new();
+    let mut args = args.iter();
+    while let Some(argument) = args.next() {
+        let name = argument.to_str().unwrap_or_default();
+        if name == "--standalone" {
+            standalone = true;
+        } else if matches!(
+            name,
+            "--readers" | "--writers" | "--jobs" | "--report" | "--pin"
+        ) {
+            let value = args
+                .next()
+                .and_then(|value| value.to_str())
+                .ok_or_else(|| format!("{name} requires a value"))?;
+            match name {
+                "--jobs" => {
+                    jobs = value
+                        .parse()
+                        .ok()
+                        .filter(|jobs| *jobs > 0)
+                        .ok_or("--jobs must be a positive integer")?;
+                }
+                "--pin" => pin_report = Some(PathBuf::from(value)),
+                "--report" => report_path = Some(PathBuf::from(value)),
+                _ => filter.set(name, value)?,
+            }
+        } else {
+            rest.push(argument.clone());
+        }
+    }
+    let (config, positionals) = parse_config(&rest)?;
+    if !positionals.is_empty() {
+        return Err(
+            "usage: xtask sweep [--writers A,B] [--readers A,B] [--standalone] [--jobs N] [--report PATH]\n       xtask sweep --pin REPORT"
+                .into(),
+        );
+    }
+    filter.check(&reference_pairs()?)?;
+    let root = fs::canonicalize(Path::new(ROOT).join("../.."))
+        .map_err(|error| format!("cannot locate the workspace root: {error}"))?;
+    let scratch =
+        Scratch::new().map_err(|error| format!("cannot create scratch directory: {error}"))?;
+    let home = scratch.0.join("home");
+    verify_config(&config, &home)?;
+    let cases = parse_cases()?;
+    super::PROCESS_SECONDS.store(SECONDS, Ordering::Relaxed);
+    let mut runner = Runner {
+        config: &config,
+        home: &home,
+        scratch: &scratch,
+        standalone,
+        next: AtomicU64::new(0),
+        unanswered: AtomicU64::new(0),
+    };
+    if let Some(report) = pin_report {
+        return pin(&root, &mut runner, &cases, &report);
+    }
+
+    // `--writers` alone sweeps documents over those writers, `--readers` alone
+    // sweeps those readers' inputs, and neither sweeps everything.
+    let documents = documents(&root)?;
+    let mut work = Vec::new();
+    for writer in native_names(&config.folioforge, &home, &[], "--list-output-formats")? {
+        if writer == "pdf" || !filter.selects_writer(&writer) {
+            continue;
+        }
+        work.extend(documents.iter().map(|input| Job {
+            reader: "json".into(),
+            writer: writer.clone(),
+            input: input.clone(),
+        }));
+    }
+    work.extend(
+        reader_inputs(&cases)
+            .into_iter()
+            .filter(|(reader, _)| filter.selects_reader(reader))
+            .map(|(reader, input)| Job {
+                reader,
+                writer: "json".into(),
+                input,
+            }),
+    );
+    if work.is_empty() {
+        return Err("the filters select no fixture".into());
+    }
+    eprintln!("Comparing {} conversions...", work.len());
+    let found = in_parallel(&work, jobs, |job| {
+        runner.difference(&job.reader, &job.writer, &job.input)
+    });
+    let differing = work
+        .iter()
+        .zip(found)
+        .filter_map(|(job, detail)| Some((job, detail?)))
+        .enumerate()
+        .collect::<Vec<_>>();
+    let unanswered = runner.unanswered.load(Ordering::Relaxed);
+    if unanswered > 0 {
+        println!("Pandoc gave no answer within {SECONDS} s for {unanswered} conversions");
+    }
+    eprintln!("Shrinking {} differing documents...", differing.len());
+    let shrunk = in_parallel(&differing, jobs, |(number, (job, detail))| {
+        let bytes = fs::read(&job.input).unwrap_or_default();
+        let directory = media_directory(&scratch, &job.input, *number);
+        let still = |text: &[u8]| runner.still(job, &directory, text, detail);
+        let result = if !still(&bytes) {
+            // The difference depends on where the fixture is.
+            (None, None)
+        } else if job.reader == "json" {
+            let document = serde_json::from_slice(&bytes).unwrap_or_default();
+            let document = shrink_document(document, |value| still(value.to_string().as_bytes()));
+            (Some(shape(&document)), Some(document))
+        } else if let Ok(text) = std::str::from_utf8(&bytes) {
+            let text = shrink_text(text, |text| still(text.as_bytes()));
+            (Some(text.clone()), Some(json!(text)))
+        } else {
+            (None, None)
+        };
+        let _ = fs::remove_dir_all(&directory);
+        result
+    });
+
+    let known = cases
+        .iter()
+        .filter(|case| case.known_gap.is_some())
+        .flat_map(|case| {
+            let writer = base_format(&case.writer).to_owned();
+            [&case.input, &case.json_document].map(|path| {
+                (
+                    writer.clone(),
+                    fs::canonicalize(path).unwrap_or_else(|_| path.clone()),
+                )
+            })
+        })
+        .collect::<BTreeSet<_>>();
+    let held = pinned_shapes(&cases);
+    let mut groups = BTreeMap::<(String, String, String), Vec<Value>>::new();
+    for ((_, (job, detail)), (signature, smallest)) in differing.iter().zip(shrunk) {
+        let input = job.input.strip_prefix(&root).unwrap_or(&job.input);
+        let signature = signature.unwrap_or_else(|| input.display().to_string());
+        groups
+            .entry((job.reader.clone(), job.writer.clone(), signature))
+            .or_default()
+            .push(json!({
+                "input": input.display().to_string(),
+                "detail": detail,
+                "smallest": smallest,
+                "pinned": known.contains(&(job.writer.clone(), job.input.clone())),
+            }));
+    }
+    let mut rows = Vec::new();
+    let mut counts = BTreeMap::<(String, String), [usize; 3]>::new();
+    for ((reader, writer, signature), members) in groups {
+        let holds = |reader: &str, writer: &str| {
+            held.contains(&(reader.to_owned(), writer.to_owned(), signature.clone()))
+        };
+        let pinned = members.iter().any(|member| member["pinned"] == true)
+            || holds(&reader, &writer)
+            || holds(main_name(&reader), main_name(&writer));
+        let count = counts.entry((reader.clone(), writer.clone())).or_default();
+        count[0] += members.len();
+        count[1] += 1;
+        count[2] += usize::from(!pinned);
+        rows.push(json!({
+            "reader": reader, "writer": writer, "shape": signature,
+            "pinned": pinned, "members": members,
+        }));
+    }
+    let open = rows.iter().filter(|row| row["pinned"] == false).count();
+    for ((reader, writer), [documents, shapes, new]) in &counts {
+        println!("{reader}→{writer}: {documents} differ, {shapes} shapes, {new} not pinned");
+        let example = rows.iter().find(|row| {
+            row["reader"] == reader.as_str()
+                && row["writer"] == writer.as_str()
+                && row["pinned"] == false
+        });
+        if let Some(example) = example {
+            let member = &example["members"][0];
+            println!(
+                "  {}\n  {}",
+                member["input"].as_str().unwrap_or_default(),
+                member["detail"].as_str().unwrap_or_default()
+            );
+        }
+    }
+    println!(
+        "SWEEP {} conversions: {} differ, {} shapes, {open} not pinned",
+        work.len(),
+        differing.len(),
+        rows.len()
+    );
+    if let Some(path) = report_path {
+        write_report(
+            &path,
+            &json!({"schema_version": 1, "standalone": standalone, "conversions": work.len(), "groups": rows}),
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{shape, shrink_document, shrink_text};
+    use serde_json::{Value, json};
+
+    fn document(blocks: Value) -> Value {
+        json!({"pandoc-api-version": [1, 23, 1, 2], "meta": {"title": {"t": "MetaString", "c": "x"}}, "blocks": blocks})
+    }
+
+    #[test]
+    fn a_document_shrinks_to_the_node_that_matters() {
+        let text = |text: &str| json!({"t": "Str", "c": text});
+        let source = document(json!([
+            {"t": "Para", "c": [text("before")]},
+            {"t": "Div", "c": [["id", ["a"], []], [
+                {"t": "BulletList", "c": [
+                    [{"t": "Plain", "c": [text("one")]}],
+                    [{"t": "Plain", "c": [{"t": "Emph", "c": [{"t": "Code", "c": [["", ["b"], []], "code"]}]}, text("two")]}],
+                ]},
+            ]]},
+            {"t": "HorizontalRule"},
+        ]));
+        let shrunk = shrink_document(source, |value| value.to_string().contains("\"Code\""));
+        assert_eq!(shrunk["meta"], json!({}));
+        assert_eq!(shape(&shrunk), "BulletList(Plain(Code))");
+    }
+
+    #[test]
+    fn cases_are_appended_to_what_a_file_holds() {
+        let scratch = super::Scratch::new().unwrap();
+        let path = scratch.0.join("cases.json");
+        for id in ["a", "b"] {
+            super::append_cases(&path, &[json!({"id": id})]).unwrap();
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let rows: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(rows, json!([{"id": "a"}, {"id": "b"}]));
+    }
+
+    #[test]
+    fn a_table_keeps_its_cells() {
+        let cell = json!([["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "a"}]}]]);
+        let row = json!([["", [], []], [cell, cell]]);
+        let table = json!({"t": "Table", "c": [["", [], []], [null, []],
+            [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}], [{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
+            [["", [], []], []], [[["", [], []], 0, [], [row, row]]], [["", [], []], []]]});
+        let shrunk = shrink_document(document(json!([table])), |value| {
+            value.to_string().contains("\"Table\"")
+        });
+        let rows = &shrunk["blocks"][0]["c"][4][0][3];
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+        assert_eq!(rows[0][1].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn text_shrinks_to_the_lines_that_matter() {
+        assert_eq!(
+            shrink_text("a\nb\nneedle\nc\n", |text| text.contains("needle")),
+            "needle\n"
+        );
+    }
+}

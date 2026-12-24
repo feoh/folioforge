@@ -237,6 +237,10 @@ impl Writer {
         let upright = || style_properties(style.unwrap_or(Style::Normal), false);
         match expression {
             Expr::Number(text) => run(&properties(false), text, output),
+            Expr::Identifier(text) if style.is_none() && text.starts_with(['′', '″', '‴', '⁗']) =>
+            {
+                run(&upright(), text, output);
+            }
             Expr::Identifier(text) => run(&properties(true), text, output),
             Expr::Function(text) | Expr::Symbol(_, text) if text == ":=" => {
                 output.push_str(&format!(

@@ -164,6 +164,16 @@ impl PairFilter {
         self.either || !(self.readers.is_empty() && self.writers.is_empty())
     }
 
+    /// Whether a sweep of single formats covers this one. Naming only formats
+    /// of the other direction leaves it out.
+    pub(super) fn selects_writer(&self, writer: &str) -> bool {
+        !self.is_active() || self.writers.contains(writer)
+    }
+
+    pub(super) fn selects_reader(&self, reader: &str) -> bool {
+        !self.is_active() || self.readers.contains(reader)
+    }
+
     pub(super) fn accepts(&self, reader: &str, writer: &str) -> bool {
         if self.either {
             self.readers.contains(reader) || self.writers.contains(writer)
@@ -438,7 +448,7 @@ fn run_pair(
     row
 }
 
-fn judge(
+pub(super) fn judge(
     kind: &str,
     reference: &Output,
     candidate: &Output,

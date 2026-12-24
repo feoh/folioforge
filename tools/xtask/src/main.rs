@@ -21,6 +21,7 @@ mod next;
 mod parity;
 mod parity_results;
 mod sbom;
+mod sweep;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// Reference digests and normalization notes; the cases themselves live in `CASES_DIR`.
@@ -163,7 +164,11 @@ print(json.dumps(result, ensure_ascii=False, separators=(',', ':')))
 "#;
 
 /// Longest any one converter, comparison or inspection process may run.
-const PROCESS_TIMEOUT: Duration = Duration::from_secs(120);
+static PROCESS_SECONDS: AtomicU64 = AtomicU64::new(120);
+
+fn process_timeout() -> Duration {
+    Duration::from_secs(PROCESS_SECONDS.load(Ordering::Relaxed))
+}
 
 #[derive(Debug)]
 struct Case {
@@ -872,7 +877,7 @@ fn run_reference(
                 .map_err(|error| format!("invalid Pandoc data directories: {error}"))?,
         );
     }
-    output_within(&mut command, PROCESS_TIMEOUT).map_err(|error| {
+    output_within(&mut command, process_timeout()).map_err(|error| {
         format!(
             "failed to run pinned reference {}: {error}",
             pandoc.display()
@@ -902,7 +907,7 @@ fn run_candidate(
                 .map_err(|error| format!("invalid Pandoc data directories: {error}"))?,
         );
     }
-    let output = output_within(&mut command, PROCESS_TIMEOUT)
+    let output = output_within(&mut command, process_timeout())
         .map_err(|error| format!("failed to run Folioforge {}: {error}", binary.display()))?;
     Ok(output)
 }
@@ -1081,7 +1086,7 @@ fn normalize_structural(
         .arg(&input)
         .env_clear()
         .env("PATH", env::var_os("PATH").unwrap_or_default());
-    let output = output_within(&mut command, PROCESS_TIMEOUT)
+    let output = output_within(&mut command, process_timeout())
         .map_err(|error| format!("{} comparison requires python3: {error}", kind))?;
     if !output.status.success() {
         return Err(format!(
@@ -2802,13 +2807,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     {
         Some("compat") => run_compat(&args.collect::<Vec<_>>()),
         Some("next") => next::run(&args.collect::<Vec<_>>()),
+        Some("sweep") => sweep::run(&args.collect::<Vec<_>>()),
         Some("gate") => next::gate(&args.collect::<Vec<_>>()),
         Some("benchmark") => benchmark::run(&args.collect::<Vec<_>>()),
         Some("sbom") => run_sbom(&args.collect::<Vec<_>>()),
         Some("package-zip") => run_package_zip(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- next [--task SLUG] [--skip GAP]... [--pdf-engine PATH --pdf-tools-dir DIR]\n       cargo run -p xtask -- gate\n       cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--either]\n       cargo run -p xtask -- compat ledger --pandoc PATH --archive TAR [--folioforge BIN] --results REPORT_OR_DIR...\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- benchmark --pandoc PATH --archive TAR [--smoke] (see benchmarks/README.md)\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\n`next` prints one open gap for a task, with its reproduction and check. `gate` runs the format, lint and test checks that a merge needs. --pandoc and --archive default to the cached pinned copies.\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
+                "Usage: cargo run -p xtask -- next [--task SLUG] [--skip GAP]... [--pdf-engine PATH --pdf-tools-dir DIR]\n       cargo run -p xtask -- gate\n       cargo run -p xtask -- sweep [--writers A,B] [--readers A,B] [--standalone] [--jobs N] [--report PATH]\n       cargo run -p xtask -- sweep --pin REPORT\n       cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--either]\n       cargo run -p xtask -- compat ledger --pandoc PATH --archive TAR [--folioforge BIN] --results REPORT_OR_DIR...\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- benchmark --pandoc PATH --archive TAR [--smoke] (see benchmarks/README.md)\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\n`next` prints one open gap for a task, with its reproduction and check. `sweep` compares both programs on every document fixture and writer and every reader input, and shrinks what differs. `gate` runs the format, lint and test checks that a merge needs. --pandoc and --archive default to the cached pinned copies.\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
             );
             Ok(())
         }

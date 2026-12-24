@@ -1038,7 +1038,7 @@ impl<'a> Engine<'a> {
         let is_known = attr
             .classes
             .iter()
-            .any(|class| crate::highlight::reference_language(class).is_some());
+            .any(|class| crate::highlight::highlighter_language(class).is_some());
         let numbered = has_class(attr, "numberLines") || has_class(attr, "number-lines");
         if !(is_known || numbered || !self.options.syntax_definition.is_empty()) {
             return plain();

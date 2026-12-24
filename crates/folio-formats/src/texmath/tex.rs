@@ -63,6 +63,30 @@ impl Nucleus {
     }
 }
 
+/// The upright text of an operator's name, if it is no more than text.
+fn operator_name(expression: &Expr) -> Option<String> {
+    let all = |content: &[Expr]| content.iter().map(operator_name).collect();
+    match expression {
+        Expr::Number(text)
+        | Expr::Identifier(text)
+        | Expr::Function(text)
+        | Expr::Symbol(_, text)
+        | Expr::Text(Style::Normal, text) => Some(text.clone()),
+        Expr::Space(width) => Some(
+            match width {
+                ..0 => "\u{200a}",
+                0..200 => "\u{2006}",
+                200..240 => "\u{a0}",
+                240..300 => "\u{2005}",
+                _ => return None,
+            }
+            .to_owned(),
+        ),
+        Expr::Group(content) | Expr::Styled(Style::Normal, content) => all(content),
+        _ => None,
+    }
+}
+
 fn accent(name: &str) -> Option<(bool, &'static str)> {
     Some(match name {
         "acute" => (true, "\u{301}"),
@@ -355,7 +379,11 @@ impl Parser {
 
     /// Read one nucleus with its scripts and append it.
     fn item(&mut self, sequence: &mut Vec<Expr>) -> Parsed<()> {
-        let base = if matches!(self.peek(), Some('^' | '_' | '\'')) {
+        let base = if self.peek() == Some('\'') {
+            // Primes after nothing stand for themselves.
+            let mark = self.primes();
+            Some(Nucleus::plain(Expr::Identifier(mark.into())))
+        } else if matches!(self.peek(), Some('^' | '_')) {
             Some(Nucleus::plain(Expr::Identifier(String::new())))
         } else {
             self.nucleus()?
@@ -365,6 +393,15 @@ impl Parser {
             sequence.push(expression);
         }
         Ok(())
+    }
+
+    /// Read one to four primes as one mark.
+    fn primes(&mut self) -> &'static str {
+        let mut primes = 0;
+        while primes < 4 && self.eat('\'') {
+            primes += 1;
+        }
+        ["′", "″", "‴", "⁗"][primes.max(1) - 1]
     }
 
     fn scripts(&mut self, nucleus: Nucleus) -> Parsed<Expr> {
@@ -393,11 +430,7 @@ impl Parser {
                     sub = Some(Box::new(self.argument()?));
                 }
                 Some('\'') if sup.is_none() => {
-                    let mut primes = 0;
-                    while primes < 4 && self.eat('\'') {
-                        primes += 1;
-                    }
-                    let mark = ["′", "″", "‴", "⁗"][primes - 1];
+                    let mark = self.primes();
                     sup = Some(Box::new(Expr::Symbol(Class::Operator, mark.into())));
                 }
                 _ => break,
@@ -726,13 +759,23 @@ impl Parser {
             }
             "operatorname" | "mathop" => {
                 let limits = self.eat('*').then_some(Limits::Movable);
-                let text: String = self
+                let start = self.position;
+                let mut text: String = self
                     .raw_argument()?
                     .into_iter()
                     .filter(|character| !character.is_whitespace())
                     .collect();
-                if text.contains(['\\', '{', '}', '$', '^', '_']) {
-                    return Err("unsupported operator name".into());
+                if text.contains(['\\', '{', '}', '$', '^', '_', '~']) {
+                    self.position = start;
+                    let argument = self.argument()?;
+                    // `\mathop{\sum}` stays the symbol that it was.
+                    if name == "mathop" && matches!(argument, Expr::Symbol(..)) {
+                        return Ok(Some(Nucleus {
+                            expression: argument,
+                            limits,
+                        }));
+                    }
+                    text = operator_name(&argument).ok_or("unsupported operator name")?;
                 }
                 return Ok(Some(Nucleus {
                     expression: Expr::Function(text),

@@ -79,7 +79,7 @@ pub fn tokenize_classes<'a>(
     }
     let Some(class) = classes
         .into_iter()
-        .find(|class| reference_language(class).is_some())
+        .find(|class| highlighter_language(class).is_some())
     else {
         return Ok(None);
     };
@@ -179,6 +179,104 @@ pub const BUILT_IN_STYLES: &[&str] = &[
     "breezedark",
     "haddock",
 ];
+
+/// The language that highlights code of a class: its name, its short name as
+/// `--list-highlight-languages` gives it, or a file name such as `tide.py`.
+pub(crate) fn highlighter_language(class: &str) -> Option<&'static str> {
+    reference_language(class)
+        .or_else(|| short_name_language(class))
+        .or_else(|| file_name_language(class))
+}
+
+/// The language of a short name that is not also a long name or an extension.
+#[rustfmt::skip]
+fn short_name_language(class: &str) -> Option<&'static str> {
+    Some(match class.to_ascii_lowercase().as_str() {
+        "actionscript" => "actionscript 2.0",
+        "apache" => "apache",
+        "common lisp" | "commonlisp" => "common lisp",
+        "debiancontrol" => "debiancontrol",
+        "django html template" | "djangotemplate" => "django html template",
+        "dosbat" | "ms-dos batch" => "ms-dos batch",
+        "elixireex" => "elixir/eex",
+        "elixirheex" => "elixir/heex",
+        "fortran (fixed format)" | "fortranfixed" => "fortran (fixed format)",
+        "fortran (free format)" | "fortranfree" => "fortran (free format)",
+        "gcc" => "gcc",
+        "gdscript" => "gdscript",
+        "gnu assembler" | "gnuassembler" => "gnu assembler",
+        "gnu m4" => "gnu m4",
+        "ini files" => "ini files",
+        "intel x86 (fasm)" => "intel x86 (fasm)",
+        "iso c++" | "isocpp" => "iso c++",
+        "javascript react (jsx)" | "javascriptreact" => "javascript react (jsx)",
+        "literate haskell" | "literatehaskell" => "literate haskell",
+        "literatecurry" => "literatecurry",
+        "log file (simplified)" | "logfile" => "log file (simplified)",
+        "mandoc" | "troff mandoc" => "troff mandoc",
+        "metafont" => "metapost/metafont",
+        "mips" => "mips",
+        "modula2" => "modula-2",
+        "modula3" => "modula-3",
+        "mustache/handlebars (html)" => "mustache/handlebars (html)",
+        "nasm" => "nasm",
+        "nginx configuration" => "nginx configuration",
+        "objective caml" | "ocaml" => "objective caml",
+        "objective caml ocamllex" | "ocamllex" => "objective caml ocamllex",
+        "objective caml ocamlyacc" | "ocamlyacc" => "objective caml ocamlyacc",
+        "objectivec" => "objective-c",
+        "objectivecpp" => "objective-c++",
+        "org mode" | "orgmode" => "org mode",
+        "povray" => "pov-ray",
+        "r markdown" | "rmarkdown" => "r markdown",
+        "r script" => "r script",
+        "rdoc" => "rdoc",
+        "relax ng" | "relaxng" => "relax ng",
+        "relaxngcompact" => "relaxng-compact",
+        "rest" => "restructuredtext",
+        "rich text format" => "rich text format",
+        "spdxcomments" => "spdxcomments",
+        "sqlmysql" => "sqlmysql",
+        "sqlpostgresql" => "sqlpostgresql",
+        "tlaplus" => "tla+",
+        "todo" => "todo",
+        "xorg" => "xorg",
+        "yacc" => "yacc/bison",
+        _ => return None,
+    })
+}
+
+/// The language of a file name's extension, whose case counts. Names of
+/// languages that no file has as its extension do not count.
+#[rustfmt::skip]
+pub(crate) fn file_name_language(class: &str) -> Option<&'static str> {
+    let (_, extension) = class.rsplit_once('.')?;
+    match extension {
+        "C" => return Some("c"),
+        "H" => return Some("c++"),
+        "R" | "q" => return Some("r script"),
+        "S" => return Some("gnu assembler"),
+        "html" => return Some("django html template"),
+        "ats" | "bibtex" | "c#" | "changelog" | "clojure" | "cobol" | "coffeescript" | "coldfusion"
+        | "comments" | "context" | "crystal" | "default" | "dockerfile" | "doxygenlua" | "eiffel"
+        | "elixir" | "elixir/eex" | "elixir/heex" | "erlang" | "fsharp" | "gap" | "gprbuild"
+        | "haskell" | "haxe" | "idris" | "j" | "javadoc" | "javascript" | "julia" | "kotlin"
+        | "latex" | "lex/flex" | "lilypond" | "llvm" | "makefile" | "mathematica" | "matlab"
+        | "maxima" | "meson" | "metapost/metafont" | "modelines" | "modula-2" | "modula-3"
+        | "monobasic" | "noweb" | "objective-c" | "objective-c++" | "opencl" | "pascal" | "perl"
+        | "php" | "postscript" | "pov-ray" | "powershell" | "protobuf" | "purebasic" | "purescript"
+        | "python" | "quarto" | "racket" | "relaxng-compact" | "restructuredtext" | "roff" | "ruby"
+        | "ruby/rails/rhtml" | "rust" | "scilab" | "stata" | "systemverilog" | "tcl/tk"
+        | "terraform" | "texinfo" | "tla+" | "typescript" | "typst" | "verilog" | "yacc/bison" => {
+            return None;
+        }
+        _ => {}
+    }
+    if extension.chars().any(char::is_uppercase) {
+        return None;
+    }
+    reference_language(extension)
+}
 
 /// The language Pandoc 3.14 reports for a code class, or `None` when it has no
 /// highlighter for it. Generated by asking the reference for each name it lists
@@ -497,7 +595,7 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Stri
     }
 
     if let Some(tokens) =
-        reference_language(language).and_then(|name| lexers::tokenize(name, source))
+        highlighter_language(language).and_then(|name| lexers::tokenize(name, source))
     {
         if tokens.len() > MAX_CODE_TOKENS {
             return Err("code block exceeds the syntax-highlighting token limit".into());

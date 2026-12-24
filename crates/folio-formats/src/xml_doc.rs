@@ -417,7 +417,9 @@ pub(crate) fn key_value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
 /// kept as written, and a file extension becomes the name of its language.
 pub(crate) fn code_language(attr: &Attr) -> Option<String> {
     attr.classes.iter().find_map(|class| {
-        crate::highlight::reference_language(class).map(|language| {
+        let language = crate::highlight::reference_language(class)
+            .or_else(|| crate::highlight::file_name_language(class));
+        language.map(|language| {
             if language.eq_ignore_ascii_case(class) {
                 class.clone()
             } else {

@@ -4,7 +4,7 @@ use super::attributes::{attributes, borrow_pairs, key_values, push_classes, push
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
 use crate::highlight::{
-    Token, TokenKind, find_custom_syntax, reference_language, start_line,
+    Token, TokenKind, find_custom_syntax, highlighter_language, start_line,
     tokenize_custom_definitions,
 };
 use crate::registry::SyntaxHighlighting;
@@ -244,7 +244,7 @@ impl Renderer<'_> {
                     });
                 return Some((definition.short_name().to_owned(), tokens?));
             }
-            let Some(language) = reference_language(class) else {
+            let Some(language) = highlighter_language(class) else {
                 continue;
             };
             let tokens = crate::highlight::tokenize(class, source).unwrap_or_else(|message| {
@@ -315,6 +315,8 @@ fn short_language_name(language: &str) -> String {
         "iso c++" => "isocpp".to_owned(),
         "log file (simplified)" => "logfile".to_owned(),
         "metapost/metafont" => "metafont".to_owned(),
+        "objective caml ocamlyacc" => "ocamlyacc".to_owned(),
+        "org mode" => "orgmode".to_owned(),
         "objective caml ocamllex" => "ocamllex".to_owned(),
         "tla+" => "tlaplus".to_owned(),
         "troff mandoc" => "mandoc".to_owned(),

@@ -235,11 +235,17 @@ fn take<'a>(rest: &mut &'a str, length: usize) -> &'a str {
 
 pub(crate) fn escape_text(source: &str) -> String {
     let mut escaped = String::with_capacity(source.len());
-    for character in source.chars() {
+    let mut characters = source.chars().peekable();
+    while let Some(character) = characters.next() {
         match character {
             '&' => escaped.push_str("&amp;"),
             '<' => escaped.push_str("&lt;"),
             '>' => escaped.push_str("&gt;"),
+            // Ask for the arrow as text, not as an emoji.
+            '↔' | '↩' if characters.peek() != Some(&'\u{fe0e}') => {
+                escaped.push(character);
+                escaped.push('\u{fe0e}');
+            }
             _ => escaped.push(character),
         }
     }
