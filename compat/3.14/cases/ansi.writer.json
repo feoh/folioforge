@@ -605,7 +605,7 @@
     "id": "ansi-writer-sweep-3693c50b",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-3693c50b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-3693c50b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Table with default and explicit column widths, no header, and one body row renders extra separators in the list context; no safe shared rule was found after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
