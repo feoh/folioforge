@@ -560,7 +560,7 @@
     "id": "asciidoc-writer-sweep-d9fe2366",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d9fe2366.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d9fe2366.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two attempts, the rendered figure is correct but the template strips one trailing blank line that Pandoc preserves; skipped per bounded-attempt limit",
     "reader": "json",
     "writer": "asciidoc"
   },
