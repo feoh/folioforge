@@ -218,7 +218,7 @@ impl Fb2<'_> {
             };
             info.push(element(
                 "coverpage",
-                vec![self.image("inlineImageType", &[], &target)],
+                vec![self.image("inlineImageType", &[], &target, true)],
             ));
         }
         let language = plain(&self.metadata_inlines("lang"));
@@ -260,7 +260,7 @@ impl Fb2<'_> {
         Ok(match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
                 if let [Inline::Image(_, alternate, target)] = inlines.as_slice() {
-                    return Ok(vec![self.image("imageType", alternate, target)]);
+                    return Ok(vec![self.image("imageType", alternate, target, false)]);
                 }
                 let content = self.inlines(inlines)?;
                 match (block, inlines.as_slice()) {
@@ -447,7 +447,7 @@ impl Fb2<'_> {
                 };
                 Node::Element(Element::new("a", self.inlines(children)?).with("l:href", url))
             }
-            Inline::Image(_, alternate, target) => self.image("inlineImageType", alternate, target),
+            Inline::Image(_, alternate, target) => self.image("inlineImageType", alternate, target, false),
             Inline::Note(blocks) => {
                 let index = self.notes.len();
                 let outer = std::mem::replace(&mut self.in_note, true);
@@ -471,7 +471,13 @@ impl Fb2<'_> {
 
     /// An image element, or the alternate text if the image is unavailable.
     /// Notes keep the element in either case, as in Pandoc's output.
-    fn image(&mut self, kind: &str, alternate: &[Inline], target: &Target) -> Node {
+    fn image(
+        &mut self,
+        kind: &str,
+        alternate: &[Inline],
+        target: &Target,
+        keep_missing: bool,
+    ) -> Node {
         self.image_targets.push(target.url.clone());
         let number = self.image_targets.len();
         if !self.assets.contains_key(&target.url) {
@@ -486,7 +492,10 @@ impl Fb2<'_> {
         } else {
             plain(alternate)
         };
-        if !self.in_note && !matches!(self.assets.get(&target.url), Some(Some(_))) {
+        if !keep_missing
+            && !self.in_note
+            && !matches!(self.assets.get(&target.url), Some(Some(_)))
+        {
             return if kind == "imageType" {
                 element("p", vec![text(alternate)])
             } else {
