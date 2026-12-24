@@ -1,7 +1,7 @@
 //! The part of Typst's standard library that a document converter needs:
 //! operators, modules, constructors and built-in functions.
 use super::elements;
-use super::eval::{Evaluator, Failure, Outcome, deny_path, fail, items, merge};
+use super::eval::{Evaluator, Failure, Outcome, deny_file, fail, items, merge};
 use super::names::{EMOJI, SYMBOLS};
 use super::show::Selector;
 use super::value::{
@@ -1190,8 +1190,8 @@ fn deny_read<T>(source: Option<&Value>) -> Outcome<T> {
         source.map(Value::repr).unwrap_or_default()
     );
     match source {
-        Some(source) => deny_path(source, message),
-        None => fail(message),
+        Some(Value::Str(_)) => deny_file(message),
+        _ => fail(message),
     }
 }
 

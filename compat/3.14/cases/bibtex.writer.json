@@ -6,7 +6,7 @@
     "input": "crates/folio-formats/tests/compat/bib/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/bib/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": ["bibtex-writer", "particle-name", "literal-organization", "unicode-accent", "title-case-protection", "date-range-loss", "crossref-omission", "body-ignored"],
+    "feature_ids": ["bibtex-writer", "particle-name", "literal-organization", "unicode-accent", "title-case-protection", "date-range-year-month", "crossref-omission", "body-loss"],
     "reference_loss_text": ["intentionally", "ignored"],
     "expected_exit": 0,
     "expected_errors": [],

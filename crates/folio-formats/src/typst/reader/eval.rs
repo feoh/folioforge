@@ -42,12 +42,19 @@ pub(super) fn fail<T>(message: impl Into<String>) -> Outcome<T> {
     Err(Failure::from(message.into()))
 }
 
-/// Refuses the file that `source` names. A package name is not a file.
-pub(super) fn deny_path<T>(source: &Value, message: String) -> Outcome<T> {
+pub(super) fn deny_file<T>(message: String) -> Outcome<T> {
     Err(Failure {
         message,
-        file_access_denied: matches!(source, Value::Str(path) if !path.starts_with('@')),
+        file_access_denied: true,
     })
+}
+
+/// Only module sources interpret an initial `@` as a package specifier.
+fn deny_module_source<T>(source: &Value, message: String) -> Outcome<T> {
+    match source {
+        Value::Str(path) if !path.starts_with('@') => deny_file(message),
+        _ => fail(message),
+    }
 }
 
 #[derive(Debug)]
@@ -632,7 +639,7 @@ impl Evaluator {
             }
             Expr::Include(include) => {
                 let source = self.expression(include.source())?;
-                return deny_path(&source, unsupported(include.to_untyped()));
+                return deny_module_source(&source, unsupported(include.to_untyped()));
             }
             Expr::Math(math) => Value::Content(self.math(math)?),
             other => return denied(other.to_untyped()),
@@ -1139,7 +1146,7 @@ impl Evaluator {
     fn import(&mut self, import: ast::ModuleImport<'_>) -> Outcome<()> {
         let module = match self.expression(import.source())? {
             Value::Module(module) => module,
-            source => return deny_path(&source, unsupported(import.to_untyped())),
+            source => return deny_module_source(&source, unsupported(import.to_untyped())),
         };
         if let Some(name) = import.new_name() {
             self.define(name.get(), Value::Module(module));
