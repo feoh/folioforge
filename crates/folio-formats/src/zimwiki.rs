@@ -256,7 +256,11 @@ impl Renderer {
                 } else {
                     target.title.clone()
                 };
-                let separator = if text.is_empty() { "" } else { "|" };
+                let separator = if text.is_empty() && (self.in_table || label.is_empty()) {
+                    ""
+                } else {
+                    "|"
+                };
                 format!(
                     "{{{{{}{}{separator}{text}}}}}",
                     target.url,
