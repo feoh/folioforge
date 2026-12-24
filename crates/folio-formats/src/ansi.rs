@@ -808,7 +808,13 @@ impl Renderer<'_> {
                 &Doc::space(),
             )
         };
-        let caption = self.blocks(&table.caption.long).chomp_blank().nest(2);
+        let rendered_caption: Vec<Doc> = table
+            .caption
+            .long
+            .iter()
+            .map(|block| self.block(block))
+            .collect();
+        let caption = join(rendered_caption, &Doc::text("\n")).chomp_blank().nest(2);
         let mut result = Doc::empty();
         result = result.above(self.rows(&table.head.rows, &widths));
         result = result.above(rule());
