@@ -575,7 +575,7 @@ fn visit(
             diagnostics.push(Diagnostic::new(
                 DiagnosticCode::NestingLimitExceeded,
                 format!(
-                    "content is nested more than {} levels deep at {}",
+                    "nesting limit exceeded: more than {} levels at {}",
                     limits.max_depth,
                     outer_path(path)
                 ),

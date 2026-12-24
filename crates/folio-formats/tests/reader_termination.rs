@@ -97,6 +97,11 @@ fn nested_muse_lists_and_roff_requests_are_an_error() {
 }
 
 #[test]
+fn a_line_of_tex_commands_is_read_without_recursion() {
+    assert!(read("markdown", "\\a ".repeat(100_000)).is_ok());
+}
+
+#[test]
 fn creole_errors_name_a_far_column() {
     let error = read("creole", "{{{".repeat(50_000)).unwrap_err();
     assert!(error.contains("column 150001"), "{}", &error[..80]);

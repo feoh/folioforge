@@ -380,6 +380,9 @@ const SCHEMES: &[&str] = &[
     "z39.50s",
 ];
 
+/// More than any scheme has.
+const LONGEST_SCHEME: usize = 64;
+
 fn known_scheme(scheme: &str) -> bool {
     SCHEMES.contains(&scheme.to_ascii_lowercase().as_str())
 }
@@ -940,10 +943,16 @@ impl Parser<'_, '_> {
                     return None;
                 }
             }
+        } else if self.nameless.contains(&start) {
+            return None;
         } else {
             self.simple_reference_name()?
         };
         if !self.eat('_') {
+            // From wherever the name is entered, it has the same end.
+            if self.c[start].is_alphanumeric() {
+                self.nameless = start..self.pos;
+            }
             self.pos = start;
             return None;
         }
@@ -1003,9 +1012,10 @@ impl Parser<'_, '_> {
     fn auto_uri(&mut self) -> Option<Inline> {
         let start = self.pos;
         let scheme_start = self.pos;
-        while self
-            .peek()
-            .is_some_and(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
+        while self.pos - start < LONGEST_SCHEME
+            && self
+                .peek()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
         {
             self.pos += 1;
         }
@@ -1146,11 +1156,18 @@ impl Parser<'_, '_> {
     fn interpreted_role(&mut self) -> Option<Vec<Inline>> {
         let start = self.pos;
         let save_last = self.last_str_end;
-        if let Some(role) = self.role_name()
-            && let Some(contents) = self.unmarked_interpreted_text()
-        {
-            self.last_str_end = save_last;
-            return Some(self.role(&contents, &role));
+        // From whichever colon the name of a role is entered, it has the same
+        // end.
+        if self.peek() == Some(':') && !self.roleless.contains(&start) {
+            let role = self.role_name();
+            let role_end = self.pos;
+            if let Some(role) = role {
+                if let Some(contents) = self.unmarked_interpreted_text() {
+                    self.last_str_end = save_last;
+                    return Some(self.role(&contents, &role));
+                }
+                self.roleless = start..role_end - 1;
+            }
         }
         self.pos = start;
         if let Some(contents) = self.unmarked_interpreted_text() {
@@ -1232,6 +1249,7 @@ impl Parser<'_, '_> {
             self.pos += separator + 1;
         }
         if self.pos == name_start || !self.eat(':') {
+            self.roleless = start..self.pos;
             self.pos = start;
             return None;
         }

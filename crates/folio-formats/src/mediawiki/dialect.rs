@@ -47,6 +47,9 @@ struct State {
     next_link_number: u32,
     categories: Vec<Inline>,
     used_identifiers: HashSet<String>,
+    /// For the text of a heading, a number from which on to look for one that
+    /// is free.
+    next_numbers: HashMap<String, usize>,
     identifier_log: Vec<String>,
     behavior_switches: Vec<String>,
     nesting_budget: usize,
@@ -128,6 +131,7 @@ pub(super) fn parse(
         next_link_number: 1,
         categories: Vec::new(),
         used_identifiers: HashSet::new(),
+        next_numbers: HashMap::new(),
         identifier_log: Vec::new(),
         behavior_switches: Vec::new(),
         nesting_budget: MAX_NESTING,
@@ -502,6 +506,7 @@ impl<'s> Parser<'s> {
         while self.state.identifier_log.len() > mark.identifiers {
             if let Some(identifier) = self.state.identifier_log.pop() {
                 self.state.used_identifiers.remove(&identifier);
+                self.state.next_numbers.clear();
             }
         }
     }
@@ -958,11 +963,14 @@ impl<'s> Parser<'s> {
             base = "section".to_owned();
         }
         let mut identifier = base.clone();
-        let mut number = 1;
+        // Many headings can have the same text.
+        let numbers = &mut self.state.next_numbers;
+        let mut number = numbers.get(&base).copied().unwrap_or(1);
         while self.state.used_identifiers.contains(&identifier) {
             identifier = format!("{base}-{number}");
             number += 1;
         }
+        numbers.insert(base, number);
         self.state.used_identifiers.insert(identifier.clone());
         self.state.identifier_log.push(identifier.clone());
         if options.gfm {

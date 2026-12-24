@@ -223,10 +223,10 @@ impl Parser {
         let start = self.pos;
         let mailto = self.eat("mailto:");
         if !mailto {
-            let scheme = self.scheme()?;
-            if !AUTOLINK_SCHEMES.contains(&scheme.as_str()) || !self.eat("://") {
-                return None;
-            }
+            let scheme = AUTOLINK_SCHEMES
+                .iter()
+                .find(|scheme| self.starts_with(&format!("{scheme}://")))?;
+            self.pos += scheme.len() + "://".len();
         }
         let rest = self.pos;
         let accept = if mailto {

@@ -93,8 +93,14 @@ impl Parser {
 
     /// Delimited markup whose body is nested inline content; the body may not
     /// begin with whitespace or end with whitespace before the closer.
-    fn styled(&mut self, construct: Construct, at: usize, open: &str, close: &str) -> InlineResult {
-        if !self.starts_with(at, open) {
+    fn styled(
+        &mut self,
+        construct: Construct,
+        at: usize,
+        open: &str,
+        close: &'static str,
+    ) -> InlineResult {
+        if !self.starts_with(at, open) || self.find(at + open.len(), close).is_none() {
             return None;
         }
         self.memoized(construct, at, |parser| {

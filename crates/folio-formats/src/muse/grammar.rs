@@ -12,7 +12,7 @@
 //! are passed as `&dyn Fn` values returning a dynamically shaped [`Rest`].
 use super::builder::{self, Inlines, note_ref};
 use super::identifiers::HeaderIdentifiers;
-use crate::common::closing::LastMarks;
+use crate::common::closing::{LastMarks, MarkPlaces};
 use crate::tiki::identifiers::{IdentifierOptions, haskell_is_space, is_alpha_num, is_letter};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
@@ -32,7 +32,7 @@ pub(super) const MAX_DEPTH: usize = 100_000;
 /// Runs of unclosed markup make the reference grammar quadratic or worse;
 /// the budget turns such input into an error instead of a stall.
 const STEP_BUDGET_BASE: u64 = 5_000_000;
-const STEP_BUDGET_PER_CHAR: u64 = 500;
+const STEP_BUDGET_PER_CHAR: u64 = 150;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Abort {
@@ -80,6 +80,8 @@ struct Source {
     /// Text parsed with `parseFromString` (grid-table cells).
     chunk: bool,
     closings: LastMarks,
+    /// Where code can end.
+    places: MarkPlaces,
 }
 
 impl Source {
@@ -102,6 +104,7 @@ impl Source {
             positions,
             chunk,
             closings: LastMarks::default(),
+            places: MarkPlaces::default(),
         })
     }
 }
@@ -1167,6 +1170,9 @@ impl Parser {
     fn example(&mut self) -> PResult<Vec<Block>> {
         self.attempt(|p| {
             p.string("{{{")?;
+            if !p.closes_later("}}}") {
+                return Err(Fail::Empty);
+            }
             p.skip_spaces();
             let text = p.many_till_chars(|p| p.string("}}}"))?;
             Ok(vec![Block::CodeBlock(Attr::empty(), unindent(&text))])
@@ -2302,6 +2308,14 @@ impl Parser {
             p.at_start()?;
             p.char_('=')?;
             p.not_followed_by(|p| p.satisfy(|ch| is_space_char(ch) || ch == '\n'))?;
+            let text = &p.source.chars;
+            let closes = |at: usize| {
+                text[at] == '=' && at > 0 && !matches!(text[at - 1], ' ' | '\t' | '\n' | '\r' | '=')
+            };
+            let places = &p.source.places;
+            if places.next_where(text.len(), "=", p.pos, closes).is_none() {
+                return Err(Fail::Empty);
+            }
             let (body, last) = p.many_until(
                 |p| {
                     choice!(
@@ -2381,6 +2395,9 @@ impl Parser {
     }
 
     fn link_or_image(&mut self, env: Env) -> PResult<Inlines> {
+        if !self.closes_later("]]") {
+            return Err(Fail::Empty);
+        }
         self.attempt(|p| choice!(p, p.link(env, "URL:"), p.image(env), p.link(env, "")))
     }
 

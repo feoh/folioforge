@@ -683,6 +683,9 @@ impl Parser<'_> {
                 '\\' => {
                     let rest = &text[pos..];
                     if text_group.is_none() && rest.starts_with("\\text{") {
+                        if !text[pos..limit].contains('}') {
+                            return None;
+                        }
                         text_group = Some(braces);
                     }
                     pos += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
@@ -785,8 +788,7 @@ impl Parser<'_> {
 
     /// Length of an inline tag or autolink at `at`.
     fn angle_length(&self, at: usize) -> Option<usize> {
-        let rest = &self.source.text[at..];
-        if let Some((_, length)) = autolink(rest) {
+        if let Some((_, length)) = self.autolink(at) {
             return Some(length);
         }
         self.source
@@ -1411,9 +1413,14 @@ impl Parser<'_> {
 
     // HTML, autolinks, URIs, emoji
 
+    fn autolink(&self, at: usize) -> Option<(Inline, usize)> {
+        self.source.unbroken(at).last_angle?;
+        autolink(&self.source.text[at..])
+    }
+
     fn angle(&mut self, out: &mut Vec<Inline>) -> bool {
         if self.links_allowed
-            && let Some((link, length)) = autolink(self.rest())
+            && let Some((link, length)) = self.autolink(self.source.pos)
         {
             let mut link = link;
             self.source.pos += length;
@@ -1481,9 +1488,9 @@ impl Parser<'_> {
         if !self.links_allowed || self.source.last_word == self.source.pos {
             return false;
         }
-        let rest = self.rest();
-        let line = &rest[..rest.find(scan::is_space).unwrap_or(rest.len())];
-        if line.contains('@')
+        let unbroken = self.source.unbroken(self.source.pos);
+        let line = &self.source.text[unbroken.start..unbroken.end];
+        if unbroken.last_at_sign.is_some()
             && let Some(length) = email_length(line)
         {
             let link = uri_link(
@@ -1495,7 +1502,11 @@ impl Parser<'_> {
             sequence::push(out, link);
             return true;
         }
-        if !line.contains(':') {
+        let has_scheme = |line: &str| {
+            line.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
+                .starts_with(':')
+        };
+        if unbroken.last_colon.is_none() || !has_scheme(line) {
             return false;
         }
         let characters: Vec<char> = line.chars().collect();
@@ -1593,7 +1604,12 @@ impl Parser<'_> {
     /// `\(..\)`, `\[..\]` and their doubled-backslash forms.
     fn backslash_math(&mut self, out: &mut Vec<Inline>) -> bool {
         let rest = self.rest();
-        let slashes = scan::run(rest, '\\');
+        // Three are as good as more.
+        let slashes = rest
+            .bytes()
+            .take(3)
+            .take_while(|byte| *byte == b'\\')
+            .count();
         let enabled = match slashes {
             1 => self.ext.tex_math_single_backslash,
             2 => self.ext.tex_math_double_backslash,

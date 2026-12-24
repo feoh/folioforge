@@ -691,6 +691,7 @@ fn inline_math_end(body: &str) -> Option<usize> {
     while index < bytes.len() {
         match bytes[index] {
             b'\\' => index += 1 + body[index + 1..].chars().next().map_or(0, char::len_utf8),
+            b'{' if depth == 0 && !may_close(&body[index..]) => return None,
             b'{' => {
                 depth += 1;
                 index += 1;
@@ -715,6 +716,12 @@ fn inline_math_end(body: &str) -> Option<usize> {
     None
 }
 
+/// Whether the group that opens here can close. Formulas are tried from each
+/// `$`, so do not look for the end of one inside an open group.
+fn may_close(group: &str) -> bool {
+    group.contains('}')
+}
+
 fn display_math_end(body: &str) -> Option<usize> {
     let bytes = body.as_bytes();
     let mut depth = 0usize;
@@ -722,6 +729,7 @@ fn display_math_end(body: &str) -> Option<usize> {
     while index < bytes.len() {
         match bytes[index] {
             b'\\' => index += 1 + body[index + 1..].chars().next().map_or(0, char::len_utf8),
+            b'{' if depth == 0 && !may_close(&body[index..]) => return None,
             b'{' => {
                 depth += 1;
                 index += 1;

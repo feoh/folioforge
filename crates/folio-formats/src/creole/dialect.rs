@@ -875,13 +875,8 @@ impl<'a> Parser<'a> {
         if !self.starts_with(at, "<<<") {
             return None;
         }
-        let mut position = at + 3;
-        loop {
-            match self.at(position)? {
-                '>' => return self.starts_with(position, ">>>").then_some(position + 3),
-                _ => position += 1,
-            }
-        }
+        let position = self.marks.next(self.text, ">", at + 3)?;
+        self.starts_with(position, ">>>").then_some(position + 3)
     }
 }
 

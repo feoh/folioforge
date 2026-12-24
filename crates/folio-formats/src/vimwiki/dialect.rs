@@ -484,6 +484,7 @@ impl Parser {
         if self.peek() != Some('\n') {
             return None;
         }
+        self.marks.next(&self.chars, "}}}", self.pos)?;
         let contents = self.until_fence("}}}")?;
         let contents = contents.strip_prefix('\n').unwrap_or(&contents).to_owned();
         Some(vec![Block::CodeBlock(make_attr(&attr_text), contents)])
@@ -1024,27 +1025,17 @@ impl Parser {
         if !self.eat('|') {
             return None;
         }
-        let rest = self.look(|parser| {
-            let start = parser.pos;
-            loop {
-                let end = parser.pos;
-                let closed = parser
-                    .attempt(|parser| {
-                        if !parser.eat('|') {
-                            return None;
-                        }
-                        parser.many_space_chars();
-                        parser.eat('\n').then_some(())
-                    })
-                    .is_some();
-                if closed {
-                    return Some(parser.chars[start..end].iter().collect::<String>());
-                }
-                parser.peek()?;
-                parser.pos += 1;
-            }
-        })?;
-        if format!("|{rest}|").contains("||") {
+        // The row reaches to the next bar at the end of a line.
+        let text = &self.chars;
+        let ends_row = |at: usize| {
+            let after = text[at + 1..].iter().find(|ch| !is_space_char(**ch));
+            text[at] == '|' && after == Some(&'\n')
+        };
+        let end = self
+            .marks
+            .next_where(text.len(), "|\n", self.pos, ends_row)?;
+        let empty_cell = self.marks.next(text, "||", self.pos - 1);
+        if empty_cell.is_some_and(|bars| bars < end) {
             return None;
         }
         let mut cells = Vec::new();
@@ -1445,47 +1436,41 @@ impl Parser {
             return None;
         }
         let start = self.pos;
-        loop {
-            let end = self.pos;
-            let closed = self
-                .attempt(|parser| {
-                    if !parser.eat(':') {
-                        return None;
-                    }
-                    parser.peek().filter(|ch| is_haskell_space(*ch)).map(|_| ())
-                })
-                .is_some();
-            if closed {
-                let text: String = self.chars[start..end].iter().collect();
-                if format!(":{text}:").contains("::") {
-                    return None;
-                }
-                let mut inlines = Vec::new();
-                for (index, name) in split_text_by(&text, |ch| ch == ':').into_iter().enumerate() {
-                    if index > 0 {
-                        inlines.push(Inline::Space);
-                    }
-                    inlines.push(Inline::Span(
-                        Attr {
-                            identifier: format!("-{name}"),
-                            classes: Vec::new(),
-                            key_values: Vec::new(),
-                        },
-                        vec![Inline::Str(String::new())],
-                    ));
-                    inlines.push(Inline::Span(
-                        Attr {
-                            identifier: name.clone(),
-                            classes: vec!["tag".to_owned()],
-                            key_values: Vec::new(),
-                        },
-                        vec![Inline::Str(name)],
-                    ));
-                }
-                return Some(inlines);
-            }
-            self.eat_if(|ch| !in_space_chars(ch))?;
+        let text = &self.chars;
+        let ends_tag = |at: usize| {
+            text[at] == ':' && text.get(at + 1).is_some_and(|next| is_haskell_space(*next))
+        };
+        let end = self.marks.next_where(text.len(), ": ", start, ends_tag)?;
+        let space = self.marks.next_of(text, &[" ", "\t", "\n"], start);
+        let empty_name = self.marks.next(text, "::", start - 1);
+        if space.is_some_and(|space| space < end) || empty_name.is_some_and(|at| at < end) {
+            return None;
         }
+        self.pos = end + 1;
+        let text: String = self.chars[start..end].iter().collect();
+        let mut inlines = Vec::new();
+        for (index, name) in split_text_by(&text, |ch| ch == ':').into_iter().enumerate() {
+            if index > 0 {
+                inlines.push(Inline::Space);
+            }
+            inlines.push(Inline::Span(
+                Attr {
+                    identifier: format!("-{name}"),
+                    classes: Vec::new(),
+                    key_values: Vec::new(),
+                },
+                vec![Inline::Str(String::new())],
+            ));
+            inlines.push(Inline::Span(
+                Attr {
+                    identifier: name.clone(),
+                    classes: vec!["tag".to_owned()],
+                    key_values: Vec::new(),
+                },
+                vec![Inline::Str(name)],
+            ));
+        }
+        Some(inlines)
     }
 
     fn superscript(&mut self) -> Option<Vec<Inline>> {

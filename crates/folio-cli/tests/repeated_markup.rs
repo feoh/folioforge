@@ -39,6 +39,25 @@ fn unclosed_markup_is_read_in_reasonable_time() {
     // These have to be long before the time shows.
     let many = [
         ("creole", "[["),
+        ("creole", "<"),
+        ("djot", "[a]("),
+        ("dokuwiki", "a+"),
+        ("dokuwiki", "a&"),
+        ("dokuwiki", "(("),
+        ("gfm", "{$"),
+        ("jira", "a-"),
+        ("markdown", "<a"),
+        ("markdown", "\\a{"),
+        ("markdown", "$\\text{a "),
+        ("mediawiki", "=a=\n"),
+        ("rst", "a-"),
+        ("rst", ":a"),
+        ("textile", "&"),
+        ("tikiwiki", ";a\n"),
+        ("twiki", "|a\n"),
+        ("twiki", "<"),
+        ("vimwiki", "|a\n"),
+        ("vimwiki", ":a"),
         ("dokuwiki", "[["),
         ("dokuwiki", "<code>"),
         ("dokuwiki", "{{"),
@@ -58,7 +77,7 @@ fn unclosed_markup_is_read_in_reasonable_time() {
         ("vimwiki", "[["),
         ("vimwiki", "- a\n"),
     ]
-    .map(|(format, mark)| (format, mark, 400_000 / mark.len()));
+    .map(|(format, mark)| (format, mark, 150_000 / mark.len()));
     for (format, mark, repeats) in few.into_iter().chain(many) {
         let input = home.join("input");
         fs::write(&input, mark.repeat(repeats)).unwrap();

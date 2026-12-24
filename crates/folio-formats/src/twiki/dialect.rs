@@ -16,7 +16,7 @@ use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Maximum nesting of blocks and inlines. Pandoc has no limit; this bound
 /// keeps pathological input from exhausting the native stack and matches the
@@ -94,6 +94,9 @@ pub(super) struct Parser {
     /// For each input, where delimiters last close.
     closings: HashMap<usize, LastMarks>,
     marks: HashMap<usize, MarkPlaces>,
+    /// Bars from which no table row can be read, by (input, position, links
+    /// allowed).
+    unfinished_rows: HashSet<(usize, usize, bool)>,
 }
 
 type ListKey = (usize, usize, String, bool);
@@ -129,6 +132,7 @@ impl Parser {
             address_free: AddressFree::default(),
             closings: HashMap::new(),
             marks: HashMap::new(),
+            unfinished_rows: HashSet::new(),
         }
     }
 
@@ -653,9 +657,45 @@ impl Parser {
                 p.many1_till(Self::table_header_cell, Self::newline)
                     .map(Some)
             })?;
-            let rows = p.many1(|p| p.many1_till(Self::table_body_cell, Self::newline))?;
+            let rows = p.many1(Self::table_row)?;
             Ok(vec![build_table(head, rows)])
         })
+    }
+
+    /// Cells up to a line end. Cells go on over line ends, so what is no row
+    /// from one bar on is remembered not to be one from the bars after it.
+    fn table_row(&mut self) -> Res<Vec<Vec<Block>>> {
+        let mut starts = Vec::new();
+        let mut cells = Vec::new();
+        let result = loop {
+            let at_end = if starts.is_empty() {
+                self.not_followed_by(Self::newline).map(|()| false)
+            } else {
+                self.at_end_of_many(Self::newline)
+            };
+            match at_end {
+                Ok(true) => return Ok(cells),
+                Ok(false) => {}
+                Err(fail) => break fail,
+            }
+            let start = (self.input_id, self.pos, self.allow_links);
+            if self.unfinished_rows.contains(&start) {
+                // As after reading the cells.
+                self.pos += 1;
+                break Fail::Backtrack;
+            }
+            starts.push(start);
+            match self.table_body_cell() {
+                Ok(cell) => cells.push(cell),
+                Err(fail) => break fail,
+            }
+        };
+        if matches!(result, Fail::Backtrack) {
+            // Without a cell the rows before it can still be a table.
+            starts.retain(|(_, start, _)| *start < self.pos);
+            self.unfinished_rows.extend(starts);
+        }
+        Err(result)
     }
 
     fn table_header_cell(&mut self) -> Res<(Alignment, Vec<Block>)> {
@@ -906,6 +946,10 @@ impl Parser {
     /// ordered key/value pairs.
     fn macro_attributes(&mut self) -> Res<(String, Vec<(String, String)>)> {
         self.char_('{')?;
+        let marks = self.marks.entry(self.input_id).or_default();
+        if marks.next(&self.input, "}", self.pos).is_none() {
+            return Err(Fail::Backtrack);
+        }
         self.skip_unicode_spaces();
         let attributes = self.many(|p| {
             let attribute = alt!(p;
@@ -1414,11 +1458,13 @@ fn is_tag_name(name: &str) -> bool {
         && chars.all(|ch| ch.is_alphanumeric() || matches!(ch, ':' | '-' | '_'))
 }
 
-fn tag_name(input: &[char], start: usize) -> (usize, String) {
+/// The name at `start`, or the beginning of one that is longer than `longest`.
+fn tag_name(input: &[char], start: usize, longest: usize) -> (usize, String) {
     let mut end = start;
-    while input
-        .get(end)
-        .is_some_and(|ch| !ch.is_whitespace() && *ch != '/' && *ch != '>')
+    while end - start <= longest
+        && input
+            .get(end)
+            .is_some_and(|ch| !ch.is_whitespace() && *ch != '/' && *ch != '>')
     {
         end += 1;
     }
@@ -1431,7 +1477,7 @@ fn open_tag(input: &[char], at: usize, tag: &str) -> Option<(usize, Vec<(String,
     if input.get(at) != Some(&'<') {
         return None;
     }
-    let (mut pos, name) = tag_name(input, at + 1);
+    let (mut pos, name) = tag_name(input, at + 1, tag.len());
     if !is_tag_name(&name) || !name.eq_ignore_ascii_case(tag) {
         return None;
     }
@@ -1497,7 +1543,7 @@ fn close_tag(input: &[char], at: usize, tag: &str) -> Option<usize> {
     if input.get(at) != Some(&'<') || input.get(at + 1) != Some(&'/') {
         return None;
     }
-    let (pos, name) = tag_name(input, at + 2);
+    let (pos, name) = tag_name(input, at + 2, tag.len());
     if !name.eq_ignore_ascii_case(tag) {
         return None;
     }

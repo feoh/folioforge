@@ -7,6 +7,7 @@
 use super::category::{is_letter, is_letter_or_number, is_mark_or_connector};
 use super::entities;
 use super::html::{self, HtmlTag, TagKind, starts_with};
+use crate::common::entities::reference_end;
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
@@ -733,9 +734,15 @@ impl<'a> Parser<'a> {
         if is_comment && self.is_unclosed("-->") {
             return None;
         }
+        let is_instruction = starts_with(&self.s, self.pos, "<?");
+        if is_instruction && self.is_unclosed("?>") {
+            return None;
+        }
         let tag = html::scan(&self.s, self.pos);
-        if is_comment && tag.is_none() {
+        if tag.is_none() && is_comment {
             self.unclosed.insert("-->", self.pos..usize::MAX);
+        } else if tag.is_none() && is_instruction && !self.s[self.pos..].contains(&'>') {
+            self.unclosed.insert("?>", self.pos..usize::MAX);
         }
         tag
     }
@@ -1488,15 +1495,20 @@ impl<'a> Parser<'a> {
 
     fn class_id_attribute(&mut self) -> Option<(Attribute, String)> {
         self.attempt(|p| {
-            if !p.eat('(') {
+            if p.is_unclosed("(class)") || !p.eat('(') {
                 return None;
             }
+            let start = p.pos;
             let mut text = String::new();
             loop {
                 if p.eat(')') {
                     break;
                 }
-                text.push(p.any_char_prime()?);
+                let Some(ch) = p.any_char_prime() else {
+                    p.unclosed.insert("(class)", start..p.pos);
+                    return None;
+                };
+                text.push(ch);
             }
             Some((set_class_id as Attribute, text))
         })
@@ -1963,12 +1975,17 @@ impl<'a> Parser<'a> {
             let source: String = p.s[start..p.pos].iter().collect();
             let alt = p
                 .attempt(|q| {
-                    if !q.eat('(') {
+                    if q.is_unclosed(")") || !q.eat('(') {
                         return None;
                     }
+                    let start = q.pos;
                     let mut text = String::new();
                     loop {
-                        match q.peek()? {
+                        let Some(c) = q.peek() else {
+                            q.unclosed.insert(")", start..q.pos);
+                            return None;
+                        };
+                        match c {
                             ')' => {
                                 q.pos += 1;
                                 return Some(text);
@@ -2056,12 +2073,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
             let start = p.pos;
-            while p.peek().is_some_and(|c| c != ';' && !is_space(c)) {
-                p.pos += 1;
-            }
-            if p.pos == start || !p.eat(';') {
-                return None;
-            }
+            p.pos = reference_end(&p.s, start)? + 1;
             let name: String = p.s[start..p.pos - 1].iter().collect();
             entities::lookup(&name)
         })

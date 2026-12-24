@@ -9,6 +9,7 @@
 use super::builder::Inlines;
 use super::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
 use crate::common::closing::MarkPlaces;
+use crate::common::entities::reference_end;
 use crate::dokuwiki::entities::named_character_reference;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
@@ -606,6 +607,9 @@ impl Parser {
             let items = parser.many1(|parser| {
                 parser.skip_spaces()?;
                 parser.char(';')?;
+                // A term reaches to the next colon, over any number of lines.
+                let marks = &parser.marks;
+                marks.next(&parser.input, ":", parser.pos).ok_or(())?;
                 parser.skip_spaces()?;
                 let term = parser.inlines1_till(Self::inline, |parser| {
                     parser.char(':')?;
@@ -937,10 +941,9 @@ impl Parser {
     fn character_reference(&mut self) -> PResult<String> {
         self.attempt(|parser| {
             parser.char('&')?;
-            let name: String = parser
-                .many1_till(Self::nonspace_char, |parser| parser.char(';'))?
-                .into_iter()
-                .collect();
+            let end = reference_end(&parser.input, parser.pos).ok_or(())?;
+            let name: String = parser.input[parser.pos..end].iter().collect();
+            parser.pos = end + 1;
             lookup_entity(&name).ok_or(())
         })
     }

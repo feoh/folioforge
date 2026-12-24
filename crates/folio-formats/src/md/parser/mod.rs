@@ -177,10 +177,22 @@ struct Source {
     last_marks: RefCell<HashMap<&'static str, Option<usize>>>,
     /// Where the last search for the end of a paragraph began, and that end.
     paragraph_end: Cell<Option<(usize, usize)>>,
+    /// The text up to the next space, as last looked at.
+    unbroken: Cell<Option<Unbroken>>,
     /// Start and end of the last run of backticks.
     backticks: Cell<(usize, usize)>,
     /// The backticks of the paragraph that was last searched for them.
     code_marks: RefCell<Option<CodeMarks>>,
+}
+
+/// Text without a space, which can consist of any number of words.
+#[derive(Clone, Copy)]
+struct Unbroken {
+    start: usize,
+    end: usize,
+    last_at_sign: Option<usize>,
+    last_colon: Option<usize>,
+    last_angle: Option<usize>,
 }
 
 /// The backticks in a paragraph. Going through the paragraph for each code
@@ -209,6 +221,7 @@ impl Source {
             unclosed_code: HashMap::new(),
             last_marks: RefCell::default(),
             paragraph_end: Cell::new(None),
+            unbroken: Cell::new(None),
             backticks: Cell::new((0, 0)),
             code_marks: RefCell::default(),
         }
@@ -226,6 +239,34 @@ impl Source {
             .map_or(self.text.len(), |length| at + length);
         self.paragraph_end.set(Some((at, end)));
         end
+    }
+
+    /// The end of the text from `at` to the next space, and the marks in it.
+    fn unbroken(&self, at: usize) -> Unbroken {
+        let known = self
+            .unbroken
+            .get()
+            .filter(|known| (known.start..known.end).contains(&at));
+        let found = known.unwrap_or_else(|| {
+            let rest = &self.text[at..];
+            let text = &rest[..rest.find(scan::is_space).unwrap_or(rest.len())];
+            Unbroken {
+                start: at,
+                end: at + text.len(),
+                last_at_sign: text.rfind('@').map(|sign| at + sign),
+                last_colon: text.rfind(':').map(|colon| at + colon),
+                last_angle: text.rfind('>').map(|angle| at + angle),
+            }
+        });
+        self.unbroken.set(Some(found));
+        let follows = |place: &usize| *place >= at;
+        Unbroken {
+            start: at,
+            end: found.end,
+            last_at_sign: found.last_at_sign.filter(follows),
+            last_colon: found.last_colon.filter(follows),
+            last_angle: found.last_angle.filter(follows),
+        }
     }
 
     /// Number of backticks at `at`.

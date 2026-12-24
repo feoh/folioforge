@@ -231,6 +231,10 @@ pub(super) struct Parser<'s, 'c> {
     /// inline markup cannot start there.
     pub(super) last_str_end: Option<usize>,
     pub(super) address_free: crate::common::closing::AddressFree,
+    /// Text that is no reference name, wherever it is entered.
+    pub(super) nameless: std::ops::Range<usize>,
+    /// Text that names no role with content after it.
+    pub(super) roleless: std::ops::Range<usize>,
     /// The mark of the innermost quotation being read.
     pub(super) quotation: Option<char>,
 }
@@ -244,6 +248,8 @@ impl<'s, 'c> Parser<'s, 'c> {
             list_item,
             last_str_end: None,
             address_free: Default::default(),
+            nameless: 0..0,
+            roleless: 0..0,
             quotation: None,
         }
     }

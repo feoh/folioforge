@@ -2,6 +2,7 @@
 //! references, bare URIs and `<address>` e-mail autolinks. They mirror the
 //! generic Pandoc 3.14 parsers the DokuWiki reader delegates to.
 use super::entities::named_character_reference;
+use crate::common::entities::reference_end;
 
 /// URI schemes recognised by Pandoc 3.14's bare-URI parser (matched
 /// case-insensitively). Recovered by probing the pinned reference; see
@@ -289,16 +290,7 @@ pub(super) fn character_reference(chars: &[char], at: usize) -> Option<(String, 
     if chars.get(at) != Some(&'&') {
         return None;
     }
-    let mut end = at + 1;
-    while end < chars.len() && chars[end] != ';' {
-        if matches!(chars[end], ' ' | '\t' | '\n' | '\r') {
-            return None;
-        }
-        end += 1;
-    }
-    if end >= chars.len() || end == at + 1 {
-        return None;
-    }
+    let end = reference_end(chars, at + 1)?;
     let name: String = chars[at + 1..end].iter().collect();
     decode_reference(&name).map(|text| (text, end + 1))
 }
@@ -377,8 +369,11 @@ fn is_uri_word_char(ch: char) -> bool {
 
 /// A bare URI with a known scheme. Returns `(source text, escaped URL, end)`.
 pub(crate) fn uri(chars: &[char], at: usize) -> Option<(String, String, usize)> {
+    /// More than any scheme has.
+    const LONGEST_SCHEME: usize = 64;
     let mut end = at;
     while end < chars.len()
+        && end - at < LONGEST_SCHEME
         && (chars[end].is_ascii_alphanumeric() || matches!(chars[end], '+' | '-' | '.'))
     {
         end += 1;
