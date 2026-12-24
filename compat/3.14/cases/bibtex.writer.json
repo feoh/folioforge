@@ -111,7 +111,6 @@
     "id": "bibtex-writer-sweep-340b32a1",
     "input": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-340b32a1.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-340b32a1.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "bibtex"
   }

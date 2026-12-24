@@ -109,12 +109,17 @@ fn write_bibliography(
         name: "smart".to_owned(),
         enabled: false,
     });
+    let language = document.metadata.get("lang").and_then(|value| match value {
+        folio_core::model::MetaValue::Inlines(inlines) => Some(stringify(inlines)),
+        _ => None,
+    });
     let mut output = String::new();
     for item in items(document) {
         let entry = Entry {
             item: &item,
             profile,
             options: &latex_options,
+            language: language.as_deref(),
         };
         let fields = entry.fields()?;
         output.push_str(&format!("@{}{{{},\n", entry.entry_type(), item.id));
@@ -144,6 +149,7 @@ struct Entry<'a> {
     item: &'a Item,
     profile: Profile,
     options: &'a FormatOptions,
+    language: Option<&'a str>,
 }
 
 impl Entry<'_> {
@@ -282,10 +288,13 @@ impl Entry<'_> {
     }
 
     fn is_english(&self) -> bool {
-        self.text("language").is_none_or(|language| {
-            let primary = language.split(['-', '_']).next().unwrap_or_default();
-            primary.is_empty() || primary.eq_ignore_ascii_case("en")
-        })
+        let item_language = self.text("language");
+        self.language
+            .or(item_language.as_deref())
+            .is_none_or(|language| {
+                let primary = language.split(['-', '_']).next().unwrap_or_default();
+                primary.is_empty() || primary.eq_ignore_ascii_case("en")
+            })
     }
 
     fn inlines(&self, variable: &str) -> Option<Vec<Inline>> {
