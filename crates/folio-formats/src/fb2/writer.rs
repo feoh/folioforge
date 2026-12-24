@@ -380,6 +380,10 @@ impl Fb2<'_> {
             .iter()
             .map(|row| ("th", row))
             .chain(grid.rows.iter().map(|row| ("td", row)))
+            .filter(|(_, row)| {
+                !row.is_empty()
+                    && !(table.columns.is_empty() && row.iter().all(|cell| cell.is_empty()))
+            })
         {
             let mut cells = Vec::new();
             for (cell, column) in row.iter().zip(&table.columns) {
