@@ -47,6 +47,24 @@ const DIALECTS: [&[&str]; 2] = [
 /// does not read them again.
 const PINNED: &str = "crates/folio-formats/tests/compat/sweep";
 
+/// Shapes that differ on purpose, each with its reason.
+const DELIBERATE: &str = include_str!("../../../compat/3.14/sweep-deliberate.json");
+
+/// Why a difference is not a gap: a recorded decision, or `None`.
+fn deliberate(writer: &str, signature: &str) -> Result<Option<String>, String> {
+    let rows: Vec<Value> = serde_json::from_str(DELIBERATE)
+        .map_err(|error| format!("invalid sweep-deliberate.json: {error}"))?;
+    Ok(rows
+        .iter()
+        .find(|row| {
+            row["writer"] == writer
+                && row["contains"]
+                    .as_str()
+                    .is_some_and(|part| !part.is_empty() && signature.contains(part))
+        })
+        .and_then(|row| row["reason"].as_str().map(str::to_owned)))
+}
+
 /// The format whose adapter this one shares. A shape that differs in both is
 /// pinned for that format only.
 fn main_name(name: &str) -> &str {
@@ -79,6 +97,8 @@ struct Runner<'a> {
     home: &'a Path,
     scratch: &'a Scratch,
     standalone: bool,
+    /// Extra argument for both programs.
+    extra: Option<&'static str>,
     next: AtomicU64,
     unanswered: AtomicU64,
     both_failed: AtomicU64,
@@ -91,6 +111,7 @@ impl Runner<'_> {
         if self.standalone {
             args.push("--standalone".into());
         }
+        args.extend(self.extra.map(str::to_owned));
         let mut exceptions = Vec::new();
         if let Some(setup) = matrix_fixtures::package_setup(writer) {
             let path = Path::new(ROOT).join("../../").join(setup.path);
@@ -579,6 +600,7 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let mut files = BTreeMap::<String, Vec<Value>>::new();
     let mut skipped = 0;
+    let mut decided = 0;
     for group in groups {
         let (reader, writer) = (field(group, "reader"), field(group, "writer"));
         let signature = field(group, "shape");
@@ -591,6 +613,10 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             || held.contains(&shared)
             || (shared != own && in_report.contains(&shared))
         {
+            continue;
+        }
+        if deliberate(&writer, &signature)?.is_some() {
+            decided += 1;
             continue;
         }
         let members = group["members"].as_array().ok_or("a group has members")?;
@@ -626,6 +652,20 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             input = source;
             if runner.difference(&reader, &writer, &input).is_none() {
                 skipped += 1;
+                continue;
+            }
+        }
+        // Where a token of highlighted code ends is the highlighter's own
+        // choice. The rest of the output must still match.
+        if signature.contains("Code") {
+            runner.extra = Some("--syntax-highlighting=none");
+            let differs = runner.difference(&reader, &writer, &input).is_some();
+            runner.extra = None;
+            if !differs {
+                if input.starts_with(&directory) {
+                    let _ = fs::remove_file(&input);
+                }
+                decided += 1;
                 continue;
             }
         }
@@ -707,7 +747,7 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
         total += rows.len();
         append_cases(&root.join(super::CASES_DIR).join(file), rows)?;
     }
-    println!("PINNED {total}; {skipped} no longer differ");
+    println!("PINNED {total}; {skipped} no longer differ; {decided} differ by design");
     Ok(())
 }
 
@@ -777,6 +817,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         home: &home,
         scratch: &scratch,
         standalone,
+        extra: None,
         next: AtomicU64::new(0),
         unanswered: AtomicU64::new(0),
         both_failed: AtomicU64::new(0),

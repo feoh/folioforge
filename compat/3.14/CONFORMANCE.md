@@ -5,6 +5,8 @@
 ```sh
 cargo run -q --locked --offline -p xtask -- next              # open gaps per task
 cargo run -q --locked --offline -p xtask -- next --task SLUG  # one gap: reproduction and check
+cargo run -q --locked --offline -p xtask -- sweep --writers A,B --report R.json  # differences no case holds
+cargo run -q --locked --offline -p xtask -- sweep --pin R.json                   # make them cases
 cargo run -q --locked --offline -p xtask -- gate              # format, lint and tests before a merge
 ```
 
@@ -17,6 +19,26 @@ A difference that is not fixed yet is a case with `"known_gap": "why"`. It does 
 but the ledger counts it as `candidate_gap` until it is fixed. A case that starts to match fails
 with a request to remove the field, so a closed gap cannot stay on the list. A failure of Pandoc
 itself is never a known gap.
+
+`next` knows only recorded gaps. `sweep` looks for others: it compares both programs on every
+document fixture and every writer, and on the input of every reader case. It shrinks each differing
+document to the nodes that show the difference and groups equal shapes. Without filters it takes
+about half an hour; one writer takes a few minutes. `--standalone` adds that option. `--pin` writes one case per
+shape to `cases/`, most frequent first, with its input in `crates/folio-formats/tests/compat/sweep`.
+Formats that share an adapter get one case, for the main name. Sweep a task's formats before closing it.
+
+What a sweep does not count as a gap:
+
+- shapes in `sweep-deliberate.json`, each with its reason;
+- highlighted code that matches with `--syntax-highlighting=none`, because token boundaries are the
+  highlighter's own choice;
+- documents with an infinite column width, which JSON writes as null. Pandoc reads null as NaN and
+  hangs or fails in many writers; Folioforge refuses such a document with exit status 64;
+- conversions on which Pandoc gives no answer within 10 seconds.
+
+The pinned text of a new case says only how many fixtures differ. Replace it with the cause once you
+know it. A shrunk document can show another difference than its fixture did, so when you fix a case,
+sweep that writer again.
 
 ## Running a route
 

@@ -15,8 +15,8 @@ Limits that stop a loop:
 - **Two failed attempts at one gap:** write what you learned in its `known_gap` text, commit that, and rerun `next` with `--skip GAP`.
 - **A failed `edit`:** read the lines again before the next try. Never send the same `oldText` twice.
 - **A command that failed:** change something before you run it again.
-- **A new difference you will not fix now:** add a case with `known_gap`. A note in a `.md` file or a task comment does not count as recorded.
-- **`next` says there is no open gap:** compare the rest of the task's Done text with the release line, and close the task. Do not invent more work for it.
+- **A new difference you will not fix now:** add a case with `known_gap`. If following Pandoc would make a broken file (invalid XML, a dangling reference), add its shape and reason to `compat/3.14/sweep-deliberate.json` instead. A note in a `.md` file or a task comment does not count as recorded.
+- **`next` says there is no open gap:** that covers recorded gaps only. Run `xtask sweep --writers A,B --readers A,B --report target/sweep.json` for the task's formats and `xtask sweep --pin target/sweep.json`; if it pins something, go on with `next`. When it pins nothing, compare the rest of the task's Done text with the release line, and close the task. Do not invent more work for it.
 - **Shared files** (`compat/3.14/manifest.json`, `crates/folio-cli/src/main.rs`, `registry.rs`): only one worker at a time.
 - **Worktrees:** use the default `target/`, not a new `CARGO_TARGET_DIR`. When your branch is merged, remove the worktree and delete the branch.
 

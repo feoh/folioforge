@@ -1,0 +1,17 @@
+[
+  {
+    "writer": "docx",
+    "contains": "Note(Para(Note(",
+    "reason": "Pandoc leaves a dangling reference for a note inside a note; see docx-writer-parity.md"
+  },
+  {
+    "writer": "docx",
+    "contains": "Superscript(Subscript(",
+    "reason": "Pandoc repeats w:vertAlign, which the schema does not allow; see docx-writer-parity.md"
+  },
+  {
+    "writer": "docx",
+    "contains": "Subscript(Superscript(",
+    "reason": "Pandoc repeats w:vertAlign, which the schema does not allow; see docx-writer-parity.md"
+  }
+]
