@@ -22,10 +22,8 @@ Feed the input on standard input to both tools.
 | `\newcommand{\VERB}{\Verb[\}]}\begin{document} \VERB{}\end{document}`, `-f latex` | fails with a parse error | reads the document (deliberate) |
 | a grid table whose rows are longer than its border, `-f markdown` | reads a table with misplaced text | reads a paragraph |
 | a LaTeX environment indented in a list item, `-f org` | keeps one space of the indentation | removes it all |
-| a simple table with a blank line in a row, `-f rst` | a table | paragraphs |
 | `![Cap^[in cap]](p.png)`, `-t bbcode_fluxbb` | numbers the caption's note first | numbers the image's note first |
 | `[#a b](#a%20b)`, `-t typst` | `label("a b")` | `label("a%20b")` |
-| `<div markdown="1">a</div>`, `-f html -t mediawiki` | `markdown="1"` | `data-markdown="1"` |
 | `[[cite:c]] cite:d`, `-f org -t man` and `-t vimdoc` | plain text; `cite:c` twice | a link request; `cite:c` once |
 | ``` `` c`d `` ``` alone in a paragraph, `-t texinfo` | an `@example` | `@code` |
 | `Term` and raw HTML in a definition term, `-t plain` | keeps the space at the end | removes it |
