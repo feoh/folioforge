@@ -1,6 +1,7 @@
 //! Lexical scanners shared by the CommonMark block and inline parsers.
 use super::attributes::parse_attributes;
 use super::entities::NAMED_ENTITIES;
+use crate::tiki::identifiers::{haskell_is_space, is_alpha_num, is_mark};
 use folio_core::model::Attr;
 
 const MAX_LABEL_LENGTH: usize = 999;
@@ -37,14 +38,14 @@ pub(super) fn is_ascii_punctuation(ch: char) -> bool {
     ch.is_ascii_punctuation()
 }
 
-/// Unicode punctuation or symbol, approximated without general-category tables.
+/// The punctuation class used for emphasis flanking includes any character
+/// outside the letter, number, mark and whitespace classes.
 pub(super) fn is_punctuation(ch: char) -> bool {
-    ch.is_ascii_punctuation()
-        || (!ch.is_ascii() && !ch.is_alphanumeric() && !ch.is_whitespace() && !ch.is_control())
+    !is_alpha_num(ch) && !is_mark(ch) && !is_unicode_whitespace(ch)
 }
 
 pub(super) fn is_unicode_whitespace(ch: char) -> bool {
-    ch.is_whitespace()
+    haskell_is_space(ch)
 }
 
 /// Decode one entity or numeric character reference starting at `&`.

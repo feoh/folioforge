@@ -205,8 +205,7 @@ fn meta_value(value: yaml::Value, extensions: &Extensions) -> Result<MetaValue, 
     })
 }
 
-/// Pandoc's input filters: drop carriage returns, expand tabs to 4-column stops
-/// unless preservation is requested, and end every line with a newline.
+/// Apply the line and tab filters before composing the full CommonMark source.
 fn normalize_source(source: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String, String> {
     const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
     let mut normalized = String::with_capacity(
@@ -250,7 +249,16 @@ fn normalize_source(source: &str, preserve_tabs: bool, tab_stop: usize) -> Resul
         }
         normalized.push('\n');
     }
-    Ok(normalized)
+    let nfc = icu_normalizer::ComposingNormalizerBorrowed::new_nfc();
+    match nfc.normalize(&normalized) {
+        std::borrow::Cow::Borrowed(_) => Ok(normalized),
+        std::borrow::Cow::Owned(composed) if composed.len() <= MAX_NORMALIZED_SOURCE_BYTES => {
+            Ok(composed)
+        }
+        std::borrow::Cow::Owned(_) => {
+            Err("normalized commonmark input exceeds the 128 MiB source limit".into())
+        }
+    }
 }
 
 const TAB_STOP: usize = 4;

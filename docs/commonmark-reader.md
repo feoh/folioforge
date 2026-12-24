@@ -2,7 +2,7 @@
 
 `commonmark`, `commonmark_x` and `gfm` input is read by a native CommonMark parser in `crates/folio-formats/src/common/` (`blocks.rs`, `inlines.rs`, `scan.rs`, `attributes.rs`, `yaml.rs`, `reader.rs`, plus the generated `entities.rs` and `emoji.rs` tables). It follows the CommonMark 0.31 two-phase algorithm: block structure first (containers, leaves, lazy continuation, list tightness, link reference definitions), then inline parsing with the delimiter-run and bracket algorithms. It does not reuse the Pandoc-Markdown reader in `markdown.rs`, whose block rules differ from CommonMark. No Pandoc process, shell or network access is involved.
 
-Each profile starts from the extension defaults recorded for its name in `compat/3.14/manifest.json`; ordered `+ext`/`-ext` overrides are then applied. Every extension Pandoc lists for these readers is accepted for disabling. Enabling an extension that is not implemented (see below) is an error rather than a silent no-op.
+Each profile starts from the extension defaults recorded for its name in `compat/3.14/manifest.json`; ordered `+ext`/`-ext` overrides are then applied. Every extension Pandoc lists for these readers is accepted for disabling. Enabling an extension that is not implemented (see below) is an error rather than a silent no-op. Input is normalized to NFC after the carriage-return and tab filters, before CommonMark resolves entities.
 
 ## Behavior matched against Pandoc 3.14
 
@@ -22,7 +22,6 @@ Each profile starts from the extension defaults recorded for its name in `compat
 - `east_asian_line_breaks` is off by default. When enabled, it removes soft breaks between East Asian wide characters after parsing, so generated heading identifiers are derived before the rewrite; hard line breaks remain intact.
 - Attribute syntax is matched to Pandoc's observed rules (`#id` allows `:` and `.`; `.class` does not; keys start with a letter or `_`; values are bare or double-quoted with entities decoded). Fenced-div openers and attribute lines whose `{…}` spans several lines are not recognized. An attribute line followed by an indented code block is a parse error in Pandoc; Folioforge wraps the code block instead.
 - Block nesting deeper than 512 and inline wrapper nesting deeper than 512 are rejected with a `nesting limit` error; Pandoc accepts such input. This bounds stack use.
-- Unicode punctuation for emphasis flanking is approximated (non-alphanumeric, non-space, non-control) instead of using general-category tables.
 - YAML anchors, aliases and tags are rejected rather than resolved.
 
 ## Evidence
