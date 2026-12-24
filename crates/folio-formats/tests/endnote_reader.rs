@@ -59,9 +59,12 @@ fn rejects_empty_minimal_and_truncated_inputs() {
 }
 
 #[test]
-fn rejects_closing_tags_with_a_different_prefix() {
-    let source = b"<a:item xmlns:a=\"urn:test\" xmlns:b=\"urn:test\"></b:item>";
-    assert!(endnote::read(source).is_err());
+fn closing_tags_must_have_the_namespace_of_their_opening_tag() {
+    // Pandoc 3.14 accepts another prefix of the same namespace.
+    let same = b"<a:item xmlns:a=\"urn:test\" xmlns:b=\"urn:test\"></b:item>";
+    assert!(endnote::read(same).is_ok());
+    let other = b"<a:item xmlns:a=\"urn:test\" xmlns:b=\"urn:other\"></b:item>";
+    assert!(endnote::read(other).is_err());
 }
 
 #[test]
