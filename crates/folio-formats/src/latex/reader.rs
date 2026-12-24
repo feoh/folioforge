@@ -40,6 +40,28 @@ pub(crate) fn is_symbol(name: &str) -> bool {
     names::symbol(name).is_some()
 }
 
+pub(crate) fn is_quantity(name: &str) -> bool {
+    units::is_quantity(name)
+}
+
+pub(crate) fn math_environment(name: &str, contents: &str) -> Option<folio_core::model::Inline> {
+    let source = format!("\\begin{{{name}}}{contents}\\end{{{name}}}");
+    let mut parser = Parser::new(source, Extensions::default(), Box::new(|_, _| None));
+    parser.math_environment().ok().flatten()
+}
+
+pub(crate) fn quantity_inlines(
+    name: &str,
+    arguments: &str,
+) -> Option<Vec<folio_core::model::Inline>> {
+    if !units::is_quantity(name) {
+        return None;
+    }
+    let source = format!("\\{name}{arguments}");
+    let mut parser = Parser::new(source, Extensions::default(), Box::new(|_, _| None));
+    parser.quantity(name).ok().flatten()
+}
+
 pub struct LatexReader;
 
 impl Reader for LatexReader {
