@@ -3,7 +3,8 @@
 //! For every format the row lists and every extension `manifest.json` gives that
 //! format, there is one case with the bare format name (the extension's default)
 //! and one with the extension flipped (its override). Both are compared with the
-//! pinned reference when they run, so no expected output is checked in.
+//! pinned reference when they run. The override also contrasts both oracle
+//! states with the same input path to distinguish behavior from invocation.
 
 use super::matrix_fixtures::{comparison_for, package_setup};
 use serde_json::{Value, json};
@@ -19,6 +20,63 @@ pub(super) const FEATURE: &str = "extension-overrides";
 pub(super) const REFUSED_FEATURE: &str = "extension-refused";
 /// The exit status of a command line that names an extension Folioforge lacks.
 const REFUSED_EXIT: i64 = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Evidence {
+    InvocationOnly,
+    NoEffectObserved,
+    EffectVerified,
+    Refused,
+}
+
+impl Evidence {
+    pub(super) const ALL: [Self; 4] = [
+        Self::InvocationOnly,
+        Self::NoEffectObserved,
+        Self::EffectVerified,
+        Self::Refused,
+    ];
+
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::InvocationOnly => "invocation_only",
+            Self::NoEffectObserved => "no_effect_observed",
+            Self::EffectVerified => "effect_verified",
+            Self::Refused => "refused",
+        }
+    }
+}
+
+/// The `# Head` in each sourcepos passage has a pinned range. CommonMark
+/// prefixes its range with the runner's input path; Djot nests it in a section.
+pub(super) fn check_sourcepos(
+    reader: &str,
+    reference: &[u8],
+    candidate_stderr: &[u8],
+) -> Result<(), String> {
+    let (adapter, pointer, range) = if super::base_format(reader) == "djot" {
+        ("djot", "/blocks/0/c/1/0/c/1/2/0", "1:1-2:0")
+    } else {
+        ("CommonMark", "/blocks/0/c/1/2/0", "@1:1-2:1")
+    };
+    let diagnostic = format!("extension \"sourcepos\" is not implemented by the {adapter} reader");
+    if !String::from_utf8_lossy(candidate_stderr).contains(&diagnostic) {
+        return Err(format!("Folioforge did not report {diagnostic:?}"));
+    }
+    let document: Value = serde_json::from_slice(reference)
+        .map_err(|error| format!("Pandoc emitted invalid sourcepos JSON: {error}"))?;
+    let attribute = document.pointer(pointer).unwrap_or(&Value::Null);
+    if attribute[0] != "data-pos"
+        || !attribute[1]
+            .as_str()
+            .is_some_and(|position| position.ends_with(range))
+    {
+        return Err(format!(
+            "Pandoc JSON is missing the expected data-pos range {range} at {pointer}"
+        ));
+    }
+    Ok(())
+}
 
 fn strings(row: &Value, key: &str) -> Result<Vec<String>, String> {
     row[key]
@@ -149,6 +207,9 @@ fn expand_row(root: &Path, manifest: &Value, row: &Value) -> Result<Vec<Value>, 
                     "expected_errors": [],
                     "expected_warnings": [],
                 });
+                if state == "override" {
+                    case["extension_baseline"] = json!(format);
+                }
                 if refused {
                     case["candidate_exit"] = json!(REFUSED_EXIT);
                 }

@@ -64,16 +64,20 @@ impl Extracted {
 
     /// Write a file beside `path`, whose place it takes later.
     fn stage(&mut self, path: PathBuf, bytes: &[u8]) -> io::Result<()> {
-        // Opening a pipe would wait for whoever reads it.
-        if fs::metadata(&path).is_ok_and(|metadata| !metadata.is_file()) {
-            return Err(io::Error::other(format!(
-                "{} is not a regular file",
-                path.display()
-            )));
-        }
-        // A file that may not be written may not be replaced either.
-        let permissions = match OpenOptions::new().write(true).open(&path) {
-            Ok(file) => Some(file.metadata()?.permissions()),
+        let not_regular = || io::Error::other(format!("{} is not a regular file", path.display()));
+        // Reject an existing pipe before the write-open. std has no portable
+        // nonblocking/no-follow open: this check assumes a stable directory.
+        let permissions = match fs::symlink_metadata(&path) {
+            Ok(metadata) if !metadata.is_file() => return Err(not_regular()),
+            Ok(_) => {
+                // A file that may not be written may not be replaced either.
+                let file = OpenOptions::new().write(true).open(&path)?;
+                let metadata = file.metadata()?;
+                if !metadata.is_file() {
+                    return Err(not_regular());
+                }
+                Some(metadata.permissions())
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };

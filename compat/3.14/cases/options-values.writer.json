@@ -134,6 +134,7 @@
    "--standalone",
    "--defaults=defaults-long-names.yaml"
   ],
+  "expect_empty_stderr": true,
   "compare_as": "text",
   "feature_ids": [
    "option-values",
@@ -161,6 +162,36 @@
   "expected_exit": 0,
   "expected_errors": [],
   "expected_warnings": []
+ },
+ {
+  "id": "options-values-cli-division-after-defaults",
+  "reader": "json",
+  "writer": "latex",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": ["--defaults=defaults-long-division.yaml", "--top-level-division=section"],
+  "compare_as": "text",
+  "feature_ids": ["option-values", "defaults-file", "top-level-division"],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": [],
+  "expect_empty_stderr": true,
+  "expected_output_contains": ["\\subsection{Starts at two}"]
+ },
+ {
+  "id": "options-values-defaults-division-after-cli",
+  "reader": "json",
+  "writer": "latex",
+  "input": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "json_document": "crates/folio-formats/tests/compat/options/skipped-levels.json",
+  "writer_options": ["--top-level-division=section", "--defaults=defaults-long-division.yaml"],
+  "compare_as": "text",
+  "feature_ids": ["option-values", "defaults-file", "top-level-division"],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": [],
+  "expect_empty_stderr": true,
+  "expected_output_contains": ["\\section{Starts at two}"]
  },
  {
   "id": "options-citations-latex-natbib",
@@ -269,6 +300,34 @@
   ],
   "expected_exit": 0,
   "expected_errors": [],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-abbreviations-malformed-html",
+  "reader": "json",
+  "writer": "html",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": ["--citeproc", "--csl=harbour-short.csl", "--citation-abbreviations=harbour-abbreviations-malformed.json"],
+  "compare_as": "text",
+  "feature_ids": ["citation-abbreviations"],
+  "expected_exit": 24,
+  "candidate_exit": 1,
+  "expected_errors": ["abbreviations file harbour-abbreviations-malformed.json"],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-citations-abbreviations-malformed-native",
+  "reader": "json",
+  "writer": "native",
+  "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+  "writer_options": ["--citeproc", "--csl=harbour-short.csl", "--citation-abbreviations=harbour-abbreviations-malformed.json"],
+  "compare_as": "text",
+  "feature_ids": ["citation-abbreviations"],
+  "expected_exit": 24,
+  "candidate_exit": 1,
+  "expected_errors": ["abbreviations file harbour-abbreviations-malformed.json"],
   "expected_warnings": []
  }
 ]

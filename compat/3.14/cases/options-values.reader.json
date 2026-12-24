@@ -1,0 +1,47 @@
+[
+  {
+    "id": "options-values-cli-track-changes-after-defaults",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/revision-policy.docx",
+    "json_document": "tests/compat/docx/reader/revision-reject.expected.json",
+    "reader_options": ["--defaults=defaults-accept-changes.yaml", "--track-changes=reject"],
+    "compare_as": "json",
+    "feature_ids": ["option-values", "defaults-file", "docx-track-changes-reject"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true,
+    "expected_output_contains": ["\"deleted\""]
+  },
+  {
+    "id": "options-values-defaults-track-changes-after-cli",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/revision-policy.docx",
+    "json_document": "tests/compat/docx/reader/revision-accept.expected.json",
+    "reader_options": ["--track-changes=reject", "--defaults=defaults-accept-changes.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["option-values", "defaults-file", "docx-track-changes-accept"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true,
+    "expected_output_contains": ["\"inserted\""]
+  },
+  {
+    "id": "options-values-empty-extract-media-keeps-image-url",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/extract-media-reset.md",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": ["--extract-media=assets", "--extract-media="],
+    "compare_as": "text",
+    "feature_ids": ["option-values", "extract-media"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true,
+    "expected_output_contains": ["src=\"gate.png\""]
+  }
+]

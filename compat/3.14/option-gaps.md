@@ -27,6 +27,7 @@ Differences from the pinned Pandoc 3.14 that probes of every option on every tex
 | Markdown readers, `-p` | `printf -- '-\titem\n' \| P -p -t native` | Folioforge does not see a list |
 | Markdown readers, `--tab-stop=2` | `printf 'T\n\n:   d\n' \| P --tab-stop=2` | Pandoc reads a paragraph, Folioforge a code block |
 | Extracted media, chunkedhtml | `P --extract-media=DIR -t chunkedhtml` | Pandoc also puts the files in the archive |
+| Malformed citation abbreviations, HTML and native | `P harbour-citations.json -t html --citeproc --csl=harbour-short.csl --citation-abbreviations=harbour-abbreviations-malformed.json` (also `-t native`) | Pandoc exits 24; Folioforge exits 1 |
 | Local paths with `?` or `#` | `echo '![q](gate.png?x=1)' \| P -t rtf`; also docx, odt, fodt, fb2, icml, pptx, ipynb and epub | Only `--embed-resources` drops these parts in Pandoc; Folioforge always does and finds the file |
 | Missing images | `echo '![q](none.png)' \| P -t ipynb`, also chunkedhtml and pptx | Pandoc exits 99, Folioforge 1 |
 | Data URIs as images | `echo '![d](data:image/png;base64,iVBORw0KGgo=)' \| P -t latex`, also typst and icml | Pandoc leaves the image out in latex and writes its bytes in the others |
@@ -40,6 +41,10 @@ Differences from the pinned Pandoc 3.14 that probes of every option on every tex
 | Messages | `P guide.json -t ansi` with display math; other writers too | Folioforge does not warn that TeX math could not be converted |
 
 `--lang` is not an option of Pandoc 3.14; it is Folioforge's own.
+
+## Extraction destination safety
+
+Extraction rejects a FIFO or another nonregular file already in place. The check assumes the destination directory is stable: the path check and write-open of an existing regular target are separate, and the opened handle is checked only after opening. Extraction is not safe in a destination directory subject to concurrent changes by another party; a portable nonblocking, no-follow open is not available in the current dependencies.
 
 ## Deliberate limits
 

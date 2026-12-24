@@ -404,7 +404,17 @@ fn option_evidence<'a>(
         .map(|case| case.id.as_str())
         .collect();
     let declared_status = option_status(declared);
-    let mut finding = results.cases(ids.iter().copied());
+    let mut finding = if option == EXTENSION_OPTION {
+        super::parity_results::combine(
+            &cases
+                .iter()
+                .filter(|case| ids.contains(case.id.as_str()))
+                .map(|case| results.extension_case(case))
+                .collect::<Vec<_>>(),
+        )
+    } else {
+        results.cases(ids.iter().copied())
+    };
     if declared_status == Status::CandidateGap {
         if finding.status != Status::CandidateGap {
             finding.detail = Some("the manifest declares unsupported behavior".to_owned());
