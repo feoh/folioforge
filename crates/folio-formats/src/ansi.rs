@@ -511,16 +511,18 @@ impl Renderer<'_> {
                 let mut rendered: Vec<(Doc, bool)> = lines
                     .iter()
                     .map(|line| {
-                        let empty_string = matches!(line.as_slice(), [Inline::Str(text)] if text.is_empty());
+                        let empty_string =
+                            matches!(line.as_slice(), [Inline::Str(text)] if text.is_empty());
                         (self.inlines(line), empty_string)
                     })
                     .collect();
                 while rendered.first().is_some_and(|(line, _)| line.is_empty()) {
                     rendered.remove(0);
                 }
-                while rendered.last().is_some_and(|(line, empty_string)| {
-                    line.is_empty() && *empty_string
-                }) {
+                while rendered
+                    .last()
+                    .is_some_and(|(line, empty_string)| line.is_empty() && *empty_string)
+                {
                     rendered.pop();
                 }
                 join(rendered.into_iter().map(|(line, _)| line), &Doc::text("\n"))
@@ -702,8 +704,11 @@ impl Renderer<'_> {
             }
         };
         self.in_figure = outer;
-        let rendered_caption: Vec<Doc> = caption.long.iter().map(|block| self.block(block)).collect();
-        let caption = join(rendered_caption, &Doc::text("\n")).chomp_blank().nest(2);
+        let rendered_caption: Vec<Doc> =
+            caption.long.iter().map(|block| self.block(block)).collect();
+        let caption = join(rendered_caption, &Doc::text("\n"))
+            .chomp_blank()
+            .nest(2);
         body.above_blank(caption)
     }
 
@@ -814,7 +819,9 @@ impl Renderer<'_> {
             .iter()
             .map(|block| self.block(block))
             .collect();
-        let caption = join(rendered_caption, &Doc::text("\n")).chomp_blank().nest(2);
+        let caption = join(rendered_caption, &Doc::text("\n"))
+            .chomp_blank()
+            .nest(2);
         let mut result = Doc::empty();
         result = result.above(self.rows(&table.head.rows, &widths));
         result = result.above(rule());
@@ -843,7 +850,7 @@ impl Renderer<'_> {
                 }
                 let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
                 let covered: Vec<usize> = columns.iter().skip(start).take(span).copied().collect();
-                widths.push(covered.iter().sum::<usize>() + covered.len().saturating_sub(1));
+                widths.push(covered.iter().sum::<usize>() + span.saturating_sub(1));
                 cells.push(Some(cell));
                 column = start + span;
             }
@@ -911,7 +918,9 @@ impl Renderer<'_> {
         };
         let end = if !self.capitals
             && inlines.last().is_some_and(empty_wrapper)
-            && inlines.get(inlines.len().saturating_sub(2)).is_some_and(|inline| matches!(inline, Inline::Space))
+            && inlines
+                .get(inlines.len().saturating_sub(2))
+                .is_some_and(|inline| matches!(inline, Inline::Space))
         {
             inlines.len() - 2
         } else {
