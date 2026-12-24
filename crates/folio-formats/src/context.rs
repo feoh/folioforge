@@ -829,7 +829,7 @@ fn leading_heading(mut block: &Block) -> Option<i64> {
 }
 
 fn wrap_div(attr: &Attr, content: Doc) -> Doc {
-    if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
+    if attr.identifier == "refs" {
         return Doc::from("\\startcslreferences")
             .above(content)
             .above("\\stopcslreferences")
