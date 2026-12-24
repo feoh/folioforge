@@ -320,12 +320,25 @@ impl Entry<'_> {
     }
 
     fn names(&self, names: &[Name]) -> Result<Doc, FormatError> {
+        let rendered = names
+            .iter()
+            .map(|name| self.name(name))
+            .collect::<Result<Vec<_>, _>>()?;
+        let trailing_empty = rendered.len() > 1
+            && rendered
+                .last()
+                .is_some_and(|name| name.render(None).trim().is_empty());
         let mut parts = Vec::new();
-        for (index, name) in names.iter().enumerate() {
+        for (index, name) in rendered.into_iter().enumerate() {
             if index > 0 {
                 parts.push(Doc::space().then("and").then(Doc::space()));
             }
-            parts.push(self.name(name)?);
+            parts.push(name);
+        }
+        if trailing_empty {
+            parts.pop();
+            parts.pop();
+            parts.push(Doc::space().then("and"));
         }
         Ok(concat(parts))
     }
