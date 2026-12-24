@@ -6,6 +6,7 @@ use super::inlines::code_words;
 use crate::dokuwiki::builder::{Inlines, text};
 use crate::html::HtmlReader;
 use crate::registry::{ExtensionOverride, FormatError, FormatOptions, Reader};
+use crate::repetition::Weigh;
 use crate::rst::{walk_blocks, walk_inlines};
 use folio_core::model::{Attr, Block, Inline, MediaReference, MediaStore, MetaValue, Target};
 use folio_core::resource::{ConversionContext, ResolvedResource};
@@ -180,6 +181,9 @@ impl<'c> Session<'c> {
                 };
                 let value = value.clone().unwrap_or_default();
                 self.charge_expansion(value.len())?;
+                if !crate::repetition::may_insert(&value) {
+                    return Err(failure("attributes expand to too much text"));
+                }
                 return Ok(Some(value));
             }
         };
@@ -232,6 +236,9 @@ impl<'c> Session<'c> {
             .or_insert(content)
             .clone();
         self.charge_expansion(blocks_size(&note))?;
+        if !crate::repetition::may_copy(note.weigh()) {
+            return Err(failure("footnotes expand to too much text"));
+        }
         Ok(note)
     }
 
@@ -282,7 +289,9 @@ impl<'c> Session<'c> {
             target.title.clear();
             let identifier = target.url.strip_prefix('#').unwrap_or(&target.url);
             match references.get(identifier) {
-                Some(found) if size < MAX_EXPANDED_BYTES => {
+                Some(found)
+                    if size < MAX_EXPANDED_BYTES && crate::repetition::may_copy(found.weigh()) =>
+                {
                     size += inlines_size(found);
                     *label = found.clone();
                 }
@@ -423,6 +432,9 @@ impl<'c> Session<'c> {
         self.included = self.included.saturating_add(content.len());
         if self.included > MAX_INCLUDED_BYTES {
             return Err(failure("included files exceed the 16 MiB reader limit"));
+        }
+        if !crate::repetition::may_include(&path, &content) {
+            return Err(failure("files are included too many times"));
         }
         self.work_limit = self
             .work_limit

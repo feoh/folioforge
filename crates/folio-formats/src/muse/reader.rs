@@ -48,14 +48,11 @@ impl Reader for MuseReader {
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("muse", format!("input is not UTF-8: {error}")))?;
         let text = normalize_source(text, options.tab_stop, options.preserve_tabs)?;
-        let budget = crate::table_fill::CellBudget::current();
+        let budgets = crate::repetition::Budgets::current();
         std::thread::Builder::new()
             .name("muse-reader".into())
             .stack_size(PARSER_STACK_BYTES)
-            .spawn(move || match budget {
-                Some(budget) => budget.within(|| read_text(&text, options)),
-                None => read_text(&text, options),
-            })
+            .spawn(move || budgets.within(|| read_text(&text, options)))
             .map_err(|error| {
                 FormatError::new("muse", format!("cannot start the Muse parser: {error}"))
             })?

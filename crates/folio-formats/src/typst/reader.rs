@@ -100,11 +100,14 @@ impl Reader for TypstReader {
         let normalized = normalize_source(text, tab_stop, options.preserve_tabs)?;
         check_nesting(&normalized).map_err(|error| FormatError::new("typst", error))?;
         let identifier_options = Extensions::of_reader("typst", options)?.identifiers();
+        let budgets = crate::repetition::Budgets::current();
         let document = std::thread::scope(|scope| {
             std::thread::Builder::new()
                 .name("typst-reader".into())
                 .stack_size(STACK_BYTES)
-                .spawn_scoped(scope, || convert(&normalized, identifier_options, context))
+                .spawn_scoped(scope, || {
+                    budgets.within(|| convert(&normalized, identifier_options, context))
+                })
                 .map_err(|error| Failure(format!("could not start the reader: {error}")))?
                 .join()
                 .map_err(|_| Failure("internal error: the reader panicked".to_owned()))?

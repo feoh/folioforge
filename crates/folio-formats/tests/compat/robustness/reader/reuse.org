@@ -1,0 +1,3 @@
+The quay[fn:1] and the lock[fn:1].
+
+[fn:1] Tide *table*.

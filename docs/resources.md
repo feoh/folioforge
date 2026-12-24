@@ -43,6 +43,8 @@ Elements, attributes and words of DOCX, ODT and PPTX parts all count while the p
 
 Pandoc fills every row of a table up to the widest one. Readers ask `table_fill` before they do so, and `validate_document` checks rows times columns of every table before any writer runs.
 
+Definitions are counted by what their copies take in memory. A note, link target, substitution, attribute, roff string, macro or YAML alias is written once and can be used any number of times, and so can an included file. All copies in one document may take 256 MiB, and 16 bytes more for each byte of the input. Each use is counted before the copy is made; reading a file for the first time is not counted. Past the limit the conversion ends with "definitions that are used many times take more memory than the limit allows". The largest inputs measured so far (up to 2.6 MB, `ulimit -v 4000000`, release build) end this way in at most 3.2 s with a peak of about 760 MiB. YAML aliases are estimated from the text, because the YAML library copies them before the reader sees them.
+
 A package may inflate to 64 MiB whatever its compression ratio, because deflate shrinks repetitive but ordinary XML up to a thousandfold. Beyond that it may inflate to 200 times the size of the archive, and never to more than the size of the archive plus 128 MiB. The limit is on everything read, not on each member.
 
 A few readers have lower byte limits of their own: AsciiDoc and Typst 1 MiB, LaTeX and Org 8 MiB.

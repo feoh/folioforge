@@ -3,6 +3,7 @@
 use super::Extensions;
 use crate::dokuwiki::builder::{Inlines, text};
 use crate::layout::blocks::stringify;
+use crate::repetition;
 use crate::rst::is_uri;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 use std::cell::Cell;
@@ -459,7 +460,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
             let label = self.slice(self.place.at + 1, end);
-            let contents = self.notes.definitions.get(&label)?.clone();
+            let contents = repetition::copy(self.notes.definitions.get(&label)?)?;
             self.place.at = end + 1;
             return Some(Inlines::one(Inline::Note(contents)));
         }
@@ -471,11 +472,8 @@ impl<'a> Parser<'a> {
         let after = start + label;
         let contents = match self.chars.get(after)? {
             ']' if label > 0 => {
-                let contents = self
-                    .notes
-                    .definitions
-                    .get(&format!("fn:{}", self.slice(start, after)))?
-                    .clone();
+                let label = format!("fn:{}", self.slice(start, after));
+                let contents = repetition::copy(self.notes.definitions.get(&label)?)?;
                 self.place.at = after + 1;
                 contents
             }

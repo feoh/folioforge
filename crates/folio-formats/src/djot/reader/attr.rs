@@ -13,6 +13,11 @@ impl Attr {
         self.0.is_empty()
     }
 
+    /// Bytes of its names and values.
+    pub(super) fn weigh(&self) -> usize {
+        self.0.iter().map(|(k, v)| k.len() + v.len()).sum()
+    }
+
     pub(super) fn insert(&mut self, key: &str, value: String) {
         if key == "class" {
             if let Some((_, existing)) = self.0.iter_mut().find(|(k, _)| k == "class") {

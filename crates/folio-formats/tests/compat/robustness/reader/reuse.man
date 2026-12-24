@@ -1,0 +1,4 @@
+.TH QUAY 1
+.SH NAME
+.ds B old \fBtug\fR
+The \*B and the \*B.

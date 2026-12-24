@@ -72,16 +72,12 @@ fn parse_on_dedicated_stack(
     max_depth: usize,
 ) -> Result<Result<dialect::ParsedSource, dialect::ParseFailure>, FormatError> {
     std::thread::scope(|scope| {
-        let budget = crate::table_fill::CellBudget::current();
+        let budgets = crate::repetition::Budgets::current();
         let spawned = std::thread::Builder::new()
             .name("mediawiki-reader".into())
             .stack_size(PARSER_STACK_BYTES)
             .spawn_scoped(scope, || {
-                let parse = || dialect::parse(source, dialect, max_depth);
-                match budget {
-                    Some(budget) => budget.within(parse),
-                    None => parse(),
-                }
+                budgets.within(|| dialect::parse(source, dialect, max_depth))
             });
         match spawned {
             Ok(handle) => handle.join().map_err(|_| {

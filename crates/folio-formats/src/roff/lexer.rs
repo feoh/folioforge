@@ -319,6 +319,12 @@ impl Lexer {
                     let expanded = expand_macro(body, &args);
                     let size = expanded.iter().map(token_size).sum();
                     self.spend(size)?;
+                    if !expanded.iter().all(|token| match token {
+                        Token::Text(parts) => may_use(parts),
+                        _ => true,
+                    }) {
+                        return Err(self.error_at(request_pos, "macro expansion limit exceeded"));
+                    }
                     out.extend(expanded);
                 }
                 None => out.push(Token::Control { name, args }),
@@ -864,7 +870,7 @@ impl Lexer {
             }
         };
         Some(match self.definitions.get(&name).map(Vec::as_slice) {
-            Some([Token::Text(parts)]) => parts.clone(),
+            Some([Token::Text(parts)]) if may_use(parts) => parts.clone(),
             _ => Vec::new(),
         })
     }
@@ -928,6 +934,14 @@ fn token_size(token: &Token) -> usize {
                 .sum::<usize>()
         }
     }
+}
+
+/// Whether the text of a definition may be inserted once more.
+fn may_use(parts: &[Part]) -> bool {
+    parts.iter().all(|part| match part {
+        Part::Str(text) => crate::repetition::may_insert(text),
+        Part::Font(_) | Part::MacroArg(_) => true,
+    })
 }
 
 /// Substitute invocation arguments into a macro body's text lines; control

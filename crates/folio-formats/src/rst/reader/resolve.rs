@@ -5,6 +5,7 @@
 //! again. Footnote placeholders are replaced afterwards by note bodies whose
 //! own placeholders stay unresolved, as in the reference.
 use super::{State, Target, to_key};
+use crate::repetition::{self, Weigh};
 use folio_core::model::{Attr, Block, Inline};
 
 const REF: &str = "##REF##";
@@ -41,7 +42,7 @@ pub(super) fn references(blocks: &mut [Block], state: &mut State<'_>) {
                 .and_then(|inner| inner.strip_suffix('|'))
                 .unwrap_or(raw);
             *inline = match state.substitutions.get(&to_key(name)) {
-                Some(value) => value.clone(),
+                Some(value) => repetition::copy(value).unwrap_or(Inline::Space),
                 None => Inline::Span(Attr::empty(), std::mem::take(label)),
             };
         }
@@ -51,11 +52,11 @@ pub(super) fn references(blocks: &mut [Block], state: &mut State<'_>) {
 /// Pandoc's `lookupKey`, following `name_` indirections and stopping at loops.
 fn lookup(state: &State<'_>, key: &str, seen: &mut Vec<String>) -> Target {
     match state.keys.get(key) {
-        None => Target::default(),
-        Some(target) => {
+        Some(target) if repetition::may_copy(target.attr.weigh() + target.url.len()) => {
             seen.push(key.to_owned());
             follow(state, target.clone(), seen)
         }
+        _ => Target::default(),
     }
 }
 
@@ -87,7 +88,7 @@ pub(super) fn notes(blocks: &mut [Block], state: &mut State<'_>) {
             let body = if label == "#" || label == "*" {
                 notes.remove(index).1
             } else {
-                notes[index].1.clone()
+                repetition::copy(&notes[index].1).unwrap_or_default()
             };
             *inline = Inline::Note(body);
         }
