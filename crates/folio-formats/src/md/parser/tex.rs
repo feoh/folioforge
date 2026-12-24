@@ -387,6 +387,14 @@ pub(crate) fn inline_command(text: &str) -> Option<usize> {
     )
 }
 
+/// A definition can occur in an existing Markdown paragraph even though the
+/// same command starts a raw block when it opens a paragraph.
+pub(super) fn macro_definition_length(text: &str) -> Option<usize> {
+    let (name, length) = command(text)?;
+    let (_, _, consumed) = macro_definition(name, &text[length..])?;
+    Some(length + consumed)
+}
+
 /// One environment or stand-alone command.
 pub(crate) fn block(text: &str) -> Option<usize> {
     if is_math_environment(text) {
@@ -468,29 +476,32 @@ pub(super) fn collect_macros(text: &str, macros: &mut Macros) {
             continue;
         };
         at += length;
-        if matches!(name, "newcommand" | "renewcommand" | "providecommand")
-            && let Some((target, definition, end)) = new_command(&text[at..])
-        {
+        if let Some((target, definition, end)) = macro_definition(name, &text[at..]) {
             if name != "providecommand" || !macros.contains_key(&target) {
                 macros.insert(target, definition);
             }
             at += end;
-        } else if name == "def"
-            && let Some((target, length)) = command(&text[at..])
-            && let Some(open) = text[at + length..].find('{')
-            && let Some(body) = group(&text[at + length + open..], '{', '}')
-        {
-            let start = at + length + open;
-            macros.insert(
-                target.to_owned(),
-                Macro {
-                    arguments: text[at + length..start].matches('#').count(),
-                    default: None,
-                    body: text[start + 1..start + body - 1].to_owned(),
-                },
-            );
-            at = start + body;
         }
+    }
+}
+
+fn macro_definition(name: &str, text: &str) -> Option<(String, Macro, usize)> {
+    match name {
+        "newcommand" | "renewcommand" | "providecommand" => new_command(text),
+        "def" => {
+            let target_start = skip_spaces(text, 0);
+            let (target, length) = command(&text[target_start..])?;
+            let parameters = target_start + length;
+            let opening = parameters + text[parameters..].find(['{', '\n'])?;
+            let body = group(&text[opening..], '{', '}')?;
+            let definition = Macro {
+                arguments: text[parameters..opening].matches('#').count(),
+                default: None,
+                body: text[opening + 1..opening + body - 1].to_owned(),
+            };
+            Some((target.to_owned(), definition, opening + body))
+        }
+        _ => None,
     }
 }
 

@@ -1,5 +1,37 @@
 [
   {
+    "id": "markdown-reader-inline-tex-macros",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/inline-tex-macros.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/inline-tex-macros.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "raw-tex",
+      "latex-macros",
+      "inline-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-inline-tex-macros-no-expansion",
+    "reader": "markdown-latex_macros",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/inline-tex-macros.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/inline-tex-macros-no-expansion.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "raw-tex",
+      "latex-macros",
+      "inline-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-reader-implicit-gfm-heading-reference",
     "reader": "markdown+gfm_auto_identifiers",
     "writer": "json",

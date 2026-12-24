@@ -796,7 +796,9 @@ impl Parser<'_> {
                     return self
                         .ext
                         .raw_tex
-                        .then(|| tex::inline_command(rest))
+                        .then(|| {
+                            tex::macro_definition_length(rest).or_else(|| tex::inline_command(rest))
+                        })
                         .flatten();
                 }
                 self.is_escapable(escaped).then(|| 1 + escaped.len_utf8())
@@ -1544,6 +1546,15 @@ impl Parser<'_> {
             return true;
         }
         if self.ext.raw_tex {
+            if let Some(length) = tex::macro_definition_length(rest) {
+                let raw = rest[..length].to_owned();
+                self.source.pos += length;
+                if self.ext.latex_macros {
+                    tex::collect_macros(&raw, &mut self.macros);
+                }
+                sequence::push(out, Inline::RawInline("tex".into(), raw));
+                return true;
+            }
             if let Some(length) = tex::inline_command(rest) {
                 let raw = rest[..length].to_owned();
                 self.source.pos += length;
