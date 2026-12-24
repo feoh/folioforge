@@ -833,8 +833,26 @@ impl Renderer<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let empty_wrapper = |inline: &Inline| match inline {
+            Inline::Emph(children)
+            | Inline::Strong(children)
+            | Inline::Underline(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children) => children.is_empty(),
+            Inline::Span(_, children) | Inline::Quoted(_, children) => children.is_empty(),
+            _ => false,
+        };
+        let end = if !self.capitals
+            && inlines.last().is_some_and(empty_wrapper)
+            && inlines.get(inlines.len().saturating_sub(2)).is_some_and(|inline| matches!(inline, Inline::Space))
+        {
+            inlines.len() - 2
+        } else {
+            inlines.len()
+        };
         let mut result = Doc::empty();
-        for inline in inlines {
+        for inline in &inlines[..end] {
             result.push(self.inline(inline));
         }
         result
