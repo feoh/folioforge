@@ -122,13 +122,16 @@ impl RunFormat {
                 output.push_str(&self.run("<w:softHyphen />"));
             }
             for (east_asian, piece) in split_east_asian_words(part) {
+                let text = escape(piece);
+                if text.is_empty() {
+                    continue;
+                }
                 let format = Self {
                     east_asian,
                     ..self.clone()
                 };
                 output.push_str(&format.run(&format!(
-                    "<w:{tag} xml:space=\"preserve\">{}</w:{tag}>",
-                    escape(piece)
+                    "<w:{tag} xml:space=\"preserve\">{text}</w:{tag}>"
                 )));
             }
         }
