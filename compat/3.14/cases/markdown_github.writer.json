@@ -136,7 +136,6 @@
     "id": "markdown-github-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_github"
   },
@@ -376,7 +375,6 @@
     "id": "markdown-github-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_github"
   }
