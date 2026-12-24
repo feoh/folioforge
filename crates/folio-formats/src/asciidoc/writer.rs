@@ -575,7 +575,13 @@ impl State<'_> {
                 self.enclosed(open, inner, close)
             }
             Inline::Code(_, code) => {
-                let code = code.trim_matches(haskell_is_space);
+                let original = code;
+                let code = original.trim_matches(haskell_is_space);
+                let code = if code.is_empty() && !original.is_empty() {
+                    " "
+                } else {
+                    code
+                };
                 let escaped = if self.legacy {
                     code.replace('`', "\\'")
                 } else {
