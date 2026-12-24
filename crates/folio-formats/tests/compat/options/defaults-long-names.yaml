@@ -1,0 +1,7 @@
+wrap: wrap-auto
+columns: 3e1
+reference-location: end-of-section
+variables:
+  1: number key
+metadata:
+  2: another

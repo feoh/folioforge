@@ -4,7 +4,8 @@ use crate::failure::Failure;
 use folio_formats::registry::{Direction, ExtensionOverride, FormatOptions, FormatRegistry};
 use std::path::{Path, PathBuf};
 
-/// Formats that Pandoc 3.14 deduces from file name extensions.
+/// Formats that Pandoc 3.14 deduces from file name extensions. Some of them it
+/// knows only to refuse.
 const EXTENSIONS: &[(&str, &str)] = &[
     ("adoc", "asciidoc"),
     ("asciidoc", "asciidoc"),
@@ -29,6 +30,7 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("lhs", "markdown+lhs"),
     ("ltx", "latex"),
     ("markdown", "markdown"),
+    ("markua", "markua"),
     ("md", "markdown"),
     ("mdown", "markdown"),
     ("mdwn", "markdown"),
@@ -37,6 +39,9 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("ms", "ms"),
     ("muse", "muse"),
     ("native", "native"),
+    ("odf", "odf"),
+    ("odp", "odp"),
+    ("ods", "ods"),
     ("odt", "odt"),
     ("opml", "opml"),
     ("org", "org"),
@@ -62,8 +67,10 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("typ", "typst"),
     ("wiki", "mediawiki"),
     ("xhtml", "html"),
+    ("xls", "xls"),
     ("xlsx", "xlsx"),
     ("xml", "xml"),
+    ("zip", "zip"),
 ];
 
 fn deduce(path: &Path) -> Option<&'static str> {
@@ -150,7 +157,21 @@ fn parse(
     };
     let canonical = registry
         .canonical_name(direction, base)
-        .ok_or_else(|| Failure::new(status, format!("Unknown {kind} format '{base}'")))?;
+        .ok_or_else(|| {
+            let hint = match (direction, base) {
+                (Direction::Input, "doc") => {
+                    "\nFolioforge can convert from DOCX, but not from DOC.\nTry using Word to save your DOC file as DOCX, and convert that."
+                }
+                (Direction::Output, "doc") => {
+                    "\nFolioforge can convert to DOCX, but not to DOC."
+                }
+                (Direction::Input, "pdf") => {
+                    "\nFolioforge can convert to PDF, but not from PDF."
+                }
+                _ => "",
+            };
+            Failure::new(status, format!("Unknown {kind} format '{base}'{hint}"))
+        })?;
     let mut options = FormatOptions::default();
     let mut rest = &requested[base.len()..];
     while let Some(sign) = rest.chars().next() {
@@ -196,6 +217,9 @@ mod tests {
     fn formats_come_from_the_request_or_a_file_name() {
         assert_eq!(output(None, &["a.TEX"]), (Ok("latex".into()), 0));
         assert_eq!(output(None, &["a.3"]), (Ok("man".into()), 0));
+        assert_eq!(output(None, &["a.markua"]), (Ok("markua".into()), 0));
+        assert_eq!(output(None, &["a.xls"]), (Err(22), 0));
+        assert_eq!(output(None, &["a.zip"]), (Err(22), 0));
         assert_eq!(output(None, &["-"]), (Ok("html".into()), 0));
         assert_eq!(output(None, &["a.unknown"]), (Ok("html".into()), 1));
         assert_eq!(output(Some("rst"), &["a.tex"]), (Ok("rst".into()), 0));

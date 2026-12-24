@@ -96,7 +96,11 @@ fn apply_file(
         let Some(key) = key.as_str() else {
             return Err(invalid("Expected a string key".into()));
         };
-        set(cli, key, value, &directory).map_err(|failure| {
+        // Deprecated names draw a warning only on the command line.
+        let warnings = cli.warnings.len();
+        let applied = set(cli, key, value, &directory);
+        cli.warnings.truncate(warnings);
+        applied.map_err(|failure| {
             // A style is only looked up once the file is read.
             let is_style = matches!(key, "highlight-style" | "syntax-highlighting")
                 && failure.message.starts_with("Unknown");
@@ -283,6 +287,18 @@ fn option_for(key: &str) -> &str {
     }
 }
 
+/// The value on the command line for a longer name that defaults files can use.
+fn option_value<'a>(key: &str, value: &'a str) -> &'a str {
+    let short = match key {
+        "reference-location" => value.strip_prefix("end-of-"),
+        "top-level-division" => value.strip_prefix("top-level-"),
+        "track-changes" => value.strip_suffix("-changes"),
+        "wrap" => value.strip_prefix("wrap-"),
+        _ => None,
+    };
+    short.unwrap_or(value)
+}
+
 fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(), Failure> {
     // These options have a longer name in defaults files.
     let key = match given {
@@ -310,7 +326,13 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
         return cli.set_switch(key, on);
     }
     if NUMBERS.contains(&key) {
-        let number = value.as_i64().ok_or_else(|| mismatch(given, "a number"))?;
+        // A whole number can be written with an exponent.
+        let whole =
+            |number: f64| (number.fract() == 0.0 && number.abs() < 1e15).then_some(number as i64);
+        let number = value
+            .as_i64()
+            .or_else(|| value.as_f64().and_then(whole))
+            .ok_or_else(|| mismatch(given, "a number"))?;
         // Pandoc checks the range of numbers only on the command line. A tab
         // stop below one breaks its readers, so that is still refused.
         let number = match key {
@@ -331,7 +353,8 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
         return cli.set_value(key, style);
     }
     if STRINGS.contains(&key) {
-        return cli.set_value(key, text()?);
+        let value = text()?;
+        return cli.set_value(key, option_value(key, value));
     }
     if FILES.contains(&key) {
         let name = expand(cli, directory, text()?);
@@ -456,8 +479,8 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
         "metadata" => {
             // Pandoc ignores anything else.
             for (key, value) in value.as_mapping().into_iter().flatten() {
-                let key = key.as_str().ok_or_else(|| mismatch(given, "string keys"))?;
-                cli.metadata.insert(key.to_owned(), metadata_value(value)?);
+                let key = scalar_key(key).ok_or_else(|| mismatch(given, "scalar keys"))?;
+                cli.metadata.insert(key, metadata_value(value)?);
             }
         }
         "variables" => {
@@ -465,10 +488,10 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
                 .as_mapping()
                 .ok_or_else(|| mismatch(given, "a mapping"))?;
             for (key, value) in values {
-                let key = key.as_str().ok_or_else(|| mismatch(given, "string keys"))?;
+                let key = scalar_key(key).ok_or_else(|| mismatch(given, "scalar keys"))?;
                 let value = serde_json::to_value(value)
                     .map_err(|error| failure::option(format!("{given}: {error}")))?;
-                cli.variables.insert(key.to_owned(), value);
+                cli.variables.insert(key, value);
             }
         }
         _ => {
@@ -539,10 +562,8 @@ fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
             values
                 .iter()
                 .map(|(key, value)| {
-                    let key = key
-                        .as_str()
-                        .ok_or_else(|| mismatch("metadata", "string keys"))?;
-                    Ok((key.to_owned(), metadata_value(value)?))
+                    let key = scalar_key(key).ok_or_else(|| mismatch("metadata", "scalar keys"))?;
+                    Ok((key, metadata_value(value)?))
                 })
                 .collect::<Result<_, Failure>>()?,
         ),
@@ -655,12 +676,22 @@ fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<Met
     }
 }
 
-fn metadata_map_key(value: &Value, source: &Path) -> Result<String, String> {
+/// The text of a mapping key that is not a list or a mapping.
+fn scalar_key(value: &Value) -> Option<String> {
     match value {
-        Value::String(value) => Ok(value.clone()),
-        Value::Bool(value) => Ok(value.to_string()),
-        Value::Null => Ok("null".into()),
-        Value::Number(value) => Ok(value.to_string()),
+        Value::String(value) => Some(value.clone()),
+        Value::Bool(value) => Some(value.to_string()),
+        Value::Null => Some("null".into()),
+        Value::Number(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+fn metadata_map_key(value: &Value, source: &Path) -> Result<String, String> {
+    if let Some(key) = scalar_key(value) {
+        return Ok(key);
+    }
+    match value {
         Value::Sequence(_) => Err(complex_key(source, "a list")),
         Value::Mapping(_) => Err(complex_key(source, "a mapping")),
         _ => Err(format!(
