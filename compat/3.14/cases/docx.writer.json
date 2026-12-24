@@ -687,7 +687,7 @@
     "id": "docx-writer-sweep-3693c50b",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3693c50b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3693c50b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Mixed default and explicit column widths produce Pandoc's auto table width, but this adapter does not preserve the explicit-width signal needed for its fixed table layout.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -709,7 +709,6 @@
     "id": "docx-writer-sweep-b8cce3a2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b8cce3a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b8cce3a2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

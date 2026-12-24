@@ -36,8 +36,9 @@ impl DocumentWriter<'_> {
         if !below {
             self.table_caption(table, format, run, output);
         }
+        let has_any_widths = table.columns.iter().any(|column| column.width.is_some());
         let has_widths = table.columns.is_empty()
-            || table.columns.iter().any(|column| column.width.is_some());
+            || table.columns.iter().all(|column| column.width.is_some());
         let share = 1.0 / table.columns.len().max(1) as f64;
         let widths = table
             .columns
@@ -71,10 +72,10 @@ impl DocumentWriter<'_> {
                     "<w:tblW w:type=\"pct\" w:w=\"{}\" />",
                     (total * 5000.0).round_ties_even() as i64
                 ),
-                if table.columns.is_empty() {
-                    ""
-                } else {
+                if has_any_widths {
                     "<w:tblLayout w:type=\"fixed\" />"
+                } else {
+                    ""
                 },
             )
         } else {

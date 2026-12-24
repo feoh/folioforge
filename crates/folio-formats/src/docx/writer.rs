@@ -809,6 +809,10 @@ impl DocumentWriter<'_> {
             }
             _ => None,
         };
+        let heading_owns_div_id = matches!(
+            children.first(),
+            Some(Block::Header(_, heading, _)) if heading.identifier == attr.identifier
+        );
         // Text after the division goes on as if it were not there.
         let outer_first = self.first_paragraph;
         self.first_paragraph = true;
@@ -816,6 +820,8 @@ impl DocumentWriter<'_> {
             let mut children = children.to_vec();
             children[0] = heading;
             output.append(&mut self.blocks(&children, &inner, &inner_run));
+        } else if heading_owns_div_id {
+            output.append(&mut self.blocks(children, &inner, &inner_run));
         } else {
             self.with_bookmark(&attr.identifier, output, |writer, output| {
                 output.append(&mut writer.blocks(children, &inner, &inner_run));
