@@ -56,6 +56,8 @@ Conversions are offline by default. Folioforge does not invoke Pandoc, a shell, 
 
 Treat input documents as untrusted. Archive and XML parsing are bounded; external PDF engines are separate programs and must be installed and trusted by the operator. The PDF route invokes them directly without a shell, in a private temporary directory, with bounded time/output and cleanup. Do not point resource paths at directories whose contents should not be exposed to a conversion.
 
+For `pdflatex` and `xelatex`, document math accepts a restricted formula syntax: ASCII letters, numbers, operators, braced groups, simple subscripts and superscripts, and a fixed set of math commands such as `\frac`, `\sqrt`, `\sum` and Greek symbols. The subset is for body math with the bundled template. Documents with customized TeX templates or language switches, or with metadata beyond plain prose such as a title and author, still refuse math. Arbitrary TeX (including raw markup, comments and environments) is not accepted, and other TeX engines still refuse document math. The formula check is not an engine sandbox.
+
 ## Compatibility evidence and performance
 
 The pinned Pandoc 3.14 inventory contains 4,004 possible input/output pairs. The latest recorded full matrix report (workflow run [49371656144](https://github.com/feoh/folioforge/actions/runs/49371656144)) is explicitly **partial**: 782 cases, 84 matches, 30 observed-lossy results, 689 missing adapters, 3,199 missing fixtures, one unavailable conditional engine, one known difference, and zero unexpected comparison failures. These counts are coverage accounting, not a claim of broad Pandoc parity; the report and known differences are described in [the conformance guide](../compat/3.14/CONFORMANCE.md).

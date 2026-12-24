@@ -1746,7 +1746,7 @@ fn push_token(token: &Token, inline: bool, split_indent: bool, out: &mut String)
 
 /// Math source that can be followed by its closing delimiter: a comment on the
 /// last line needs a line end first.
-fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
     let source = source.trim();
     let has_comment = source.lines().last().is_some_and(|line| {
         line.match_indices('%')
