@@ -266,12 +266,24 @@ impl State<'_> {
 
     fn list(&mut self, markers: &[String], items: &[Vec<Block>]) -> Doc {
         let mut contents = Vec::new();
-        for (blocks, marker) in items.iter().zip(markers) {
+        for (index, (blocks, marker)) in items.iter().zip(markers).enumerate() {
             if let [Block::Plain(inlines)] = blocks.as_slice()
-                && !inlines.is_empty()
                 && inlines.iter().all(|inline| matches!(inline, Inline::Space))
             {
-                contents.push(text(&format!("{marker} ")));
+                let follows_nested_list = items[..index].iter().any(|item| {
+                    item.iter().any(|block| {
+                        matches!(
+                            block,
+                            Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)
+                        )
+                    })
+                });
+                let trailing_space = !inlines.is_empty() || !follows_nested_list;
+                if trailing_space {
+                    contents.push(text(&format!("{marker} ")));
+                } else {
+                    contents.push(text(marker));
+                }
                 continue;
             }
             let body = self.inner_blocks(blocks).chomp();
