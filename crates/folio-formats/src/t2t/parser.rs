@@ -987,8 +987,21 @@ impl<'m> Parser<'m> {
     // ---- inlines -------------------------------------------------------
 
     fn parse_inlines(&mut self) -> Res<Inlines> {
-        let pieces = self.many1(Self::inline)?;
-        Ok(builder::trim(builder::concat(pieces)))
+        // Joined at once, since a list for each word takes several times the
+        // memory of the words.
+        let mut inlines = self.inline()?;
+        loop {
+            let start = self.pos;
+            match self.inline() {
+                Ok(more) => builder::append(&mut inlines, more),
+                Err(Fail::Backtrack) if self.pos == start => break,
+                Err(error) => return Err(error),
+            }
+            if self.pos == start {
+                break;
+            }
+        }
+        Ok(builder::trim(inlines))
     }
 
     fn inline(&mut self) -> Res<Inlines> {

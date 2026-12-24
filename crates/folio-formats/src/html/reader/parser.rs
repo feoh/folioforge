@@ -13,7 +13,7 @@ use base64::Engine as _;
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 const MAX_DEPTH: usize = 512;
@@ -45,6 +45,8 @@ pub(super) struct Parser<'a> {
     note_bytes: usize,
     /// Notes by identifier.
     pub notes: &'a HashMap<String, NoteSource>,
+    /// References to notes that are not there.
+    pub missing_notes: BTreeSet<String>,
     pub base: Option<String>,
     /// Elements that turned out to have no end where they stand.
     unended: HashSet<(usize, Position)>,
@@ -196,6 +198,7 @@ impl<'a> Parser<'a> {
             drops_backlinks: false,
             note_bytes: 0,
             notes,
+            missing_notes: BTreeSet::new(),
             base: None,
             unended: HashSet::new(),
             ends: None,
@@ -276,6 +279,7 @@ impl<'a> Parser<'a> {
     /// Blocks of an end note.
     pub fn note(&mut self, id: &str) -> Vec<Block> {
         let Some(source) = self.notes.get(id) else {
+            self.missing_notes.insert(id.to_owned());
             return Vec::new();
         };
         let range = source.content.clone();

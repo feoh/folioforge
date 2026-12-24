@@ -666,6 +666,13 @@ impl<'a> Parser<'a> {
     }
 
     fn inline(&mut self, at: usize) -> Parsed<Vec<Inline>> {
+        // Remembering words and spaces takes more than reading them again.
+        if self
+            .at(at)
+            .is_some_and(|ch| ch.is_alphanumeric() || ch.is_whitespace())
+        {
+            return self.parse_inline(at);
+        }
         if let Some(known) = self.inline_memo.get(&at) {
             return known.clone();
         }

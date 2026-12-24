@@ -11,7 +11,7 @@ use super::tags::{Tag, tokenize};
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use builder::Inlines;
-use folio_core::model::{Block, Document, Inline, MetaValue};
+use folio_core::model::{Block, DiagnosticCode, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use parser::{Parser, epub_type, matching_end, note_sources};
 use std::borrow::Cow;
@@ -73,14 +73,14 @@ impl HtmlReader {
             let mut parser = Parser::new(&tags, &notes, &extensions);
             parser.base.clone_from(&base);
             document.blocks = parser.document_blocks();
-            check(parser)?;
+            check(parser, context)?;
         }
         for part in main_parts {
             let mut parser = Parser::new(&tags[..part.end], &notes, &extensions);
             parser.base.clone_from(&base);
             parser.index = part.start;
             document.blocks.extend(parser.document_blocks());
-            check(parser)?;
+            check(parser, context)?;
         }
         if let [Block::Div(attr, blocks)] = document.blocks.as_mut_slice()
             && attr.identifier.is_empty()
@@ -130,7 +130,14 @@ fn drop_repeated_identifiers(blocks: &mut [Block]) {
     }
 }
 
-fn check(parser: Parser<'_>) -> Result<(), FormatError> {
+fn check(parser: Parser<'_>, context: &mut ConversionContext) -> Result<(), FormatError> {
+    for id in &parser.missing_notes {
+        context.warn(
+            DiagnosticCode::InvalidSourceSpan,
+            format!("Reference not found for '{id}'"),
+            None,
+        );
+    }
     match parser.error {
         Some(message) => Err(FormatError::new("html", message)),
         None => Ok(()),

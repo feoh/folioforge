@@ -72,7 +72,11 @@ fn scan_uri(input: &[char], start: usize) -> Option<BareLink> {
 
 fn longest_scheme(input: &[char], start: usize) -> Option<usize> {
     let mut best = None;
+    let first = input.get(start)?.to_lowercase().next();
     for scheme in SCHEMES {
+        if scheme.chars().next() != first {
+            continue;
+        }
         let length = scheme.chars().count();
         if start + length <= input.len()
             && scheme

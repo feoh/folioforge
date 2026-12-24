@@ -276,6 +276,7 @@ fn read(
         in_note: false,
         lists: blocks::ListContext::default(),
         fields: Vec::new(),
+        dropped_fields: BTreeSet::new(),
         references: BTreeMap::new(),
         list_counters: HashMap::new(),
         anchors: HashMap::new(),
@@ -316,6 +317,14 @@ fn read(
         context.warn(
             DiagnosticCode::InvalidSourceSpan,
             format!("Docx comment {id} will not retain formatting"),
+            None,
+        );
+    }
+
+    for name in &converter.dropped_fields {
+        context.warn(
+            DiagnosticCode::InvalidSourceSpan,
+            format!("the text of the Word field {name:?} is left out"),
             None,
         );
     }
@@ -377,6 +386,8 @@ struct Converter<'a> {
     in_note: bool,
     lists: blocks::ListContext,
     fields: Vec<FieldFrame>,
+    /// Names of the simple fields whose text is not read.
+    dropped_fields: BTreeSet<String>,
     /// Items that citation fields describe, by identifier.
     references: BTreeMap<String, crate::csl::Reference>,
     list_counters: HashMap<(String, u32), i64>,
@@ -524,7 +535,11 @@ impl<'a> Converter<'a> {
                 let link = stack(vec![Wrapper::Link(Attr::empty(), target)], content);
                 self.emit(output, link);
             }
-            "w:fldSimple" if element.attr("w:instr").is_none_or(fields::is_unreadable) => {}
+            "w:fldSimple" if element.attr("w:instr").is_none_or(fields::is_unreadable) => {
+                let instruction = element.attr("w:instr").unwrap_or_default();
+                let name = instruction.split_whitespace().next().unwrap_or_default();
+                self.dropped_fields.insert(name.to_owned());
+            }
             "w:fldSimple" => {
                 let content = self.settled_children(element);
                 let instruction = element.attr("w:instr");
