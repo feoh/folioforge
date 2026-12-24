@@ -1555,9 +1555,9 @@ impl Parser<'_> {
                 sequence::push(out, Inline::RawInline("tex".into(), raw));
                 return true;
             }
-            if let Some(length) = tex::inline_command(rest) {
-                let raw = rest[..length].to_owned();
-                self.source.pos += length;
+            if let Some((raw_end, consumed)) = tex::markdown_inline_command(rest) {
+                let raw = rest[..raw_end].to_owned();
+                self.source.pos += consumed;
                 let raw = if self.ext.latex_macros {
                     tex::expand(&raw, &self.macros)
                 } else {

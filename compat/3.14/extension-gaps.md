@@ -21,7 +21,6 @@ Feed the input on standard input to both tools.
 | `\begin{tabular}{>{\raggedright}ll}\multicolumn{2}{l}{wide} \\\end{tabular}`, `-f latex` | loses the text of the cell | keeps it (deliberate) |
 | `\newcommand{\VERB}{\Verb[\}]}\begin{document} \VERB{}\end{document}`, `-f latex` | fails with a parse error | reads the document (deliberate) |
 | a grid table whose rows are longer than its border, `-f markdown` | reads a table with misplaced text | reads a paragraph |
-| `\foo[a]`, then a line `b`, `-f markdown` | raw inline in one paragraph | raw block and a paragraph |
 | a LaTeX environment indented in a list item, `-f org` | keeps one space of the indentation | removes it all |
 | a simple table with a blank line in a row, `-f rst` | a table | paragraphs |
 | `![Cap^[in cap]](p.png)`, `-t bbcode_fluxbb` | numbers the caption's note first | numbers the image's note first |

@@ -256,9 +256,10 @@ fn command(text: &str) -> Option<(&str, usize)> {
 
 /// The end of the arguments from `at` on. Once a command has the `expected`
 /// groups, only more groups can follow, with no space before them.
-fn arguments(text: &str, mut at: usize, expected: usize) -> usize {
+fn arguments(text: &str, mut at: usize, expected: usize) -> (usize, usize, bool) {
     let start = at;
     let mut groups = 0;
+    let mut has_options = false;
     loop {
         let is_open = groups < expected.max(1);
         let next = if is_open { skip_spaces(text, at) } else { at };
@@ -266,12 +267,13 @@ fn arguments(text: &str, mut at: usize, expected: usize) -> usize {
             groups += 1;
             length
         } else if let Some(length) = group(&text[next..], '[', ']').filter(|_| is_open) {
+            has_options = true;
             length
         } else if groups == 0 && at > start {
             // Options without a group take the space after them.
-            return next;
+            return (next, groups, has_options);
         } else {
-            return at;
+            return (at, groups, has_options);
         };
         at = next + length;
     }
@@ -321,12 +323,20 @@ fn is_math_environment(text: &str) -> bool {
         })
 }
 
+struct Invocation {
+    end: usize,
+    options_only: bool,
+}
+
 /// Length of the control sequence with its arguments, when complete.
-fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
+fn invocation(text: &str, name: &str, length: usize) -> Option<Invocation> {
     let starred = length + usize::from(text[length..].starts_with('*'));
     if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
         let empty_group = text[starred..].starts_with("{}");
-        return Some(starred + if empty_group { 2 } else { 0 });
+        return Some(Invocation {
+            end: starred + if empty_group { 2 } else { 0 },
+            options_only: false,
+        });
     }
     let required = required_arguments(name);
     let expected = match name {
@@ -334,57 +344,72 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
         "newenvironment" | "renewenvironment" => 3,
         _ => required,
     };
-    let end = arguments(text, starred, expected);
-    let groups = {
-        let mut at = starred;
-        let mut groups = 0;
-        while at < end {
-            let next = skip_spaces(text, at);
-            if let Some(length) = group(&text[next..], '{', '}') {
-                groups += 1;
-                at = next + length;
-            } else {
-                at = next + group(&text[next..], '[', ']').unwrap_or(1);
-            }
-        }
-        groups
-    };
+    let (end, groups, has_options) = arguments(text, starred, expected);
     let unclosed = if groups == 0 {
         text[skip_spaces(text, end)..].starts_with('{')
     } else {
         text[end..].starts_with('{')
     };
-    (groups >= required && !unclosed).then_some(end)
+    (groups >= required && !unclosed).then_some(Invocation {
+        end,
+        options_only: groups == 0 && has_options,
+    })
 }
 
 /// A command usable inside a paragraph, with its arguments.
 pub(crate) fn inline_command(text: &str) -> Option<usize> {
+    inline_invocation(text).map(|parsed| parsed.end)
+}
+
+fn inline_invocation(text: &str) -> Option<Invocation> {
     if is_math_environment(text) {
-        return environment(text);
+        return Some(Invocation {
+            end: environment(text)?,
+            options_only: false,
+        });
     }
     let (name, length) = command(text)?;
     if matches!(name, "begin" | "end" | "def" | "let") || BLOCK_COMMANDS.contains(&name) {
         return None;
     }
-    let end = invocation(text, name, length)?;
+    let mut parsed = invocation(text, name, length)?;
+    let end = parsed.end;
     let digits = text[end..].bytes().take_while(u8::is_ascii_digit).count();
+    // Without arguments, blanks after a control word belong to it.
     if digits > 0 && end == length {
-        return Some(
-            end + if text[end..].starts_with('0') {
-                1
-            } else {
-                digits
-            },
-        );
-    }
-    // Without arguments, the blanks after a control word belong to it.
-    Some(
-        if end == length + usize::from(text[length..].starts_with('*')) {
-            skip_spaces(text, end)
+        parsed.end += if text[end..].starts_with('0') {
+            1
         } else {
-            end
-        },
-    )
+            digits
+        };
+    } else if end == length + usize::from(text[length..].starts_with('*')) {
+        parsed.end = skip_spaces(text, end);
+    }
+    Some(parsed)
+}
+
+/// Return the raw span and consumed length. After options, a single newline
+/// joins the command to the next line. Keep it in the raw span if indentation
+/// follows it.
+pub(super) fn markdown_inline_command(text: &str) -> Option<(usize, usize)> {
+    let parsed = inline_invocation(text)?;
+    if parsed.options_only
+        && let Some(next) = option_continuation(text, parsed.end)
+    {
+        let raw_end = if next == parsed.end + 1 {
+            parsed.end
+        } else {
+            next
+        };
+        return Some((raw_end, next));
+    }
+    Some((parsed.end, parsed.end))
+}
+
+fn option_continuation(text: &str, end: usize) -> Option<usize> {
+    text[end..].strip_prefix('\n')?;
+    let next = skip_spaces(text, end + 1);
+    (!text[next..].is_empty() && !text[next..].starts_with('\n')).then_some(next)
 }
 
 /// A definition can occur in an existing Markdown paragraph even though the
@@ -423,12 +448,12 @@ pub(crate) fn block(text: &str) -> Option<usize> {
     {
         at += target;
     }
-    let end = invocation(text, name, at)?;
+    let end = invocation(text, name, at)?.end;
     // A label belongs to the heading or caption it follows.
     let tail = skip_spaces(text, end);
     let end = match command(&text[tail..]) {
         Some(("label", length)) if BLOCK_COMMANDS.contains(&name) => {
-            tail + invocation(&text[tail..], "label", length)?
+            tail + invocation(&text[tail..], "label", length)?.end
         }
         _ => end,
     };
@@ -453,17 +478,28 @@ pub(crate) fn block(text: &str) -> Option<usize> {
 
 /// Consecutive raw TeX blocks at the start of `text`.
 pub(super) fn blocks(text: &str) -> Option<usize> {
-    let mut end = block(text)?;
+    let mut end = markdown_block(text)?;
     loop {
         let mut next = skip_spaces(text, end);
         if text[next..].starts_with('\n') {
             next = skip_spaces(text, next + 1);
         }
-        match block(&text[next..]) {
+        match markdown_block(&text[next..]) {
             Some(length) => end = next + length,
             None => return Some(end),
         }
     }
+}
+
+fn markdown_block(text: &str) -> Option<usize> {
+    let end = block(text)?;
+    if option_continuation(text, end).is_some()
+        && command(text).is_some_and(|(name, _)| !LEADING_COMMANDS.contains(&name))
+        && inline_invocation(text).is_some_and(|parsed| parsed.options_only && parsed.end == end)
+    {
+        return None;
+    }
+    Some(end)
 }
 
 /// Record the macros defined by raw TeX source.
