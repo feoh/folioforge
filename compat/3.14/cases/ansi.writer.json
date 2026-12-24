@@ -636,7 +636,7 @@
     "id": "ansi-writer-sweep-427c9ec0",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-427c9ec0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-427c9ec0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Whitespace-only definition term has different indentation from Pandoc; a broad padding adjustment overcorrected and no general handling was found after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
