@@ -7,7 +7,7 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::wiki::grid::{unspanned_body, unspanned_head};
 use crate::wiki::layout::Layout;
-use crate::wiki::{Size, blocks_to_inlines, image_size, is_autolink, stringify};
+use crate::wiki::{blocks_to_inlines, is_autolink, stringify};
 use crate::writer::{InlineEvent, walk_inlines};
 use folio_core::model::{
     Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
@@ -452,7 +452,7 @@ impl Renderer {
         self.out.line();
         let mut head = unspanned_head(table);
         if let Some(row) = head.next() {
-            if row.iter().flatten().any(|cell| !cell.blocks.is_empty()) {
+            if !row.is_empty() {
                 self.table_row(&row, "th");
             }
         }
@@ -598,10 +598,12 @@ impl Renderer {
     /// XenForo takes a width in percent, the others whole pixels without unit.
     fn image_dimensions(&self, attr: &Attr, open: &mut String) {
         if self.dialect == Dialect::XenForo {
-            if let Some(Size::Percent(percent)) = image_size(attr, "width")
-                && percent.fract() == 0.0
+            if let Some((_, width)) = attr.key_values.iter().find(|(name, _)| name == "width")
+                && width.strip_suffix('%').is_some_and(|digits| {
+                    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+                })
             {
-                open.push_str(&format!(" width={percent}%"));
+                open.push_str(&format!(" width={width}"));
             }
             return;
         }
