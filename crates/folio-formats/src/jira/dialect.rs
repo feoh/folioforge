@@ -117,18 +117,22 @@ pub(super) enum LinkKind {
     SmartLink,
 }
 
+/// Content that the parser remembers in case it reads the markup again. A copy
+/// for each level of nested markup would take quadratic memory.
+type SharedInlines = std::rc::Rc<Vec<JiraInline>>;
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum JiraInline {
     Str(String),
     Space,
     Linebreak,
     SpecialChar(char),
-    Styled(Style, Vec<JiraInline>),
-    Monospaced(Vec<JiraInline>),
-    Citation(Vec<JiraInline>),
+    Styled(Style, SharedInlines),
+    Monospaced(SharedInlines),
+    Citation(SharedInlines),
     Link {
         kind: LinkKind,
-        label: Vec<JiraInline>,
+        label: SharedInlines,
         target: String,
     },
     AutoLink(String),
@@ -139,7 +143,7 @@ pub(super) enum JiraInline {
     Anchor(String),
     Entity(String),
     Emoji(&'static str),
-    ColorInline(String, Vec<JiraInline>),
+    ColorInline(String, SharedInlines),
 }
 
 /// Parser flags that change which characters end an inline run.
@@ -161,7 +165,7 @@ pub(super) struct Parser {
     pub(super) depth: usize,
     steps_left: u64,
     /// Memoized inline construct attempts keyed by position, construct and flags.
-    pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, Flags, JiraInline)>>,
+    pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, Flags, Box<JiraInline>)>>,
     /// Positions of possible closing delimiters, built on first use per
     /// delimiter, so openers without any later closer fail without scanning.
     pub(super) closers: std::collections::HashMap<(String, bool), Vec<usize>>,

@@ -129,14 +129,21 @@ impl Notes {
         })
     }
 
-    pub(super) fn inlines(&mut self, inlines: Vec<Inline>) -> Result<Vec<Inline>, TooLarge> {
+    pub(super) fn inlines(&mut self, mut inlines: Vec<Inline>) -> Result<Vec<Inline>, TooLarge> {
         self.spend(inlines.len())?;
-        let mut out: Vec<Inline> = Vec::with_capacity(inlines.len());
+        // What is kept takes the place of what was read: a paragraph can be as
+        // large as the document.
+        let mut kept = 0;
+        let keep = |inlines: &mut [Inline], kept: &mut usize, inline| {
+            inlines[*kept] = inline;
+            *kept += 1;
+        };
         // Whether the previous source item was a reference that became text,
         // and whether a merge barrier separates the current item from it.
         let mut previous_was_text_reference = false;
         let mut blocked = false;
-        for inline in inlines {
+        for index in 0..inlines.len() {
+            let inline = std::mem::replace(&mut inlines[index], Inline::Space);
             if is_barrier(&inline) {
                 blocked = true;
                 continue;
@@ -145,13 +152,13 @@ impl Notes {
                 let marker = marker.to_owned();
                 match self.resolve(&marker)? {
                     Some(note) => {
-                        out.push(note);
+                        keep(&mut inlines, &mut kept, note);
                         previous_was_text_reference = false;
                     }
                     None => {
-                        match out.last_mut() {
+                        match inlines[..kept].last_mut() {
                             Some(Inline::Str(text)) if !blocked => text.push_str(&marker),
-                            _ => out.push(Inline::Str(marker)),
+                            _ => keep(&mut inlines, &mut kept, Inline::Str(marker)),
                         }
                         previous_was_text_reference = true;
                     }
@@ -160,18 +167,19 @@ impl Notes {
                 continue;
             }
             let inline = self.inline(inline)?;
-            match (&inline, out.last_mut()) {
+            match (&inline, inlines[..kept].last_mut()) {
                 (Inline::Str(right), Some(Inline::Str(left)))
                     if previous_was_text_reference && !blocked =>
                 {
                     left.push_str(right);
                 }
-                _ => out.push(inline),
+                _ => keep(&mut inlines, &mut kept, inline),
             }
             previous_was_text_reference = false;
             blocked = false;
         }
-        Ok(out)
+        inlines.truncate(kept);
+        Ok(inlines)
     }
 
     fn resolve(&mut self, marker: &str) -> Result<Option<Inline>, TooLarge> {

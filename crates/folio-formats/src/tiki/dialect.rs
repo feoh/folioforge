@@ -202,15 +202,49 @@ impl Parser {
         mut end: impl FnMut(&mut Self) -> PResult<E>,
     ) -> PResult<Vec<T>> {
         let mut items = Vec::new();
-        loop {
-            let mark = self.mark();
-            match end(self) {
-                Ok(_) => return Ok(items),
-                Err(()) if self.pos != mark.pos => return Err(()),
-                Err(()) => self.reset(mark),
-            }
+        while !self.at_end_of_many(&mut end)? {
             items.push(rule(self)?);
         }
+        Ok(items)
+    }
+
+    fn at_end_of_many<E>(&mut self, mut end: impl FnMut(&mut Self) -> PResult<E>) -> PResult<bool> {
+        let mark = self.mark();
+        match end(self) {
+            Ok(_) => Ok(true),
+            Err(()) if self.pos != mark.pos => Err(()),
+            Err(()) => {
+                self.reset(mark);
+                Ok(false)
+            }
+        }
+    }
+
+    /// `many_till` for inlines. They are joined at once, since a list for
+    /// each word takes several times the memory of the words.
+    fn inlines_till<E>(
+        &mut self,
+        mut rule: impl FnMut(&mut Self) -> PResult<Inlines>,
+        mut end: impl FnMut(&mut Self) -> PResult<E>,
+    ) -> PResult<Inlines> {
+        let mut inlines = Inlines::default();
+        while !self.at_end_of_many(&mut end)? {
+            inlines.append(rule(self)?);
+        }
+        Ok(inlines)
+    }
+
+    fn inlines1_till<E>(
+        &mut self,
+        mut rule: impl FnMut(&mut Self) -> PResult<Inlines>,
+        mut end: impl FnMut(&mut Self) -> PResult<E>,
+    ) -> PResult<Inlines> {
+        self.not_followed_by(&mut end)?;
+        let mut inlines = rule(self)?;
+        while !self.at_end_of_many(&mut end)? {
+            inlines.append(rule(self)?);
+        }
+        Ok(inlines)
     }
 
     /// Pandoc's `many1Till`, which first requires `notFollowedBy' end`.
@@ -443,8 +477,8 @@ impl Parser {
                 return Err(());
             }
             parser.skip_spaces()?;
-            let content = parser.many_till(Self::inline, Self::newline)?;
-            let content = Inlines::concat(content).trimmed().0;
+            let content = parser.inlines_till(Self::inline, Self::newline)?;
+            let content = content.trimmed().0;
             let identifier = if parser.speculative > 0 {
                 String::new()
             } else {
@@ -567,12 +601,12 @@ impl Parser {
                 parser.skip_spaces()?;
                 parser.char(';')?;
                 parser.skip_spaces()?;
-                let term = parser.many1_till(Self::inline, |parser| {
+                let term = parser.inlines1_till(Self::inline, |parser| {
                     parser.char(':')?;
                     parser.skip_spaces()
                 })?;
                 let line = parser.list_item_line(1)?;
-                Ok((Inlines::concat(term).0, vec![plain(line)]))
+                Ok((term.0, vec![plain(line)]))
             })?;
             Ok(vec![Block::DefinitionList(items)])
         })
@@ -635,8 +669,7 @@ impl Parser {
     }
 
     fn para(&mut self) -> PResult<Vec<Block>> {
-        let parts = self.many1_till(Self::inline, Self::end_of_para_element)?;
-        let content = Inlines::concat(parts);
+        let content = self.inlines1_till(Self::inline, Self::end_of_para_element)?;
         if content.0.iter().all(|inline| *inline == Inline::Space) {
             Ok(Vec::new())
         } else {
@@ -781,7 +814,12 @@ impl Parser {
             },
         ]);
         self.depth -= 1;
-        if self.fatal.is_none() {
+        // Remembering words and spaces takes more than reading them again.
+        let is_plain = self
+            .input
+            .get(key.0)
+            .is_some_and(|ch| ch.is_alphanumeric() || ch.is_whitespace());
+        if self.fatal.is_none() && !is_plain {
             let entry = result
                 .as_ref()
                 .ok()
@@ -1056,11 +1094,10 @@ impl Parser {
         self.attempt(|parser| {
             parser.string(separator)?;
             parser.not_followed_by(Self::whitespace)?;
-            let parts = parser.many1_till(
+            parser.inlines1_till(
                 |parser| parser.nested_inline(end),
                 |parser| parser.run_end(end),
-            )?;
-            Ok(Inlines::concat(parts))
+            )
         })
     }
 

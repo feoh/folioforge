@@ -8,7 +8,7 @@
 //! reference's recoveries (a list with an empty item falls back to a
 //! paragraph) and its hard errors (`<b>` spanning a blank line).
 use super::autolink;
-use super::builder::{concat, trim};
+use super::builder::{append, concat, trim};
 use super::entities::{character_reference, from_entities};
 use super::identifiers::Identifiers;
 use crate::common::closing::{AddressFree, LastMarks};
@@ -222,15 +222,46 @@ impl Parser {
         mut end: impl FnMut(&mut Self) -> Res<U>,
     ) -> Res<Vec<T>> {
         let mut out = Vec::new();
-        loop {
-            let start = self.pos;
-            match end(self) {
-                Ok(_) => return Ok(out),
-                Err(Fail::Backtrack) if self.pos == start => {}
-                Err(error) => return Err(error),
-            }
+        while !self.at_end_of_many(&mut end)? {
             out.push(parser(self)?);
         }
+        Ok(out)
+    }
+
+    fn at_end_of_many<U>(&mut self, mut end: impl FnMut(&mut Self) -> Res<U>) -> Res<bool> {
+        let start = self.pos;
+        match end(self) {
+            Ok(_) => Ok(true),
+            Err(Fail::Backtrack) if self.pos == start => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// `many_till` for inlines. They are joined at once, since a list for
+    /// each word takes several times the memory of the words.
+    fn inlines_till<U>(
+        &mut self,
+        mut parser: impl FnMut(&mut Self) -> Res<Inlines>,
+        mut end: impl FnMut(&mut Self) -> Res<U>,
+    ) -> Res<Inlines> {
+        let mut out = Vec::new();
+        while !self.at_end_of_many(&mut end)? {
+            append(&mut out, parser(self)?);
+        }
+        Ok(out)
+    }
+
+    fn inlines1_till<U>(
+        &mut self,
+        mut parser: impl FnMut(&mut Self) -> Res<Inlines>,
+        mut end: impl FnMut(&mut Self) -> Res<U>,
+    ) -> Res<Inlines> {
+        self.not_followed_by(&mut end)?;
+        let mut out = parser(self)?;
+        while !self.at_end_of_many(&mut end)? {
+            append(&mut out, parser(self)?);
+        }
+        Ok(out)
     }
 
     /// Pandoc's `many1Till`, which first checks `notFollowedBy' end`.
@@ -425,7 +456,7 @@ impl Parser {
                 Ok(vec!["unnumbered".to_owned()])
             })?;
             p.skip_spaces();
-            let content = trim(concat(p.many_till(Self::inline, Self::newline)?));
+            let content = trim(p.inlines_till(Self::inline, Self::newline)?);
             let identifier = p.identifiers.register(&content);
             Ok(vec![Block::Header(
                 level as i64,
@@ -557,7 +588,7 @@ impl Parser {
                 p.string(&item_prefix)?;
                 p.string("$ ")?;
                 p.skip_spaces();
-                let term = concat(p.many1_till(Self::inline, |p| p.string(": "))?);
+                let term = p.inlines1_till(Self::inline, |p| p.string(": "))?;
                 let definition = p.list_item_line(&item_prefix, Marker::Definition)?;
                 Ok((term, vec![definition]))
             })?;
@@ -599,7 +630,7 @@ impl Parser {
     }
 
     fn list_item_inlines(&mut self, prefix: &str) -> Res<Vec<Block>> {
-        let pieces = self.many1_till(Self::inline, |p| {
+        let content = self.inlines1_till(Self::inline, |p| {
             alt!(p;
                 p.attempt(|p| {
                     p.newline()?;
@@ -611,7 +642,7 @@ impl Parser {
                 }),
             )
         })?;
-        Ok(plain(concat(pieces)))
+        Ok(plain(content))
     }
 
     fn table(&mut self) -> Res<Vec<Block>> {
@@ -670,7 +701,7 @@ impl Parser {
     }
 
     fn table_cell_content(&mut self, end: impl Fn(&mut Self) -> Res<()>) -> Res<Vec<Block>> {
-        let pieces = self.many_till(
+        let content = self.inlines_till(
             |p| {
                 alt!(p;
                     p.attempt(|p| {
@@ -683,7 +714,7 @@ impl Parser {
             },
             |p| p.look_ahead(|p| p.attempt(&end)),
         )?;
-        Ok(plain(concat(pieces)))
+        Ok(plain(content))
     }
 
     fn block_quote(&mut self) -> Res<Vec<Block>> {
@@ -706,7 +737,7 @@ impl Parser {
     }
 
     fn para(&mut self) -> Res<Vec<Block>> {
-        let pieces = self.many1_till(Self::inline, |p| {
+        let content = self.inlines1_till(Self::inline, |p| {
             p.look_ahead(|p| {
                 alt!(p;
                     p.end_of_content(),
@@ -721,7 +752,6 @@ impl Parser {
                 )
             })
         })?;
-        let content = concat(pieces);
         if content.iter().all(|inline| matches!(inline, Inline::Space)) {
             return Ok(Vec::new());
         }
@@ -767,6 +797,13 @@ impl Parser {
     // ---- inlines -----------------------------------------------------
 
     fn inline(&mut self) -> Res<Inlines> {
+        // Remembering words and spaces takes more than reading them again.
+        if self
+            .peek()
+            .is_some_and(|ch| ch.is_alphanumeric() || ch.is_whitespace())
+        {
+            return self.inline_uncached();
+        }
         let key = (self.input_id, self.pos, self.allow_links, self.quote);
         if let Some((end, memo)) = self.inline_memo.get(&key) {
             self.pos = *end;

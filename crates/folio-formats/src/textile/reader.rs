@@ -589,7 +589,8 @@ impl<'a> Parser<'a> {
         result
     }
 
-    /// `attempt`, skipping work already known to fail at this position.
+    /// `attempt`, skipping work already known to fail at this position. Check
+    /// beforehand that the markup opens here: each failure is remembered.
     fn memo_attempt<T>(
         &mut self,
         parser: InlineParser,
@@ -1704,6 +1705,9 @@ impl<'a> Parser<'a> {
     }
 
     fn simple_inline(&mut self, border: &'static str, kind: MarkupKind) -> Option<Vec<Inline>> {
+        if !starts_with(&self.s, self.pos, border) {
+            return None;
+        }
         self.memo_attempt(InlineParser::Markup(border), |p| {
             if !p.not_after_string() || !p.border(border) {
                 return None;
@@ -1751,6 +1755,9 @@ impl<'a> Parser<'a> {
     }
 
     fn grouped_inline_markup(&mut self) -> Option<Vec<Inline>> {
+        if self.peek() != Some('[') {
+            return None;
+        }
         self.memo_attempt(InlineParser::Grouped, |p| {
             if !p.eat('[') {
                 return None;
@@ -1825,6 +1832,9 @@ impl<'a> Parser<'a> {
     }
 
     fn link(&mut self) -> Option<Vec<Inline>> {
+        if !matches!(self.peek(), Some('[' | '"')) {
+            return None;
+        }
         self.memo_attempt(InlineParser::Link, |p| {
             let bracketed = p.eat('[');
             if !p.eat('"') || p.peek().is_some_and(|c| " \t\n\r".contains(c)) {

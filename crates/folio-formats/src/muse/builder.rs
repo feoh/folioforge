@@ -99,15 +99,6 @@ pub(super) fn append(target: &mut Inlines, items: Inlines) {
     target.extend(items);
 }
 
-/// `mconcat` over parsed inline pieces.
-pub(super) fn concat(pieces: Vec<Inlines>) -> Inlines {
-    let mut out = Vec::new();
-    for piece in pieces {
-        append(&mut out, piece);
-    }
-    out
-}
-
 /// `trimInlines`: drop leading and trailing `Space`/`SoftBreak`.
 pub(super) fn trim(mut inlines: Inlines) -> Inlines {
     let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);

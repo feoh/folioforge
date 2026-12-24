@@ -685,8 +685,43 @@ impl Parser {
         mut item: impl FnMut(&mut Self) -> PResult<T>,
         mut end: impl FnMut(&mut Self) -> PResult<E>,
     ) -> PResult<(Vec<T>, E)> {
+        self.gather_until(Vec::new(), Vec::push, &mut item, &mut end)
+    }
+
+    /// `many_till` for inlines. They are joined at once, since a list for
+    /// each word takes several times the memory of the words.
+    fn inlines_till<E>(
+        &mut self,
+        item: impl FnMut(&mut Self) -> PResult<Inlines>,
+        end: impl FnMut(&mut Self) -> PResult<E>,
+    ) -> PResult<Inlines> {
+        let (inlines, _) = self.gather_until(Vec::new(), builder::append, item, end)?;
+        Ok(inlines)
+    }
+
+    fn inlines1_till<E>(
+        &mut self,
+        mut item: impl FnMut(&mut Self) -> PResult<Inlines>,
+        mut end: impl FnMut(&mut Self) -> PResult<E>,
+    ) -> PResult<Inlines> {
+        self.not_followed_by(|p| p.attempt(&mut end))?;
         let mark = self.mark();
-        let mut items = Vec::new();
+        let first = item(self)?;
+        let (inlines, _) = self
+            .gather_until(first, builder::append, item, end)
+            .map_err(|fail| self.lift(mark, fail))?;
+        Ok(inlines)
+    }
+
+    /// Read items until `end` and `add` each of them to `items`.
+    fn gather_until<T, A, E>(
+        &mut self,
+        mut items: A,
+        add: impl Fn(&mut A, T),
+        mut item: impl FnMut(&mut Self) -> PResult<T>,
+        mut end: impl FnMut(&mut Self) -> PResult<E>,
+    ) -> PResult<(A, E)> {
+        let mark = self.mark();
         loop {
             self.tick()?;
             let snapshot = self.snapshot();
@@ -697,7 +732,7 @@ impl Parser {
             }
             let before = (self.mark(), self.last_str, self.last_space);
             match item(self) {
-                Ok(value) => items.push(value),
+                Ok(value) => add(&mut items, value),
                 Err(fail) => return Err(self.lift(mark, fail)),
             }
             if before == (self.mark(), self.last_str, self.last_space) {
@@ -812,18 +847,18 @@ impl Parser {
 
     fn emacs_directive_value(&mut self) -> PResult<Inlines> {
         self.space_char()?;
-        let pieces = self.many_till(|p| p.inline_(Env::DEFAULT), |p| p.eol())?;
-        Ok(builder::trim(builder::concat(pieces)))
+        let inlines = self.inlines_till(|p| p.inline_(Env::DEFAULT), |p| p.eol())?;
+        Ok(builder::trim(inlines))
     }
 
     fn amuse_directive_value(&mut self) -> PResult<Inlines> {
         self.many1_spaces()?;
-        let pieces = self.many1_till(
+        let inlines = self.inlines1_till(
             |p| p.inline(Env::DEFAULT),
             |p| p.look_ahead(|p| p.end_of_directive()),
         )?;
         self.skip_blanklines();
-        Ok(builder::trim(builder::concat(pieces)))
+        Ok(builder::trim(inlines))
     }
 
     fn end_of_directive(&mut self) -> PResult<()> {
@@ -981,7 +1016,7 @@ impl Parser {
 
     fn para_contents_until(&mut self, env: Env, end: End) -> PResult<(Inlines, Rest)> {
         let mark = self.mark();
-        let mut pieces = Vec::new();
+        let mut inlines = Vec::new();
         loop {
             self.tick()?;
             let ended = self.attempt(|p| {
@@ -995,12 +1030,12 @@ impl Parser {
                 )
             });
             match ended {
-                Ok(rest) => return Ok((builder::trim(builder::concat(pieces)), rest)),
+                Ok(rest) => return Ok((builder::trim(inlines), rest)),
                 Err(Fail::Abort(abort)) => return Err(Fail::Abort(abort)),
                 Err(_) => {}
             }
             match self.inline(env) {
-                Ok(piece) => pieces.push(piece),
+                Ok(piece) => builder::append(&mut inlines, piece),
                 Err(fail) => return Err(self.lift(mark, fail)),
             }
         }
@@ -1066,8 +1101,8 @@ impl Parser {
                 return Err(Fail::Empty);
             }
             let (anchor, level) = p.heading_start()?;
-            let pieces = p.many_till(|p| p.inline(env), |p| p.eol())?;
-            let content = builder::trim(builder::concat(pieces));
+            let inlines = p.inlines_till(|p| p.inline(env), |p| p.eol())?;
+            let content = builder::trim(inlines);
             Ok(p.heading(level, &anchor, content))
         })
     }
@@ -1227,10 +1262,10 @@ impl Parser {
         if !spaces.is_empty() {
             out.push(Inline::Str(spaces));
         }
-        let pieces = self
-            .many_till(|p| p.inline_(env), |p| p.eol())
+        let inlines = self
+            .inlines_till(|p| p.inline_(env), |p| p.eol())
             .map_err(|fail| self.lift(mark, fail))?;
-        builder::append(&mut out, builder::trim(builder::concat(pieces)));
+        builder::append(&mut out, builder::trim(inlines));
         Ok(out)
     }
 
@@ -1416,7 +1451,7 @@ impl Parser {
 
     fn table_cell(&mut self, env: Env, last: bool, bars: usize) -> PResult<Vec<Block>> {
         self.attempt(|p| {
-            let pieces = p.many_till(
+            let inlines = p.inlines_till(
                 |p| p.inline_(env),
                 |p| {
                     if last {
@@ -1426,7 +1461,7 @@ impl Parser {
                     }
                 },
             )?;
-            Ok(plain(builder::trim(builder::concat(pieces))))
+            Ok(plain(builder::trim(inlines)))
         })
     }
 
@@ -1447,7 +1482,7 @@ impl Parser {
         self.attempt(|p| {
             p.skip_spaces();
             p.string("|+")?;
-            let pieces = p.many1_till(
+            let inlines = p.inlines1_till(
                 |p| p.inline(env),
                 |p| {
                     p.attempt(|p| {
@@ -1456,7 +1491,7 @@ impl Parser {
                     })
                 },
             )?;
-            Ok(builder::trim(builder::concat(pieces)))
+            Ok(builder::trim(inlines))
         })
     }
 
@@ -1820,8 +1855,8 @@ impl Parser {
     ) -> PResult<(VecDeque<DefinitionItem>, Rest)> {
         self.attempt(|p| {
             let column = p.column();
-            let pieces = p.many_till(|p| p.inline_(env), |p| p.try_string("::"))?;
-            let term = builder::trim(builder::concat(pieces));
+            let inlines = p.inlines_till(|p| p.inline_(env), |p| p.try_string("::"))?;
+            let term = builder::trim(inlines);
             let after: End = &|p, env| {
                 choice!(
                     p,
@@ -2148,7 +2183,7 @@ impl Parser {
             p.at_start()?;
             delimiter(p)?;
             p.not_followed_by(|p| p.satisfy(haskell_is_space))?;
-            let pieces = p.many1_till(
+            let inlines = p.inlines1_till(
                 |p| p.inline(env),
                 |p| {
                     p.attempt(|p| {
@@ -2158,7 +2193,7 @@ impl Parser {
                     })
                 },
             )?;
-            Ok(builder::trim(builder::concat(pieces)))
+            Ok(builder::trim(inlines))
         })
     }
 
@@ -2205,8 +2240,8 @@ impl Parser {
         }
         self.attempt(|p| {
             p.open_tag(tag)?;
-            let pieces = p.many_till(|p| p.inline(env), |p| p.close_tag(tag))?;
-            Ok(builder::concat(pieces))
+            let inlines = p.inlines_till(|p| p.inline(env), |p| p.close_tag(tag))?;
+            Ok(inlines)
         })
     }
 
@@ -2227,15 +2262,15 @@ impl Parser {
             .find(|(name, _)| name == "name")
             .map(|(_, value)| words(value))
             .unwrap_or_default();
-        let pieces = self
-            .many_till(|p| p.inline(env), |p| p.close_tag("class"))
+        let inlines = self
+            .inlines_till(|p| p.inline(env), |p| p.close_tag("class"))
             .map_err(|fail| self.lift(mark, fail))?;
         Ok(vec![Inline::Span(
             Attr {
                 classes,
                 ..Attr::empty()
             },
-            builder::concat(pieces),
+            inlines,
         )])
     }
 
@@ -2248,13 +2283,13 @@ impl Parser {
     ) -> PResult<Inlines> {
         self.attempt(|p| {
             p.string(open)?;
-            let pieces = p.many_till(|p| p.inline(env), |p| p.string(close))?;
+            let inlines = p.inlines_till(|p| p.inline(env), |p| p.string(close))?;
             Ok(vec![Inline::Span(
                 Attr {
                     key_values: vec![("dir".into(), direction.into())],
                     ..Attr::empty()
                 },
-                builder::concat(pieces),
+                inlines,
             )])
         })
     }
@@ -2349,10 +2384,10 @@ impl Parser {
     fn link_content(&mut self, env: Env) -> PResult<Inlines> {
         let mark = self.mark();
         self.char_('[')?;
-        let pieces = self
-            .many_till(|p| p.inline(env), |p| p.char_(']'))
+        let inlines = self
+            .inlines_till(|p| p.inline(env), |p| p.char_(']'))
             .map_err(|fail| self.lift(mark, fail))?;
-        Ok(builder::trim(builder::concat(pieces)))
+        Ok(builder::trim(inlines))
     }
 
     fn link(&mut self, env: Env, prefix: &str) -> PResult<Inlines> {
