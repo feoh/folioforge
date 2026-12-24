@@ -487,11 +487,23 @@ impl State<'_> {
             0
         };
         let count = all_rows(table).count() - table.foot.rows.len() + feet;
-        let rows: Vec<Doc> = all_rows(table)
+        let mut rows: Vec<Doc> = all_rows(table)
             .take(count)
             .skip(skipped)
             .map(|row| self.row(row, bar))
             .collect();
+        for row in &mut rows {
+            if row.is_empty() && !table.columns.is_empty() {
+                let mut empty_row = Doc::default();
+                for index in 0..table.columns.len() {
+                    if index > 0 {
+                        empty_row.push(space());
+                    }
+                    empty_row.push(bar);
+                }
+                *row = empty_row;
+            }
+        }
         let limit = wrap_columns(self.options).unwrap_or(100_000);
         let wide = rows.iter().any(|row| row.offset() > limit);
         let head = table.head.rows.len() - skipped;
