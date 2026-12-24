@@ -276,7 +276,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "a space joins a nested list to the text before it in a table cell"
+    "known_gap": "a space joins a nested list to text before it in a table cell; changing block joins to the table's escaped line break fixes this shape but regresses ZimWiki tables and edge cases, so the table-cell nested-list rule remains unresolved"
   },
   {
     "id": "zimwiki-writer-raw-list-tags-blank-line",
