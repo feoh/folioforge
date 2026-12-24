@@ -380,9 +380,11 @@ impl Fb2<'_> {
             .iter()
             .map(|row| ("th", row))
             .chain(grid.rows.iter().map(|row| ("td", row)))
-            .filter(|(_, row)| {
-                !row.is_empty()
-                    && !(table.columns.is_empty() && row.iter().all(|cell| cell.is_empty()))
+            .filter(|(tag, row)| {
+                let is_empty = row.iter().all(|cell| cell.is_empty());
+                // Without columns no cell is left. A body row that had none
+                // to begin with stays.
+                !(table.columns.is_empty() && is_empty && (*tag == "th" || !row.is_empty()))
             })
         {
             let mut cells = Vec::new();

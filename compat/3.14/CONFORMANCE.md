@@ -20,7 +20,8 @@ their SHA-256 is always checked.
 
 A difference that is not fixed yet is a case with `"known_gap": "why"`. It does not fail the runner,
 but the ledger counts it as `candidate_gap` until it is fixed. A case that starts to match fails
-with a request to remove the field, so a closed gap cannot stay on the list. A failure of Pandoc
+with a request to remove the field, so a closed gap cannot stay on the list. A text that starts with
+`deliberate: ` says why the difference is to stay; `next` does not offer it. A failure of Pandoc
 itself is never a known gap.
 
 `next` knows only recorded gaps. `sweep` looks for others: it compares both programs on every

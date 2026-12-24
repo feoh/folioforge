@@ -344,7 +344,7 @@ impl Jats<'_> {
             }
             Block::CodeBlock(attr, code) => {
                 let attributes = code_attributes(self.identifier_prefix, attr);
-                let tag = if code_language(attr, true).is_some() {
+                let tag = if code_language(attr).is_some() {
                     "code"
                 } else {
                     "preformat"
@@ -1060,7 +1060,7 @@ fn known_attributes(attr: &Attr, names: &[&str]) -> Attributes {
 
 fn code_attributes(prefix: &str, attr: &Attr) -> Attributes {
     let mut attributes = id_attribute(prefix, attr);
-    attributes.extend(code_language(attr, true).map(|language| attribute("language", language)));
+    attributes.extend(code_language(attr).map(|language| attribute("language", language)));
     attributes.extend(known_attributes(
         attr,
         &[

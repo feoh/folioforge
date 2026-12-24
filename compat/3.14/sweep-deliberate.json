@@ -13,30 +13,5 @@
     "writer": "docx",
     "contains": "Subscript(Superscript(",
     "reason": "Pandoc repeats w:vertAlign, which the schema does not allow; see docx-writer-parity.md"
-  },
-  {
-    "writer": "docbook4",
-    "contains": "RawBlock(HTML)",
-    "reason": "Pandoc passes this raw HTML through as `>`, which is not well-formed DocBook XML."
-  },
-  {
-    "writer": "docbook4",
-    "contains": "RawBlock(html)",
-    "reason": "Pandoc passes raw HTML through at fragment level, producing text outside the XML document root."
-  },
-  {
-    "writer": "fb2",
-    "contains": "\\u0001",
-    "reason": "Pandoc writes U+0001 into XML text, producing a document that is not well-formed XML."
-  },
-  {
-    "writer": "fb2",
-    "contains": "\\u000b",
-    "reason": "Pandoc writes U+000B into XML text, producing a document that is not well-formed XML."
-  },
-  {
-    "writer": "fb2",
-    "contains": "A\\u0001",
-    "reason": "Pandoc writes U+0001 in the author nickname, producing a document that is not well-formed XML."
   }
 ]

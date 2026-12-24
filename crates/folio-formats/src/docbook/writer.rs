@@ -275,7 +275,7 @@ impl DocBook<'_> {
                 self.doc.close_block("blockquote");
             }
             Block::CodeBlock(attr, code) => {
-                let language = code_language(attr, true)
+                let language = code_language(attr)
                     .map(|language| attribute("language", language))
                     .into_iter()
                     .collect::<Vec<_>>();

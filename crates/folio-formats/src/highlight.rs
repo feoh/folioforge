@@ -192,7 +192,7 @@ pub(crate) fn highlighter_language(class: &str) -> Option<&'static str> {
 #[rustfmt::skip]
 pub(crate) fn short_name_language(class: &str) -> Option<&'static str> {
     Some(match class.to_ascii_lowercase().as_str() {
-        "actionscript" => "actionscript 2.0",
+        "actionscript" | "actionscript 2.0" => "actionscript 2.0",
         "apache" => "apache",
         "common lisp" | "commonlisp" => "common lisp",
         "debiancontrol" => "debiancontrol",
