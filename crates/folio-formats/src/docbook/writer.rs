@@ -244,7 +244,10 @@ impl DocBook<'_> {
             Block::Para(inlines) => self.paragraph(&[], inlines),
             Block::LineBlock(lines) => {
                 self.doc.open("literallayout", &[]);
-                let start = lines.iter().position(|line| !line_is_empty(line)).unwrap_or(0);
+                let start = lines
+                    .iter()
+                    .position(|line| !line_is_empty(line))
+                    .unwrap_or(0);
                 let end = lines
                     .iter()
                     .rposition(|line| !line_is_empty(line))
@@ -590,7 +593,8 @@ impl DocBook<'_> {
         for cell in cells {
             self.doc.fresh_line();
             self.doc.open_block("entry", &[]);
-            if !matches!(cell, [Block::Plain(inlines)] if matches!(inlines.as_slice(), [Inline::LineBreak])) {
+            if !matches!(cell, [Block::Plain(inlines)] if matches!(inlines.as_slice(), [Inline::LineBreak]))
+            {
                 self.blocks(cell)?;
             }
             self.doc.close_block("entry");

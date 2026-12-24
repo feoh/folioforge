@@ -452,7 +452,9 @@ impl Fb2<'_> {
                 };
                 Node::Element(Element::new("a", self.inlines(children)?).with("l:href", url))
             }
-            Inline::Image(_, alternate, target) => self.image("inlineImageType", alternate, target, false),
+            Inline::Image(_, alternate, target) => {
+                self.image("inlineImageType", alternate, target, false)
+            }
             Inline::Note(blocks) => {
                 let index = self.notes.len();
                 let outer = std::mem::replace(&mut self.in_note, true);
@@ -497,9 +499,7 @@ impl Fb2<'_> {
         } else {
             plain(alternate)
         };
-        if !keep_missing
-            && !self.in_note
-            && !matches!(self.assets.get(&target.url), Some(Some(_)))
+        if !keep_missing && !self.in_note && !matches!(self.assets.get(&target.url), Some(Some(_)))
         {
             return if kind == "imageType" {
                 element("p", vec![text(alternate)])

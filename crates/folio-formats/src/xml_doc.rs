@@ -427,9 +427,7 @@ pub(crate) fn code_language(attr: &Attr, allow_extensions: bool) -> Option<Strin
             }
             // Pandoc's TEI writer names these aliases directly, but does not
             // accept file-extension aliases such as `cpp`.
-            if !allow_extensions
-                && matches!(class.to_ascii_lowercase().as_str(), "py" | "sh")
-            {
+            if !allow_extensions && matches!(class.to_ascii_lowercase().as_str(), "py" | "sh") {
                 return Some(language.to_owned());
             }
         }
