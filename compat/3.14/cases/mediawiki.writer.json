@@ -223,13 +223,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-image-metric-width.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "mediawiki-writer-image-metric-width"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "metric image sizes are rounded to 96 pixels per inch where Pandoc gives 95"
+    "expected_warnings": []
   },
   {
     "id": "mediawiki-writer-bracket-before-link",
