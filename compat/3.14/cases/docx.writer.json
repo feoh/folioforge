@@ -540,7 +540,6 @@
     "id": "docx-writer-sweep-5f59e66a",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5f59e66a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5f59e66a.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -760,7 +759,6 @@
     "id": "docx-writer-sweep-59f85830",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59f85830.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59f85830.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -958,7 +956,6 @@
     "id": "docx-writer-sweep-1c41e6bf",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-1c41e6bf.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-1c41e6bf.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -980,7 +977,6 @@
     "id": "docx-writer-sweep-f6c302ff",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-f6c302ff.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-f6c302ff.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1002,7 +998,6 @@
     "id": "docx-writer-sweep-cabffff8",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-cabffff8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-cabffff8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

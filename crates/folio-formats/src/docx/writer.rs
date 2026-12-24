@@ -582,7 +582,7 @@ impl DocumentWriter<'_> {
             }
         }
         if is_split {
-            self.first_paragraph = outer_first;
+            self.first_paragraph = outer_first || content.last().is_some_and(is_display);
         }
     }
 
