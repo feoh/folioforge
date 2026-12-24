@@ -756,6 +756,14 @@ impl Parser<'_> {
             "begin" | "end" if self.peek() == Some('{') => {
                 self.braced_text();
             }
+            "hskip" | "vskip" => {
+                self.skip_blanks();
+                while self.peek().is_some_and(|c| c.is_ascii_alphanumeric() || c == '.') {
+                    self.pos += 1;
+                }
+                let raw: String = self.chars[start..self.pos].iter().collect();
+                out.push(Inline::RawInline("latex".into(), raw));
+            }
             "texttt" => {
                 let argument = self.token();
                 out.push(Inline::Code(Attr::empty(), stringify(&argument)));
