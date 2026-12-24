@@ -439,7 +439,6 @@
     "id": "ansi-writer-sweep-e7ed44b7",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-e7ed44b7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-e7ed44b7.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ansi"
   },
@@ -726,7 +725,6 @@
     "id": "ansi-writer-sweep-870f6156",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-870f6156.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-870f6156.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ansi"
   },
@@ -742,7 +740,6 @@
     "id": "ansi-writer-sweep-7cba8c79",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-7cba8c79.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-7cba8c79.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ansi"
   },
@@ -758,7 +755,6 @@
     "id": "ansi-writer-sweep-3e188e4a",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-3e188e4a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-3e188e4a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ansi"
   },
