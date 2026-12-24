@@ -109,19 +109,19 @@ impl Renderer {
     }
 
     fn block(&mut self, block: &Block) {
-        let trim_leading_raw_inline = self.has_seen_block;
+        // The line ends that open such an inline fall into the blank line
+        // before the block, unless a tag opens it.
+        self.trim_leading_raw_inline =
+            self.has_seen_block && !self.tags && matches!(block, Block::Plain(_) | Block::Para(_));
         self.has_seen_block = true;
         match block {
             Block::Plain(inlines) => self.inlines(inlines),
-            Block::Para(inlines) => {
-                self.trim_leading_raw_inline = trim_leading_raw_inline;
-                match inlines.as_slice() {
-                    [Inline::Image(attr, label, target)] if target.title.starts_with("fig:") => {
-                        self.image(attr, label, target, target.title.strip_prefix("fig:"));
-                    }
-                    _ => self.paragraph(|this| this.inlines(inlines), first_character(inlines)),
+            Block::Para(inlines) => match inlines.as_slice() {
+                [Inline::Image(attr, label, target)] if target.title.starts_with("fig:") => {
+                    self.image(attr, label, target, target.title.strip_prefix("fig:"));
                 }
-            }
+                _ => self.paragraph(|this| this.inlines(inlines), first_character(inlines)),
+            },
             Block::LineBlock(lines) => self.paragraph(
                 |this| {
                     for (index, line) in lines.iter().enumerate() {
@@ -137,6 +137,8 @@ impl Renderer {
                 let marks = "=".repeat(usize::try_from(*level).unwrap_or(0));
                 let automatic = stringify(inlines).replace(' ', "_");
                 if !attr.identifier.is_empty() && attr.identifier != automatic {
+                    // Pandoc escapes nothing here, which lets a quotation mark or
+                    // a bracket end the tag. A lone ampersand does no harm.
                     let id = escape(&attr.identifier).replace("&amp;", "&");
                     self.out.text(&format!("<span id=\"{id}\"></span>"));
                     self.out.line();
@@ -405,7 +407,7 @@ impl Renderer {
         for (index, inline) in inlines.iter().enumerate() {
             if index > 0
                 && matches!(&inlines[index - 1], Inline::Str(text) if text.ends_with('['))
-                && matches!(inline, Inline::Link(_, _, _))
+                && matches!(inline, Inline::Link(..) | Inline::Image(..))
             {
                 self.out.text("<nowiki/>");
             }
@@ -514,9 +516,7 @@ impl Renderer {
             return;
         }
         let page = page_target(url);
-        if unformatted_label(label).is_some_and(|label| label == url)
-            && !url.chars().any(|character| matches!(character, '\\' | '|'))
-        {
+        if unformatted_label(label).is_some_and(|label| label == url) && !url.contains("://") {
             self.out.text(&format!("[[{page}]]"));
         } else {
             self.wrapped(&format!("[[{page}|"), label, "]]");
