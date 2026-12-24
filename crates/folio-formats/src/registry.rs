@@ -573,6 +573,9 @@ pub struct FormatError {
     /// The reader refused to open a file that the input names. Pandoc exits 1,
     /// not with the reader's status, when it cannot open such a file.
     pub file_access_denied: bool,
+    /// The writer needs a file that the document names and that is not there.
+    /// Pandoc exits 99.
+    pub resource_missing: bool,
 }
 impl FormatError {
     pub(crate) fn new(format: &str, message: impl Into<String>) -> Self {
@@ -580,6 +583,14 @@ impl FormatError {
             format: format.to_owned(),
             message: message.into(),
             file_access_denied: false,
+            resource_missing: false,
+        }
+    }
+
+    pub(crate) fn missing_resource(format: &str, name: &str) -> Self {
+        Self {
+            resource_missing: true,
+            ..Self::new(format, format!("file '{name}' not found in resource path"))
         }
     }
 }

@@ -353,6 +353,9 @@ fn add_images(
             None => match context.resolve(url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => asset,
                 Ok(ResolvedResource::Remote(_)) => continue,
+                Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceNotFound => {
+                    return Err(FormatError::missing_resource(FORMAT, url));
+                }
                 Err(error) => return Err(fail(format!("cannot read {url:?}: {error}"))),
             },
         };

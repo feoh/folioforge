@@ -303,11 +303,13 @@ impl CellWriter<'_> {
     fn media(&mut self, url: &str) -> Result<(Option<String>, JsonValue), FormatError> {
         let asset: MediaAsset = match stored(self.document, url) {
             Some(asset) => asset.clone(),
-            None => match self
-                .context
-                .resolve(url)
-                .map_err(|error| invalid(format!("could not read image {url}: {error}")))?
-            {
+            None => match self.context.resolve(url).map_err(|error| {
+                if error.code == folio_core::model::DiagnosticCode::ResourceNotFound {
+                    FormatError::missing_resource("ipynb", url)
+                } else {
+                    invalid(format!("could not read image {url}: {error}"))
+                }
+            })? {
                 ResolvedResource::Embedded { asset, .. } => asset,
                 ResolvedResource::Remote(_) => {
                     return Err(invalid(format!("remote image {url} cannot be embedded")));

@@ -81,6 +81,7 @@ struct Runner<'a> {
     standalone: bool,
     next: AtomicU64,
     unanswered: AtomicU64,
+    both_failed: AtomicU64,
 }
 
 impl Runner<'_> {
@@ -129,6 +130,9 @@ impl Runner<'_> {
         );
         for side in ["reference", "Folioforge"] {
             let _ = fs::remove_file(self.scratch.0.join(format!("{label}-{side}.{kind}")));
+        }
+        if status == "observed_both_failed" {
+            self.both_failed.fetch_add(1, Ordering::Relaxed);
         }
         (status == "diff").then(|| detail.unwrap_or_default())
     }
@@ -457,7 +461,14 @@ fn documents(root: &Path) -> Result<Vec<PathBuf>, String> {
             else {
                 return false;
             };
+            // Pandoc writes an infinite column width as null and reads it as NaN,
+            // on which many of its writers hang or fail. Folioforge refuses it.
+            let has_null_width = |text: &str| {
+                text.contains(r#"{"c":null,"t":"ColWidth"}"#)
+                    || text.contains(r#"{"t":"ColWidth","c":null}"#)
+            };
             value["pandoc-api-version"].is_array()
+                && !has_null_width(&value.to_string())
                 && value["blocks"].is_array()
                 && seen.insert(Sha256::digest(value.to_string()))
         })
@@ -768,6 +779,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         standalone,
         next: AtomicU64::new(0),
         unanswered: AtomicU64::new(0),
+        both_failed: AtomicU64::new(0),
     };
     if let Some(report) = pin_report {
         return pin(&root, &mut runner, &cases, &report);
@@ -813,6 +825,10 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let unanswered = runner.unanswered.load(Ordering::Relaxed);
     if unanswered > 0 {
         println!("Pandoc gave no answer within {SECONDS} s for {unanswered} conversions");
+    }
+    let both_failed = runner.both_failed.load(Ordering::Relaxed);
+    if both_failed > 0 {
+        println!("Both programs failed on {both_failed} conversions, which compare nothing");
     }
     eprintln!("Shrinking {} differing documents...", differing.len());
     let shrunk = in_parallel(&differing, jobs, |(number, (job, detail))| {

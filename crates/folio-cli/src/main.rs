@@ -10,8 +10,8 @@ mod options;
 use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
 use folio_formats::registry::{
-    ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatOptions, FormatRegistry,
-    MarkupOptions, OutputKind, ReadingOptions,
+    ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
+    FormatRegistry, MarkupOptions, OutputKind, ReadingOptions,
 };
 use folio_formats::template::{TemplateContext, TemplateOptions, TemplateValue};
 use folio_formats::{ConversionContext, ResourceOptions};
@@ -711,7 +711,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
                 &mut context,
                 &mut buffer,
             )
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| delivery_failure(io::Error::other(error), ""))?;
         if rewrite_text {
             let mut text = String::from_utf8(buffer.main)
                 .map_err(|_| format!("{} output is not UTF-8", to.0))?;
@@ -776,30 +776,44 @@ fn deliver(
     destination: Option<&Path>,
     format: &str,
     write: impl FnOnce(&mut dyn ArtifactSink) -> io::Result<()>,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let Some(path) = destination else {
         return write(&mut StdoutSink(io::stdout().lock()))
-            .map_err(|error| format!("failed writing stdout: {error}"));
+            .map_err(|error| delivery_failure(error, "failed writing stdout: "));
     };
     if is_stream(path) {
         let mut output = BufferedOutput::default();
-        write(&mut output).map_err(|error| error.to_string())?;
+        write(&mut output).map_err(|error| delivery_failure(error, ""))?;
         if !output.named.is_empty() {
             return Err(format!(
                 "{format} output has several files, which {} cannot hold",
                 path.display()
-            ));
+            )
+            .into());
         }
         return OpenOptions::new()
             .write(true)
             .truncate(true)
             .open(path)
             .and_then(|mut file| file.write_all(&output.main))
-            .map_err(|error| format!("failed writing output {}: {error}", path.display()));
+            .map_err(|error| format!("failed writing output {}: {error}", path.display()).into());
     }
     let mut sink = StagedOutputSink::new(path, format)?;
-    write(&mut sink).map_err(|error| error.to_string())?;
-    sink.commit()
+    write(&mut sink).map_err(|error| delivery_failure(error, ""))?;
+    Ok(sink.commit()?)
+}
+
+/// The failure of a writer, or of writing down what it made.
+fn delivery_failure(error: io::Error, context: &str) -> Failure {
+    let is_missing = error
+        .get_ref()
+        .and_then(|error| error.downcast_ref::<FormatError>())
+        .is_some_and(|error| error.resource_missing);
+    if is_missing {
+        Failure::new(99, error.to_string())
+    } else {
+        Failure::new(1, format!("{context}{error}"))
+    }
 }
 
 /// Whether the path names a device or a pipe, which no other file may replace.

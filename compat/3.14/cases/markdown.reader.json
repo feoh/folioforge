@@ -979,10 +979,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/ipynb-writer-missing-image.expected.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-missing-image"
     ],
-    "known_gap": "the exit status is 1 instead of 99",
     "expected_exit": 99,
     "expected_errors": [],
     "expected_warnings": []
@@ -995,10 +993,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/pptx-writer-missing-image.expected.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "pptx-writer-missing-image"
     ],
-    "known_gap": "the exit status is 1 instead of 99",
     "expected_exit": 99,
     "expected_errors": [],
     "expected_warnings": []
@@ -1011,10 +1007,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/chunkedhtml-writer-missing-image.expected.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "chunkedhtml-writer-missing-image"
     ],
-    "known_gap": "the exit status is 1 instead of 99",
     "expected_exit": 99,
     "expected_errors": [],
     "expected_warnings": []

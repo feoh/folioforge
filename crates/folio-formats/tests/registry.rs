@@ -194,6 +194,7 @@ impl Writer for TestWriter {
             format: "test".into(),
             message: error.to_string(),
             file_access_denied: false,
+            resource_missing: false,
         })
     }
 }

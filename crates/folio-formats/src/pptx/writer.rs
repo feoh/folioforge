@@ -62,8 +62,10 @@ impl Writer for PptxWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let bytes =
-            encode(document, options, context).map_err(|error| FormatError::new(FORMAT, error))?;
+        let bytes = encode(document, options, context).map_err(|error| FormatError {
+            resource_missing: error.ends_with(NOT_FOUND),
+            ..FormatError::new(FORMAT, error)
+        })?;
         sink.write_main(&bytes)
             .map_err(|error| FormatError::new(FORMAT, format!("failed writing output: {error}")))
     }
@@ -72,6 +74,9 @@ impl Writer for PptxWriter {
         OutputKind::Binary
     }
 }
+
+/// How the message about a missing picture ends.
+const NOT_FOUND: &str = " not found in resource path";
 
 struct Media {
     source: String,
@@ -202,7 +207,7 @@ impl Output<'_> {
             .and_then(|last| last.checked_add(1))
             .ok_or("reference image numbering exceeds the supported range")?;
         let asset = load_picture(self.document, self.context, source)
-            .ok_or_else(|| format!("file '{source}' not found in resource path"))?;
+            .ok_or_else(|| format!("file '{source}'{NOT_FOUND}"))?;
         let media_type = media_type(&asset, source);
         self.media.push(Media {
             source: source.to_owned(),
