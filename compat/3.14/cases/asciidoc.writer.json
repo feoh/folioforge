@@ -742,7 +742,8 @@
     "id": "asciidoc-writer-sweep-05a70e63",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-05a70e63.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-05a70e63.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "after two variants, Pandoc drops the row span from this header cell and emits a blank cell in the next row; the writer retains the row span. Skipped until grid row normalization is addressed",
+
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -773,7 +774,6 @@
     "id": "asciidoc-writer-sweep-7b9ce584",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7b9ce584.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-7b9ce584.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
@@ -821,7 +821,6 @@
     "id": "asciidoc-writer-sweep-5d90ac87",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-5d90ac87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-5d90ac87.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   }

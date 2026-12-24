@@ -462,12 +462,26 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let mut whole = Doc::default();
-        if !table.caption.long.is_empty() {
+        if let Some(short) = table.caption.long.first().and_then(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
+            _ => None,
+        }) {
             whole.push(cat![
                 ".",
-                self.blocks(&table.caption.long).nowrap().chomp(),
+                self.inlines(short).nowrap(),
+                if table.caption.long.len() > 1 { " +" } else { "" },
                 cr()
             ]);
+            for (index, block) in table.caption.long[1..].iter().enumerate() {
+                whole.push(self.block(block).nowrap().chomp());
+                if index + 1 < table.caption.long.len() - 1 {
+                    whole.push(cat![" +", cr()]);
+                } else {
+                    whole.push(cr());
+                }
+            }
+        } else if !table.caption.long.is_empty() {
+            whole.push(cat![".", self.blocks(&table.caption.long).nowrap().chomp(), cr()]);
         }
         self.table_level += 1;
         whole.push(table_attributes(table));
