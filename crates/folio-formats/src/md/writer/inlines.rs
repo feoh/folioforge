@@ -411,7 +411,7 @@ impl Renderer<'_> {
         }
     }
 
-    fn raw_inline(&self, format: &str, raw: &str) -> Doc {
+    pub(super) fn raw_inline(&self, format: &str, raw: &str) -> Doc {
         if self.variant == Variant::Markua {
             return if format == "markua" {
                 text(raw)

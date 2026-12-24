@@ -393,6 +393,12 @@ impl Renderer<'_> {
         let blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let leading = inlines.iter().take_while(blank).count();
         let mut contents = self.inlines(&inlines[leading..])?;
+        if matches!(
+            inlines[leading..].first(),
+            Some(Inline::RawInline(format, raw)) if self.raw_inline(format, raw).is_empty()
+        ) {
+            return Ok(contents);
+        }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
