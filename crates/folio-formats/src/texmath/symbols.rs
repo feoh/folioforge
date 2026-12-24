@@ -589,6 +589,7 @@ pub(super) const CHARACTERS: &[(char, &str, Meaning)] = &[
     ('√', "√", Symbol(Operator)),
     ('∞', "∞", Symbol(Ordinary)),
     ('∫', "∫", Symbol(Operator)),
+    ('∰', "∰", Symbol(Operator)),
     ('≠', "≠", Symbol(Relation)),
     ('≤', "≤", Symbol(Relation)),
     ('≥', "≥", Symbol(Relation)),
