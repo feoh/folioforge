@@ -616,6 +616,7 @@ impl Renderer<'_> {
         let terms: Vec<Doc> = items
             .iter()
             .map(|(term, _)| {
+                let term = term.strip_suffix(&[Inline::LineBreak]).unwrap_or(term);
                 let content = self.inlines(term);
                 self.styled(Change::Bold, content)
             })
