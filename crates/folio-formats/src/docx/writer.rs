@@ -602,6 +602,24 @@ impl DocumentWriter<'_> {
         format: &BlockFormat,
         run: &RunFormat,
     ) -> String {
+        let mut heading_format = format.clone();
+        let mut heading_run = run.clone();
+        if let Some(language) = attribute(attr, "lang") {
+            heading_run.language = Some(language.to_owned());
+        }
+        match attribute(attr, "dir") {
+            Some("rtl") => {
+                heading_format.right_to_left = Some(true);
+                heading_run.right_to_left = Some(true);
+            }
+            Some("ltr") => {
+                heading_format.right_to_left = Some(false);
+                heading_run.right_to_left = Some(false);
+            }
+            _ => {}
+        }
+        let format = &heading_format;
+        let run = &heading_run;
         let outer_note_context = std::mem::replace(
             &mut self.note_context,
             (
