@@ -190,12 +190,26 @@ fn block_to_inlines(block: &Block) -> Vec<Inline> {
 
 /// `?20x30`, the size suffix DokuWiki and ZimWiki put on an image address.
 pub(crate) fn image_query(attr: &Attr) -> String {
-    match (pixels(attr, "width"), pixels(attr, "height")) {
+    match (
+        image_query_pixels(attr, "width"),
+        image_query_pixels(attr, "height"),
+    ) {
         (Some(width), Some(height)) => format!("?{width}x{height}"),
         (Some(width), None) => format!("?{width}"),
         (None, Some(height)) => format!("?0x{height}"),
         (None, None) => String::new(),
     }
+}
+
+fn image_query_pixels(attr: &Attr, name: &str) -> Option<u64> {
+    let value = &attr.key_values.iter().find(|(key, _)| key == name)?.1;
+    if let Some(amount) = value.strip_suffix("cm").and_then(|text| text.parse::<f64>().ok()) {
+        return Some((amount * 37.795) as u64);
+    }
+    if let Some(amount) = value.strip_suffix("mm").and_then(|text| text.parse::<f64>().ok()) {
+        return Some((amount * 3.7795) as u64);
+    }
+    pixels(attr, name)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
