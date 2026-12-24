@@ -10,11 +10,12 @@
 
 use super::inlines::{cat, plain, stringify, trim};
 use super::uri;
-use crate::common::closing::{AddressFree, LastMarks};
+use crate::common::closing::{AddressFree, LastMarks, MarkPlaces};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, MathType, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
+use std::collections::VecDeque;
 
 const SPECIAL_CHARS: &str = "=*-#[]_~{}`$|:%^,";
 /// Bound on rule recursion so adversarial input fails cleanly instead of
@@ -99,7 +100,11 @@ pub(super) struct Parser {
     steps_left: u64,
     address_free: AddressFree,
     closings: LastMarks,
+    marks: MarkPlaces,
 }
+
+/// List items, to which each rule adds its own at the front.
+type Items = VecDeque<Vec<Block>>;
 
 impl Parser {
     pub(super) fn new(source: &str, auto_identifiers: bool) -> Self {
@@ -114,6 +119,7 @@ impl Parser {
             steps_left: 2_000_000 + 1_000 * source.len() as u64,
             address_free: AddressFree::default(),
             closings: LastMarks::default(),
+            marks: MarkPlaces::default(),
         }
     }
 
@@ -478,6 +484,7 @@ impl Parser {
         if self.peek() != Some('\n') {
             return None;
         }
+        self.marks.next(&self.chars, "}}}", self.pos)?;
         let contents = self.until_fence("}}}")?;
         let contents = contents.strip_prefix('\n').unwrap_or(&contents).to_owned();
         Some(vec![Block::CodeBlock(make_attr(&attr_text), contents)])
@@ -683,10 +690,7 @@ impl Parser {
 
     fn mixed_list(&mut self) -> Option<Vec<Block>> {
         let (mut lists, _) = self.mixed_list_level(-1)?;
-        if lists.is_empty() {
-            return None;
-        }
-        Some(lists.swap_remove(0))
+        lists.pop_front()
     }
 
     /// Pandoc's `mixedList'`: returns sibling items (or one wrapped list when
@@ -697,24 +701,24 @@ impl Parser {
     /// `L(p)`: parse an item at indentation `c >= p`, then `S = L(c)`; when
     /// `S` stopped at `l >= c`, also `T = L(l)`; items are
     /// `combineList item S ++ T`, wrapped in a list when `c > p`.
-    fn mixed_list_level(&mut self, previous: i64) -> Option<(Vec<Vec<Block>>, i64)> {
+    fn mixed_list_level(&mut self, previous: i64) -> Option<(Items, i64)> {
         struct Frame {
             previous: i64,
             current: i64,
             kind: Option<ListKind>,
             line: Vec<Block>,
-            sub_list: Option<Vec<Vec<Block>>>,
+            sub_list: Option<Items>,
         }
         let mut frames: Vec<Frame> = Vec::new();
         let mut call = Some(previous);
-        let mut returned: (Vec<Vec<Block>>, i64) = (Vec::new(), -1);
+        let mut returned: (Items, i64) = (Items::new(), -1);
         loop {
             if let Some(previous) = call.take() {
                 let (current, kind) = self
                     .look(Self::list_start)
                     .map_or((-1, None), |(indent, kind)| (indent as i64, Some(kind)));
                 if current < previous {
-                    returned = (Vec::new(), current);
+                    returned = (Items::new(), current);
                 } else {
                     self.attempt(Self::list_start)?;
                     let line = self.attempt(Self::list_item_content)?;
@@ -744,9 +748,8 @@ impl Parser {
                 }
                 Some(sub_list) => {
                     let (same_level, end) = std::mem::take(&mut returned);
-                    let mut items = combine_list(std::mem::take(&mut frame.line), sub_list);
-                    items.extend(same_level);
-                    (items, end)
+                    let items = combine_list(std::mem::take(&mut frame.line), sub_list);
+                    (joined(items, same_level), end)
                 }
             };
             let frame = frames.pop().expect("a frame is active");
@@ -758,11 +761,11 @@ impl Parser {
                             style: ListNumberStyle::DefaultStyle,
                             delimiter: ListNumberDelimiter::DefaultDelim,
                         },
-                        items,
+                        items.into(),
                     ),
-                    _ => Block::BulletList(items),
+                    _ => Block::BulletList(items.into()),
                 };
-                (vec![vec![list]], end)
+                (Items::from([vec![list]]), end)
             } else {
                 (items, end)
             };
@@ -1022,27 +1025,17 @@ impl Parser {
         if !self.eat('|') {
             return None;
         }
-        let rest = self.look(|parser| {
-            let start = parser.pos;
-            loop {
-                let end = parser.pos;
-                let closed = parser
-                    .attempt(|parser| {
-                        if !parser.eat('|') {
-                            return None;
-                        }
-                        parser.many_space_chars();
-                        parser.eat('\n').then_some(())
-                    })
-                    .is_some();
-                if closed {
-                    return Some(parser.chars[start..end].iter().collect::<String>());
-                }
-                parser.peek()?;
-                parser.pos += 1;
-            }
-        })?;
-        if format!("|{rest}|").contains("||") {
+        // The row reaches to the next bar at the end of a line.
+        let text = &self.chars;
+        let ends_row = |at: usize| {
+            let after = text[at + 1..].iter().find(|ch| !is_space_char(**ch));
+            text[at] == '|' && after == Some(&'\n')
+        };
+        let end = self
+            .marks
+            .next_where(text.len(), "|\n", self.pos, ends_row)?;
+        let empty_cell = self.marks.next(text, "||", self.pos - 1);
+        if empty_cell.is_some_and(|bars| bars < end) {
             return None;
         }
         let mut cells = Vec::new();
@@ -1311,16 +1304,10 @@ impl Parser {
     /// `manyTill anyChar (string "]]")` with the partial-match abort.
     fn raw_until_link_close(&mut self) -> Option<String> {
         let start = self.pos;
-        loop {
-            let end = self.pos;
-            match self.end_str("]]") {
-                End::Matched => return Some(self.chars[start..end].iter().collect()),
-                End::Abort => return None,
-                End::NoMatch => {}
-            }
-            self.peek()?;
-            self.pos += 1;
-        }
+        let end = self.marks.next(&self.chars, "]", start)?;
+        self.pos = end;
+        self.eat_str("]]")
+            .then(|| self.chars[start..end].iter().collect())
     }
 
     fn link(&mut self) -> Option<Vec<Inline>> {
@@ -1449,47 +1436,41 @@ impl Parser {
             return None;
         }
         let start = self.pos;
-        loop {
-            let end = self.pos;
-            let closed = self
-                .attempt(|parser| {
-                    if !parser.eat(':') {
-                        return None;
-                    }
-                    parser.peek().filter(|ch| is_haskell_space(*ch)).map(|_| ())
-                })
-                .is_some();
-            if closed {
-                let text: String = self.chars[start..end].iter().collect();
-                if format!(":{text}:").contains("::") {
-                    return None;
-                }
-                let mut inlines = Vec::new();
-                for (index, name) in split_text_by(&text, |ch| ch == ':').into_iter().enumerate() {
-                    if index > 0 {
-                        inlines.push(Inline::Space);
-                    }
-                    inlines.push(Inline::Span(
-                        Attr {
-                            identifier: format!("-{name}"),
-                            classes: Vec::new(),
-                            key_values: Vec::new(),
-                        },
-                        vec![Inline::Str(String::new())],
-                    ));
-                    inlines.push(Inline::Span(
-                        Attr {
-                            identifier: name.clone(),
-                            classes: vec!["tag".to_owned()],
-                            key_values: Vec::new(),
-                        },
-                        vec![Inline::Str(name)],
-                    ));
-                }
-                return Some(inlines);
-            }
-            self.eat_if(|ch| !in_space_chars(ch))?;
+        let text = &self.chars;
+        let ends_tag = |at: usize| {
+            text[at] == ':' && text.get(at + 1).is_some_and(|next| is_haskell_space(*next))
+        };
+        let end = self.marks.next_where(text.len(), ": ", start, ends_tag)?;
+        let space = self.marks.next_of(text, &[" ", "\t", "\n"], start);
+        let empty_name = self.marks.next(text, "::", start - 1);
+        if space.is_some_and(|space| space < end) || empty_name.is_some_and(|at| at < end) {
+            return None;
         }
+        self.pos = end + 1;
+        let text: String = self.chars[start..end].iter().collect();
+        let mut inlines = Vec::new();
+        for (index, name) in split_text_by(&text, |ch| ch == ':').into_iter().enumerate() {
+            if index > 0 {
+                inlines.push(Inline::Space);
+            }
+            inlines.push(Inline::Span(
+                Attr {
+                    identifier: format!("-{name}"),
+                    classes: Vec::new(),
+                    key_values: Vec::new(),
+                },
+                vec![Inline::Str(String::new())],
+            ));
+            inlines.push(Inline::Span(
+                Attr {
+                    identifier: name.clone(),
+                    classes: vec!["tag".to_owned()],
+                    key_values: Vec::new(),
+                },
+                vec![Inline::Str(name)],
+            ));
+        }
+        Some(inlines)
     }
 
     fn superscript(&mut self) -> Option<Vec<Inline>> {
@@ -1523,17 +1504,30 @@ impl Parser {
 
 /// Pandoc's `combineList`: a single nested list following an item's first
 /// line is folded into that item.
-fn combine_list(line: Vec<Block>, sub_list: Vec<Vec<Block>>) -> Vec<Vec<Block>> {
-    if let [only] = sub_list.as_slice() {
-        if let [Block::BulletList(_) | Block::OrderedList(_, _)] = only.as_slice() {
-            let mut item = line;
-            item.extend(sub_list.into_iter().flatten());
-            return vec![item];
-        }
+fn combine_list(line: Vec<Block>, mut sub_list: Items) -> Items {
+    if let Some([Block::BulletList(_) | Block::OrderedList(_, _)]) =
+        sub_list.front().map(Vec::as_slice)
+        && sub_list.len() == 1
+    {
+        let mut item = line;
+        item.extend(sub_list.into_iter().flatten());
+        return Items::from([item]);
     }
-    let mut items = vec![line];
-    items.extend(sub_list);
-    items
+    sub_list.push_front(line);
+    sub_list
+}
+
+/// Both sequences in order. The shorter one moves, since the rest of a long
+/// list is joined to each of its items.
+fn joined(mut front: Items, mut back: Items) -> Items {
+    if front.len() < back.len() {
+        while let Some(item) = front.pop_back() {
+            back.push_front(item);
+        }
+        return back;
+    }
+    front.extend(back);
+    front
 }
 
 /// Wiki link targets: `local:` and `diary:` prefixes are rewritten before any

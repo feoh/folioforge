@@ -5,11 +5,49 @@
 //! consuming anything (Parsec `try` semantics).
 use super::markup::{self, Doc, Identifier, Text};
 use super::{is_alpha, is_alpha_num, is_horizontal_space, is_space, is_symbol, is_upper};
+use crate::common::closing::MarkPlaces;
+use std::ops::Deref;
 
 /// Characters at which plain text stops so another inline parser can start.
 const SPECIAL: &[char] = &['_', '/', '<', '@', '"', '&', '\'', '`', '#', '[', ' '];
 
 type Parsed<T> = Option<(T, usize)>;
+
+/// Text with the places of the marks that can close markup in it.
+pub(super) struct Source<'a> {
+    text: &'a [char],
+    marks: MarkPlaces,
+}
+
+impl Deref for Source<'_> {
+    type Target = [char];
+
+    fn deref(&self) -> &[char] {
+        self.text
+    }
+}
+
+impl<'a> Source<'a> {
+    pub(super) fn new(text: &'a [char]) -> Self {
+        Self {
+            text,
+            marks: MarkPlaces::default(),
+        }
+    }
+
+    /// Whether `mark` occurs from `pos` on, or in the rest of the line. The
+    /// parsers below would take quadratic time to find out that it does not.
+    fn closes(&self, pos: usize, mark: &'static str, single_line: bool) -> bool {
+        let place = self.marks.next(self.text, mark, pos);
+        place.is_some_and(|place| {
+            !single_line
+                || self
+                    .marks
+                    .next(self.text, "\n", pos)
+                    .is_none_or(|line_end| place < line_end)
+        })
+    }
+}
 
 /// `parseText`: drop leading whitespace, then parse inline markup.
 pub(super) fn parse_text(text: &[char]) -> Doc {
@@ -19,6 +57,7 @@ pub(super) fn parse_text(text: &[char]) -> Doc {
 
 /// `parseParagraph`: inline markup over the whole text.
 pub(super) fn parse_paragraph(text: &[char]) -> Doc {
+    let text = &Source::new(text);
     let mut atoms = Vec::new();
     let mut pos = 0;
     while pos < text.len() {
@@ -31,7 +70,7 @@ pub(super) fn parse_paragraph(text: &[char]) -> Doc {
     markup::concat(atoms)
 }
 
-fn inline(s: &[char], pos: usize) -> Parsed<Doc> {
+fn inline(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     monospace(s, pos)
         .or_else(|| anchor(s, pos))
         .or_else(|| identifier(s, pos))
@@ -112,17 +151,28 @@ fn take_until(s: &[char], pos: usize, end: &str, single_line: bool) -> Parsed<Ve
     Some((consumed[..consumed.len() - end.len()].to_vec(), at))
 }
 
-fn delimited(s: &[char], pos: usize, open: &str, end: &str) -> Parsed<Vec<char>> {
-    take_until(s, literal(s, pos, open)?, end, false)
+fn delimited(s: &Source<'_>, pos: usize, open: &str, end: &'static str) -> Parsed<Vec<char>> {
+    let start = literal(s, pos, open)?;
+    if !s.closes(start, end, false) {
+        return None;
+    }
+    take_until(s, start, end, false)
 }
 
 /// [`delimited`] where the reference rejects text containing a newline.
-fn delimited_line(s: &[char], pos: usize, open: &str, end: &str) -> Parsed<Vec<char>> {
-    take_until(s, literal(s, pos, open)?, end, true)
+fn delimited_line(s: &Source<'_>, pos: usize, open: &str, end: &'static str) -> Parsed<Vec<char>> {
+    let start = literal(s, pos, open)?;
+    if !s.closes(start, end, true) {
+        return None;
+    }
+    take_until(s, start, end, true)
 }
 
-fn monospace(s: &[char], pos: usize) -> Parsed<Doc> {
+fn monospace(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let start = literal(s, pos, "@")?;
+    if !s.closes(start, "@", false) {
+        return None;
+    }
     let end = take_while_escaped(s, start, |ch| ch != '@');
     if end == start || s.get(end) != Some(&'@') {
         return None;
@@ -131,7 +181,7 @@ fn monospace(s: &[char], pos: usize) -> Parsed<Doc> {
     Some((Doc::Monospaced(Box::new(inner)), end + 1))
 }
 
-fn anchor(s: &[char], pos: usize) -> Parsed<Doc> {
+fn anchor(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let start = literal(s, pos, "#")?;
     let end = take_while_escaped(s, start, |ch| ch != '#' && !is_space(ch));
     if end == start || s.get(end) != Some(&'#') {
@@ -140,8 +190,11 @@ fn anchor(s: &[char], pos: usize) -> Parsed<Doc> {
     Some((Doc::AName(s[start..end].iter().collect()), end + 1))
 }
 
-fn emphasis(s: &[char], pos: usize) -> Parsed<Doc> {
+fn emphasis(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let start = literal(s, pos, "/")?;
+    if !s.closes(start, "/", true) {
+        return None;
+    }
     let end = take_while_escaped(s, start, |ch| ch != '/' && ch != '\n');
     if end == start || s.get(end) != Some(&'/') || s[start..end].contains(&'\n') {
         return None;
@@ -150,22 +203,22 @@ fn emphasis(s: &[char], pos: usize) -> Parsed<Doc> {
     Some((Doc::Emphasis(Box::new(inner)), end + 1))
 }
 
-fn bold(s: &[char], pos: usize) -> Parsed<Doc> {
+fn bold(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (text, next) = delimited_line(s, pos, "__", "__")?;
     Some((Doc::Bold(Box::new(parse_paragraph(&text))), next))
 }
 
-fn math_inline(s: &[char], pos: usize) -> Parsed<Doc> {
+fn math_inline(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (text, next) = delimited_line(s, pos, "\\(", "\\)")?;
     Some((Doc::MathInline(text.into_iter().collect()), next))
 }
 
-fn math_display(s: &[char], pos: usize) -> Parsed<Doc> {
+fn math_display(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (text, next) = delimited(s, pos, "\\[", "\\]")?;
     Some((Doc::MathDisplay(text.into_iter().collect()), next))
 }
 
-fn picture(s: &[char], pos: usize) -> Parsed<Doc> {
+fn picture(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (text, next) = delimited_line(s, pos, "<<", ">>")?;
     let (uri, title) = make_labeled(&text);
     Some((
@@ -177,7 +230,7 @@ fn picture(s: &[char], pos: usize) -> Parsed<Doc> {
     ))
 }
 
-fn angle_bracket_link(s: &[char], pos: usize) -> Parsed<Doc> {
+fn angle_bracket_link(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (text, next) = delimited_line(s, pos, "<", ">")?;
     let (url, label) = make_labeled(&text);
     Some((
@@ -358,12 +411,12 @@ fn conid(s: &[char], pos: usize) -> Option<usize> {
     Some(at)
 }
 
-fn markdown_link_text(s: &[char], pos: usize) -> Parsed<Doc> {
+fn markdown_link_text(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (text, next) = delimited(s, pos, "[", "]")?;
     Some((parse_paragraph(strip(&text)), next))
 }
 
-fn markdown_link_target(s: &[char], pos: usize) -> Parsed<String> {
+fn markdown_link_target(s: &Source<'_>, pos: usize) -> Parsed<String> {
     let mut at = skip_horizontal_space(s, pos);
     if s.get(at) == Some(&'\n') {
         at = skip_horizontal_space(s, at + 1);
@@ -384,7 +437,7 @@ fn skip_horizontal_space(s: &[char], mut pos: usize) -> usize {
 }
 
 /// `[label](url)` and `[label]("Module")`.
-pub(super) fn markdown_link(s: &[char], pos: usize) -> Parsed<Doc> {
+pub(super) fn markdown_link(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (label, after_label) = markdown_link_text(s, pos)?;
     if let Some((name, next)) = markdown_module_target(s, after_label) {
         return Some((
@@ -415,7 +468,7 @@ fn markdown_module_target(s: &[char], pos: usize) -> Parsed<String> {
 }
 
 /// `![alt](url)`; the alt text is the label rendered as plain text.
-fn markdown_image(s: &[char], pos: usize) -> Parsed<Doc> {
+fn markdown_image(s: &Source<'_>, pos: usize) -> Parsed<Doc> {
     let (label, after_label) = markdown_link_text(s, literal(s, pos, "!")?)?;
     let (uri, next) = markdown_link_target(s, after_label)?;
     let mut title = Text::default();

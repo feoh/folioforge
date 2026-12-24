@@ -7,8 +7,10 @@
 use super::category::{is_letter, is_letter_or_number, is_mark_or_connector};
 use super::entities;
 use super::html::{self, HtmlTag, TagKind, starts_with};
+use crate::common::entities::reference_end;
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tiki::identifiers::UniqueNames;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, QuoteType, Row, Table, TableBody, TableFoot, TableHead,
@@ -118,7 +120,7 @@ fn read_with(source: &str, extensions: TextileExtensions) -> Result<Document, Fo
         extensions,
         notes: Vec::new(),
         keys: HashMap::new(),
-        identifiers: HashSet::new(),
+        identifiers: UniqueNames::default(),
         identifier_log: Vec::new(),
         note_depth: 0,
         steps: chars.len().saturating_mul(16).saturating_add(200_000),
@@ -186,7 +188,7 @@ struct Shared {
     /// note's body registers first, as in Pandoc.
     notes: Vec<(String, String)>,
     keys: HashMap<String, String>,
-    identifiers: HashSet<String>,
+    identifiers: UniqueNames,
     /// Identifiers in insertion order so backtracking can undo registrations.
     identifier_log: Vec<String>,
     note_depth: usize,
@@ -499,6 +501,9 @@ struct Parser<'a> {
     depth_failures: HashSet<(FailureKey, usize)>,
     /// Where a closing mark was looked for in vain.
     unclosed: HashMap<&'static str, std::ops::Range<usize>>,
+    /// Where terms start that no definition follows. A paragraph of dashes
+    /// would otherwise be read to its end from each of its lines.
+    undefined_terms: HashSet<usize>,
     /// Count of inline parses refused by `MAX_INLINE_DEPTH`.
     depth_cutoffs: usize,
     shared: &'a mut Shared,
@@ -536,6 +541,7 @@ impl<'a> Parser<'a> {
             depth_failures: HashSet::new(),
             depth_cutoffs: 0,
             unclosed: HashMap::new(),
+            undefined_terms: HashSet::new(),
             shared,
         }
     }
@@ -553,6 +559,7 @@ impl<'a> Parser<'a> {
             depth_failures: HashSet::new(),
             depth_cutoffs: 0,
             unclosed: HashMap::new(),
+            undefined_terms: HashSet::new(),
             shared: &mut *self.shared,
         };
         parse(&mut sub)
@@ -589,7 +596,8 @@ impl<'a> Parser<'a> {
         result
     }
 
-    /// `attempt`, skipping work already known to fail at this position.
+    /// `attempt`, skipping work already known to fail at this position. Check
+    /// beforehand that the markup opens here: each failure is remembered.
     fn memo_attempt<T>(
         &mut self,
         parser: InlineParser,
@@ -727,9 +735,15 @@ impl<'a> Parser<'a> {
         if is_comment && self.is_unclosed("-->") {
             return None;
         }
+        let is_instruction = starts_with(&self.s, self.pos, "<?");
+        if is_instruction && self.is_unclosed("?>") {
+            return None;
+        }
         let tag = html::scan(&self.s, self.pos);
-        if is_comment && tag.is_none() {
+        if tag.is_none() && is_comment {
             self.unclosed.insert("-->", self.pos..usize::MAX);
+        } else if tag.is_none() && is_instruction && !self.s[self.pos..].contains(&'>') {
+            self.unclosed.insert("?>", self.pos..usize::MAX);
         }
         tag
     }
@@ -1145,17 +1159,22 @@ impl<'a> Parser<'a> {
     }
 
     fn definition_list_item(&mut self) -> Option<(Vec<Inline>, Vec<Vec<Block>>)> {
+        if self.undefined_terms.contains(&self.pos) {
+            return None;
+        }
         self.attempt(|p| {
             let mut terms: Vec<Inline> = Vec::new();
-            let mut count = 0;
+            let mut starts = Vec::new();
+            let mut start = p.pos;
             while let Some(term) = p.definition_list_start() {
-                if count > 0 {
+                if !starts.is_empty() {
                     push_inline(&mut terms, Inline::LineBreak);
                 }
                 append_inlines(&mut terms, term);
-                count += 1;
+                starts.push(std::mem::replace(&mut start, p.pos));
             }
-            if count == 0 || !p.eat_str(":=") {
+            if starts.is_empty() || !p.eat_str(":=") {
+                p.undefined_terms.extend(starts);
                 return None;
             }
             p.whitespace();
@@ -1175,7 +1194,7 @@ impl<'a> Parser<'a> {
     fn multiline_definition(&mut self) -> Option<Vec<Block>> {
         self.attempt(|p| {
             p.whitespace();
-            if !p.eat('\n') {
+            if !p.eat('\n') || p.is_unclosed("=:\n") {
                 return None;
             }
             let start = p.pos;
@@ -1187,6 +1206,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 if p.at_end() {
+                    p.unclosed.insert("=:\n", start..p.pos);
                     return None;
                 }
                 p.pos += 1;
@@ -1400,28 +1420,13 @@ impl<'a> Parser<'a> {
                 identifier if identifier.is_empty() => "section".to_owned(),
                 identifier => identifier,
             };
-            let mut identifier = base.clone();
-            if self.shared.identifiers.contains(&base) {
-                for number in 1..=60000 {
-                    let candidate = format!("{base}-{number}");
-                    if !self.shared.identifiers.contains(&candidate) {
-                        identifier = candidate;
-                        break;
-                    }
-                }
-            }
-            self.add_identifier(identifier.clone());
+            let identifier = self.shared.identifiers.unique(&base);
+            self.shared.identifier_log.push(identifier.clone());
             attr.identifier = identifier;
-        } else if !attr.identifier.is_empty() {
-            self.add_identifier(attr.identifier.clone());
+        } else if !attr.identifier.is_empty() && self.shared.identifiers.insert(&attr.identifier) {
+            self.shared.identifier_log.push(attr.identifier.clone());
         }
         attr
-    }
-
-    fn add_identifier(&mut self, identifier: String) {
-        if self.shared.identifiers.insert(identifier.clone()) {
-            self.shared.identifier_log.push(identifier);
-        }
     }
 
     // -- Attributes ---------------------------------------------------------
@@ -1476,15 +1481,20 @@ impl<'a> Parser<'a> {
 
     fn class_id_attribute(&mut self) -> Option<(Attribute, String)> {
         self.attempt(|p| {
-            if !p.eat('(') {
+            if p.is_unclosed("(class)") || !p.eat('(') {
                 return None;
             }
+            let start = p.pos;
             let mut text = String::new();
             loop {
                 if p.eat(')') {
                     break;
                 }
-                text.push(p.any_char_prime()?);
+                let Some(ch) = p.any_char_prime() else {
+                    p.unclosed.insert("(class)", start..p.pos);
+                    return None;
+                };
+                text.push(ch);
             }
             Some((set_class_id as Attribute, text))
         })
@@ -1704,6 +1714,9 @@ impl<'a> Parser<'a> {
     }
 
     fn simple_inline(&mut self, border: &'static str, kind: MarkupKind) -> Option<Vec<Inline>> {
+        if !starts_with(&self.s, self.pos, border) {
+            return None;
+        }
         self.memo_attempt(InlineParser::Markup(border), |p| {
             if !p.not_after_string() || !p.border(border) {
                 return None;
@@ -1751,6 +1764,9 @@ impl<'a> Parser<'a> {
     }
 
     fn grouped_inline_markup(&mut self) -> Option<Vec<Inline>> {
+        if self.peek() != Some('[') {
+            return None;
+        }
         self.memo_attempt(InlineParser::Grouped, |p| {
             if !p.eat('[') {
                 return None;
@@ -1825,6 +1841,9 @@ impl<'a> Parser<'a> {
     }
 
     fn link(&mut self) -> Option<Vec<Inline>> {
+        if !matches!(self.peek(), Some('[' | '"')) {
+            return None;
+        }
         self.memo_attempt(InlineParser::Link, |p| {
             let bracketed = p.eat('[');
             if !p.eat('"') || p.peek().is_some_and(|c| " \t\n\r".contains(c)) {
@@ -1942,12 +1961,17 @@ impl<'a> Parser<'a> {
             let source: String = p.s[start..p.pos].iter().collect();
             let alt = p
                 .attempt(|q| {
-                    if !q.eat('(') {
+                    if q.is_unclosed(")") || !q.eat('(') {
                         return None;
                     }
+                    let start = q.pos;
                     let mut text = String::new();
                     loop {
-                        match q.peek()? {
+                        let Some(c) = q.peek() else {
+                            q.unclosed.insert(")", start..q.pos);
+                            return None;
+                        };
+                        match c {
                             ')' => {
                                 q.pos += 1;
                                 return Some(text);
@@ -2035,12 +2059,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
             let start = p.pos;
-            while p.peek().is_some_and(|c| c != ';' && !is_space(c)) {
-                p.pos += 1;
-            }
-            if p.pos == start || !p.eat(';') {
-                return None;
-            }
+            p.pos = reference_end(&p.s, start)? + 1;
             let name: String = p.s[start..p.pos - 1].iter().collect();
             entities::lookup(&name)
         })
@@ -2440,6 +2459,12 @@ fn stringify(inlines: &[Inline], out: &mut String) {
 fn inline_identifier(inlines: &[Inline], extensions: TextileExtensions) -> String {
     let mut text = String::new();
     stringify(inlines, &mut text);
+    // GitHub spells emoji by their names, which also are ASCII.
+    let text = if extensions.gfm_auto_identifiers || extensions.ascii_identifiers {
+        crate::common::emoji::spell_aliases(&text)
+    } else {
+        text.into()
+    };
     let lower = text.to_lowercase();
     let identifier: String = if extensions.gfm_auto_identifiers {
         lower

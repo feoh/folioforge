@@ -735,7 +735,10 @@ impl Renderer<'_> {
 
     fn rows(&mut self, rows: &[Row], columns: &[usize]) -> Doc {
         let mut result = Doc::empty();
-        for (row, starts) in rows.iter().zip(crate::context::cell_columns(rows)) {
+        for (row, starts) in rows
+            .iter()
+            .zip(crate::context::cell_columns(rows, columns.len()))
+        {
             // Columns covered from above stay empty.
             let mut cells = Vec::new();
             let mut widths = Vec::new();
@@ -746,7 +749,9 @@ impl Renderer<'_> {
                     cells.push(None);
                     column += 1;
                 }
-                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let span = usize::try_from(cell.column_span)
+                    .unwrap_or(1)
+                    .clamp(1, columns.len().max(1));
                 let covered: Vec<usize> = columns.iter().skip(start).take(span).copied().collect();
                 widths.push(covered.iter().sum::<usize>() + covered.len().saturating_sub(1));
                 cells.push(Some(cell));

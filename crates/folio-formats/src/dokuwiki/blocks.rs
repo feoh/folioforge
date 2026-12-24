@@ -322,11 +322,11 @@ impl Parser {
 
     /// `<code lang>…</code>` or `<file lang name>…</file>`.
     pub(super) fn code_tag(&self, at: usize) -> Option<(Block, usize)> {
-        self.code_like(at, "code")
-            .or_else(|| self.code_like(at, "file"))
+        self.code_like(at, "code", "</code>")
+            .or_else(|| self.code_like(at, "file", "</file>"))
     }
 
-    fn code_like(&self, at: usize, tag: &str) -> Option<(Block, usize)> {
+    fn code_like(&self, at: usize, tag: &str, closing: &'static str) -> Option<(Block, usize)> {
         if self.at(at) != Some('<') || !self.starts_with(at + 1, tag) {
             return None;
         }
@@ -343,12 +343,9 @@ impl Parser {
                 classes.push(language);
             }
         }
-        while self.at(position)? != '>' {
-            position += 1;
-        }
+        position = self.find(position, ">")?;
         let content_start = self.skip_opening_line_end(position + 1)?;
-        let closing = format!("</{tag}>");
-        let end = self.find(content_start, &closing)?;
+        let end = self.find(content_start, closing)?;
         let attr = Attr {
             classes,
             ..Attr::empty()

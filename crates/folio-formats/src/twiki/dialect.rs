@@ -8,15 +8,15 @@
 //! reference's recoveries (a list with an empty item falls back to a
 //! paragraph) and its hard errors (`<b>` spanning a blank line).
 use super::autolink;
-use super::builder::{concat, trim};
+use super::builder::{append, concat, trim};
 use super::entities::{character_reference, from_entities};
 use super::identifiers::Identifiers;
-use crate::common::closing::{AddressFree, LastMarks};
+use crate::common::closing::{AddressFree, LastMarks, MarkPlaces};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Maximum nesting of blocks and inlines. Pandoc has no limit; this bound
 /// keeps pathological input from exhausting the native stack and matches the
@@ -93,6 +93,10 @@ pub(super) struct Parser {
     address_free: AddressFree,
     /// For each input, where delimiters last close.
     closings: HashMap<usize, LastMarks>,
+    marks: HashMap<usize, MarkPlaces>,
+    /// Bars from which no table row can be read, by (input, position, links
+    /// allowed).
+    unfinished_rows: HashSet<(usize, usize, bool)>,
 }
 
 type ListKey = (usize, usize, String, bool);
@@ -127,6 +131,8 @@ impl Parser {
             inline_memo: HashMap::new(),
             address_free: AddressFree::default(),
             closings: HashMap::new(),
+            marks: HashMap::new(),
+            unfinished_rows: HashSet::new(),
         }
     }
 
@@ -222,15 +228,46 @@ impl Parser {
         mut end: impl FnMut(&mut Self) -> Res<U>,
     ) -> Res<Vec<T>> {
         let mut out = Vec::new();
-        loop {
-            let start = self.pos;
-            match end(self) {
-                Ok(_) => return Ok(out),
-                Err(Fail::Backtrack) if self.pos == start => {}
-                Err(error) => return Err(error),
-            }
+        while !self.at_end_of_many(&mut end)? {
             out.push(parser(self)?);
         }
+        Ok(out)
+    }
+
+    fn at_end_of_many<U>(&mut self, mut end: impl FnMut(&mut Self) -> Res<U>) -> Res<bool> {
+        let start = self.pos;
+        match end(self) {
+            Ok(_) => Ok(true),
+            Err(Fail::Backtrack) if self.pos == start => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// `many_till` for inlines. They are joined at once, since a list for
+    /// each word takes several times the memory of the words.
+    fn inlines_till<U>(
+        &mut self,
+        mut parser: impl FnMut(&mut Self) -> Res<Inlines>,
+        mut end: impl FnMut(&mut Self) -> Res<U>,
+    ) -> Res<Inlines> {
+        let mut out = Vec::new();
+        while !self.at_end_of_many(&mut end)? {
+            append(&mut out, parser(self)?);
+        }
+        Ok(out)
+    }
+
+    fn inlines1_till<U>(
+        &mut self,
+        mut parser: impl FnMut(&mut Self) -> Res<Inlines>,
+        mut end: impl FnMut(&mut Self) -> Res<U>,
+    ) -> Res<Inlines> {
+        self.not_followed_by(&mut end)?;
+        let mut out = parser(self)?;
+        while !self.at_end_of_many(&mut end)? {
+            append(&mut out, parser(self)?);
+        }
+        Ok(out)
     }
 
     /// Pandoc's `many1Till`, which first checks `notFollowedBy' end`.
@@ -425,7 +462,7 @@ impl Parser {
                 Ok(vec!["unnumbered".to_owned()])
             })?;
             p.skip_spaces();
-            let content = trim(concat(p.many_till(Self::inline, Self::newline)?));
+            let content = trim(p.inlines_till(Self::inline, Self::newline)?);
             let identifier = p.identifiers.register(&content);
             Ok(vec![Block::Header(
                 level as i64,
@@ -557,7 +594,7 @@ impl Parser {
                 p.string(&item_prefix)?;
                 p.string("$ ")?;
                 p.skip_spaces();
-                let term = concat(p.many1_till(Self::inline, |p| p.string(": "))?);
+                let term = p.inlines1_till(Self::inline, |p| p.string(": "))?;
                 let definition = p.list_item_line(&item_prefix, Marker::Definition)?;
                 Ok((term, vec![definition]))
             })?;
@@ -599,7 +636,7 @@ impl Parser {
     }
 
     fn list_item_inlines(&mut self, prefix: &str) -> Res<Vec<Block>> {
-        let pieces = self.many1_till(Self::inline, |p| {
+        let content = self.inlines1_till(Self::inline, |p| {
             alt!(p;
                 p.attempt(|p| {
                     p.newline()?;
@@ -611,7 +648,7 @@ impl Parser {
                 }),
             )
         })?;
-        Ok(plain(concat(pieces)))
+        Ok(plain(content))
     }
 
     fn table(&mut self) -> Res<Vec<Block>> {
@@ -620,9 +657,45 @@ impl Parser {
                 p.many1_till(Self::table_header_cell, Self::newline)
                     .map(Some)
             })?;
-            let rows = p.many1(|p| p.many1_till(Self::table_body_cell, Self::newline))?;
+            let rows = p.many1(Self::table_row)?;
             Ok(vec![build_table(head, rows)])
         })
+    }
+
+    /// Cells up to a line end. Cells go on over line ends, so what is no row
+    /// from one bar on is remembered not to be one from the bars after it.
+    fn table_row(&mut self) -> Res<Vec<Vec<Block>>> {
+        let mut starts = Vec::new();
+        let mut cells = Vec::new();
+        let result = loop {
+            let at_end = if starts.is_empty() {
+                self.not_followed_by(Self::newline).map(|()| false)
+            } else {
+                self.at_end_of_many(Self::newline)
+            };
+            match at_end {
+                Ok(true) => return Ok(cells),
+                Ok(false) => {}
+                Err(fail) => break fail,
+            }
+            let start = (self.input_id, self.pos, self.allow_links);
+            if self.unfinished_rows.contains(&start) {
+                // As after reading the cells.
+                self.pos += 1;
+                break Fail::Backtrack;
+            }
+            starts.push(start);
+            match self.table_body_cell() {
+                Ok(cell) => cells.push(cell),
+                Err(fail) => break fail,
+            }
+        };
+        if matches!(result, Fail::Backtrack) {
+            // Without a cell the rows before it can still be a table.
+            starts.retain(|(_, start, _)| *start < self.pos);
+            self.unfinished_rows.extend(starts);
+        }
+        Err(result)
     }
 
     fn table_header_cell(&mut self) -> Res<(Alignment, Vec<Block>)> {
@@ -670,7 +743,7 @@ impl Parser {
     }
 
     fn table_cell_content(&mut self, end: impl Fn(&mut Self) -> Res<()>) -> Res<Vec<Block>> {
-        let pieces = self.many_till(
+        let content = self.inlines_till(
             |p| {
                 alt!(p;
                     p.attempt(|p| {
@@ -683,7 +756,7 @@ impl Parser {
             },
             |p| p.look_ahead(|p| p.attempt(&end)),
         )?;
-        Ok(plain(concat(pieces)))
+        Ok(plain(content))
     }
 
     fn block_quote(&mut self) -> Res<Vec<Block>> {
@@ -706,7 +779,7 @@ impl Parser {
     }
 
     fn para(&mut self) -> Res<Vec<Block>> {
-        let pieces = self.many1_till(Self::inline, |p| {
+        let content = self.inlines1_till(Self::inline, |p| {
             p.look_ahead(|p| {
                 alt!(p;
                     p.end_of_content(),
@@ -721,7 +794,6 @@ impl Parser {
                 )
             })
         })?;
-        let content = concat(pieces);
         if content.iter().all(|inline| matches!(inline, Inline::Space)) {
             return Ok(Vec::new());
         }
@@ -767,6 +839,13 @@ impl Parser {
     // ---- inlines -----------------------------------------------------
 
     fn inline(&mut self) -> Res<Inlines> {
+        // Remembering words and spaces takes more than reading them again.
+        if self
+            .peek()
+            .is_some_and(|ch| ch.is_alphanumeric() || ch.is_whitespace())
+        {
+            return self.inline_uncached();
+        }
         let key = (self.input_id, self.pos, self.allow_links, self.quote);
         if let Some((end, memo)) = self.inline_memo.get(&key) {
             self.pos = *end;
@@ -867,6 +946,10 @@ impl Parser {
     /// ordered key/value pairs.
     fn macro_attributes(&mut self) -> Res<(String, Vec<(String, String)>)> {
         self.char_('{')?;
+        let marks = self.marks.entry(self.input_id).or_default();
+        if marks.next(&self.input, "}", self.pos).is_none() {
+            return Err(Fail::Backtrack);
+        }
         self.skip_unicode_spaces();
         let attributes = self.many(|p| {
             let attribute = alt!(p;
@@ -1055,6 +1138,12 @@ impl Parser {
             let identifiers = p.identifiers.len();
             p.allow_links = false;
             p.string("[[")?;
+            // The target ends at the first bracket whatever follows.
+            let marks = p.marks.entry(p.input_id).or_default();
+            let end = marks.next(&p.input, "]", p.pos).ok_or(Fail::Backtrack)?;
+            if !matches!(p.input.get(end + 1), Some('[' | ']')) {
+                return Err(Fail::Backtrack);
+            }
             let url = p.bracketed_text()?;
             let label = p.option(vec![Inline::Str(url.clone())], |p| {
                 p.char_('[')?;
@@ -1369,11 +1458,13 @@ fn is_tag_name(name: &str) -> bool {
         && chars.all(|ch| ch.is_alphanumeric() || matches!(ch, ':' | '-' | '_'))
 }
 
-fn tag_name(input: &[char], start: usize) -> (usize, String) {
+/// The name at `start`, or the beginning of one that is longer than `longest`.
+fn tag_name(input: &[char], start: usize, longest: usize) -> (usize, String) {
     let mut end = start;
-    while input
-        .get(end)
-        .is_some_and(|ch| !ch.is_whitespace() && *ch != '/' && *ch != '>')
+    while end - start <= longest
+        && input
+            .get(end)
+            .is_some_and(|ch| !ch.is_whitespace() && *ch != '/' && *ch != '>')
     {
         end += 1;
     }
@@ -1386,7 +1477,7 @@ fn open_tag(input: &[char], at: usize, tag: &str) -> Option<(usize, Vec<(String,
     if input.get(at) != Some(&'<') {
         return None;
     }
-    let (mut pos, name) = tag_name(input, at + 1);
+    let (mut pos, name) = tag_name(input, at + 1, tag.len());
     if !is_tag_name(&name) || !name.eq_ignore_ascii_case(tag) {
         return None;
     }
@@ -1452,7 +1543,7 @@ fn close_tag(input: &[char], at: usize, tag: &str) -> Option<usize> {
     if input.get(at) != Some(&'<') || input.get(at + 1) != Some(&'/') {
         return None;
     }
-    let (pos, name) = tag_name(input, at + 2);
+    let (pos, name) = tag_name(input, at + 2, tag.len());
     if !name.eq_ignore_ascii_case(tag) {
         return None;
     }

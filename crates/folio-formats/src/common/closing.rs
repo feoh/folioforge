@@ -36,6 +36,53 @@ impl LastMarks {
     }
 }
 
+/// All places of marks in one text. Looking for the next one from each opening
+/// mark would take quadratic time.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MarkPlaces(RefCell<HashMap<&'static str, Vec<usize>>>);
+
+impl MarkPlaces {
+    /// The first place of `mark` in `text` at `start` or later. The text has
+    /// to be the same each time.
+    pub(crate) fn next(&self, text: &[char], mark: &'static str, start: usize) -> Option<usize> {
+        let starts = |at: usize| {
+            let mut found = text[at..].iter();
+            mark.chars().all(|ch| found.next() == Some(&ch))
+        };
+        self.next_where(text.len(), mark, start, starts)
+    }
+
+    /// The first place at `start` or later that `is_place` accepts, in a text
+    /// of this length. Each name needs the same condition each time.
+    pub(crate) fn next_where(
+        &self,
+        length: usize,
+        name: &'static str,
+        start: usize,
+        is_place: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
+        let mut places = self.0.borrow_mut();
+        let places = places
+            .entry(name)
+            .or_insert_with(|| (0..length).filter(|at| is_place(*at)).collect());
+        let next = places.partition_point(|place| *place < start);
+        places.get(next).copied()
+    }
+
+    /// The first place of any of these marks.
+    pub(crate) fn next_of(
+        &self,
+        text: &[char],
+        marks: &[&'static str],
+        start: usize,
+    ) -> Option<usize> {
+        marks
+            .iter()
+            .filter_map(|mark| self.next(text, mark, start))
+            .min()
+    }
+}
+
 /// The part of a text in which no mail address starts. The words before the
 /// `@` run together to the same end from wherever they are entered, so what
 /// fails once fails up to there.
@@ -60,7 +107,17 @@ impl AddressFree {
 
 #[cfg(test)]
 mod tests {
-    use super::LastMarks;
+    use super::{LastMarks, MarkPlaces};
+
+    #[test]
+    fn the_next_mark_is_found_from_any_place() {
+        let text = "a|b]]c|".chars().collect::<Vec<_>>();
+        let places = MarkPlaces::default();
+        assert_eq!(places.next(&text, "]]", 0), Some(3));
+        assert_eq!(places.next(&text, "]]", 4), None);
+        assert_eq!(places.next_of(&text, &["|", "]]"], 2), Some(3));
+        assert_eq!(places.next_of(&text, &["|", "]]"], 4), Some(6));
+    }
 
     #[test]
     fn marks_are_found_up_to_their_last_place() {

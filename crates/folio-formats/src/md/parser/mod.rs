@@ -18,7 +18,8 @@ use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
-use std::cell::{OnceCell, RefCell};
+use scan::Tag;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -170,8 +171,41 @@ struct Source {
     last_parenthesis: OnceCell<Option<usize>>,
     /// The last end tag of each element, by its name.
     last_end_tags: RefCell<HashMap<String, Option<usize>>>,
-    /// For a code-span or fence length, the end of the text already searched.
+    /// For the length of a fence, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
+    /// The last place of each mark that ends a comment, declaration or TeX
+    /// environment.
+    last_marks: RefCell<HashMap<&'static str, Option<usize>>>,
+    /// Where the last search for the end of a paragraph began, and that end.
+    paragraph_end: Cell<Option<(usize, usize)>>,
+    /// The text up to the next space, as last looked at.
+    unbroken: Cell<Option<Unbroken>>,
+    /// Start and end of the last run of backticks.
+    backticks: Cell<(usize, usize)>,
+    /// The backticks of the paragraph that was last searched for them.
+    code_marks: RefCell<Option<CodeMarks>>,
+}
+
+/// Text without a space, which can consist of any number of words.
+#[derive(Clone, Copy)]
+struct Unbroken {
+    start: usize,
+    end: usize,
+    last_at_sign: Option<usize>,
+    last_colon: Option<usize>,
+    last_angle: Option<usize>,
+}
+
+/// The backticks in a paragraph. Going through the paragraph for each code
+/// span that opens would take quadratic time.
+struct CodeMarks {
+    from: usize,
+    limit: usize,
+    in_list_item: bool,
+    /// Where runs of backticks start, by their length.
+    runs: HashMap<usize, Vec<usize>>,
+    /// Line ends that no code span crosses.
+    breaks: Vec<usize>,
 }
 
 impl Source {
@@ -186,7 +220,88 @@ impl Source {
             last_parenthesis: OnceCell::new(),
             last_end_tags: RefCell::default(),
             unclosed_code: HashMap::new(),
+            last_marks: RefCell::default(),
+            paragraph_end: Cell::new(None),
+            unbroken: Cell::new(None),
+            backticks: Cell::new((0, 0)),
+            code_marks: RefCell::default(),
         }
+    }
+
+    /// Where the next empty line begins, or the end of the text.
+    fn paragraph_end(&self, at: usize) -> usize {
+        if let Some((from, end)) = self.paragraph_end.get()
+            && (from..=end).contains(&at)
+        {
+            return end;
+        }
+        let end = self.text[at..]
+            .find("\n\n")
+            .map_or(self.text.len(), |length| at + length);
+        self.paragraph_end.set(Some((at, end)));
+        end
+    }
+
+    /// The end of the text from `at` to the next space, and the marks in it.
+    fn unbroken(&self, at: usize) -> Unbroken {
+        let known = self
+            .unbroken
+            .get()
+            .filter(|known| (known.start..known.end).contains(&at));
+        let found = known.unwrap_or_else(|| {
+            let rest = &self.text[at..];
+            let text = &rest[..rest.find(scan::is_space).unwrap_or(rest.len())];
+            Unbroken {
+                start: at,
+                end: at + text.len(),
+                last_at_sign: text.rfind('@').map(|sign| at + sign),
+                last_colon: text.rfind(':').map(|colon| at + colon),
+                last_angle: text.rfind('>').map(|angle| at + angle),
+            }
+        });
+        self.unbroken.set(Some(found));
+        let follows = |place: &usize| *place >= at;
+        Unbroken {
+            start: at,
+            end: found.end,
+            last_at_sign: found.last_at_sign.filter(follows),
+            last_colon: found.last_colon.filter(follows),
+            last_angle: found.last_angle.filter(follows),
+        }
+    }
+
+    /// Number of backticks at `at`.
+    fn backticks(&self, at: usize) -> usize {
+        let (start, end) = self.backticks.get();
+        if (start..end).contains(&at) {
+            return end - at;
+        }
+        let run = scan::run(&self.text[at..], '`');
+        self.backticks.set((at, at + run));
+        run
+    }
+
+    /// Whether `mark` comes after `at`.
+    fn has_mark_after(&self, mark: &'static str, at: usize) -> bool {
+        let mut marks = self.last_marks.borrow_mut();
+        let last = marks.entry(mark).or_insert_with(|| self.text.rfind(mark));
+        last.is_some_and(|last| last >= at)
+    }
+
+    /// Whether a TeX environment begins at `at` and none ends after it.
+    fn is_unclosed_environment(&self, at: usize) -> bool {
+        self.text[at..].starts_with("\\begin{") && !self.has_mark_after("\\end", at)
+    }
+
+    /// The HTML tag, comment or declaration at `at`.
+    fn html_tag(&self, at: usize) -> Option<Tag> {
+        let text = &self.text[at..];
+        for (start, end) in [("<!--", "-->"), ("<?", ">"), ("<![CDATA[", "]]>")] {
+            if text.starts_with(start) && !self.has_mark_after(end, at) {
+                return None;
+            }
+        }
+        scan::html_tag(text)
     }
 
     /// Whether a `'` that can close a quotation comes after `at`.

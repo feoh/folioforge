@@ -9,6 +9,7 @@
 //! their recursion shallow.
 use super::inlines;
 use super::uri;
+use crate::common::closing::MarkPlaces;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -79,6 +80,7 @@ pub(super) struct Parser<'a> {
     inline_memo: HashMap<usize, Parsed<Vec<Inline>>>,
     paragraph_end_memo: HashMap<usize, bool>,
     list_item_memo: HashMap<usize, Option<ListItem>>,
+    marks: MarkPlaces,
     depth: usize,
 }
 
@@ -95,6 +97,7 @@ impl<'a> Parser<'a> {
             inline_memo: HashMap::new(),
             paragraph_end_memo: HashMap::new(),
             list_item_memo: HashMap::new(),
+            marks: MarkPlaces::default(),
             depth: 0,
         }
     }
@@ -663,6 +666,13 @@ impl<'a> Parser<'a> {
     }
 
     fn inline(&mut self, at: usize) -> Parsed<Vec<Inline>> {
+        // Remembering words and spaces takes more than reading them again.
+        if self
+            .at(at)
+            .is_some_and(|ch| ch.is_alphanumeric() || ch.is_whitespace())
+        {
+            return self.parse_inline(at);
+        }
         if let Some(known) = self.inline_memo.get(&at) {
             return known.clone();
         }
@@ -768,12 +778,10 @@ impl<'a> Parser<'a> {
             return None;
         }
         let target_start = at + 2;
-        let mut position = target_start;
-        while self
-            .at(position)
-            .is_some_and(|c| !matches!(c, '|' | ']' | '\n' | '\r' | '\t'))
-        {
-            position += 1;
+        let next = |marks: &[&'static str], from| self.marks.next_of(self.text, marks, from);
+        let mut position = next(&["|", "]", "\n", "\r", "\t"], target_start)?;
+        if !self.starts_with(position, "|") && !self.starts_with(position, "]]") {
+            return None;
         }
         let target: String = self.text[target_start..position].iter().collect();
         let label = if self.at(position) == Some('|') {
@@ -782,12 +790,9 @@ impl<'a> Parser<'a> {
                 vec![image]
             } else {
                 let label_start = position + 1;
-                position = label_start;
-                while self
-                    .at(position)
-                    .is_some_and(|c| !matches!(c, ']' | '\n' | '\r' | '\t'))
-                {
-                    position += 1;
+                position = next(&["]", "\n", "\r", "\t"], label_start)?;
+                if !self.starts_with(position, "]]") {
+                    return None;
                 }
                 vec![Inline::Str(
                     self.text[label_start..position].iter().collect(),
@@ -816,28 +821,23 @@ impl<'a> Parser<'a> {
             return None;
         }
         let source_start = at + 2;
-        let mut position = source_start;
-        while self
-            .at(position)
-            .is_some_and(|c| !matches!(c, '|' | '}' | '\n' | '\r' | '\t'))
-        {
-            position += 1;
-        }
-        let source: String = self.text[source_start..position].iter().collect();
-        let mut alt = String::new();
-        if self.at(position) == Some('|') {
-            position += 1;
-            while let Some(c) = self
-                .at(position)
-                .filter(|c| !matches!(c, '}' | '\n' | '\r' | '\t'))
-            {
-                alt.push(c);
-                position += 1;
-            }
-        }
+        let next = |marks: &[&'static str], from| self.marks.next_of(self.text, marks, from);
+        let source_end = next(&["|", "}", "\n", "\r", "\t"], source_start)?;
+        let has_alt = self.at(source_end) == Some('|');
+        let position = if has_alt {
+            next(&["}", "\n", "\r", "\t"], source_end + 1)?
+        } else {
+            source_end
+        };
         if !self.starts_with(position, "}}") {
             return None;
         }
+        let source: String = self.text[source_start..source_end].iter().collect();
+        let alt = if has_alt {
+            self.text[source_end + 1..position].iter().collect()
+        } else {
+            String::new()
+        };
         let image = Inline::Image(
             Attr::empty(),
             vec![Inline::Str(alt)],
@@ -882,13 +882,8 @@ impl<'a> Parser<'a> {
         if !self.starts_with(at, "<<<") {
             return None;
         }
-        let mut position = at + 3;
-        loop {
-            match self.at(position)? {
-                '>' => return self.starts_with(position, ">>>").then_some(position + 3),
-                _ => position += 1,
-            }
-        }
+        let position = self.marks.next(self.text, ">", at + 3)?;
+        self.starts_with(position, ">>>").then_some(position + 3)
     }
 }
 

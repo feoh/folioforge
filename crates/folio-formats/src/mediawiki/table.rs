@@ -77,10 +77,16 @@ pub(super) struct ParsedTable {
 }
 
 pub(super) fn build(parsed: ParsedTable) -> Block {
+    let first = parsed.rows.first().map_or(&[][..], Vec::as_slice);
+    let span = |cell: &ParsedCell| cell.span("colspan").max(1);
+    let width = first.iter().fold(0_usize, |sum, cell| {
+        sum.saturating_add(usize::try_from(span(cell)).unwrap_or(usize::MAX))
+    });
+    let may_fill = crate::table_fill::may_fill(parsed.rows.len(), width);
     let mut specs: Vec<(Alignment, f64)> = Vec::new();
-    if let Some(first) = parsed.rows.first() {
+    if may_fill {
         for cell in first {
-            let span = cell.span("colspan").max(1);
+            let span = span(cell);
             let width = cell.width() / span as f64;
             for _ in 0..span {
                 specs.push((cell.alignment(), width));
@@ -204,12 +210,10 @@ fn empty_cell() -> Cell {
 }
 
 /// Clip spans to the section and fill every row to exactly `width` columns,
-/// accounting for cells that hang down from earlier rows.
+/// accounting for cells that hang down from earlier rows. The caller has
+/// counted the grid.
 fn normalize_section(width: usize, rows: Vec<Row>) -> Vec<Row> {
     let total = rows.len();
-    if !crate::table_fill::may_fill(total, width) {
-        return rows;
-    }
     let mut hang = vec![1_i64; width];
     rows.into_iter()
         .enumerate()

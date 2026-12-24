@@ -47,6 +47,8 @@ In supported expansion paths, readers estimate the memory used to copy definitio
 
 A package may inflate to 64 MiB whatever its compression ratio, because deflate shrinks repetitive but ordinary XML up to a thousandfold. Beyond that it may inflate to 200 times the size of the archive, and never to more than the size of the archive plus 128 MiB. The limit is on everything read, not on each member.
 
+Nesting has limits as well. Blocks and inlines may be 512 levels deep (`max_depth`), which readers check while they read when the input could be deeper, and so may roff conditions, macro definitions and tables inside each other. The Muse reader, whose grammar tries again after each failure, stops with an error after 5,000,000 steps and 150 for each character; ordinary text takes one or two, and text full of delimiters about ten. For a code block highlighted with a `--syntax-definition`, the time that it takes to make patterns from captured text counts, so that at most about three seconds go into it.
+
 A few readers have lower byte limits of their own: AsciiDoc and Typst 1 MiB, LaTeX and Org 8 MiB.
 
 ### Peak memory
@@ -66,7 +68,7 @@ Most conversions of packages up to 4 MB stay below 2 GiB. These went above it, o
 | DOCX or ODT table with a row of 1,997,196 cells | ODT or FODT | 2,200 MiB | 4 to 10 s |
 | DOCX with 234,857 headings, a page for each | chunked HTML | 1,600 MiB | 27 s |
 
-Larger inputs may have more nodes, so their peak grows with their size. Among the readers of text, 4 MB of one-letter words in TWiki markup took the most, 2,617 MiB or 650 bytes for each byte. Text of more than about 6 MB that consists only of such words can pass 4 GB.
+Larger inputs may have more nodes, so their peak grows with their size. Among the readers of text, 4 MB of one-letter words in `man` markup took the most, 1,525 MiB or 400 bytes for each byte; TWiki, TikiWiki, Muse, Creole and txt2tags take about 170. Text of more than about 8 MB that consists only of such words can pass 4 GB in `man`, and of more than about 20 MB in the others.
 
 The elapsed-time limit is checked only around resource access. In a debug build the largest benchmark conversion took about four seconds, but a conversion that needs an image after 30 seconds, on a much slower machine or for an input near 128 MiB, fails with a timeout.
 

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "robustness-markdown_strict-reader-code-after-a-list-break",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/code-after-a-list-break.md",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/code-after-a-list-break.md.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-code-after-a-list-break"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-textile-reader-unanswered-dashes",
+    "reader": "textile",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/unanswered-dashes.textile",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/unanswered-dashes.textile.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-unanswered-dashes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-textile+ascii_identifiers-reader-emoji-in-headings-ascii",
+    "reader": "textile+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-ascii.textile",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-ascii.textile.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-emoji-in-headings-ascii"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-textile+gfm_auto_identifiers-reader-emoji-in-headings-gfm",
+    "reader": "textile+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-gfm.textile",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/emoji-in-headings-gfm.textile.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-emoji-in-headings-gfm"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "robustness-html-reader-missing-note",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-note.html",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-note.html.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "robustness-missing-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Reference not found for 'gone'"
+    ]
+  }
+]

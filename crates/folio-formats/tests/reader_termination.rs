@@ -81,6 +81,34 @@ fn deeply_nested_djot_inlines_are_an_error() {
 }
 
 #[test]
+fn nested_muse_lists_and_roff_requests_are_an_error() {
+    for (format, open) in [
+        ("muse", " 1. a ::"),
+        ("muse", " - "),
+        ("man", ".de a\n"),
+        ("man", ".if n "),
+    ] {
+        let error = read(format, format!("{}a", open.repeat(30_000))).unwrap_err();
+        assert!(error.contains("nested more than 512"), "{format}: {error}");
+        assert!(error.len() < 200, "{format}: {error}");
+    }
+    assert!(read("muse", format!("{}a", " - ".repeat(100))).is_ok());
+    assert!(read("man", format!("{}a", ".if n ".repeat(500))).is_ok());
+}
+
+#[test]
+fn a_line_of_tex_commands_is_read_without_recursion() {
+    assert!(read("markdown", "\\a ".repeat(100_000)).is_ok());
+}
+
+#[test]
+fn creole_errors_name_a_far_column() {
+    let error = read("creole", "{{{".repeat(50_000)).unwrap_err();
+    assert!(error.contains("column 150001"), "{}", &error[..80]);
+    assert!(error.ends_with(&format!("\n{}^", " ".repeat(150_000))));
+}
+
+#[test]
 fn repeated_typst_content_stops_at_an_output_limit() {
     let source = format!("#let a=[{}]\n{}", "word ".repeat(5000), "#a ".repeat(5000));
     let error = read("typst", source).unwrap_err();

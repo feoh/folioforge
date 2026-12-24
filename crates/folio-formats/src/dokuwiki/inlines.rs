@@ -93,8 +93,14 @@ impl Parser {
 
     /// Delimited markup whose body is nested inline content; the body may not
     /// begin with whitespace or end with whitespace before the closer.
-    fn styled(&mut self, construct: Construct, at: usize, open: &str, close: &str) -> InlineResult {
-        if !self.starts_with(at, open) {
+    fn styled(
+        &mut self,
+        construct: Construct,
+        at: usize,
+        open: &str,
+        close: &'static str,
+    ) -> InlineResult {
+        if !self.starts_with(at, open) || self.find(at + open.len(), close).is_none() {
             return None;
         }
         self.memoized(construct, at, |parser| {
@@ -157,7 +163,7 @@ impl Parser {
 
     /// Characters up to the first occurrence of `close`, with the index
     /// after it.
-    fn until(&self, start: usize, close: &str) -> Option<(String, usize)> {
+    fn until(&self, start: usize, close: &'static str) -> Option<(String, usize)> {
         let end = self.find(start, close)?;
         Some((self.slice(start, end), end + close.chars().count()))
     }
@@ -208,25 +214,22 @@ impl Parser {
         &self,
         at: usize,
         open: &str,
-        close: &str,
+        close: &'static str,
     ) -> Option<(String, Option<String>, usize)> {
         if !self.starts_with(at, open) {
             return None;
         }
         let start = at + 2;
-        let mut position = start;
-        while self.at(position)? != '|' && !self.starts_with(position, close) {
-            position += 1;
-        }
+        let position = self.marks.next_of(&self.chars, &["|", close], start)?;
         if position == start {
             return None;
         }
-        let target = self.slice(start, position);
         if self.at(position) == Some('|') {
             let (description, end) = self.until(position + 1, close)?;
+            let target = self.slice(start, position);
             Some((target, Some(description), end))
         } else {
-            Some((target, None, position + 2))
+            Some((self.slice(start, position), None, position + 2))
         }
     }
 
@@ -273,7 +276,7 @@ impl Parser {
         Some((Inlines::one(inline), end))
     }
 
-    fn raw_inline(&self, at: usize, open: &str, close: &str, php: bool) -> InlineResult {
+    fn raw_inline(&self, at: usize, open: &str, close: &'static str, php: bool) -> InlineResult {
         if !self.starts_with(at, open) {
             return None;
         }

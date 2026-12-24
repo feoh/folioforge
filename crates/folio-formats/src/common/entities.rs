@@ -10,6 +10,26 @@ pub(crate) fn named_entity(name: &str) -> Option<&'static str> {
         .map(|index| NAMED_ENTITIES[index].1)
 }
 
+/// Where a character reference ends whose `&` is before `start`: the place of
+/// its `;`. What is too long for a name is not searched for one, since there
+/// can be any number of `&` before the next `;`.
+pub(crate) fn reference_end(text: &[char], start: usize) -> Option<usize> {
+    const LONGEST_NAME: usize = 31;
+    let is_number = text.get(start) == Some(&'#');
+    for (length, ch) in text.get(start..)?.iter().enumerate() {
+        match ch {
+            ';' => return (length > 0).then_some(start + length),
+            '#' if length == 0 => {}
+            'x' | 'X' if is_number && length == 1 => {}
+            _ if is_number && !ch.is_ascii_hexdigit() => return None,
+            _ if !is_number && length == LONGEST_NAME => return None,
+            _ if ch.is_whitespace() => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Sorted by name so lookups can binary-search.
 pub(crate) static NAMED_ENTITIES: &[(&str, &str)] = &[
     ("AElig", "\u{c6}"),
@@ -2138,3 +2158,22 @@ pub(crate) static NAMED_ENTITIES: &[(&str, &str)] = &[
     ("zwj", "\u{200d}"),
     ("zwnj", "\u{200c}"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn references_end_at_a_semicolon_near_enough_for_a_name() {
+        let end = |text: &str| reference_end(&text.chars().collect::<Vec<_>>(), 1);
+        let longest = NAMED_ENTITIES.iter().map(|(name, _)| name.len()).max();
+        assert_eq!(longest, Some(31));
+        assert_eq!(end("&CounterClockwiseContourIntegral;"), Some(32));
+        assert_eq!(end("&#x0000000000000000000000000000000000041;"), Some(40));
+        assert_eq!(end("&amp;"), Some(4));
+        for text in ["&;", "&a b;", "&amp", "&#1g;"] {
+            assert_eq!(end(text), None, "{text}");
+        }
+        assert_eq!(end(&format!("&{};", "a".repeat(32))), None);
+    }
+}

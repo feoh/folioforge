@@ -17,6 +17,9 @@ const EXPANSION_BUDGET: usize = 1_000_000;
 /// escape (see [`Lexer::escape`]).
 const MAX_REREADS: usize = 10_000;
 
+/// Upper bound on conditions, macro definitions and tables inside each other.
+const MAX_NESTING: usize = 512;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Font {
     pub bold: bool,
@@ -91,6 +94,7 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
         starts_mid_line: false,
         simple_escape_end: None,
         rereads: 0,
+        nesting: 0,
         budget: EXPANSION_BUDGET,
     };
     let mut tokens = Vec::new();
@@ -131,6 +135,8 @@ struct Lexer {
     /// Where the last one-character escape ended.
     simple_escape_end: Option<usize>,
     rereads: usize,
+    /// Conditions, macro definitions and tables that are being read.
+    nesting: usize,
     budget: usize,
 }
 
@@ -192,6 +198,23 @@ impl Lexer {
         }
         self.budget -= amount;
         Ok(())
+    }
+
+    /// Read something that can hold more of its kind.
+    fn nested<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T, LexError>,
+    ) -> Result<T, LexError> {
+        if self.nesting == MAX_NESTING {
+            return Err(self.error_at(
+                self.pos,
+                format!("requests are nested more than {MAX_NESTING} levels deep"),
+            ));
+        }
+        self.nesting += 1;
+        let result = read(self);
+        self.nesting -= 1;
+        result
     }
 
     fn skip_spaces(&mut self) {
@@ -298,7 +321,9 @@ impl Lexer {
         match name.as_str() {
             // The rest of the line is ordinary text.
             "nop" => return Ok(()),
-            "if" | "ie" | "el" | "while" => return self.conditional(&name, out),
+            "if" | "ie" | "el" | "while" => {
+                return self.nested(|lexer| lexer.conditional(&name, out));
+            }
             _ => {}
         }
         let request_pos = start.saturating_sub(1);
@@ -306,11 +331,13 @@ impl Lexer {
         match name.as_str() {
             "" => {}
             "TS" => {
-                let token = self.table()?;
+                let token = self.nested(Self::table)?;
                 self.spend(token_size(&token))?;
                 out.push(token);
             }
-            "de" | "de1" => self.macro_definition(&args, request_pos)?,
+            "de" | "de1" => {
+                self.nested(|lexer| lexer.macro_definition(&args, request_pos))?;
+            }
             "ds" | "ds1" => self.string_definition(args, request_pos)?,
             "sp" => out.push(Token::Empty),
             // Included files are never opened while reading.
@@ -379,6 +406,7 @@ impl Lexer {
             starts_mid_line: !line_start,
             simple_escape_end: None,
             rereads: self.rereads,
+            nesting: self.nesting,
             budget: self.budget,
         };
         let mut tokens = Vec::new();

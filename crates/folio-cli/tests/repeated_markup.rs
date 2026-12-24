@@ -17,7 +17,7 @@ const LIMIT: Duration = Duration::from_secs(60);
 fn unclosed_markup_is_read_in_reasonable_time() {
     let home = temp_path("repeated");
     fs::create_dir_all(&home).unwrap();
-    for (format, mark) in [
+    let few = [
         ("creole", "|a|\n"),
         ("dokuwiki", "'a "),
         ("dokuwiki", "= a\n"),
@@ -34,9 +34,53 @@ fn unclosed_markup_is_read_in_reasonable_time() {
         ("twiki", "{{a|"),
         ("vimwiki", "{{a|"),
         ("vimwiki", "%{a}"),
-    ] {
+    ]
+    .map(|(format, mark)| (format, mark, REPEATS));
+    // These have to be long before the time shows.
+    let many = [
+        ("creole", "[["),
+        ("creole", "<"),
+        ("djot", "[a]("),
+        ("dokuwiki", "a+"),
+        ("dokuwiki", "a&"),
+        ("dokuwiki", "(("),
+        ("gfm", "{$"),
+        ("jira", "a-"),
+        ("markdown", "<a"),
+        ("markdown", "\\a{"),
+        ("markdown", "$\\text{a "),
+        ("mediawiki", "=a=\n"),
+        ("rst", "a-"),
+        ("rst", ":a"),
+        ("textile", "&"),
+        ("tikiwiki", ";a\n"),
+        ("twiki", "|a\n"),
+        ("twiki", "<"),
+        ("vimwiki", "|a\n"),
+        ("vimwiki", ":a"),
+        ("dokuwiki", "[["),
+        ("dokuwiki", "<code>"),
+        ("dokuwiki", "{{"),
+        ("haddock", "<<"),
+        ("haddock", "["),
+        ("markdown", "`a` "),
+        ("markdown", "$a$ "),
+        ("markdown", "`"),
+        ("markdown", "<!--"),
+        ("mediawiki", "<math>"),
+        ("mediawiki", "<nowiki>"),
+        ("muse", "<<<"),
+        ("t2t", "*a*"),
+        ("textile", "- a\n"),
+        ("tikiwiki", "(("),
+        ("twiki", "[["),
+        ("vimwiki", "[["),
+        ("vimwiki", "- a\n"),
+    ]
+    .map(|(format, mark)| (format, mark, 150_000 / mark.len()));
+    for (format, mark, repeats) in few.into_iter().chain(many) {
         let input = home.join("input");
-        fs::write(&input, mark.repeat(REPEATS)).unwrap();
+        fs::write(&input, mark.repeat(repeats)).unwrap();
         let mut child = isolated_command(&home)
             .args(["-f", format, "-t", "native", "-o", "output"])
             .arg(&input)

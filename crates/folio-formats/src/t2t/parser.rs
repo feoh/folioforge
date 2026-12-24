@@ -10,6 +10,7 @@
 //! at column 1, so a `%` there starts a comment when a newline ends its line.
 use super::builder::{self, DefinitionItem, Inlines};
 use super::uri;
+use crate::common::closing::MarkPlaces;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -114,6 +115,7 @@ struct ScanIndex {
     closers: [Option<Vec<u32>>; 7],
     bracket: Option<Vec<u32>>,
     image_extension: Option<Vec<u32>>,
+    marks: MarkPlaces,
 }
 
 /// The input being parsed: the whole document or a re-parsed chunk.
@@ -985,8 +987,21 @@ impl<'m> Parser<'m> {
     // ---- inlines -------------------------------------------------------
 
     fn parse_inlines(&mut self) -> Res<Inlines> {
-        let pieces = self.many1(Self::inline)?;
-        Ok(builder::trim(builder::concat(pieces)))
+        // Joined at once, since a list for each word takes several times the
+        // memory of the words.
+        let mut inlines = self.inline()?;
+        loop {
+            let start = self.pos;
+            match self.inline() {
+                Ok(more) => builder::append(&mut inlines, more),
+                Err(Fail::Backtrack) if self.pos == start => break,
+                Err(error) => return Err(error),
+            }
+            if self.pos == start {
+                break;
+            }
+        }
+        Ok(builder::trim(inlines))
     }
 
     fn inline(&mut self) -> Res<Inlines> {
@@ -1089,7 +1104,13 @@ impl<'m> Parser<'m> {
 
     /// A bare URL or e-mail address.
     fn url(&mut self) -> Res<Inlines> {
-        let found = uri::autolink(&self.input, self.pos).ok_or(Fail::Backtrack)?;
+        // Only the `@` tells a mail address from a word, however long it is.
+        let marks = &self.index.marks;
+        let word_end = marks.next_of(&self.input, &[" ", "\t", "\n"], self.pos);
+        let has_at_sign = marks
+            .next(&self.input, "@", self.pos)
+            .is_some_and(|at| word_end.is_none_or(|end| at < end));
+        let found = uri::autolink(&self.input, self.pos, has_at_sign).ok_or(Fail::Backtrack)?;
         self.pos = found.end;
         Ok(vec![Inline::Link(
             Attr::empty(),

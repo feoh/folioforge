@@ -4,7 +4,7 @@
 //! The block rules live in `blocks.rs` and the inline rules in `inlines.rs`;
 //! both port the backtracking behaviour of Pandoc 3.14's DokuWiki reader.
 use super::builder::{Inlines, stringify};
-use crate::common::closing::LastMarks;
+use crate::common::closing::{LastMarks, MarkPlaces};
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::{IdentifierOptions, IdentifierRegistry};
@@ -183,6 +183,7 @@ pub(super) struct Parser {
     memo: HashMap<(Construct, usize, QuoteContext), Option<(Inlines, usize)>>,
     pub(super) closings: LastMarks,
     pub(super) quote_closings: LastMarks,
+    pub(super) marks: MarkPlaces,
 }
 
 impl Parser {
@@ -196,6 +197,7 @@ impl Parser {
             memo: HashMap::new(),
             closings: LastMarks::default(),
             quote_closings: LastMarks::default(),
+            marks: MarkPlaces::default(),
         }
     }
 
@@ -217,8 +219,8 @@ impl Parser {
     }
 
     /// Position of the first occurrence of `text` at or after `start`.
-    pub(super) fn find(&self, start: usize, text: &str) -> Option<usize> {
-        (start..self.chars.len()).find(|index| self.starts_with(*index, text))
+    pub(super) fn find(&self, start: usize, text: &'static str) -> Option<usize> {
+        self.marks.next(&self.chars, text, start)
     }
 
     fn line_column(&self, index: usize) -> (usize, usize) {

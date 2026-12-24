@@ -1,5 +1,6 @@
 //! HTML character references as decoded by Pandoc 3.14's TWiki reader.
 
+use crate::common::entities::reference_end;
 use crate::dokuwiki::uri::decode_reference;
 
 /// Pandoc's `characterReference` at `at`: `&`, one or more non-space
@@ -8,18 +9,9 @@ pub(super) fn character_reference(input: &[char], at: usize) -> Option<(usize, S
     if input.get(at) != Some(&'&') {
         return None;
     }
-    let mut end = at + 1;
-    while let Some(ch) = input.get(end) {
-        if *ch == ';' && end > at + 1 {
-            let body: String = input[at + 1..end].iter().collect();
-            return decode_reference(&body).map(|text| (end + 1, text));
-        }
-        if matches!(ch, ' ' | '\t' | '\n' | '\r') {
-            return None;
-        }
-        end += 1;
-    }
-    None
+    let end = reference_end(input, at + 1)?;
+    let body: String = input[at + 1..end].iter().collect();
+    decode_reference(&body).map(|text| (end + 1, text))
 }
 
 /// Pandoc's `fromEntities`: replace every decodable `&name` up to the next

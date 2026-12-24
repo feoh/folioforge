@@ -145,6 +145,9 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
     };
     for line in split_lines(source) {
         parser.process_line(line);
+        if parser.depth_exceeded {
+            break;
+        }
     }
     // Pandoc's CommonMark reader sees one more (empty) line after the final newline,
     // so unclosed fenced code and HTML blocks keep a trailing line ending.

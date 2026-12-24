@@ -12,6 +12,7 @@
 use super::ast::{Container, Inline, InlineKind, Target};
 use super::attr::{self, Attr};
 use super::is_space;
+use crate::common::closing::MarkPlaces;
 use std::collections::BTreeMap;
 
 /// Containers allowed inside one another; later passes recurse once per level.
@@ -96,6 +97,7 @@ enum Piece {
 
 struct Parser {
     chars: Vec<char>,
+    marks: MarkPlaces,
     pos: usize,
     pieces: Vec<Piece>,
     /// Indices into `pieces` of openers still waiting for a closer.
@@ -108,6 +110,7 @@ struct Parser {
 /// Parse the inline content of a paragraph, heading, caption or cell.
 pub(super) fn parse(text: &str) -> Result<Vec<Inline>, String> {
     let mut parser = Parser {
+        marks: MarkPlaces::default(),
         chars: text.chars().collect(),
         pos: 0,
         pieces: Vec::new(),
@@ -503,6 +506,7 @@ impl Parser {
     /// A link destination after `(`: newlines are dropped, backslash escapes
     /// punctuation and parentheses nest.
     fn scan_destination(&self, start: usize) -> Option<(String, usize)> {
+        self.marks.next(&self.chars, ")", start)?;
         let mut url = String::new();
         let mut depth = 0usize;
         let mut index = start;

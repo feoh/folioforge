@@ -2,7 +2,7 @@
 use super::attributes::{attributes, raw_attribute};
 use super::blocks::{html_attr, note_label};
 use super::scan::{self, TagKind};
-use super::{Construct, NOTE_MARKER, Parser, QuoteContext, sequence, tex};
+use super::{CodeMarks, Construct, NOTE_MARKER, Parser, QuoteContext, sequence, tex};
 use crate::common::emoji::EMOJI;
 use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 use std::collections::HashMap;
@@ -94,7 +94,7 @@ impl Parser<'_> {
 
     fn starts_html_block(&self) -> bool {
         self.ext.raw_html
-            && scan::html_tag(self.rest()).is_some_and(|tag| {
+            && self.source.html_tag(self.source.pos).is_some_and(|tag| {
                 tag.kind != TagKind::Comment
                     && (tag.is_block() && !tag.is_inline()
                         || self.closes_html_block(self.source.pos))
@@ -198,7 +198,13 @@ impl Parser<'_> {
                 sequence::text(out, "\u{201d}");
             }
             '-' => {
-                let run = scan::run(self.rest(), '-');
+                // No dash takes more than three of them.
+                let run = self
+                    .rest()
+                    .bytes()
+                    .take(3)
+                    .take_while(|byte| *byte == b'-')
+                    .count();
                 let (length, dash) = match (self.ext.old_dashes, run) {
                     (_, 0 | 1) if !self.ext.old_dashes => return false,
                     (true, 1) => {
@@ -567,48 +573,58 @@ impl Parser<'_> {
 
     /// Content bounds and end of the code span at `at`.
     pub(super) fn code_span_at(&self, at: usize) -> Option<((usize, usize), usize)> {
-        let text = &self.source.text;
-        let run = scan::run(&text[at..], '`');
+        let run = self.source.backticks(at);
         let start = at + run;
-        let limit = text[start..]
-            .find("\n\n")
-            .map_or(text.len(), |length| start + length);
-        if self
-            .source
-            .unclosed_code
-            .get(&('\u{0}', run))
-            .is_some_and(|end| *end == limit)
-        {
+        let limit = self.source.paragraph_end(start);
+        let mut marks = self.source.code_marks.borrow_mut();
+        let marks = match &mut *marks {
+            Some(marks)
+                if marks.limit == limit
+                    && marks.from <= start
+                    && marks.in_list_item == self.in_list_item =>
+            {
+                marks
+            }
+            marks => marks.insert(self.code_marks(start, limit)),
+        };
+        let runs = marks.runs.get(&run)?;
+        let found = *runs.get(runs.partition_point(|found| *found < start))?;
+        let next_break = marks.breaks.partition_point(|line_end| *line_end < start);
+        if marks.breaks.get(next_break).is_some_and(|end| *end < found) {
             return None;
         }
-        let mut search = start;
+        Some(((start, found), found + run))
+    }
+
+    fn code_marks(&self, from: usize, limit: usize) -> CodeMarks {
+        let text = &self.source.text;
+        let mut marks = CodeMarks {
+            from,
+            limit,
+            in_list_item: self.in_list_item,
+            runs: HashMap::new(),
+            breaks: Vec::new(),
+        };
+        let mut search = from;
         while let Some(offset) = text[search..limit].find(['`', '\n']) {
             let found = search + offset;
             if text.as_bytes()[found] == b'\n' {
                 let next = found + 1;
                 if self.blank_at(next) || (self.in_list_item && self.list_start(next).is_some()) {
-                    return None;
+                    marks.breaks.push(found);
                 }
                 search = next;
                 continue;
             }
             let length = scan::run(&text[found..], '`');
-            if length == run {
-                return Some(((start, found), found + length));
-            }
+            marks.runs.entry(length).or_default().push(found);
             search = found + length;
         }
-        None
+        marks
     }
 
     fn code_span(&mut self, out: &mut Vec<Inline>) -> bool {
         let Some(((start, close), end)) = self.code_span_at(self.source.pos) else {
-            let text = self.text();
-            let run = scan::run(self.rest(), '`');
-            let limit = text[self.source.pos..]
-                .find("\n\n")
-                .map_or(text.len(), |length| self.source.pos + length);
-            self.source.unclosed_code.insert(('\u{0}', run), limit);
             return false;
         };
         let code = self.source.text[start..close].replace('\n', " ");
@@ -643,9 +659,7 @@ impl Parser<'_> {
     /// Kind, content bounds and end of dollar math at `at`.
     fn dollar_math_at(&self, at: usize) -> Option<(MathType, (usize, usize), usize)> {
         let text = &self.source.text;
-        let limit = text[at..]
-            .find("\n\n")
-            .map_or(text.len(), |length| at + length);
+        let limit = self.source.paragraph_end(at);
         if text[at..].starts_with("$$") {
             let start = at + 2;
             if let Some(length) = text[start..limit].find("$$")
@@ -669,6 +683,9 @@ impl Parser<'_> {
                 '\\' => {
                     let rest = &text[pos..];
                     if text_group.is_none() && rest.starts_with("\\text{") {
+                        if !text[pos..limit].contains('}') {
+                            return None;
+                        }
                         text_group = Some(braces);
                     }
                     pos += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
@@ -746,7 +763,7 @@ impl Parser<'_> {
                 b'`' => {
                     at = match self.code_span_at(at) {
                         Some((_, end)) => end,
-                        None => at + scan::run(&text[at..], '`'),
+                        None => at + self.source.backticks(at),
                     };
                     continue;
                 }
@@ -771,11 +788,11 @@ impl Parser<'_> {
 
     /// Length of an inline tag or autolink at `at`.
     fn angle_length(&self, at: usize) -> Option<usize> {
-        let rest = &self.source.text[at..];
-        if let Some((_, length)) = autolink(rest) {
+        if let Some((_, length)) = self.autolink(at) {
             return Some(length);
         }
-        scan::html_tag(rest)
+        self.source
+            .html_tag(at)
             .filter(|_| self.ext.raw_html || self.ext.native_spans)
             .map(|tag| tag.length)
     }
@@ -786,10 +803,10 @@ impl Parser<'_> {
         match rest.chars().next()? {
             '`' => Some(
                 self.code_span_at(at)
-                    .map_or_else(|| scan::run(rest, '`'), |(_, end)| end - at),
+                    .map_or_else(|| self.source.backticks(at), |(_, end)| end - at),
             ),
             '$' if self.ext.tex_math_dollars => self.dollar_math_at(at).map(|(_, _, end)| end - at),
-            '<' if self.ext.raw_html => scan::html_tag(rest).map(|tag| tag.length),
+            '<' if self.ext.raw_html => self.source.html_tag(at).map(|tag| tag.length),
             '\\' => {
                 let escaped = rest[1..].chars().next()?;
                 if escaped.is_alphanumeric() {
@@ -1396,9 +1413,14 @@ impl Parser<'_> {
 
     // HTML, autolinks, URIs, emoji
 
+    fn autolink(&self, at: usize) -> Option<(Inline, usize)> {
+        self.source.unbroken(at).last_angle?;
+        autolink(&self.source.text[at..])
+    }
+
     fn angle(&mut self, out: &mut Vec<Inline>) -> bool {
         if self.links_allowed
-            && let Some((link, length)) = autolink(self.rest())
+            && let Some((link, length)) = self.autolink(self.source.pos)
         {
             let mut link = link;
             self.source.pos += length;
@@ -1413,7 +1435,7 @@ impl Parser<'_> {
             sequence::push(out, link);
             return true;
         }
-        let Some(tag) = scan::html_tag(self.rest()) else {
+        let Some(tag) = self.source.html_tag(self.source.pos) else {
             return false;
         };
         let start = self.source.pos;
@@ -1425,7 +1447,7 @@ impl Parser<'_> {
                     let mut inlines = Vec::new();
                     loop {
                         if parser.rest().starts_with("</")
-                            && let Some(close) = scan::html_tag(parser.rest())
+                            && let Some(close) = parser.source.html_tag(parser.source.pos)
                             && close.is_close("span")
                         {
                             parser.source.pos += close.length;
@@ -1466,9 +1488,9 @@ impl Parser<'_> {
         if !self.links_allowed || self.source.last_word == self.source.pos {
             return false;
         }
-        let rest = self.rest();
-        let line = &rest[..rest.find(scan::is_space).unwrap_or(rest.len())];
-        if line.contains('@')
+        let unbroken = self.source.unbroken(self.source.pos);
+        let line = &self.source.text[unbroken.start..unbroken.end];
+        if unbroken.last_at_sign.is_some()
             && let Some(length) = email_length(line)
         {
             let link = uri_link(
@@ -1480,7 +1502,11 @@ impl Parser<'_> {
             sequence::push(out, link);
             return true;
         }
-        if !line.contains(':') {
+        let has_scheme = |line: &str| {
+            line.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
+                .starts_with(':')
+        };
+        if unbroken.last_colon.is_none() || !has_scheme(line) {
             return false;
         }
         let characters: Vec<char> = line.chars().collect();
@@ -1545,7 +1571,7 @@ impl Parser<'_> {
             sequence::text(out, ch.encode_utf8(&mut buffer));
             return true;
         }
-        if self.ext.raw_tex {
+        if self.ext.raw_tex && !self.source.is_unclosed_environment(self.source.pos) {
             if let Some(length) = tex::macro_definition_length(rest) {
                 let raw = rest[..length].to_owned();
                 self.source.pos += length;
@@ -1578,7 +1604,12 @@ impl Parser<'_> {
     /// `\(..\)`, `\[..\]` and their doubled-backslash forms.
     fn backslash_math(&mut self, out: &mut Vec<Inline>) -> bool {
         let rest = self.rest();
-        let slashes = scan::run(rest, '\\');
+        // Three are as good as more.
+        let slashes = rest
+            .bytes()
+            .take(3)
+            .take_while(|byte| *byte == b'\\')
+            .count();
         let enabled = match slashes {
             1 => self.ext.tex_math_single_backslash,
             2 => self.ext.tex_math_double_backslash,
@@ -1685,10 +1716,13 @@ fn split_first_citation(body: &str) -> (&str, Option<&str>) {
 
 /// `<uri>` or `<address@host>`: the link and the source length.
 fn autolink(text: &str) -> Option<(Inline, usize)> {
+    if !text[1..].starts_with(is_word) {
+        return None;
+    }
     let end = text.find(|ch: char| ch == '>' || scan::is_space(ch))?;
     let body = &text[1..end];
     let length = end + 1;
-    if !text[end..].starts_with('>') || body.is_empty() {
+    if !text[end..].starts_with('>') {
         return None;
     }
     let characters: Vec<char> = body.chars().collect();

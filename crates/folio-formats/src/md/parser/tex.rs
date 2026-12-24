@@ -216,7 +216,7 @@ fn skip_spaces(text: &str, at: usize) -> usize {
 
 /// Length of a balanced `open`...`close` group at the start of `text`.
 fn group(text: &str, open: char, close: char) -> Option<usize> {
-    if !text.starts_with(open) {
+    if !text.starts_with(open) || !text.contains(close) {
         return None;
     }
     let mut depth = 0usize;
@@ -473,7 +473,11 @@ pub(crate) fn block(text: &str) -> Option<usize> {
             following,
             "def" | "newcommand" | "renewcommand" | "providecommand"
         );
-    Some(next + block(rest).filter(|_| is_block)?)
+    // Look at the next command only then: there can be any number of others.
+    is_block
+        .then(|| block(rest))
+        .flatten()
+        .map(|length| next + length)
 }
 
 /// Consecutive raw TeX blocks at the start of `text`.

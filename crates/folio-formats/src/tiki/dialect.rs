@@ -8,6 +8,8 @@
 //! "consumed" means `pos` moved; `attempt` is Parsec's `try`.
 use super::builder::Inlines;
 use super::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
+use crate::common::closing::MarkPlaces;
+use crate::common::entities::reference_end;
 use crate::dokuwiki::entities::named_character_reference;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
@@ -75,6 +77,8 @@ pub(super) struct Parser {
     /// position and link permission; without it unclosed openers backtrack
     /// exponentially.
     memo: InlineMemo,
+    /// Where links can end in the input that is being read.
+    marks: MarkPlaces,
     depth: usize,
     /// Inside `lookAhead`/`notFollowedBy`, whose state changes Parsec
     /// discards; headings parsed there must not claim identifiers.
@@ -93,6 +97,7 @@ pub(super) fn parse(
         identifiers: IdentifierRegistry::default(),
         identifier_options,
         memo: HashMap::new(),
+        marks: MarkPlaces::default(),
         depth: 0,
         speculative: 0,
         fatal: None,
@@ -202,15 +207,49 @@ impl Parser {
         mut end: impl FnMut(&mut Self) -> PResult<E>,
     ) -> PResult<Vec<T>> {
         let mut items = Vec::new();
-        loop {
-            let mark = self.mark();
-            match end(self) {
-                Ok(_) => return Ok(items),
-                Err(()) if self.pos != mark.pos => return Err(()),
-                Err(()) => self.reset(mark),
-            }
+        while !self.at_end_of_many(&mut end)? {
             items.push(rule(self)?);
         }
+        Ok(items)
+    }
+
+    fn at_end_of_many<E>(&mut self, mut end: impl FnMut(&mut Self) -> PResult<E>) -> PResult<bool> {
+        let mark = self.mark();
+        match end(self) {
+            Ok(_) => Ok(true),
+            Err(()) if self.pos != mark.pos => Err(()),
+            Err(()) => {
+                self.reset(mark);
+                Ok(false)
+            }
+        }
+    }
+
+    /// `many_till` for inlines. They are joined at once, since a list for
+    /// each word takes several times the memory of the words.
+    fn inlines_till<E>(
+        &mut self,
+        mut rule: impl FnMut(&mut Self) -> PResult<Inlines>,
+        mut end: impl FnMut(&mut Self) -> PResult<E>,
+    ) -> PResult<Inlines> {
+        let mut inlines = Inlines::default();
+        while !self.at_end_of_many(&mut end)? {
+            inlines.append(rule(self)?);
+        }
+        Ok(inlines)
+    }
+
+    fn inlines1_till<E>(
+        &mut self,
+        mut rule: impl FnMut(&mut Self) -> PResult<Inlines>,
+        mut end: impl FnMut(&mut Self) -> PResult<E>,
+    ) -> PResult<Inlines> {
+        self.not_followed_by(&mut end)?;
+        let mut inlines = rule(self)?;
+        while !self.at_end_of_many(&mut end)? {
+            inlines.append(rule(self)?);
+        }
+        Ok(inlines)
     }
 
     /// Pandoc's `many1Till`, which first requires `notFollowedBy' end`.
@@ -370,10 +409,12 @@ impl Parser {
         let input = std::mem::replace(&mut self.input, text.chars().collect());
         let pos = std::mem::replace(&mut self.pos, 0);
         let memo = std::mem::take(&mut self.memo);
+        let marks = std::mem::take(&mut self.marks);
         let result = rule(self).and_then(|value| self.spaces().map(|()| value));
         self.input = input;
         self.pos = pos;
         self.memo = memo;
+        self.marks = marks;
         result
     }
 
@@ -443,8 +484,8 @@ impl Parser {
                 return Err(());
             }
             parser.skip_spaces()?;
-            let content = parser.many_till(Self::inline, Self::newline)?;
-            let content = Inlines::concat(content).trimmed().0;
+            let content = parser.inlines_till(Self::inline, Self::newline)?;
+            let content = content.trimmed().0;
             let identifier = if parser.speculative > 0 {
                 String::new()
             } else {
@@ -566,13 +607,16 @@ impl Parser {
             let items = parser.many1(|parser| {
                 parser.skip_spaces()?;
                 parser.char(';')?;
+                // A term reaches to the next colon, over any number of lines.
+                let marks = &parser.marks;
+                marks.next(&parser.input, ":", parser.pos).ok_or(())?;
                 parser.skip_spaces()?;
-                let term = parser.many1_till(Self::inline, |parser| {
+                let term = parser.inlines1_till(Self::inline, |parser| {
                     parser.char(':')?;
                     parser.skip_spaces()
                 })?;
                 let line = parser.list_item_line(1)?;
-                Ok((Inlines::concat(term).0, vec![plain(line)]))
+                Ok((term.0, vec![plain(line)]))
             })?;
             Ok(vec![Block::DefinitionList(items)])
         })
@@ -635,8 +679,7 @@ impl Parser {
     }
 
     fn para(&mut self) -> PResult<Vec<Block>> {
-        let parts = self.many1_till(Self::inline, Self::end_of_para_element)?;
-        let content = Inlines::concat(parts);
+        let content = self.inlines1_till(Self::inline, Self::end_of_para_element)?;
         if content.0.iter().all(|inline| *inline == Inline::Space) {
             Ok(Vec::new())
         } else {
@@ -781,7 +824,12 @@ impl Parser {
             },
         ]);
         self.depth -= 1;
-        if self.fatal.is_none() {
+        // Remembering words and spaces takes more than reading them again.
+        let is_plain = self
+            .input
+            .get(key.0)
+            .is_some_and(|ch| ch.is_alphanumeric() || ch.is_whitespace());
+        if self.fatal.is_none() && !is_plain {
             let entry = result
                 .as_ref()
                 .ok()
@@ -893,10 +941,9 @@ impl Parser {
     fn character_reference(&mut self) -> PResult<String> {
         self.attempt(|parser| {
             parser.char('&')?;
-            let name: String = parser
-                .many1_till(Self::nonspace_char, |parser| parser.char(';'))?
-                .into_iter()
-                .collect();
+            let end = reference_end(&parser.input, parser.pos).ok_or(())?;
+            let name: String = parser.input[parser.pos..end].iter().collect();
+            parser.pos = end + 1;
             lookup_entity(&name).ok_or(())
         })
     }
@@ -913,13 +960,23 @@ impl Parser {
         })
     }
 
-    fn make_link(&mut self, start: &str, middle: &str, end: &str) -> PResult<Inlines> {
+    fn make_link(&mut self, start: &str, middle: &str, end: &'static str) -> PResult<Inlines> {
         self.attempt(|parser| {
             if !parser.allow_links {
                 return Err(());
             }
             parser.allow_links = false;
             parser.string(start)?;
+            let line_end = parser.marks.next(&parser.input, "\n", parser.pos);
+            let bar = parser.marks.next(&parser.input, "|", parser.pos);
+            let close = parser
+                .marks
+                .next(&parser.input, end, parser.pos)
+                .ok_or(())?;
+            // The target cannot reach over a line end, only the label can.
+            if line_end.is_some_and(|line| line < close && bar.is_none_or(|bar| line < bar)) {
+                return Err(());
+            }
             let mut url_excluded = middle.to_owned();
             url_excluded.push('\n');
             let url: String = parser
@@ -1056,11 +1113,10 @@ impl Parser {
         self.attempt(|parser| {
             parser.string(separator)?;
             parser.not_followed_by(Self::whitespace)?;
-            let parts = parser.many1_till(
+            parser.inlines1_till(
                 |parser| parser.nested_inline(end),
                 |parser| parser.run_end(end),
-            )?;
-            Ok(Inlines::concat(parts))
+            )
         })
     }
 

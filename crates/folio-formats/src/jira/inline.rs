@@ -47,6 +47,18 @@ enum Construct {
     ColorInline,
 }
 
+impl Construct {
+    /// Whether the construct can begin with this character.
+    fn opens_with(self, c: char) -> bool {
+        match self {
+            Self::Styled => Style::from_delimiter(c).is_some(),
+            Self::ForcedStyled | Self::Monospaced | Self::ColorInline => c == '{',
+            Self::Citation => c == '?',
+            Self::Link => c == '[',
+        }
+    }
+}
+
 impl Parser {
     /// One inline element, or `None` where the current inline run ends.
     pub(super) fn inline(&mut self) -> Option<JiraInline> {
@@ -122,6 +134,10 @@ impl Parser {
         construct: Construct,
         parse: fn(&mut Self) -> Option<JiraInline>,
     ) -> Option<JiraInline> {
+        // Only what can fail late is worth the memory.
+        if !construct.opens_with(self.peek()?) {
+            return None;
+        }
         let key = (
             self.pos,
             construct as u8,
@@ -132,13 +148,15 @@ impl Parser {
             return cached.clone().map(|(end, flags, inline)| {
                 self.pos = end;
                 self.flags = flags;
-                inline
+                *inline
             });
         }
         let result = self.nested(parse);
         self.memo.insert(
             key,
-            result.clone().map(|inline| (self.pos, self.flags, inline)),
+            result
+                .clone()
+                .map(|inline| (self.pos, self.flags, Box::new(inline))),
         );
         result
     }
@@ -205,10 +223,10 @@ impl Parser {
         let start = self.pos;
         let mailto = self.eat("mailto:");
         if !mailto {
-            let scheme = self.scheme()?;
-            if !AUTOLINK_SCHEMES.contains(&scheme.as_str()) || !self.eat("://") {
-                return None;
-            }
+            let scheme = AUTOLINK_SCHEMES
+                .iter()
+                .find(|scheme| self.starts_with(&format!("{scheme}://")))?;
+            self.pos += scheme.len() + "://".len();
         }
         let rest = self.pos;
         let accept = if mailto {
@@ -298,7 +316,7 @@ impl Parser {
                 };
                 parser.eat_char(']').then_some(JiraInline::Link {
                     kind,
-                    label,
+                    label: label.into(),
                     target,
                 })
             },
@@ -427,7 +445,7 @@ impl Parser {
         let style = Style::from_delimiter(delimiter)?;
         let content = self.enclosed(&delimiter.to_string(), true)?;
         self.end_single_line_markup();
-        Some(JiraInline::Styled(style, content))
+        Some(JiraInline::Styled(style, content.into()))
     }
 
     /// Like the reference parser, completing styled text clears the
@@ -455,7 +473,7 @@ impl Parser {
                 while !parser.eat(&closing) {
                     content.push(parser.inline()?);
                 }
-                Some(JiraInline::Styled(style, content))
+                Some(JiraInline::Styled(style, content.into()))
             },
         )?;
         self.end_single_line_markup();
@@ -463,11 +481,13 @@ impl Parser {
     }
 
     fn monospaced(&mut self) -> Option<JiraInline> {
-        self.enclosed("{{", false).map(JiraInline::Monospaced)
+        self.enclosed("{{", false)
+            .map(|content| JiraInline::Monospaced(content.into()))
     }
 
     fn citation(&mut self) -> Option<JiraInline> {
-        self.enclosed("??", false).map(JiraInline::Citation)
+        self.enclosed("??", false)
+            .map(|content| JiraInline::Citation(content.into()))
     }
 
     /// Delimited inlines: the opening may not follow an alphanumeric or precede
@@ -554,7 +574,7 @@ impl Parser {
         while !self.eat("{color}") {
             content.push(self.inline()?);
         }
-        Some(JiraInline::ColorInline(name, content))
+        Some(JiraInline::ColorInline(name, content.into()))
     }
 
     fn special_char(&mut self) -> Option<JiraInline> {
