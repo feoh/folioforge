@@ -758,7 +758,10 @@ impl Parser<'_> {
             }
             "hskip" | "vskip" => {
                 self.skip_blanks();
-                while self.peek().is_some_and(|c| c.is_ascii_alphanumeric() || c == '.') {
+                while self
+                    .peek()
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || c == '.')
+                {
                     self.pos += 1;
                 }
                 let raw: String = self.chars[start..self.pos].iter().collect();
