@@ -562,7 +562,11 @@ impl Renderer<'_> {
                 .then(content),
             None => content,
         };
-        Doc::blank().then(content).then(Doc::blank())
+        if self.active_note.is_some() {
+            content.then(Doc::text("\n"))
+        } else {
+            Doc::blank().then(content).then(Doc::blank())
+        }
     }
 
     fn ordered_items(&mut self, markers: &[String], items: &[Vec<Block>]) -> Doc {
