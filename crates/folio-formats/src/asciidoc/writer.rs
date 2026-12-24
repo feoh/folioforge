@@ -166,9 +166,6 @@ impl State<'_> {
                         contents.push(cr());
                     }
                 }
-                if lines.is_empty() {
-                    contents.push(blankline());
-                }
                 cat!["[verse]", cr(), "--", cr(), contents, "--", blankline()]
             }
             Block::RawBlock(format, source) => {

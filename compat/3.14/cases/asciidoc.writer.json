@@ -576,7 +576,6 @@
     "id": "asciidoc-writer-sweep-d2e246d4",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d2e246d4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-d2e246d4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "asciidoc"
   },
