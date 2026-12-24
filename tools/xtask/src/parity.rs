@@ -18,8 +18,6 @@ const TASK_XML_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-docbook-jat
 const TASK_BIB_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-bibliography--6c4dfb";
 const TASK_CROSS_FORMAT_OPTIONS: &str =
     "tk-close-remaining-cross-format-option-gaps-for-tem-36526b";
-const TASK_SECTION_AND_SLIDE_OPTIONS: &str =
-    "tk-implement-section-numbering-and-slide-cli-option-bc2694";
 const TASK_OFFICE_OPTIONS: &str = "tk-support-office-reference-and-track-change-option-944db6";
 const TASK_DOCX_WRITER: &str = "tk-write-docx-from-folioforge-s-document-model-37c7af";
 const TASK_ODT_WRITERS: &str = "tk-write-fodt-opendocument-from-folioforge-s-docume-1eb5ae";
@@ -28,6 +26,29 @@ const TASK_EPUB_WRITER: &str = "tk-write-epub-epub2-epub3-from-folioforge-s-docu
 const TASK_PPTX_WRITER: &str = "tk-write-pptx-from-folioforge-s-document-model-ac92f1";
 const TASK_BEAMER: &str = "tk-write-beamer-from-folioforge-s-document-model-485fc6";
 const TASK_SLIDES_WRITERS: &str = "tk-write-dzslides-revealjs-s5-slideous-slidy-from-f-4f9bb1";
+
+/// Every task that may own a ledger row.
+const OWNERS: &[&str] = &[
+    TASK_MARKDOWN_FAMILY,
+    TASK_LIGHTWEIGHT_FAMILY,
+    TASK_WIKI_FAMILY,
+    TASK_TEX_FAMILY,
+    TASK_XML_FAMILY,
+    TASK_BIB_FAMILY,
+    TASK_CROSS_FORMAT_OPTIONS,
+    TASK_OFFICE_OPTIONS,
+    TASK_DOCX_WRITER,
+    TASK_ODT_WRITERS,
+    TASK_EPUB_READER,
+    TASK_EPUB_WRITER,
+    TASK_PPTX_WRITER,
+    TASK_BEAMER,
+    TASK_SLIDES_WRITERS,
+];
+
+pub(super) fn is_owner(task: &str) -> bool {
+    OWNERS.contains(&task)
+}
 
 /// The witan task that owns this cross-cutting feature's parity rows, on top
 /// of the format-family tasks every row already carries through its cases.
@@ -47,10 +68,6 @@ fn feature_task(feature: &str) -> Option<&'static str> {
 /// The witan task that owns one manifest `conversion_options` row.
 fn option_task(option: &str) -> Option<&'static str> {
     Some(match option {
-        "--slide-level/--incremental/--lof/--lot"
-        | "--number-sections/--number-offset/--top-level-division/--section-divs"
-        | "--base-header-level"
-        | "--shift-heading-level-by" => TASK_SECTION_AND_SLIDE_OPTIONS,
         "--reference-doc/--track-changes" => TASK_OFFICE_OPTIONS,
         "--citeproc/--csl"
         | "--citation-abbreviations/--natbib/--biblatex"
@@ -73,7 +90,11 @@ fn option_task(option: &str) -> Option<&'static str> {
         | "--highlight-style/--syntax-definition"
         | "--resource-path/--extract-media/--embed-resources"
         | "--self-contained"
-        | "--wrap/--columns" => TASK_CROSS_FORMAT_OPTIONS,
+        | "--wrap/--columns"
+        | "--slide-level/--incremental/--lof/--lot"
+        | "--number-sections/--number-offset/--top-level-division/--section-divs"
+        | "--base-header-level"
+        | "--shift-heading-level-by" => TASK_CROSS_FORMAT_OPTIONS,
         _ => return None,
     })
 }
@@ -142,36 +163,45 @@ fn name_task(direction: &str, name: &str) -> Option<&'static str> {
 }
 
 /// Per-feature bookkeeping for the ledger's rows: the cases that exercise the
-/// feature, the manifest's code-module owners, and the witan tasks that own
-/// the feature's parity rows.
+/// feature and the manifest's code-module owners.
 #[derive(Default)]
 struct FeatureRows {
     case_ids: BTreeSet<String>,
     owners: BTreeSet<String>,
-    tasks: BTreeSet<&'static str>,
 }
 
-/// The owning tasks for one case's rows: the tasks for its reader and writer
-/// names plus any cross-cutting feature overrides.
-fn case_task_slugs(
-    case: &Case,
-    reader: &str,
-    writer: &str,
-) -> Result<BTreeSet<&'static str>, String> {
-    let mut tasks = BTreeSet::new();
-    for (direction, name) in [("reader", reader), ("writer", writer)] {
-        tasks.insert(
-            name_task(direction, name).ok_or_else(|| {
-                format!("reference {direction} format {name:?} has no owning task")
-            })?,
-        );
-    }
-    for feature in &case.features {
-        if let Some(task) = feature_task(feature) {
-            tasks.insert(task);
-        }
-    }
-    Ok(tasks)
+/// The one task that owns a reader-to-writer row. JSON is the neutral side: a
+/// row from or to it belongs to the other format. Between two real formats the
+/// writer owns it, because a reader's own faults already show in its JSON row.
+fn route_task(reader: &str, writer: &str) -> Result<&'static str, String> {
+    let (direction, name) = if writer == "json" && reader != "json" {
+        ("reader", reader)
+    } else {
+        ("writer", writer)
+    };
+    name_task(direction, name)
+        .ok_or_else(|| format!("reference {direction} format {name:?} has no owning task"))
+}
+
+/// The one task that owns a case's row: a cross-cutting feature's task, or the
+/// task for the case's route.
+fn case_task(case: &Case, reader: &str, writer: &str) -> Result<&'static str, String> {
+    case.features
+        .iter()
+        .find_map(|feature| feature_task(feature))
+        .map_or_else(|| route_task(reader, writer), Ok)
+}
+
+/// The owner of the first unfinished case, so a row that summarizes many cases
+/// goes to the task that can finish it.
+fn unfinished_owner<'a>(
+    ids: impl IntoIterator<Item = &'a str>,
+    case_owners: &BTreeMap<&str, &'static str>,
+    results: &Results,
+) -> Option<&'static str> {
+    ids.into_iter()
+        .find(|id| !results.case(id).status.is_complete())
+        .and_then(|id| case_owners.get(id).copied())
 }
 
 fn base_format<'a>(format: &str, names: &'a BTreeSet<String>) -> Option<&'a str> {
@@ -365,6 +395,14 @@ fn option_spellings(option: &str) -> Vec<Vec<&str>> {
 }
 
 fn case_uses_flag(case: &Case, flag: &str) -> bool {
+    // The runner passes both formats to every case.
+    if matches!(flag, "--from" | "--to") {
+        return true;
+    }
+    if let Some(sign) = flag.strip_suffix("EXTENSION") {
+        let writer = case.writer_spec.as_deref().unwrap_or(&case.writer);
+        return case.reader.contains(sign) || writer.contains(sign);
+    }
     case.reader_options
         .iter()
         .chain(&case.writer_options)
@@ -409,7 +447,7 @@ fn option_evidence<'a>(
         finding.status = Status::CandidateGap;
         return (ids, finding);
     }
-    if !matches!(finding.status, Status::Matched | Status::ReferenceLoss) {
+    if !finding.status.is_complete() {
         if finding.status == Status::Untested {
             finding.status = declared_status;
         }
@@ -442,14 +480,10 @@ fn option_evidence<'a>(
 
 /// A malformed-input exit status is the reader's to fix, so the writer that
 /// would have received the document does not own the row.
-fn owners_for_cause(
-    finding: &Finding,
-    reader: &str,
-    owners: BTreeSet<&'static str>,
-) -> BTreeSet<&'static str> {
+fn owner_for_cause(finding: &Finding, reader: &str, owner: &'static str) -> &'static str {
     match name_task("reader", reader) {
-        Some(task) if finding.cause == Some(EXIT_STATUS_CAUSE) => BTreeSet::from([task]),
-        _ => owners,
+        Some(task) if finding.cause == Some(EXIT_STATUS_CAUSE) => task,
+        _ => owner,
     }
 }
 
@@ -459,12 +493,11 @@ fn insert_finding(row: &mut Value, finding: Finding) {
     row["cause"] = json!(finding.cause);
 }
 
-fn evidence_complete(entries: &[Value]) -> bool {
+pub(super) fn evidence_complete(entries: &[Value]) -> bool {
     entries.iter().all(|entry| {
-        matches!(
-            entry["status"].as_str(),
-            Some("matched" | "reference_loss" | "inapplicable")
-        )
+        entry["status"]
+            .as_str()
+            .is_some_and(|status| status == "inapplicable" || Status::is_complete_name(status))
     })
 }
 
@@ -546,6 +579,12 @@ pub(super) fn build(
     let binary_sha = sha256(&config.pandoc)?;
     let results = Results::load(result_paths, cases, &candidate_sha, &binary_sha)?;
     results.print_sources();
+    if !results.has_accepted() {
+        return Err(
+            "no result report was made by this Folioforge and Pandoc; rerun compat matrix --report"
+                .into(),
+        );
+    }
     let readers = manifest["readers"]
         .as_array()
         .ok_or_else(|| "manifest readers must be an array".to_owned())?;
@@ -636,6 +675,7 @@ pub(super) fn build(
     let mut writer_cases: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut pair_cases: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
     let mut feature_cases: BTreeMap<String, FeatureRows> = BTreeMap::new();
+    let mut case_owners: BTreeMap<&str, &'static str> = BTreeMap::new();
     for case in cases {
         let reader = base_format(&case.reader, &reader_name_set).expect("validated reader case");
         let writer = base_format(&case.writer, &writer_name_set).expect("validated writer case");
@@ -651,12 +691,15 @@ pub(super) fn build(
             .entry((reader, writer))
             .or_default()
             .push(case.id.as_str());
-        let case_tasks = case_task_slugs(case, reader, writer)?;
+        let task = case_task(case, reader, writer)?;
+        case_owners.insert(
+            case.id.as_str(),
+            owner_for_cause(&results.case(&case.id), reader, task),
+        );
         for feature in &case.features {
             let rows = feature_cases.entry(feature.clone()).or_default();
             rows.case_ids.insert(case.id.clone());
             rows.owners.insert(feature_owner(feature, case, &manifest)?);
-            rows.tasks.extend(case_tasks.iter().copied());
         }
     }
 
@@ -706,7 +749,6 @@ pub(super) fn build(
                 "aliases".into(),
                 Value::Array(aliases_for(&manifest, direction, name)),
             );
-            record.insert("task_slugs".into(), json!([task]));
             record.insert(
                 "extension_query".into(),
                 entry.get("extension_query").cloned().unwrap_or(Value::Null),
@@ -722,6 +764,13 @@ pub(super) fn build(
                 .get(name.as_str())
                 .map(Vec::as_slice)
                 .unwrap_or_default();
+            // Every format has JSON cases, so an unfinished JSON row is named
+            // after the format that keeps it unfinished.
+            let task = (name == "json")
+                .then(|| unfinished_owner(case_ids.iter().copied(), &case_owners, &results))
+                .flatten()
+                .unwrap_or(task);
+            record.insert("task_slugs".into(), json!([task]));
             let finding = if registered {
                 results.direction(direction, name, case_ids)
             } else {
@@ -765,17 +814,12 @@ pub(super) fn build(
             *status_counts
                 .entry(finding.status.as_str().to_owned())
                 .or_default() += 1;
-            let mut route_tasks: BTreeSet<&'static str> = BTreeSet::new();
-            for (direction, name) in [("reader", reader.as_str()), ("writer", writer.as_str())] {
-                route_tasks.insert(name_task(direction, name).ok_or_else(|| {
-                    format!("reference {direction} format {name:?} has no owning task")
-                })?);
-            }
+            let task = owner_for_cause(&finding, reader, route_task(reader, writer)?);
             let mut route = json!({
                 "candidate_sha256": candidate_sha,
                 "reader": reader,
                 "writer": writer,
-                "task_slugs": owners_for_cause(&finding, reader, route_tasks),
+                "task_slugs": [task],
                 "case_ids": case_ids,
             });
             insert_finding(&mut route, finding);
@@ -787,11 +831,15 @@ pub(super) fn build(
         .into_iter()
         .map(|(feature, rows)| {
             let finding = results.cases(rows.case_ids.iter().map(String::as_str));
+            let ids = || rows.case_ids.iter().map(String::as_str);
+            let task = feature_task(&feature)
+                .or_else(|| unfinished_owner(ids(), &case_owners, &results))
+                .or_else(|| ids().next().and_then(|id| case_owners.get(id).copied()));
             let mut row = json!({
                 "id": feature,
                 "candidate_sha256": candidate_sha,
                 "owners": rows.owners,
-                "task_slugs": rows.tasks.into_iter().collect::<Vec<_>>(),
+                "task_slugs": task.into_iter().collect::<Vec<_>>(),
                 "case_ids": rows.case_ids,
             });
             insert_finding(&mut row, finding);
@@ -855,8 +903,6 @@ pub(super) fn build(
             let writer =
                 base_format(&case.writer, &writer_name_set).expect("validated writer case");
             let finding = results.case(&case.id);
-            let task_slugs =
-                owners_for_cause(&finding, reader, case_task_slugs(case, reader, writer)?);
             let mut row = json!({
                 "candidate_sha256": candidate_sha,
                 "case_id": case.id,
@@ -865,7 +911,7 @@ pub(super) fn build(
                 "writer": writer,
                 "writer_spec": case.writer,
                 "features": &case.features,
-                "task_slugs": task_slugs,
+                "task_slugs": [case_owners[case.id.as_str()]],
                 "source_fixture": relative(&case.input)?,
                 "document_fixture": relative(&case.json_document)?,
                 "fixture_readme": case
@@ -899,20 +945,11 @@ pub(super) fn build(
         .difference(&known_writers)
         .cloned()
         .collect();
-    let constructor_case = cases
-        .iter()
-        .find(|case| case.id == REQUIRED_CASE_IDS[0])
-        .expect("require_case_references validated the required case is present");
-    let constructor_tasks = case_task_slugs(
-        constructor_case,
-        base_format(&constructor_case.reader, &reader_name_set).expect("validated reader case"),
-        base_format(&constructor_case.writer, &writer_name_set).expect("validated writer case"),
-    )?;
     let mut ast_constructor_evidence = json!({
         "candidate_sha256": candidate_sha,
         "case_id": REQUIRED_CASE_IDS[0],
         "check": "every_pandoc_12312_constructor_round_trips",
-        "task_slugs": constructor_tasks,
+        "task_slugs": [case_owners[REQUIRED_CASE_IDS[0]]],
     });
     insert_finding(
         &mut ast_constructor_evidence,
@@ -944,7 +981,7 @@ pub(super) fn build(
             "output_names": candidate_writers,
         },
         "complete": complete,
-        "partial_reason": if complete { Value::Null } else { json!("candidate gaps, untested rows, unproven losses, or conditional routes remain") },
+        "partial_reason": if complete { Value::Null } else { json!("candidate gaps, untested rows, or conditional routes remain") },
         "results": results.sources(),
         "inventory": {
             "reader_count": reference_readers.len(),
@@ -970,7 +1007,7 @@ pub(super) fn build(
 }
 
 /// One line per status and row kind for each owning task, listing every row
-/// that keeps the ledger incomplete. A row with two owners appears under both.
+/// that keeps the ledger incomplete.
 fn outstanding_summary(report: &Value) -> String {
     let mut owners = BTreeMap::<&str, BTreeMap<(&str, &str, &str), Vec<String>>>::new();
     let label = |kind: &str, row: &Value| {
@@ -1047,9 +1084,10 @@ pub(super) fn run(
 mod tests {
     use super::{
         Completeness, EXIT_STATUS_CAUSE, Finding, REQUIRED_CASE_IDS, Results, Status,
-        TASK_BIB_FAMILY, TASK_CROSS_FORMAT_OPTIONS, TASK_DOCX_WRITER, direction_owner,
-        feature_task, name_task, option_evidence, option_spellings, option_status, option_task,
-        outstanding_summary, owners_for_cause, require_case_references,
+        TASK_BIB_FAMILY, TASK_CROSS_FORMAT_OPTIONS, TASK_DOCX_WRITER, TASK_TEX_FAMILY,
+        TASK_WIKI_FAMILY, TASK_XML_FAMILY, direction_owner, feature_task, name_task,
+        option_evidence, option_spellings, option_status, option_task, outstanding_summary,
+        owner_for_cause, require_case_references, route_task,
     };
     use crate::parse_cases;
     use serde_json::Value;
@@ -1213,15 +1251,50 @@ mod tests {
     }
 
     #[test]
-    fn exit_status_gaps_belong_to_the_reader_family_only() {
-        let owners = BTreeSet::from([TASK_BIB_FAMILY, TASK_DOCX_WRITER]);
+    fn exit_status_gaps_belong_to_the_reader_family() {
         let mut finding = Finding::untested("not run");
-        assert_eq!(owners_for_cause(&finding, "csv", owners.clone()), owners);
+        assert_eq!(
+            owner_for_cause(&finding, "csv", TASK_DOCX_WRITER),
+            TASK_DOCX_WRITER
+        );
         finding.cause = Some(EXIT_STATUS_CAUSE);
         assert_eq!(
-            owners_for_cause(&finding, "csv", owners),
-            BTreeSet::from([TASK_BIB_FAMILY])
+            owner_for_cause(&finding, "csv", TASK_DOCX_WRITER),
+            TASK_BIB_FAMILY
         );
+    }
+
+    #[test]
+    fn json_never_makes_the_xml_family_own_another_formats_route() {
+        assert_eq!(route_task("json", "bbcode"), Ok(TASK_WIKI_FAMILY));
+        assert_eq!(route_task("bibtex", "json"), Ok(TASK_BIB_FAMILY));
+        assert_eq!(route_task("json", "json"), Ok(TASK_XML_FAMILY));
+        assert_eq!(route_task("docbook", "pdf"), Ok(TASK_TEX_FAMILY));
+        assert!(route_task("json", "unknown").is_err());
+    }
+
+    #[test]
+    fn rows_that_match_the_reference_are_finished() {
+        for status in [
+            "matched",
+            "reference_loss",
+            "observed_lossy",
+            "observed_empty",
+        ] {
+            assert!(super::evidence_complete(&[
+                serde_json::json!({"status": status})
+            ]));
+        }
+        for status in [
+            "candidate_gap",
+            "untested",
+            "conditional_unmeasured",
+            "observed_both_failed",
+        ] {
+            assert!(!super::evidence_complete(&[
+                serde_json::json!({"status": status})
+            ]));
+        }
     }
 
     #[test]

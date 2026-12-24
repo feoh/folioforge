@@ -1,5 +1,27 @@
 # Project agent instructions
 
+## Work loop
+
+Follow these steps in order. They hold for every model and every subagent.
+
+1. Run `cargo run -q --locked --offline -p xtask -- next --task SLUG` in your worktree. It prints one open gap with its reproduction and its check. Work on that gap only. Do not look for gaps by reading the ledger, the manifest or old comments.
+2. Reproduce it with the two printed commands. If the outputs already agree, delete `known_gap` from the case and go to step 5.
+3. Fix the cause in the adapter, in general form. Never edit an expected output, a normalization or the comparator to make a case pass.
+4. Run the printed check. Do not run the matrix or the workspace tests after each edit.
+5. Commit, then go back to step 1. After about five gaps, or when none is left, run `cargo run -q --locked --offline -p xtask -- gate`, merge into the release line and push.
+
+Limits that stop a loop:
+
+- **Two failed attempts at one gap:** write what you learned in its `known_gap` text, commit that, and rerun `next` with `--skip GAP`.
+- **A failed `edit`:** read the lines again before the next try. Never send the same `oldText` twice.
+- **A command that failed:** change something before you run it again.
+- **A new difference you will not fix now:** add a case with `known_gap`. A note in a `.md` file or a task comment does not count as recorded.
+- **`next` says there is no open gap:** compare the rest of the task's Done text with the release line, and close the task. Do not invent more work for it.
+- **Shared files** (`compat/3.14/manifest.json`, `crates/folio-cli/src/main.rs`, `registry.rs`): only one worker at a time.
+- **Worktrees:** use the default `target/`, not a new `CARGO_TARGET_DIR`. When your branch is merged, remove the worktree and delete the branch.
+
+Give a subagent one task slug and this section, not a description of the project.
+
 ## Pinned Pandoc 3.14 compatibility reference
 
 The checksum-pinned Pandoc 3.14 executable has already been downloaded on this machine. Before treating a compatibility check as blocked because `pandoc` is missing or the system version is wrong, check these cached paths:
@@ -8,7 +30,7 @@ The checksum-pinned Pandoc 3.14 executable has already been downloaded on this m
 - `~/.cache/pandoc-3.14-unpacked/pandoc-3.14/bin/pandoc`
 - `~/.cache/pandoc-3.14-linux-amd64.tar.gz` (pinned archive)
 
-Do not use `/usr/bin/pandoc` as the oracle unless it independently verifies as 3.14; it may be an older system version. Check the candidate's version and SHA-256 before use, then pass its absolute path with `--pandoc` AND the archive path with `--archive` to `xtask compat`. If neither cached path exists, search the local cache before reporting the oracle unavailable. The pinned archive SHA-256 is recorded in `compat/3.14/manifest.json`.
+Do not use `/usr/bin/pandoc` as the oracle unless it independently verifies as 3.14; it may be an older system version. Check the candidate's version and SHA-256 before use, then pass its absolute path with `--pandoc` AND the archive path with `--archive` to `xtask compat`. Both default to these cached paths, so you can normally leave them out. If neither cached path exists, search the local cache before reporting the oracle unavailable. The pinned archive SHA-256 is recorded in `compat/3.14/manifest.json`.
 
 ## Report only actual decisions
 

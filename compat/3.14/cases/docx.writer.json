@@ -315,5 +315,94 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-author-blocks",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-author-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-author-blocks.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-author-blocks"
+    ],
+    "known_gap": "an author of blocks gives an author line",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-display-math-in-formatting",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-display-math-in-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-display-math-in-formatting.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-display-math-in-formatting"
+    ],
+    "known_gap": "a displayed formula inside formatting does not make the next paragraph a first paragraph",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-heading-below-level-one",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-heading-below-level-one"
+    ],
+    "known_gap": "headings below level 1 get other section numbers",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx",
+      "--number-sections"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-list-item-empty-table",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-list-item-empty-table.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-list-item-empty-table.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-list-item-empty-table"
+    ],
+    "known_gap": "the list marker goes to the table instead of the paragraph after it",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
   }
 ]

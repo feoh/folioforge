@@ -1,6 +1,6 @@
 # Notebook and bibliography gaps against Pandoc 3.14
 
-Known differences in the `ipynb`, `bibtex`, `biblatex`, `csljson`, `ris`, `endnotexml`, `csv` and `tsv` adapters. `P` is the pinned Pandoc 3.14 binary and `F` is `folioforge`; both read standard input.
+Known differences in the `ipynb`, `bibtex`, `biblatex`, `csljson`, `ris`, `endnotexml`, `csv` and `tsv` adapters. `P` is the pinned Pandoc 3.14 binary and `F` is `folioforge`; both read standard input. Differences that have a case are not repeated here: they carry `known_gap` in `compat/3.14/cases`, and `xtask next` lists them.
 
 ## Citation processing
 
@@ -8,12 +8,7 @@ Known differences in the `ipynb`, `bibtex`, `biblatex`, `csljson`, `ris`, `endno
 
 | Input and options | Pandoc | Folioforge | Classification |
 | --- | --- | --- | --- |
-| `---\nlang: af\nreferences: [{id: a, type: book, title: T, author: [{family: D}], issued: 2001}]\n---\n[@a, p. 3-4]` | `(D 2001, pp. 3–4)` | `(D 2001, p. 3-4)` | English locator words in an Afrikaans document: Pandoc still reads `p.` and `pp.` as page labels there, Folioforge only the words of the locale (`bl.`, `bladsy`), which match. German, French and Slovenian documents match for the same inputs |
-| `HEAD@a [see [@b]]` with `-t native` | `citationNoteNum = 1` for the outer citation | `2` | note number of a citation in the locator of an author-in-text one; only the document tree shows it |
 | a style whose `date-part` for the year has `suffix=")"` and that adds year suffixes | `(2002)a` | `(2002a)` | place of the year suffix |
-| `[@k]` with `--bibliography y.bib` and `@book{k, title={T}, year={1999/2000}}` | `T 1999/2000` | `T 1999–2000` | a year that is not a number is read as a date range |
-| `---\nreferences: [{id: a, title: A, issued: 0999}]\n---\n[@a]` | `(A, n.d.)` | `(A 999 AD)` | the YAML reader keeps leading zeros of numbers |
-| `x [a]{.csl-block} b` | a line break before `a` | none | `display="block"` in the Markdown and plain writers |
 | a dependent style, whose `independent-parent` is not the default style | fetches the parent | error that names the parent | no network access |
 
 In a sample of 2,000 generated references and 4,000 citations, the default style, Harvard, Elsevier Harvard, Springer Basic, Copernicus, APSA, GB/T 7714 author-date and the full, shortened and Turabian note styles gave the same citations and entries as Pandoc; APA differed in 7 citations and MLA in 9.
@@ -24,10 +19,6 @@ The fields are read by the parser in `crates/folio-formats/src/bib/latex.rs`. Cl
 
 | `X` | Pandoc | Folioforge |
 | --- | --- | --- |
-| `\num{1e5} \SI{3}{\meter} \unit{\kg}` | formatted numbers and units | raw commands |
-| `\begin{quote}q\end{quote}`, other environments | contents without markup | raw `\begin` and `\end` around the contents |
-| `\gls{y}`, `\acs{x}` | span with acronym attributes | raw command |
-| `\hskip 1em y` | raw `\hskip 1em` | raw `\hskip`, text `1em` |
 | `\today` | current date | raw command |
 
 These close when the fields are read through the registered LaTeX reader. On the integration branch that reader matched 8 of 56 probe lines and this parser 34 of 56 before it was extended, so the switch waits for the rewritten reader.
@@ -36,5 +27,4 @@ These close when the fields are read through the registered LaTeX reader. On the
 
 | Input | Pandoc | Folioforge |
 | --- | --- | --- |
-| EndNote XML whose end tag has another prefix bound to the same namespace, `<a:x xmlns:a="u" xmlns:b="u"></b:x>` | accepted | error: mismatched tag |
 | Notebook media named with `..` or an absolute path | stored under that name | skipped with a warning, so that no output path can escape |

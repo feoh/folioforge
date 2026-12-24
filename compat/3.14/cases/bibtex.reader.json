@@ -272,5 +272,69 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "bibtex-reader-siunitx",
+    "reader": "bibtex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-siunitx.bib",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-siunitx.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "bibtex-reader-siunitx"
+    ],
+    "known_gap": "number and unit commands stay raw",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bibtex-reader-environment",
+    "reader": "bibtex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-environment.bib",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-environment.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "bibtex-reader-environment"
+    ],
+    "known_gap": "raw environment commands surround the contents",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bibtex-reader-acronyms",
+    "reader": "bibtex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-acronyms.bib",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-acronyms.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "bibtex-reader-acronyms"
+    ],
+    "known_gap": "acronym commands stay raw",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bibtex-reader-hskip",
+    "reader": "bibtex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-hskip.bib",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-hskip.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "bibtex-reader-hskip"
+    ],
+    "known_gap": "the length of a raw skip becomes text",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

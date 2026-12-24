@@ -1,5 +1,25 @@
 # Differential conformance runner
 
+## Finding and finishing work
+
+```sh
+cargo run -q --locked --offline -p xtask -- next              # open gaps per task
+cargo run -q --locked --offline -p xtask -- next --task SLUG  # one gap: reproduction and check
+cargo run -q --locked --offline -p xtask -- gate              # format, lint and tests before a merge
+```
+
+`next` builds the CLI, runs the matrix once per build and case set (reports are kept in
+`target/xtask`) and prints the first open gap. `--skip GAP` moves on to another. `--pandoc` and
+`--archive` default to the cached pinned copies under `~/.cache` in every `compat` command, and
+their SHA-256 is always checked.
+
+A difference that is not fixed yet is a case with `"known_gap": "why"`. It does not fail the runner,
+but the ledger counts it as `candidate_gap` until it is fixed. A case that starts to match fails
+with a request to remove the field, so a closed gap cannot stay on the list. A failure of Pandoc
+itself is never a known gap.
+
+## Running a route
+
 The `xtask` command is test infrastructure. It may launch the checksum-verified Pandoc reference; Folioforge conversion itself never invokes Pandoc, a shell, engines, or a network service.
 
 Build both executables and run a registered route from the repository root:
@@ -51,7 +71,7 @@ Cases live in `cases/`, one JSON array per format and direction: `cases/<format>
 
 Comparison is loss-sensitive: JSON object key order is ignored as JSON semantics, but arrays, table cells, attributes, references and every value are preserved and compared with a JSON-pointer diff. Text output is byte-exact. HTML/XML are parsed into ordered trees and attribute order is sorted. For HTML only, whitespace-only text nodes at the fragment root or directly under known flow containers (`html`, `head`, `body`, `blockquote`, `div`, `section`, lists/items, definition lists, table sections/rows, and `figure`) are ignored to normalize pretty-print layout. ASCII collapsible whitespace in ordinary text nodes is reduced to one space to account for HTML rendering semantics; text inside `pre`, `code`, `textarea`, `script`, and `style` is preserved exactly. ZIP comparison ignores central-directory ordering and archive timestamps/compression fields, but compares every member name and payload (XML payloads structurally, all other bytes exactly), so omitted media is reported. PDF comparison extracts text with `pdftotext -layout`, normalizes whitespace (layout varies by engine), removes isolated trailing page-number footers, and compares document text in page order plus page count, page size, and ordered link URLs from `pdfinfo -url`. It deliberately does not compare PDF bytes or file size. For a PDF case, pass `--pdf-engine /absolute/path/to/engine` and `--pdf-tools-dir /directory/with/pdftotext-and-pdfinfo`. The runner requires those files and records their SHA-256 hashes; the engine and inspection-tool directories are the only additions to the isolated conversion PATH. Engine-dependent failures are not silently treated as passing.
 
-`compat ledger` emits a machine-readable reader/writer/feature/option report to stdout and the outstanding rows per owning task to stderr. It includes the candidate binary SHA, checks every pinned format's owner and case references, expands the complete directed format-pair matrix, and links fixture paths and any adjacent fixture README. It runs no conversions itself; pass it results with `--results PATH`, which can be repeated and takes a report file or a directory of `*.json` reports:
+`compat ledger` emits a machine-readable reader/writer/feature/option report to stdout and the outstanding rows per owning task to stderr. It includes the candidate binary SHA, checks every pinned format's owner and case references, expands the complete directed format-pair matrix, and links fixture paths and any adjacent fixture README. It runs no conversions itself; it needs results from `--results PATH`, which can be repeated and takes a report file or a directory of `*.json` reports:
 
 ```sh
 mkdir -p results
@@ -63,7 +83,7 @@ cargo run --locked --offline -p xtask -- compat ledger \
   --pandoc PANDOC --archive TAR --results results > parity-report.json
 ```
 
-`--report` works for `reader`, `writer`, `pair` and `matrix`. Those commands run every selected case, write the report, and then fail if any case did. The ledger uses a report only if its Folioforge and Pandoc binary SHA-256 both equal the ledger run's. Any other report, including one without a SHA (older shards and the aggregated `matrix-report` output), is rejected, named with its reason on stderr and counted under `results.rejected`. Rerun the reports after editing a case or fixture: the SHA check covers the binaries, not the inputs.
+`--report` works for `reader`, `writer`, `pair` and `matrix`. Those commands run every selected case, write the report, and then fail if any case did. The ledger uses a report only if its Folioforge and Pandoc binary SHA-256 both equal the ledger run's. Any other report, including one without a SHA (older shards and the aggregated `matrix-report` output), is rejected, named with its reason on stderr and counted under `results.rejected`. If none is left, the ledger stops with an error. Rerun the reports after editing a case or fixture: the SHA check covers the binaries, not the inputs.
 
 ### Ledger statuses
 
@@ -73,20 +93,20 @@ cargo run --locked --offline -p xtask -- compat ledger \
 | `reference_loss` | As `matched`, and at least one case proves that Pandoc loses the same content (see below). |
 | `inapplicable` | Not a conversion feature. |
 | `candidate_gap` | A case differs, a name is not registered, or the manifest declares the option unsupported or partial. |
-| `observed_lossy` | The outputs match on a fixture that probes a loss, but the case pins no evidence that the loss is Pandoc's. |
-| `observed_empty` | Both programs produced empty output for every fixture, so nothing was compared. |
+| `observed_lossy` | The outputs match on a fixture that probes a loss; the case does not say which text Pandoc drops. |
+| `observed_empty` | Both programs produced empty output for every fixture, as Pandoc does for a bibliography without references. |
 | `observed_both_failed` | Both programs exited with the same failure on a crossed fixture, so no output was compared. |
 | `conditional_unmeasured` | The row needs an engine that no accepted result used. |
 | `untested` | At least one case has no accepted result, or no case or fixture covers the row. |
 
-Only the first three count as complete. A difference outranks everything else, and one untested case keeps a direction, feature, option or route from being `matched`. Rows carry `status_detail`, and `cause` where many rows share one difference:
+The first three, `observed_lossy` and `observed_empty` count as complete: the output is what Pandoc writes. Each row has one owning task. JSON is the neutral side of a route, so `json`→X belongs to X; between two other formats the writer owns the route. A difference outranks everything else, and one untested case keeps a direction, feature, option or route from being `matched`. Rows carry `status_detail`, and `cause` where many rows share one difference:
 
 - A case whose `candidate_exit` differs from `expected_exit` still passes the runner, but the ledger records it as `candidate_gap` with cause `exit-status difference on malformed input`.
 - A result counts only on the route its case declares. `compat reader json` also runs JSON-to-writer cases with JSON output; the ledger ignores and counts those.
 - A crossed matrix fixture sets its route's status alongside any registered cases. It sets a direction's status only when the other side is JSON, because otherwise it cannot show which side differs.
 - An option is `matched` only when its cases pass, each of its flags is used by some case, and the manifest declares no remaining limitation.
 
-A loss becomes `reference_loss` only when its case pins `reference_loss_text`: plain ASCII words that are in the source fixture and that Pandoc drops. On every run, the runner checks that each text is in the source and absent from the pinned reference's output, and fails the case otherwise. Punctuation is not allowed because it may only have been escaped, and ZIP and PDF cases cannot use the field because their bytes are compressed. A feature name containing `loss`, or a report's `observed_lossy` status, is not evidence.
+A loss becomes `reference_loss` only when its case pins `reference_loss_text`: plain ASCII words that are in the source fixture and that Pandoc drops. On every run, the runner checks that each text is in the source and absent from the pinned reference's output, and fails the case otherwise. Punctuation is not allowed because it may only have been escaped, and ZIP and PDF cases cannot use the field because their bytes are compressed. A feature name containing `loss` is not evidence.
 
 The report is `complete: false` until every in-scope row is complete. CI feeds a matrix run from the same job into the ledger, requires every case to have a result, and checks that no passing row hides a case that did not pass. The required constructor case is also a negative control: removing it makes ledger validation fail.
 

@@ -425,5 +425,58 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-heading-leading-space",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-heading-leading-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-heading-leading-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-heading-leading-space"
+    ],
+    "known_gap": "a space that starts a heading is written",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-heading-breaks-contents",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-heading-breaks-contents.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-heading-breaks-contents.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-heading-breaks-contents"
+    ],
+    "known_gap": "two breaks give one space in the contents",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--toc",
+      "--standalone",
+      "--wrap=none"
+    ]
+  },
+  {
+    "id": "vimdoc-writer-code-trailing-blank-lines",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-code-trailing-blank-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-code-trailing-blank-lines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-code-trailing-blank-lines"
+    ],
+    "known_gap": "one blank line too many after a code block that ends in blank lines",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

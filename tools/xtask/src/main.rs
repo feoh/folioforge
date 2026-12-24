@@ -15,6 +15,7 @@ mod benchmark;
 mod default_look;
 mod epub_identity;
 mod matrix_fixtures;
+mod next;
 mod parity;
 mod parity_results;
 mod sbom;
@@ -187,6 +188,9 @@ struct Case {
     reference_loss_text: Vec<String>,
     expected_matrix_diff: Option<String>,
     expected_matrix_diff_reason: Option<String>,
+    /// Why Folioforge is known to differ on this case. The case must then
+    /// differ: a match fails the run until the field is removed.
+    known_gap: Option<String>,
 }
 
 #[derive(Debug)]
@@ -549,6 +553,12 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 reference_loss_text,
                 expected_matrix_diff: optional_string("expected_matrix_diff")?,
                 expected_matrix_diff_reason: optional_string("expected_matrix_diff_reason")?,
+                known_gap: match optional_string("known_gap")? {
+                    Some(reason) if reason.trim().is_empty() => {
+                        return Err(format!("case {:?}: known_gap needs a reason", row["id"]));
+                    }
+                    reason => reason,
+                },
             })
         })
         .collect()
@@ -611,8 +621,10 @@ fn parse_config(args: &[OsString]) -> Result<(Config, Vec<String>), String> {
         index += 1;
     }
     let pandoc = pandoc
+        .or_else(|| next::cached(next::CACHED_PANDOC))
         .ok_or_else(|| "supply --pandoc PATH for the pinned Pandoc 3.14 executable".to_owned())?;
     let archive = archive
+        .or_else(|| next::cached(next::CACHED_ARCHIVE))
         .ok_or_else(|| "supply --archive PATH to verify the official Pandoc archive".to_owned())?;
     let folioforge =
         folioforge.unwrap_or_else(|| Path::new(ROOT).join("../../target/debug/folioforge"));
@@ -1351,13 +1363,82 @@ fn verify_reference_loss(lost: &[String], source: &[u8], reference: &[u8]) -> Re
     Ok(())
 }
 
+/// Why a case did not pass. Only a Folioforge difference can be a known gap; a
+/// reference that misbehaves is a broken case.
+#[derive(Debug)]
+enum CaseFailure {
+    Reference(String),
+    Candidate(String),
+}
+
+impl From<String> for CaseFailure {
+    fn from(message: String) -> Self {
+        Self::Candidate(message)
+    }
+}
+
+/// Applies the case's `known_gap` to its result and returns the report status
+/// and message for a case that did not pass.
+fn settle(
+    case: &Case,
+    route: &str,
+    result: Result<CaseOutcome, CaseFailure>,
+) -> Result<CaseOutcome, (&'static str, String)> {
+    match (case.known_gap.as_deref(), result) {
+        (Some(gap), Err(CaseFailure::Candidate(error))) => {
+            eprintln!("KNOWN GAP {}: {gap}", case.id);
+            Err(("diff", format!("known gap: {gap}: {error}")))
+        }
+        // Another route may not show the difference.
+        (Some(_), Ok(_)) if declared_route(case, route) => {
+            let error = "matches the reference now; remove known_gap from this case";
+            Err(("failed", error.to_owned()))
+        }
+        (_, Err(CaseFailure::Reference(error) | CaseFailure::Candidate(error))) => {
+            Err(("failed", error))
+        }
+        (_, Ok(outcome)) => Ok(outcome),
+    }
+}
+
+/// Runs WORK on every item with up to JOBS threads, keeping the items' order.
+fn in_parallel<T: Sync, R: Send>(
+    items: &[T],
+    jobs: usize,
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new(Vec::with_capacity(items.len()));
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.clamp(1, items.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(index) else { break };
+                    let result = work(item);
+                    done.lock()
+                        .expect("no worker panicked")
+                        .push((index, result));
+                }
+            });
+        }
+    });
+    let mut done = done.into_inner().expect("no worker panicked");
+    done.sort_by_key(|(index, _)| *index);
+    done.into_iter().map(|(_, result)| result).collect()
+}
+
+fn default_jobs() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get().min(4))
+}
+
 fn run_case(
     config: &Config,
     home: &Path,
     scratch: &Scratch,
     case: &Case,
     route: &str,
-) -> Result<CaseOutcome, String> {
+) -> Result<CaseOutcome, CaseFailure> {
     let (reader, writer, input) = match route {
         "reader" => (case.reader.as_str(), "json", case.input.as_path()),
         "writer" => ("json", case.writer.as_str(), case.json_document.as_path()),
@@ -1398,7 +1479,8 @@ fn run_case(
         &pandoc_args,
         Some(input),
         &case.pandoc_data_dirs,
-    )?;
+    )
+    .map_err(CaseFailure::Reference)?;
     let native = run_candidate(
         &config.folioforge,
         home,
@@ -1407,8 +1489,23 @@ fn run_case(
         input,
         &case.pandoc_data_dirs,
     )?;
-    check_expected(case, &reference, "Pandoc")?;
-    check_expected(case, &native, "Folioforge")?;
+    // The declared exits and messages hold only on the case's own route. On
+    // another one the two programs need only agree with each other.
+    let succeeds = if declared_route(case, route) {
+        check_expected(case, &reference, "Pandoc").map_err(CaseFailure::Reference)?;
+        check_expected(case, &native, "Folioforge")?;
+        case.expected_exit == 0
+    } else {
+        let (expected, actual) = (reference.status.code(), native.status.code());
+        if expected != actual {
+            return Err(CaseFailure::Candidate(format!(
+                "{} route {reader}→{writer}: Pandoc exits {expected:?}, Folioforge {actual:?}: {}",
+                case.id,
+                String::from_utf8_lossy(&native.stderr)
+            )));
+        }
+        reference.status.success()
+    };
     // A reader route always emits Pandoc JSON, even for a pair case whose
     // `compare_as` describes the writer's output format.
     let compare_as = if route == "reader" {
@@ -1416,7 +1513,7 @@ fn run_case(
     } else {
         case.compare_as.as_str()
     };
-    if case.expected_exit == 0 {
+    if succeeds {
         compare_with_normalizations(
             compare_as,
             &reference.stdout,
@@ -1440,7 +1537,7 @@ fn run_case(
         let source =
             fs::read(input).map_err(|error| format!("cannot read {}: {error}", input.display()))?;
         verify_reference_loss(&case.reference_loss_text, &source, &reference.stdout)
-            .map_err(|error| format!("{}: {error}", case.id))?;
+            .map_err(|error| CaseFailure::Reference(format!("{}: {error}", case.id)))?;
     }
     println!(
         "PASS {} {route} {reader}→{writer} [{}]",
@@ -1463,8 +1560,7 @@ fn conformance_report(
     selected: &[&Case],
     route: &str,
 ) -> Result<Value, String> {
-    let mut rows = Vec::with_capacity(selected.len());
-    for case in selected {
+    let rows = in_parallel(selected, default_jobs(), |case| {
         let needs_engine = route != "reader" && base_format(&case.writer) == "pdf";
         let (status, detail, outcome) =
             if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
@@ -1476,10 +1572,13 @@ fn conformance_report(
                 eprintln!("UNAVAILABLE {}: {detail}", case.id);
                 ("conditional_unavailable", Some(detail.to_owned()), None)
             } else {
-                match run_case(config, home, scratch, case, route) {
-                    Err(error) => {
-                        eprintln!("FAIL {}: {error}", case.id);
-                        ("failed", Some(error), None)
+                let result = run_case(config, home, scratch, case, route);
+                match settle(case, route, result) {
+                    Err((status, error)) => {
+                        if status == "failed" {
+                            eprintln!("FAIL {}: {error}", case.id);
+                        }
+                        (status, Some(error), None)
                     }
                     Ok(outcome)
                         if case.expected_exit == 0
@@ -1495,7 +1594,7 @@ fn conformance_report(
                     Ok(outcome) => ("passed", None, Some(outcome)),
                 }
             };
-        rows.push(serde_json::json!({
+        serde_json::json!({
             "case_id": case.id,
             "route": route,
             "reader": base_format(&case.reader),
@@ -1506,8 +1605,8 @@ fn conformance_report(
             "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
             "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
-        }));
-    }
+        })
+    });
     Ok(serde_json::json!({
         "schema_version": 1,
         "kind": "conformance",
@@ -1995,6 +2094,12 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "compat ledger writes its report to stdout; use --results for its inputs".into(),
         );
     }
+    if command == "ledger" && result_paths.is_empty() {
+        return Err(
+            "compat ledger needs --results PATH from compat matrix --report; without results every row reads untested. To find work, run xtask next"
+                .into(),
+        );
+    }
     if command != "ledger" && !result_paths.is_empty() {
         return Err("--results applies only to compat ledger".into());
     }
@@ -2082,13 +2187,15 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         &config.execution_paths(),
         "--list-output-formats",
     )?;
-    let mut results = Vec::new();
-    for case in &selected_cases {
-        if !candidate_readers.contains(base_format(&case.reader))
-            || !candidate_writers.contains(base_format(&case.writer))
-        {
-            continue;
-        }
+    let jobs = jobs.unwrap_or_else(default_jobs);
+    let registered_cases = selected_cases
+        .iter()
+        .filter(|case| {
+            candidate_readers.contains(base_format(&case.reader))
+                && candidate_writers.contains(base_format(&case.writer))
+        })
+        .collect::<Vec<_>>();
+    let mut results = in_parallel(&registered_cases, jobs, |case| {
         let (status, detail, outcome) =
             if base_format(&case.writer) == "pdf" && !pdf_engine_ready(&config) {
                 (
@@ -2106,8 +2213,9 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                     None,
                 )
             } else {
-                match run_case(&config, &home, &scratch, case, command) {
-                Err(error) if case.expected_matrix_diff.as_deref() == Some(error.as_str()) => {
+                let result = run_case(&config, &home, &scratch, case, command);
+                match settle(case, command, result) {
+                Err((_, error)) if case.expected_matrix_diff.as_deref() == Some(error.as_str()) => {
                     let reason = case
                         .expected_matrix_diff_reason
                         .as_deref()
@@ -2115,9 +2223,11 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                     eprintln!("KNOWN DIFF {}: {error}", case.id);
                     ("diff", Some(format!("{reason}: {error}")), None)
                 }
-                Err(error) => {
-                    eprintln!("FAIL {}: {error}", case.id);
-                    ("failed", Some(error), None)
+                Err((status, error)) => {
+                    if status == "failed" {
+                        eprintln!("FAIL {}: {error}", case.id);
+                    }
+                    (status, Some(error), None)
                 }
                 Ok(outcome)
                     if case.expected_exit == 0
@@ -2155,7 +2265,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 }
             }
             };
-        results.push(serde_json::json!({
+        serde_json::json!({
             "case_id": case.id,
             "reader": base_format(&case.reader),
             "writer": base_format(&case.writer),
@@ -2165,8 +2275,8 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "reference_output_empty": outcome.is_some_and(|value| value.reference_empty),
             "folioforge_output_empty": outcome.is_some_and(|value| value.candidate_empty),
             "reference_loss_verified": outcome.is_some_and(|value| value.reference_loss_verified),
-        }));
-    }
+        })
+    });
     let registered_fixture_pairs = fixture_pairs
         .iter()
         .filter(|(fixture, writer)| {
@@ -2174,14 +2284,8 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         })
         .copied()
         .collect::<Vec<_>>();
-    let default_jobs = std::thread::available_parallelism().map_or(1, |count| count.get().min(4));
-    let fixture_rows = matrix_fixtures::run_pairs(
-        &config,
-        &home,
-        &scratch,
-        &registered_fixture_pairs,
-        jobs.unwrap_or(default_jobs),
-    )?;
+    let fixture_rows =
+        matrix_fixtures::run_pairs(&config, &home, &scratch, &registered_fixture_pairs, jobs)?;
     for row in &fixture_rows {
         let status = row["status"].as_str().unwrap_or("unknown");
         if matches!(status, "diff" | "failed") {
@@ -2462,12 +2566,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .as_deref()
     {
         Some("compat") => run_compat(&args.collect::<Vec<_>>()),
+        Some("next") => next::run(&args.collect::<Vec<_>>()),
+        Some("gate") => next::gate(&args.collect::<Vec<_>>()),
         Some("benchmark") => benchmark::run(&args.collect::<Vec<_>>()),
         Some("sbom") => run_sbom(&args.collect::<Vec<_>>()),
         Some("package-zip") => run_package_zip(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--either]\n       cargo run -p xtask -- compat ledger --pandoc PATH --archive TAR [--folioforge BIN] [--results REPORT_OR_DIR]...\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- benchmark --pandoc PATH --archive TAR [--smoke] (see benchmarks/README.md)\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
+                "Usage: cargo run -p xtask -- next [--task SLUG] [--skip GAP]... [--pdf-engine PATH --pdf-tools-dir DIR]\n       cargo run -p xtask -- gate\n       cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--either]\n       cargo run -p xtask -- compat ledger --pandoc PATH --archive TAR [--folioforge BIN] --results REPORT_OR_DIR...\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- benchmark --pandoc PATH --archive TAR [--smoke] (see benchmarks/README.md)\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\n`next` prints one open gap for a task, with its reproduction and check. `gate` runs the format, lint and test checks that a merge needs. --pandoc and --archive default to the cached pinned copies.\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
             );
             Ok(())
         }
@@ -2485,10 +2591,11 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        Config, Scratch, Shard, Strict, Value, apply_normalization_exceptions, base_format,
-        case_supports_engine, check_reference_loss_text, compare, compare_json, compare_text,
-        ensure_conformance_gate, ensure_matrix_gate, json_difference, matrix_report,
-        pdf_engine_ready, reference_pairs, shard_for, spec_matches, verify_reference_loss,
+        Case, CaseFailure, CaseOutcome, Config, Scratch, Shard, Strict, Value,
+        apply_normalization_exceptions, base_format, case_supports_engine,
+        check_reference_loss_text, compare, compare_json, compare_text, ensure_conformance_gate,
+        ensure_matrix_gate, in_parallel, json_difference, matrix_report, parse_cases,
+        pdf_engine_ready, reference_pairs, settle, shard_for, spec_matches, verify_reference_loss,
     };
     use std::process::Command;
     use std::{
@@ -2603,6 +2710,36 @@ mod tests {
         assert!(ensure_conformance_gate(&report("other_engine_only")).is_ok());
         assert!(ensure_conformance_gate(&report("failed")).is_err());
         assert!(ensure_conformance_gate(&report("conditional_unavailable")).is_err());
+    }
+
+    #[test]
+    fn a_known_gap_must_differ_and_cannot_hide_a_broken_reference() {
+        let mut case = parse_cases().unwrap().swap_remove(0);
+        case.known_gap = None;
+        let outcome = CaseOutcome {
+            reference_empty: false,
+            candidate_empty: false,
+            reference_loss_verified: false,
+        };
+        let differs = || Err(CaseFailure::Candidate("/a differs".to_owned()));
+        let settled = |case: &Case, result| settle(case, "pair", result).err().unwrap();
+        assert_eq!(settled(&case, differs()).0, "failed");
+        case.known_gap = Some("not implemented".to_owned());
+        let (status, detail) = settled(&case, differs());
+        assert_eq!(status, "diff");
+        assert!(detail.contains("not implemented") && detail.contains("/a differs"));
+        let (status, detail) = settled(&case, Ok(outcome));
+        assert_eq!(status, "failed");
+        assert!(detail.contains("remove known_gap"));
+        let broken = Err(CaseFailure::Reference("no answer".to_owned()));
+        assert_eq!(settled(&case, broken).0, "failed");
+    }
+
+    #[test]
+    fn parallel_work_keeps_its_order() {
+        let items = (0..50).collect::<Vec<_>>();
+        assert_eq!(in_parallel(&items, 8, |item| *item), items);
+        assert!(in_parallel(&[] as &[u8], 8, |item| *item).is_empty());
     }
 
     #[test]

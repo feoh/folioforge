@@ -711,5 +711,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-control-character",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "plain-writer-control-character"
+    ],
+    "known_gap": "a control character becomes its visible symbol",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

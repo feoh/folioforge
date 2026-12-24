@@ -25,7 +25,7 @@ const EXCERPT_CHARS: usize = 160;
 #[derive(Debug)]
 pub(super) struct MatrixFixture {
     pub(super) reader: String,
-    input: PathBuf,
+    pub(super) input: PathBuf,
     /// Repository-relative form of `input`, as written in the registry.
     input_name: String,
     features: Vec<String>,

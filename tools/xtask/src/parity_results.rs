@@ -27,6 +27,24 @@ pub(super) enum Status {
 }
 
 impl Status {
+    /// Whether the outputs matched, so no adapter work is left. A loss that
+    /// Folioforge shares with the reference and an output that both leave empty
+    /// are matches; two failed programs compared nothing.
+    pub(super) fn is_complete(self) -> bool {
+        Self::is_complete_name(self.as_str())
+    }
+
+    pub(super) fn is_complete_name(name: &str) -> bool {
+        [
+            Self::Matched,
+            Self::ReferenceLoss,
+            Self::ObservedLossy,
+            Self::ObservedEmpty,
+        ]
+        .iter()
+        .any(|status| status.as_str() == name)
+    }
+
     pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Untested => "untested",
@@ -413,6 +431,10 @@ impl Results {
                 .chain(generated.map(|route| route.finding.clone()))
                 .collect::<Vec<_>>(),
         )
+    }
+
+    pub(super) fn has_accepted(&self) -> bool {
+        !self.accepted.is_empty()
     }
 
     /// The report's record of which result files were used.

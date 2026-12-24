@@ -545,5 +545,255 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-yaml-leading-zero",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-yaml-leading-zero.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-yaml-leading-zero.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "markdown-reader-yaml-leading-zero"
+    ],
+    "known_gap": "a plain YAML scalar with leading zeros is a decimal number in Pandoc",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citeproc-locator-words-afrikaans",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-locator-words-afrikaans.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-locator-words-afrikaans.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "citeproc-locator-words-afrikaans"
+    ],
+    "known_gap": "Pandoc also reads English page labels in an Afrikaans document",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc"
+    ]
+  },
+  {
+    "id": "citeproc-nested-locator-note-number",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-nested-locator-note-number.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-nested-locator-note-number.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "citeproc-nested-locator-note-number"
+    ],
+    "known_gap": "note number of a citation inside the locator of an author-in-text one",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc"
+    ]
+  },
+  {
+    "id": "citeproc-csl-block-line-break",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "citeproc-csl-block-line-break"
+    ],
+    "known_gap": "a csl-block span starts a new line",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc"
+    ]
+  },
+  {
+    "id": "citeproc-year-with-leading-zero",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-year-with-leading-zero.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-year-with-leading-zero.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "citeproc-year-with-leading-zero"
+    ],
+    "known_gap": "the YAML reader keeps leading zeros of numbers",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc"
+    ]
+  },
+  {
+    "id": "latex-writer-csl-bib-body-section",
+    "reader": "markdown",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/known-gaps/latex-writer-csl-bib-body-section.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-csl-bib-body-section.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-csl-bib-body-section"
+    ],
+    "known_gap": "only a Div is formatted as a bibliography",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-grid-table-long-row",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-grid-table-long-row.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-grid-table-long-row.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "markdown-reader-grid-table-long-row"
+    ],
+    "known_gap": "a grid table with rows longer than its border is read as a paragraph",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bbcode-fluxbb-writer-caption-note-order",
+    "reader": "markdown",
+    "writer": "bbcode_fluxbb",
+    "input": "crates/folio-formats/tests/compat/known-gaps/bbcode-fluxbb-writer-caption-note-order.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/bbcode-fluxbb-writer-caption-note-order.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "bbcode-fluxbb-writer-caption-note-order"
+    ],
+    "known_gap": "the image's note is numbered before the caption's",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-encoded-anchor",
+    "reader": "markdown",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/typst-writer-encoded-anchor.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/typst-writer-encoded-anchor.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-encoded-anchor"
+    ],
+    "known_gap": "an encoded link target is not decoded",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "texinfo-writer-code-with-backtick",
+    "reader": "markdown",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/known-gaps/texinfo-writer-code-with-backtick.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/texinfo-writer-code-with-backtick.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-code-with-backtick"
+    ],
+    "known_gap": "code alone in a paragraph is an example block in Pandoc",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-definition-raw-html",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/plain-writer-definition-raw-html.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-definition-raw-html.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "plain-writer-definition-raw-html"
+    ],
+    "known_gap": "the space at the end of a term is removed",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-wide-heading-tag",
+    "reader": "markdown",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-wide-heading-tag.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-wide-heading-tag.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-wide-heading-tag"
+    ],
+    "known_gap": "the indentation of a contents line that is too wide is lost",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--toc",
+      "--standalone"
+    ]
+  },
+  {
+    "id": "docx-writer-title-note-language",
+    "reader": "markdown",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/docx-writer-title-note-language.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-title-note-language.expected.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-title-note-language"
+    ],
+    "known_gap": "a title note's text has no language",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "citeproc-year-range-in-bib-file",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-year-range-in-bib-file.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-year-range-in-bib-file.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "citeproc-year-range-in-bib-file"
+    ],
+    "known_gap": "a year that is not a number is read as a date range",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=year-range.bib"
+    ]
   }
 ]

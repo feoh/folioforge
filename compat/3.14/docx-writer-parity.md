@@ -2,17 +2,14 @@
 
 Package comparisons give Pandoc and Folioforge the same Folioforge-authored `tests/compat/docx/writer/reference.docx`. The only normalization is `docx-core-created-modified-timestamps`. Without `--reference-doc` the two tools style their output with their own reference documents, so those packages differ in styles, theme, fonts, web settings and application properties by design. `docx-writer-default-look` compares everything else exactly, and requires every style type, identifier and name that Pandoc defines.
 
-Differences that remain, with a JSON document that shows each:
+Differences that remain, with a JSON document that shows each. Differences that have a case are not repeated here: they carry `known_gap` in `compat/3.14/cases`, and `xtask next` lists them.
 
 | Difference | Reproduction | Classification |
 | --- | --- | --- |
 | Pandoc writes a reference to a note inside a note but not the inner note itself; Folioforge writes both | `printf 'a^[b^[c]]' \| pandoc -t json` (as `Note` in `Note`) | deliberate: the reference file has a dangling reference |
 | Pandoc repeats `w:jc` or `w:vertAlign` when alignment or scripts nest; Folioforge writes the inner one | a table inside an aligned table cell; `Subscript` inside `Superscript` | deliberate: the schema allows one |
-| A displayed formula inside other formatting does not make the next paragraph a first paragraph | `Para [Strikeout [Math DisplayMath "x"]]`, then another `Para` | open |
-| A list item that starts with a table of only empty cells: Pandoc puts the marker on the paragraph after the table | a `BulletList` item of `Table` and `Plain` | open |
 | Token boundaries follow Folioforge's shared highlighter; colors match in all built-in styles | any highlighted code block | shared highlighter |
 | `--top-level-division` with a heading inside a note: Pandoc puts a section break into the note | `a^[# b]` as `Header` in `Note` | deliberate: the schema allows no section there |
-| Headings below level 1 get other section numbers | `Header 0` as JSON with `--number-sections` | open; no reader makes them |
 | Titles of `--lof` and `--lot` are translated for 16 languages and are English in others | `lang: cs` with `--lof` | deliberate: Pandoc's translations are not ours to ship |
 | Dutch titles use `ij` where Pandoc has the single character `ĳ`, and the Polish title of the list of tables follows LaTeX's `babel` | `lang: nl` or `lang: pl` with `--lof --lot` | deliberate |
 

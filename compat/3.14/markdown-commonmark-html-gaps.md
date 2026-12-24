@@ -1,8 +1,8 @@
 # Verified Markdown, CommonMark and HTML differences
 
-These are candidate gaps, not permitted comparison normalizations. Reproduce by feeding the given literal input (escapes denote newline and tab bytes) to Folioforge and the checksum-pinned Pandoc 3.14 executable. This supplements the generated `compat ledger` inventory; it does not mark any other route as passing.
+Differences that have a case are not repeated here: they carry `known_gap` in `compat/3.14/cases`, and `xtask next` lists them.
 
-| Route and input | Pandoc 3.14 | Folioforge | Owner |
-| --- | --- | --- | --- |
-| From `crates/folio-formats/tests/compat/common/reader/`: `pandoc -f commonmark_x+sourcepos -t json sourcepos-probe.md` (pinned executable SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`) | Named half-open source ranges on block and inline wrappers; exact oracle: `crates/folio-formats/tests/compat/common/reader/sourcepos-probe.expected.json`. | Rejects `+sourcepos` as not implemented. A bounded adapter change cannot produce exact positions because original-source offsets are not retained across block parsing, inline tokenization, and nested-container aggregation; do not infer them from normalized text. | `tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c` |
-| `-f markdown -t json`, input `---\nserial: 0123\nquoted: "0123"\n---\n` | The plain scalar is decimal `123` and the quoted text stays `0123`. | Both scalars remain `0123`. The YAML parser returns a string for this plain scalar and loses the distinction by the time the metadata converter sees it. | `tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c` |
+`sourcepos` needs more than an adapter change: the readers do not keep original source offsets
+across block parsing, inline tokenization and nested containers. Do not infer positions from
+normalized text. The exact expected output for a larger input is
+`crates/folio-formats/tests/compat/common/reader/sourcepos-probe.expected.json`.

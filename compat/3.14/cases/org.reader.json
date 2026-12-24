@@ -326,5 +326,53 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-reader-list-latex-indent",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/org-reader-list-latex-indent.org",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/org-reader-list-latex-indent.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "org-reader-list-latex-indent"
+    ],
+    "known_gap": "all indentation of a LaTeX environment in a list item is removed",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "man-writer-org-cite-link",
+    "reader": "org",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/known-gaps/man-writer-org-cite-link.org",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/man-writer-org-cite-link.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-org-cite-link"
+    ],
+    "known_gap": "an Org cite link becomes a link request",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-org-cite-link",
+    "reader": "org",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-org-cite-link.org",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-org-cite-link.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-org-cite-link"
+    ],
+    "known_gap": "an Org cite link is written once",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
