@@ -152,7 +152,7 @@ impl Tei<'_> {
                 ],
             ),
             Block::RawBlock(format, markup) => {
-                if format == "tei" {
+                if format.eq_ignore_ascii_case("tei") {
                     self.doc.raw(markup);
                 }
             }
@@ -327,7 +327,7 @@ impl Tei<'_> {
                 }
             }
             Inline::RawInline(format, markup) => {
-                if format == "tei" {
+                if format.eq_ignore_ascii_case("tei") {
                     self.doc.raw(markup);
                 }
             }

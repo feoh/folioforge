@@ -285,7 +285,9 @@ impl DocBook<'_> {
                 self.doc.flush_end();
             }
             Block::RawBlock(format, markup) => {
-                if format == "docbook" || format == "html" && self.version == DocBookVersion::V4 {
+                if format.eq_ignore_ascii_case("docbook")
+                    || format.eq_ignore_ascii_case("html") && self.version == DocBookVersion::V4
+                {
                     self.doc.raw(markup);
                 }
             }
@@ -660,7 +662,7 @@ impl DocBook<'_> {
             }
             Inline::Math(kind, source) => self.math(*kind, source),
             Inline::RawInline(format, markup) => {
-                if matches!(format.as_str(), "docbook" | "html") {
+                if format.eq_ignore_ascii_case("docbook") || format.eq_ignore_ascii_case("html") {
                     self.doc.raw(markup);
                 }
             }
