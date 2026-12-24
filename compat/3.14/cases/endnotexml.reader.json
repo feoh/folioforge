@@ -71,10 +71,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/endnotexml-reader-equivalent-prefixes.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "endnotexml-reader-equivalent-prefixes"
     ],
-    "known_gap": "an end tag with another prefix of the same namespace is refused",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
