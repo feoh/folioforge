@@ -4,4 +4,7 @@ A pier[^a] and a lock[^b], and the pier[^a].
 
 [^b]: Two *gates*[^c] and a sill.
 
-[^c]: Oak.
+[^c]:
+  ```text
+  Oak.
+  ```

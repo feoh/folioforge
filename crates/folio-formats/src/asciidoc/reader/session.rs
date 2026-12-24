@@ -121,9 +121,9 @@ impl<'c> Session<'c> {
         Ok(())
     }
 
-    fn charge_expansion(&mut self, bytes: usize) -> Result<(), Failure> {
-        self.expanded = self.expanded.saturating_add(bytes);
-        if self.expanded > MAX_EXPANDED_BYTES {
+    fn charge_expansion(expanded: &mut usize, bytes: usize) -> Result<(), Failure> {
+        *expanded = expanded.saturating_add(bytes);
+        if *expanded > MAX_EXPANDED_BYTES {
             return Err(failure("expanded text exceeds the 16 MiB reader limit"));
         }
         Ok(())
@@ -180,7 +180,7 @@ impl<'c> Session<'c> {
                     return Ok(None);
                 };
                 let value = value.clone().unwrap_or_default();
-                self.charge_expansion(value.len())?;
+                Self::charge_expansion(&mut self.expanded, value.len())?;
                 if !crate::repetition::may_insert(&value) {
                     return Err(failure("attributes expand to too much text"));
                 }
@@ -230,16 +230,9 @@ impl<'c> Session<'c> {
         if name.is_empty() {
             return Ok(content);
         }
-        let note = self
-            .footnotes
-            .entry(name.to_owned())
-            .or_insert(content)
-            .clone();
-        self.charge_expansion(blocks_size(&note))?;
-        if !crate::repetition::may_copy(note.weigh()) {
-            return Err(failure("footnotes expand to too much text"));
-        }
-        Ok(note)
+        let note = self.footnotes.entry(name.to_owned()).or_insert(content);
+        Self::charge_expansion(&mut self.expanded, blocks_size(note))?;
+        crate::repetition::copy(note).ok_or_else(|| failure("footnotes expand to too much text"))
     }
 
     pub fn define_reference(&mut self, identifier: &str, label: Vec<Inline>) {
@@ -301,7 +294,7 @@ impl<'c> Session<'c> {
                 *label = code_words(std::mem::take(label));
             }
         });
-        self.charge_expansion(size)
+        Self::charge_expansion(&mut self.expanded, size)
     }
 
     pub fn has_attribute(&self, name: &str) -> bool {
@@ -434,7 +427,9 @@ impl<'c> Session<'c> {
             return Err(failure("included files exceed the 16 MiB reader limit"));
         }
         if !crate::repetition::may_include(&path, &content) {
-            return Err(failure("files are included too many times"));
+            return Err(failure(format!(
+                "file {target:?} is included too many times"
+            )));
         }
         self.work_limit = self
             .work_limit

@@ -95,7 +95,11 @@ impl<'c> Sources<'c> {
             .read_source_file(&self.base, &toctree_path(target))
         {
             Ok((path, bytes)) => match String::from_utf8(bytes) {
-                Ok(text) => self.charged(path, text),
+                Ok(text) => {
+                    let (path, text) = self.charged(path, text)?;
+                    self.charge_repeat(&path, &text)?;
+                    Some((path, text))
+                }
                 Err(error) => self.fail(format!("toctree source is not UTF-8: {error}")),
             },
             Err(error) => self.fail(error.to_string()),
@@ -109,7 +113,11 @@ impl<'c> Sources<'c> {
         }
         match self.context.read_source_file(&self.base, Path::new(target)) {
             Ok((path, bytes)) => match String::from_utf8(bytes) {
-                Ok(text) => self.charged(path, text),
+                Ok(text) => {
+                    let (path, text) = self.charged(path, text)?;
+                    self.charge_repeat(&path, &text)?;
+                    Some((path, text))
+                }
                 Err(error) => self.fail(format!("{target} is not UTF-8: {error}")),
             },
             Err(error) => self.fail(error.to_string()),
@@ -122,9 +130,6 @@ impl<'c> Sources<'c> {
             return self.fail("source expansion byte limit exceeded");
         };
         self.remaining_bytes = remaining;
-        if !crate::repetition::may_include(&path, &text) {
-            return self.fail("files are included too many times");
-        }
         if self.open.contains(&path) {
             return self.fail(format!(
                 "source expansion cycle detected at {}",
@@ -137,6 +142,17 @@ impl<'c> Sources<'c> {
             ));
         }
         Some((path, text))
+    }
+
+    fn charge_repeat(&mut self, path: &Path, text: &str) -> Option<()> {
+        if crate::repetition::may_include(path, text) {
+            Some(())
+        } else {
+            self.fail(format!(
+                "source file {} is included too many times",
+                path.display()
+            ))
+        }
     }
 }
 
@@ -164,10 +180,13 @@ impl Parser<'_, '_> {
             select_range(&mut lines, directive);
         }
         select_between(&mut lines, directive);
-        let mut selected = String::with_capacity(text.len() + 1);
+        let mut selected = String::with_capacity(lines.iter().map(|line| line.len() + 1).sum());
         for line in lines {
             selected.push_str(line);
             selected.push('\n');
+        }
+        if self.st.sources.charge_repeat(&path, &selected).is_none() {
+            return Some(Vec::new());
         }
         Some(if is_code {
             vec![included_code(directive, &selected)]

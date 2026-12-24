@@ -9,6 +9,9 @@ use crate::repetition;
 use folio_core::model::{Block, Caption, Inline, MetaValue, Row, Table};
 use std::collections::HashMap;
 
+/// Bound resolution even when Muse is called without the registry's byte budget.
+const MAX_RESOLVED_NODES: usize = 20_000_000;
+
 /// The notes are used so often that their copies are too large.
 #[derive(Debug)]
 pub(super) struct TooLarge;
@@ -16,6 +19,7 @@ pub(super) struct TooLarge;
 pub(super) struct Notes {
     definitions: HashMap<String, Vec<Block>>,
     removed: Vec<String>,
+    remaining_nodes: usize,
 }
 
 impl Notes {
@@ -25,10 +29,17 @@ impl Notes {
         Self {
             definitions: definitions.into_iter().collect(),
             removed: Vec::new(),
+            remaining_nodes: MAX_RESOLVED_NODES,
         }
     }
 
+    fn spend(&mut self, nodes: usize) -> Result<(), TooLarge> {
+        self.remaining_nodes = self.remaining_nodes.checked_sub(nodes).ok_or(TooLarge)?;
+        Ok(())
+    }
+
     pub(super) fn blocks(&mut self, blocks: Vec<Block>) -> Result<Vec<Block>, TooLarge> {
+        self.spend(blocks.len())?;
         blocks.into_iter().map(|block| self.block(block)).collect()
     }
 
@@ -119,6 +130,7 @@ impl Notes {
     }
 
     pub(super) fn inlines(&mut self, inlines: Vec<Inline>) -> Result<Vec<Inline>, TooLarge> {
+        self.spend(inlines.len())?;
         let mut out: Vec<Inline> = Vec::with_capacity(inlines.len());
         // Whether the previous source item was a reference that became text,
         // and whether a merge barrier separates the current item from it.
@@ -207,6 +219,19 @@ mod tests {
 
     fn s(text: &str) -> Inline {
         Inline::Str(text.into())
+    }
+
+    #[test]
+    fn direct_note_resolution_keeps_its_local_node_limit() {
+        assert!(repetition::CopyBudget::current().is_none());
+        let mut notes = Notes::new(vec![(
+            "[1]".into(),
+            vec![Block::Para(vec![s("West quay.")])],
+        )]);
+        notes.remaining_nodes = 4;
+        let use_note = || vec![note_ref("[1]".into())];
+        assert!(notes.inlines(use_note()).is_ok());
+        assert!(notes.inlines(use_note()).is_err());
     }
 
     #[test]

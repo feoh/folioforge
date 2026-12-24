@@ -1,6 +1,7 @@
 //! Djot attributes (`{#id .class key=value %comment%}`) and their merge rules.
 
 use super::is_space;
+use crate::repetition::Weigh;
 
 /// An ordered djot attribute list, kept as key/value pairs the way the
 /// reference library stores it: `class` values accumulate, any other
@@ -11,11 +12,6 @@ pub(super) struct Attr(pub(super) Vec<(String, String)>);
 impl Attr {
     pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
-    }
-
-    /// Bytes of its names and values.
-    pub(super) fn weigh(&self) -> usize {
-        self.0.iter().map(|(k, v)| k.len() + v.len()).sum()
     }
 
     pub(super) fn insert(&mut self, key: &str, value: String) {
@@ -58,6 +54,18 @@ impl Attr {
             }
         }
         attr
+    }
+}
+
+impl Weigh for Attr {
+    fn weigh(&self) -> usize {
+        self.0.weigh()
+            + self
+                .0
+                .iter()
+                .filter(|(key, _)| key == "class")
+                .map(|(_, value)| size_of::<String>() * value.split_whitespace().count())
+                .sum::<usize>()
     }
 }
 

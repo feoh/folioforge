@@ -715,6 +715,9 @@ impl Writer for JsonAdapter {
     }
 }
 
+#[cfg(test)]
+mod repetition_tests;
+
 struct QuotaReader {
     name: &'static str,
     inner: Box<dyn Reader>,
@@ -726,6 +729,23 @@ impl Reader for QuotaReader {
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        self.read_with_budget(
+            source,
+            options,
+            context,
+            CopyBudget::for_input(source.len()),
+        )
+    }
+}
+
+impl QuotaReader {
+    fn read_with_budget(
+        &self,
+        source: &[u8],
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        copies: CopyBudget,
+    ) -> Result<Document, FormatError> {
         let supplied = if source.starts_with(b"PK") {
             context.supply_package(source.len())
         } else {
@@ -733,16 +753,15 @@ impl Reader for QuotaReader {
         };
         supplied.map_err(|error| FormatError::new(self.name, error.to_string()))?;
         let cells = CellBudget::new(context.node_allowance().for_filled_table());
-        let copies = CopyBudget::for_input(source.len());
         let read = || self.inner.read(source, options, context);
-        let result = copies.clone().within(|| cells.clone().within(read));
+        // Keep a reader's own error when it can identify where expansion stopped.
+        let mut document = copies.clone().within(|| cells.clone().within(read))?;
         if copies.is_exceeded() {
             return Err(FormatError::new(
                 self.name,
                 "definitions that are used many times take more memory than the limit allows",
             ));
         }
-        let mut document = result?;
         if cells.is_exceeded() {
             return Err(FormatError::new(
                 self.name,

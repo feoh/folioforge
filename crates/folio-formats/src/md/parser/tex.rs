@@ -552,21 +552,10 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
             continue;
         };
         replacements += 1;
-        let (mut next, consumed) = substitute(definition, &rest[length..]);
-        let tail = &rest[length + consumed..];
-        // Keep a following letter from joining a control word in the body.
-        if next.starts_with('\\')
-            && next[1..].bytes().all(|byte| byte.is_ascii_alphabetic())
-            && tail.starts_with(|ch: char| ch.is_ascii_alphabetic())
-        {
-            next.push(' ');
-        }
-        if next.len() + tail.len() > MAX_EXPANDED_BYTES || !crate::repetition::may_copy(next.len())
-        {
+        let Some(next) = substitute(definition, &rest[length..]) else {
             out.push_str(rest);
             return out;
-        }
-        next.push_str(tail);
+        };
         pending = next;
         at = 0;
     }
@@ -583,46 +572,116 @@ pub(super) fn expand_uses(text: &str, macros: &Macros) -> String {
     expand(text, macros)
 }
 
-fn substitute(definition: &Macro, text: &str) -> (String, usize) {
-    let mut values = Vec::new();
+fn substitute(definition: &Macro, text: &str) -> Option<String> {
+    // Only single-digit argument references are substituted, but all declared
+    // arguments are still consumed.
+    let mut values = [""; 9];
+    let mut count = 0;
     let mut at = 0;
     if let Some(default) = &definition.default {
-        match group(text, '[', ']') {
+        values[0] = match group(text, '[', ']') {
             Some(length) => {
-                values.push(text[1..length - 1].to_owned());
                 at = length;
+                &text[1..length - 1]
             }
-            None => values.push(default.clone()),
-        }
+            None => default,
+        };
+        count = 1;
     }
-    while values.len() < definition.arguments {
+    for index in count..definition.arguments {
         let next = skip_spaces(text, at);
-        if let Some(length) = group(&text[next..], '{', '}') {
-            values.push(text[next + 1..next + length - 1].to_owned());
+        let value = if let Some(length) = group(&text[next..], '{', '}') {
             at = next + length;
+            &text[next + 1..at - 1]
         } else if let Some((_, length)) = command(&text[next..]) {
-            values.push(text[next..next + length].to_owned());
             at = next + length;
+            &text[next..at]
         } else if let Some(ch) = text[next..].chars().next() {
-            values.push(ch.to_string());
             at = next + ch.len_utf8();
+            &text[next..at]
         } else {
-            values.push(String::new());
+            break;
+        };
+        if let Some(slot) = values.get_mut(index) {
+            *slot = value;
         }
     }
-    let mut out = String::new();
-    let mut chars = definition.body.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let tail = &text[at..];
+    let pieces = || substitution_pieces(&definition.body, &values);
+    let ascii_letters = |piece: &str| piece.bytes().all(|byte| byte.is_ascii_alphabetic());
+    let limit = MAX_EXPANDED_BYTES.checked_sub(tail.len())?;
+    let mut bytes = 0_usize;
+    let mut separate = tail.starts_with(|ch: char| ch.is_ascii_alphabetic());
+    for piece in pieces().filter(|piece| !piece.is_empty()) {
+        if piece.len() > limit - bytes {
+            return None;
+        }
+        separate = separate
+            && if bytes == 0 {
+                piece.strip_prefix('\\').is_some_and(ascii_letters)
+            } else {
+                ascii_letters(piece)
+            };
+        bytes += piece.len();
+    }
+    // Keep a following letter from joining a control word in the body.
+    let separate = separate && bytes != 0;
+    let bytes = bytes + usize::from(separate);
+    if bytes > limit || !crate::repetition::may_copy(bytes) {
+        return None;
+    }
+    let mut out = String::with_capacity(bytes + tail.len());
+    out.extend(pieces());
+    if separate {
+        out.push(' ');
+    }
+    out.push_str(tail);
+    Some(out)
+}
+
+fn substitution_pieces<'a>(body: &'a str, values: &'a [&str; 9]) -> impl Iterator<Item = &'a str> {
+    let mut chars = body.char_indices().peekable();
+    std::iter::from_fn(move || {
+        let (start, ch) = chars.next()?;
         if ch == '#'
-            && let Some(index) = chars.peek().and_then(|ch| ch.to_digit(10))
+            && let Some(index) = chars.peek().and_then(|(_, ch)| ch.to_digit(10))
         {
             chars.next();
-            if let Some(value) = values.get((index as usize).wrapping_sub(1)) {
-                out.push_str(value);
-            }
+            Some(
+                index
+                    .checked_sub(1)
+                    .map_or("", |index| values[index as usize]),
+            )
         } else {
-            out.push(ch);
+            Some(&body[start..start + ch.len_utf8()])
         }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::repetition::CopyBudget;
+
+    #[test]
+    fn macro_expansion_checks_substituted_bytes_and_separator_before_copying() {
+        let macros = Macros::from([(
+            "loc".into(),
+            Macro {
+                arguments: 1,
+                default: None,
+                body: r"\#1".into(),
+            },
+        )]);
+        let source = r"\loc{west}quay";
+        let refused = CopyBudget::new(5);
+        assert_eq!(refused.clone().within(|| expand(source, &macros)), source);
+        assert!(refused.is_exceeded(), "the separator also uses a byte");
+        let accepted = CopyBudget::new(6);
+        assert_eq!(
+            accepted.clone().within(|| expand(source, &macros)),
+            r"\west quay"
+        );
+        assert!(!accepted.is_exceeded());
     }
-    (out, at)
 }

@@ -8,5 +8,6 @@ inside notes, in an ordinary amount. They show that the limit on copies
 
 Each `*.expected.json` is the output of the checksum-pinned Pandoc 3.14 for the
 source beside it (`pandoc -f FORMAT -t json`). The cases are in
-`compat/3.14/cases/robustness-definitions.reader.json`. Inputs that reach the
-limit are generated in `crates/folio-formats/tests/repeated_definitions.rs`.
+`compat/3.14/cases/robustness-definitions.reader.json`. Small injected budgets
+in `crates/folio-formats/src/registry/repetition_tests.rs` cover expansion
+limits without large inputs. The RST excerpt test reads `include-excerpt.txt`.

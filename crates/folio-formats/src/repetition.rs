@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-/// Bytes that the copies of any document may take.
+/// Base allowance per registered reader call.
 const BASE_BYTES: usize = 256 << 20;
 /// Bytes that they may take for each byte of the input, so that ordinary
 /// references never reach the limit however long the document is.
@@ -24,8 +24,8 @@ thread_local! {
     static CURRENT: RefCell<Option<CopyBudget>> = const { RefCell::new(None) };
 }
 
-/// Bytes that the copies in one document may still take, or `None` once they
-/// asked for more. Clones share what is left, so that a parser can take the
+/// Bytes that the copies in one reader call may still take, or `None` once
+/// they asked for more. Clones share what is left, so that a parser can take the
 /// budget to its own thread.
 #[derive(Clone, Debug)]
 pub(crate) struct CopyBudget(Arc<Mutex<Allowance>>);
@@ -51,7 +51,7 @@ impl CopyBudget {
         Self::new(BASE_BYTES.saturating_add(bytes.saturating_mul(BYTES_PER_INPUT_BYTE)))
     }
 
-    fn new(bytes: usize) -> Self {
+    pub(crate) fn new(bytes: usize) -> Self {
         Self(Arc::new(Mutex::new(Allowance {
             left: Some(bytes),
             included: HashSet::new(),
@@ -144,7 +144,7 @@ pub(crate) fn may_include(path: &Path, text: &str) -> bool {
 }
 
 /// About how many bytes text takes once its words are parsed.
-fn weigh_text(text: &str) -> usize {
+pub(crate) fn weigh_text(text: &str) -> usize {
     text.len() + 2 * size_of::<Inline>() * text.split_ascii_whitespace().count()
 }
 
