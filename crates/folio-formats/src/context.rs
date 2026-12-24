@@ -130,8 +130,9 @@ impl Renderer<'_> {
 
     fn section_start(&mut self, command: &str, attr: &Attr, title: &[Inline]) -> Doc {
         let mut arguments = Vec::new();
+        let title = self.inlines(title);
         if !title.is_empty() {
-            arguments.push(self.inlines(title).inside("title={", "}"));
+            arguments.push(title.inside("title={", "}"));
         }
         if !attr.identifier.is_empty() {
             arguments.push(format!("reference={{{}}}", label(&attr.identifier)).into());
