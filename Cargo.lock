@@ -258,6 +258,7 @@ dependencies = [
  "latex2mathml",
  "quick-xml 0.41.0",
  "regex-automata",
+ "serde",
  "serde_json",
  "serde_yaml",
  "sha1",
