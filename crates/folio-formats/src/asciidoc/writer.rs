@@ -395,9 +395,10 @@ impl State<'_> {
             return self.blocks(content);
         };
         let mut whole = Doc::default();
-        if let Some(short) = &caption.short {
-            whole.push(cat![".", self.inlines(short).nowrap(), cr()]);
-        } else if let Some(Block::Plain(short)) = caption.long.first() {
+        if let Some(short) = caption.long.first().and_then(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
+            _ => None,
+        }) {
             whole.push(cat![
                 ".",
                 self.inlines(short).nowrap(),
@@ -405,15 +406,37 @@ impl State<'_> {
                 cr()
             ]);
         }
-        let has_short_prefix = caption.short.is_none()
-            && matches!(caption.long.first(), Some(Block::Plain(_)));
+        let has_short_prefix = caption.long.first().is_some_and(|block| {
+            matches!(block, Block::Plain(_) | Block::Para(_))
+        });
         let long = if has_short_prefix {
             &caption.long[1..]
         } else {
             &caption.long
         };
-        if !long.is_empty() {
-            whole.push(cat![self.blocks(long).nowrap().chomp(), cr()]);
+        for (index, block) in long.iter().enumerate() {
+            let rendered = if let Block::BulletList(items) = block {
+                let mut contents = Doc::default();
+                for item in items {
+                    for item_block in item {
+                        match item_block {
+                            Block::Plain(inlines) | Block::Para(inlines) => {
+                                contents.push(self.inlines(inlines));
+                            }
+                            other => contents.push(self.block(other)),
+                        }
+                    }
+                }
+                contents
+            } else {
+                self.block(block)
+            };
+            whole.push(rendered.nowrap().chomp());
+            if index + 1 < long.len() {
+                whole.push(cat![" +", cr()]);
+            } else {
+                whole.push(cr());
+            }
         }
         if !attr.identifier.is_empty() {
             whole.push(format!("[#{}]", attr.identifier));
