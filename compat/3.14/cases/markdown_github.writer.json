@@ -197,7 +197,6 @@
     "id": "markdown-github-writer-sweep-6276b6a6",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-6276b6a6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-6276b6a6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_github"
   },

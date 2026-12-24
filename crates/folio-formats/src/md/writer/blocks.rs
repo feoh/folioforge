@@ -790,9 +790,12 @@ impl Renderer<'_> {
                 out.push(cat![label, "  ", Node::NewLine]);
                 for (index, definition) in definitions.iter().enumerate() {
                     if definition.is_empty()
-                        && definitions
-                            .get(index + 1)
-                            .is_some_and(|next| matches!(next.first(), Some(Block::CodeBlock(..))))
+                        && definitions[index + 1..]
+                            .iter()
+                            .find(|next| !next.is_empty())
+                            .is_some_and(|next| {
+                                matches!(next.first(), Some(Block::CodeBlock(..) | Block::Plain(..)))
+                            })
                     {
                         continue;
                     }
