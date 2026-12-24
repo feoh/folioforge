@@ -130,9 +130,9 @@ impl RunFormat {
                     east_asian,
                     ..self.clone()
                 };
-                output.push_str(&format.run(&format!(
-                    "<w:{tag} xml:space=\"preserve\">{text}</w:{tag}>"
-                )));
+                output.push_str(
+                    &format.run(&format!("<w:{tag} xml:space=\"preserve\">{text}</w:{tag}>")),
+                );
             }
         }
         output
@@ -634,7 +634,9 @@ impl DocumentWriter<'_> {
             && self.containers == 0
             && !attr.classes.iter().any(|class| class == "unnumbered")
         {
-            if let Some(text) = self.next_section_number(level.saturating_add(self.section_level_shift)) {
+            if let Some(text) =
+                self.next_section_number(level.saturating_add(self.section_level_shift))
+            {
                 let numbered = RunFormat {
                     style: Some("SectionNumber".to_owned()),
                     ..run.clone()
@@ -875,7 +877,11 @@ impl DocumentWriter<'_> {
 /// Whether an inline is a displayed formula, alone in a span or not.
 fn table_has_content(table: &Table) -> bool {
     !table.caption.long.is_empty()
-        || table.caption.short.as_ref().is_some_and(|content| !content.is_empty())
+        || table
+            .caption
+            .short
+            .as_ref()
+            .is_some_and(|content| !content.is_empty())
         || table
             .head
             .rows
