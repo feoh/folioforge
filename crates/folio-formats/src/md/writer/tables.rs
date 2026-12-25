@@ -108,7 +108,24 @@ impl Renderer<'_> {
     }
 
     fn cell(&mut self, cell: &Cell) -> Result<Doc, FormatError> {
-        Ok(self.blocks(&cell.blocks)?.chomp_breaks().nestle())
+        let contents = match cell.blocks.as_slice() {
+            [Block::Plain(inlines)] => {
+                let leading = inlines
+                    .iter()
+                    .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                    .count();
+                if leading == 0 || self.variant == Variant::Plain {
+                    self.blocks(&cell.blocks)?
+                } else {
+                    cat![
+                        text(&" ".repeat(leading)),
+                        self.inlines(&inlines[leading..])?
+                    ]
+                }
+            }
+            _ => self.blocks(&cell.blocks)?,
+        };
+        Ok(contents.chomp_breaks().nestle())
     }
 
     /// Every row's cells by column; positions covered by a span stay empty.
