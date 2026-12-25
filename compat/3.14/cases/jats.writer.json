@@ -266,7 +266,6 @@
     "id": "jats-writer-sweep-c918c002",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-c918c002.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-c918c002.json",
-    "known_gap": "An identifier-free Header inside this table cell is rendered as title by Folioforge but as p by Pandoc. Demoting all or direct table-cell headers fixed the probe variants but caused broad JATS regressions in unrelated table/list fixtures; reverted after sweep named regressions.",
     "reader": "json",
     "writer": "jats"
   },
@@ -297,7 +296,6 @@
     "id": "jats-writer-sweep-72510da2",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-72510da2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-72510da2.json",
-    "known_gap": "An identifier-free Header inside a table cell is rendered as title by Folioforge but p by Pandoc. Direct and broad table-cell demotion caused regressions across unrelated JATS table/list fixtures; no general condition was found.",
     "reader": "json",
     "writer": "jats"
   },

@@ -388,10 +388,8 @@ impl Jats<'_> {
                 }
                 self.doc.close_block("def-list");
             }
-            Block::Figure(attr, caption, body) => {
-                self.demoting(false, |jats| jats.figure(attr, caption, body))?;
-            }
-            Block::Table(table) => self.demoting(false, |jats| jats.table(table))?,
+            Block::Figure(attr, caption, body) => self.figure(attr, caption, body)?,
+            Block::Table(table) => self.table(table)?,
         }
         Ok(())
     }
