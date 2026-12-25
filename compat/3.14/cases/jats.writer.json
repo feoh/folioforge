@@ -328,5 +328,20 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-81132ae4.json",
     "reader": "json",
     "writer": "jats"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "jats-writer-sweep-b41ca391-2"
+    ],
+    "id": "jats-writer-sweep-b41ca391-2",
+    "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-b41ca391-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-b41ca391-2.json",
+    "reader": "json",
+    "writer": "jats"
   }
 ]
