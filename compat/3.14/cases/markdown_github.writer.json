@@ -331,7 +331,7 @@
     "id": "markdown-github-writer-sweep-31908433",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-31908433.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-31908433.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Pandoc preserves DisplayMath line breaks inside pipe-table cells and pads each physical segment. A two-column table with DisplayMath(\"x\") and a following \"b\" reproduces the gap: Pandoc puts *x* on a new line and retains extra cell padding; Folioforge renders it inline. Probes with DisplayMath before and after ordinary text confirm segment-width behavior. Preserving multiline segments and measuring maximum segment width still differed, and the shared change made 1 of 521 previously matching variants worse (markdown writer).",
     "reader": "json",
     "writer": "markdown_github"
   },
