@@ -318,20 +318,26 @@ impl Renderer {
     }
 
     fn div(&self, attr: &Attr, children: &[Block]) -> Doc {
-        // A section wrapper dissolves into the heading it starts with.
-        if !attr.identifier.is_empty()
+        let (block_options, text_options) = typst_attributes(attr);
+        // An unstyled section wrapper dissolves into the heading it starts with.
+        if block_options.is_empty()
+            && text_options.is_empty()
+            && language(attr).is_none()
             && let [Block::Header(level, heading, title), rest @ ..] = children
             && heading.identifier.is_empty()
         {
-            let heading = Attr {
-                identifier: attr.identifier.clone(),
-                ..heading.clone()
+            let heading = if attr.identifier.is_empty() {
+                heading.clone()
+            } else {
+                Attr {
+                    identifier: attr.identifier.clone(),
+                    ..heading.clone()
+                }
             };
             return self
                 .heading(*level, &heading, title)
                 .above(self.blocks(rest));
         }
-        let (block_options, text_options) = typst_attributes(attr);
         let options = if block_options.is_empty() {
             String::new()
         } else {
