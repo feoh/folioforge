@@ -270,6 +270,7 @@ impl Renderer<'_> {
                 (Block::Plain(inlines), Some(next))
                     if (!self.in_list
                         || (self.variant == Variant::CommonMark
+                            && self.on("fenced_divs")
                             && matches!(next, Block::Div(..))))
                         && !matches!(next, Block::RawBlock(..)) =>
                 {
