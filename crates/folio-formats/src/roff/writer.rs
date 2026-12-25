@@ -371,7 +371,20 @@ impl<'a> Roff<'a> {
         }
         let content = Doc::text(&lines.join("\n"));
         if self.is_man() {
-            return Doc::from(".IP").above(".EX").above(content).above(".EE");
+            let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
+            let blank_lines = if trailing_newlines == 2 {
+                1
+            } else if !is_highlighted && trailing_newlines > 2 {
+                2
+            } else {
+                0
+            };
+            let end = if blank_lines > 0 {
+                content.above(Doc::blanks(blank_lines)).above(".EE")
+            } else {
+                content.above(".EE")
+            };
+            return Doc::from(".IP").above(".EX").above(end);
         }
         Doc::from(".IP")
             .above(".nf")
