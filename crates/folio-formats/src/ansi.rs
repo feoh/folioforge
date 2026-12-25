@@ -298,7 +298,7 @@ fn marked_line(line: &str) -> Doc {
     while let Some(ch) = characters.next() {
         let marker = match ch {
             PUSH => characters.next().map(|number| format!("{PUSH}{number}")),
-            POP => Some(POP.to_string()),
+            POP | '\u{5}' | '\u{6}' => Some(ch.to_string()),
             RAW_START => {
                 let raw: String = characters
                     .by_ref()
@@ -340,7 +340,6 @@ fn balanced_lines(marked: &str) -> Vec<String> {
                     open.pop();
                     out.push(POP);
                 }
-                '\u{5}' | '\u{6}' => {}
                 _ => out.push(ch),
             }
         }
@@ -370,7 +369,8 @@ fn cut(line: &str, width: usize) -> Vec<String> {
                     }
                 }
             }
-            POP => out.push(ch),
+            // Prefix marks stay, so that a quote bar keeps its plain style.
+            POP | '\u{5}' | '\u{6}' => out.push(ch),
             _ => {
                 let size = text_width(ch.encode_utf8(&mut [0; 4]));
                 if used + size > width && used > 0 {
@@ -880,7 +880,8 @@ impl Renderer<'_> {
             let outer = std::mem::replace(&mut self.in_cell, true);
             let content = self.blocks(&cell.blocks).chomp();
             self.in_cell = outer;
-            let lines: Vec<String> = balanced_lines(&content.render(Some(*width)))
+            let marked = content.render_with(Some(*width), PREFIX_START, PREFIX_END);
+            let lines: Vec<String> = balanced_lines(&marked)
                 .iter()
                 .flat_map(|line| cut(line, *width))
                 .collect();

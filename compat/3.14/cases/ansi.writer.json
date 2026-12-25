@@ -888,13 +888,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-zimwiki-header-cell-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 7: reference \"│ \\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mr\\u{1b}[0m\", Folioforge \"\\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29m│ r\\u{1b}[0m\""
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-markdown-caption-blocks",
