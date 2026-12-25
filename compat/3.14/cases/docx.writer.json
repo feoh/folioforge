@@ -857,7 +857,7 @@
     "id": "docx-writer-sweep-3278d75c",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3278d75c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3278d75c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc leaves a dangling w:footnoteReference id=\"10\" inside footnote 9 for nested note text \"a\" and emits no footnote 10. Folioforge preserves that text in footnote 10; matching Pandoc would discard user content and retain the dangling reference.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
