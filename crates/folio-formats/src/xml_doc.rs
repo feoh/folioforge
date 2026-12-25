@@ -516,6 +516,15 @@ pub(crate) fn parse_dimension(value: &str) -> Option<(f64, &str)> {
 
 /// At most five decimals, without trailing zeros.
 pub(crate) fn short_decimal(number: f64) -> String {
+    if number.is_nan() {
+        return "NaN".to_owned();
+    }
+    if number == f64::INFINITY {
+        return "Infinity".to_owned();
+    }
+    if number == f64::NEG_INFINITY {
+        return "-Infinity".to_owned();
+    }
     let text = format!("{number:.5}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
@@ -1059,5 +1068,17 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
         MetaValue::String(text) => text.clone(),
         MetaValue::Inlines(inlines) => text_of(inlines),
         _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_decimal;
+
+    #[test]
+    fn short_decimal_formats_non_finite_values_like_pandoc() {
+        assert_eq!(short_decimal(f64::INFINITY), "Infinity");
+        assert_eq!(short_decimal(f64::NEG_INFINITY), "-Infinity");
+        assert_eq!(short_decimal(f64::NAN), "NaN");
     }
 }

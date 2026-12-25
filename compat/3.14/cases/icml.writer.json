@@ -602,5 +602,20 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
     "reader": "json",
     "writer": "icml"
+  },
+  {
+    "compare_as": "icml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-sweep-b41ca391-2"
+    ],
+    "id": "icml-writer-sweep-b41ca391-2",
+    "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-b41ca391-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-b41ca391-2.json",
+    "reader": "json",
+    "writer": "icml"
   }
 ]
