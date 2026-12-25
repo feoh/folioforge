@@ -183,6 +183,7 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
         output.push(first);
         *state = match first {
             '’' | '\'' if *state == State::InWord => State::AfterApostrophe,
+            '.' | '?' | '!' | ':' if case == TextCase::Sentence => State::Middle,
             '.' | '?' | '!' | ':' => State::AfterStop,
             _ if first.is_whitespace() => {
                 space(state);

@@ -1216,10 +1216,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-sentence-case-after-stop"
     ],
-    "known_gap": "the last word after a full stop is capitalized",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
