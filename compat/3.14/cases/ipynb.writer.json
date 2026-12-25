@@ -393,5 +393,117 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-55edf978.json",
     "reader": "json",
     "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 1,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-19a2e604-2"
+    ],
+    "id": "ipynb-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-19a2e604-2.json",
+    "known_gap": "found by xtask sweep in 9 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-90de2e2b-2"
+    ],
+    "id": "ipynb-writer-sweep-90de2e2b-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-90de2e2b-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-90de2e2b-2.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-92680eda"
+    ],
+    "id": "ipynb-writer-sweep-92680eda",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-92680eda.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-92680eda.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-f404cebe"
+    ],
+    "id": "ipynb-writer-sweep-f404cebe",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-f404cebe.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-f404cebe.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-6238c63d"
+    ],
+    "id": "ipynb-writer-sweep-6238c63d",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6238c63d.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6238c63d.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-0f28afa4"
+    ],
+    "id": "ipynb-writer-sweep-0f28afa4",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-0f28afa4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-0f28afa4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-31feb180"
+    ],
+    "id": "ipynb-writer-sweep-31feb180",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-31feb180.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-31feb180.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ipynb"
   }
 ]
