@@ -3,7 +3,7 @@
 //! txt2tags is line oriented: paragraphs are never wrapped, and everything
 //! inside a list item or table cell has to fit the lines of that item.
 
-use crate::layout::blocks::{Dimension, all_rows, children, escape_uri, full_rows};
+use crate::layout::blocks::{all_rows, children, escape_uri, full_rows};
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -327,14 +327,7 @@ impl Context {
     }
 
     fn image(self, attr: &Attr, alt: &[Inline], target: &Target) -> String {
-        let size = |name: &str| {
-            attr.key_values
-                .iter()
-                .find(|(key, _)| key == name)
-                .and_then(|(_, value)| Dimension::parse(value))
-                .filter(|size| size.percent().is_none())
-                .map(Dimension::pixels)
-        };
+        let size = |name: &str| crate::wiki::pixels(attr, name);
         let size = match (size("width"), size("height")) {
             (Some(width), Some(height)) => format!("?{width}x{height}"),
             (Some(width), None) => format!("?{width}"),
