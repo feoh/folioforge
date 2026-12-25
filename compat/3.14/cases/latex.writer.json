@@ -1279,5 +1279,37 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "latex"
+  },
+  {
+    "id": "latex-writer-markdown-three-single-quotes.expected",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-markdown-three-single-quotes.expected"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"x '\\\\,`'b'\\\\,'\\\\,' y\", Folioforge \"x '`'b''\\\\,' y\""
+  },
+  {
+    "id": "latex-writer-zimwiki-header-cell-text",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-zimwiki-header-cell-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"\\\\begin{figure}\", Folioforge \"\\\\begin{center}\""
   }
 ]

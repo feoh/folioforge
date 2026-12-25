@@ -192,8 +192,14 @@
     "input": "crates/folio-formats/tests/compat/muse/writer/div-attributes.json",
     "json_document": "crates/folio-formats/tests/compat/muse/writer/div-attributes.json",
     "compare_as": "text",
-    "feature_ids": ["muse-writer", "directive-attribute-loss"],
-    "reference_loss_text": ["lighthouse", "Ingrid"],
+    "feature_ids": [
+      "muse-writer",
+      "directive-attribute-loss"
+    ],
+    "reference_loss_text": [
+      "lighthouse",
+      "Ingrid"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -274,7 +280,6 @@
     "id": "muse-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -949,5 +954,19 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
+  },
+  {
+    "id": "muse-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "muse-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

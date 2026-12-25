@@ -459,9 +459,11 @@ pub(crate) fn stringify_blocks(blocks: &[Block]) -> String {
                         output.push_str(&stringify(line));
                     }
                 }
-                Block::BlockQuote(children)
-                | Block::Div(_, children)
-                | Block::Figure(_, _, children) => collect(children, output),
+                Block::BlockQuote(children) | Block::Div(_, children) => collect(children, output),
+                Block::Figure(_, caption, children) => {
+                    collect(&caption.long, output);
+                    collect(children, output);
+                }
                 Block::BulletList(items) | Block::OrderedList(_, items) => {
                     for item in items {
                         collect(item, output);
@@ -476,6 +478,7 @@ pub(crate) fn stringify_blocks(blocks: &[Block]) -> String {
                     }
                 }
                 Block::Table(table) => {
+                    collect(&table.caption.long, output);
                     let bodies = table
                         .bodies
                         .iter()

@@ -1361,5 +1361,20 @@
       "--bibliography=sentence-case.json"
     ],
     "known_gap": "capitalize-all writes E.G. for e.g.; Pandoc writes E.g., as a single letter after a full stop without a space stays"
+  },
+  {
+    "id": "markdown-three-single-quotes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-three-single-quotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "three single quotes before a word: Pandoc closes, opens and closes; Folioforge closes twice and opens"
   }
 ]
