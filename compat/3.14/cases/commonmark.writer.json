@@ -508,7 +508,6 @@
     "id": "commonmark-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
-    "known_gap": "Two attempts reproduced a missing closing emphasis delimiter when a Strong span ends in LineBreak. Variants show the delimiter is lost across nested emphasis and surrounding inline shapes, indicating layout discards content following the hard-break node.",
     "reader": "json",
     "writer": "commonmark"
   }
