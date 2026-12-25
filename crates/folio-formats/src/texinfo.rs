@@ -384,42 +384,22 @@ impl Renderer {
             for (column, blocks) in cells.iter().enumerate() {
                 let outer_cell = std::mem::replace(&mut self.in_table_cell, true);
                 let first_node = self.next_node;
-                let sample: String = blocks
-                    .iter()
-                    .enumerate()
-                    .map(|(block_index, block)| {
-                        let rendered = self.block(block).render(None);
-                        let has_inline_note = matches!(
-                            block,
-                            Block::Plain(inlines) | Block::Para(inlines)
-                                if inlines.iter().any(|inline| matches!(inline, Inline::Note(_)))
-                        );
-                        if self.in_note || has_inline_note {
-                            rendered.trim_start_matches('\n').to_owned()
-                        } else if matches!(block, Block::Para(inlines) if inlines.is_empty()) {
-                            rendered
-                                .trim_start_matches('\n')
-                                .trim_end_matches('\n')
-                                .to_owned()
-                        } else if matches!(block, Block::BulletList(_)) {
-                            format!(
-                                "{}\n",
-                                rendered.trim_start_matches('\n').trim_end_matches('\n')
-                            )
-                        } else if block_index + 1 < blocks.len()
-                            && matches!(block, Block::CodeBlock(..))
-                        {
-                            rendered.trim_start_matches('\n').to_owned()
-                        } else {
-                            rendered.trim_start_matches('\n').replace("\n\n", "\n")
-                        }
-                    })
-                    .collect();
+                // Pandoc concatenates the blocks' layouts, without the
+                // separators that `blocks` adds in a cell body.
+                let mut sample = Doc::empty();
+                for block in blocks.iter() {
+                    sample.push(self.block(block));
+                }
+                let mut sample = sample.render(None);
+                // Pandoc's layout ends a document with one newline at most.
+                while sample.ends_with("\n\n") {
+                    sample.pop();
+                }
                 self.next_node = first_node;
                 let content = self.blocks(blocks);
                 self.in_table_cell = outer_cell;
                 if let Some(widest) = widest.get_mut(column)
-                    && crate::layout::width(&sample) >= crate::layout::width(widest)
+                    && sample.chars().count() >= widest.chars().count()
                 {
                     *widest = sample;
                 }
@@ -603,7 +583,7 @@ impl Renderer {
 }
 
 fn empty_example() -> Doc {
-    Doc::from("@example\n@end example").then(Doc::cr())
+    Doc::from("@example\n@end example")
 }
 
 fn raw(format: &str, text: &str) -> Doc {
