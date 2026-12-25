@@ -4,7 +4,7 @@
 //! written as HTML, inside which paragraphs need tags too.
 
 use crate::extensions::Extensions;
-use crate::layout::blocks::{Dimension, all_rows, body_rows, full_rows};
+use crate::layout::blocks::{all_rows, body_rows, full_rows};
 use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -511,10 +511,9 @@ impl State {
         };
         let classes = class_mark(attr);
         let size = |name: &str| {
-            let size = Dimension::parse(value(attr, name)?)?;
-            Some(match size.percent() {
-                Some(percent) => format!("{percent:?}%"),
-                None => format!("{}px", size.pixels()),
+            crate::wiki::image_size(attr, name).map(|size| match size {
+                crate::wiki::Size::Percent(percent) => format!("{percent:?}%"),
+                crate::wiki::Size::Pixels(pixels) => format!("{pixels}px"),
             })
         };
         let style = match (size("width"), size("height")) {
