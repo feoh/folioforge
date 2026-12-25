@@ -188,9 +188,14 @@ pub fn tex_to_formula_object(source: &str, kind: MathType) -> Result<String, Str
     let starmath = starmath::StarMath {
         display: kind == MathType::DisplayMath,
     };
+    let empty_source = source.is_empty();
     let source = source.strip_suffix('\n').unwrap_or(source);
     let source = source.replace('\n', "\n%% ");
-    let annotation = format!("{}\n%% TeX: {source}", starmath.render(&expression));
+    let annotation = if empty_source {
+        format!("{}\n%% TeX:", starmath.render(&expression))
+    } else {
+        format!("{}\n%% TeX: {source}", starmath.render(&expression))
+    };
     Ok(mathml::document(
         &expression,
         kind,
