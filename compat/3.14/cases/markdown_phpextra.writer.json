@@ -379,5 +379,29 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 38: reference \"|       |\", Folioforge \"|      |\""
+  },
+  {
+    "id": "markdown-phpextra-writer-leading-hash-period",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-phpextra-writer", "leading-hash-period"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-writer-leading-hash-period-linebreak",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-phpextra-writer", "leading-hash-period-linebreak"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

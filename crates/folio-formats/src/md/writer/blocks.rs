@@ -397,11 +397,30 @@ impl Renderer<'_> {
         let blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let leading = inlines.iter().take_while(blank).count();
         let outer = self.lead_depth.replace(self.depth + 1);
-        let contents = self.inlines(&inlines[leading..]);
+        let paragraph_inlines = &inlines[leading..];
+        let hash_period = leading == 0
+            && self.variant != Variant::Markua
+            && matches!(
+                paragraph_inlines.first(),
+                Some(Inline::Str(source))
+                    if source == "#."
+                        && paragraph_inlines.get(1).is_none_or(|next| {
+                            matches!(next, Inline::Space | Inline::SoftBreak | Inline::LineBreak)
+                        })
+            );
+        let contents = (|| -> Result<Doc, FormatError> {
+            if hash_period {
+                let mut contents = text(&escape::escape_marker("#."));
+                contents.push(self.inlines(&paragraph_inlines[1..])?);
+                Ok(contents)
+            } else {
+                self.inlines(paragraph_inlines)
+            }
+        })();
         self.lead_depth = outer;
         let mut contents = contents?;
         if matches!(
-            inlines[leading..].first(),
+            paragraph_inlines.first(),
             Some(Inline::RawInline(format, raw)) if self.raw_inline(format, raw).is_empty()
         ) {
             return Ok(contents);
@@ -414,7 +433,7 @@ impl Renderer<'_> {
         let marker = escape::ordered_marker_length(first_line);
         if let Some(length) = marker {
             let split_marker = matches!(
-                inlines[leading..].first(),
+                paragraph_inlines.first(),
                 Some(Inline::Str(first)) if first.len() < length
             );
             if split_marker {
