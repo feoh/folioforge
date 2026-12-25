@@ -591,10 +591,8 @@
     "compare_as": "json",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-nested-locator-note-number"
     ],
-    "known_gap": "note number of a citation inside the locator of an author-in-text one",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
