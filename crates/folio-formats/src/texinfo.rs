@@ -18,11 +18,36 @@ use std::collections::BTreeMap;
 fn caption_parts(blocks: &[Block], parts: &mut Vec<Vec<Inline>>) {
     for block in blocks {
         match block {
-            Block::Plain(inlines) | Block::Para(inlines) => parts.push(inlines.clone()),
+            Block::Plain(inlines) | Block::Para(inlines)
+                if inlines
+                    .iter()
+                    .any(|inline| !matches!(inline, Inline::Str(text) if text.is_empty())) =>
+            {
+                parts.push(inlines.clone());
+            }
+            Block::Plain(_) | Block::Para(_) => {}
             Block::CodeBlock(attr, text) => {
                 parts.push(vec![Inline::Code(attr.clone(), text.clone())]);
             }
-            Block::Div(_, children) => caption_parts(children, parts),
+            Block::BlockQuote(children) | Block::Div(_, children) => caption_parts(children, parts),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                let mut list_parts: Vec<Vec<Inline>> = Vec::new();
+                for item in items {
+                    let mut item_parts = Vec::new();
+                    caption_parts(item, &mut item_parts);
+                    if item_parts.is_empty() {
+                        continue;
+                    }
+                    let first = item_parts.remove(0);
+                    if let Some(last) = list_parts.last_mut() {
+                        last.extend(first);
+                    } else {
+                        list_parts.push(first);
+                    }
+                    list_parts.extend(item_parts);
+                }
+                parts.extend(list_parts);
+            }
             _ => {}
         }
     }
@@ -101,6 +126,7 @@ struct Renderer {
     /// Commas separate the arguments of links and images.
     in_argument: bool,
     in_node_name: bool,
+    in_note: bool,
     /// Whether the macro for deleted text is used.
     strikes_out: bool,
 }
@@ -117,6 +143,7 @@ impl Renderer {
             by_identifier: BTreeMap::new(),
             in_argument: false,
             in_node_name: false,
+            in_note: false,
             strikes_out: false,
         };
         let mut headings = Vec::new();
@@ -214,7 +241,12 @@ impl Renderer {
         match block {
             Block::Para(inlines) if inlines.is_empty() => empty_example(),
             Block::Para(inlines) if let [Inline::Code(_, code)] = inlines.as_slice() => {
-                Doc::blank()
+                let spacing = if self.in_note {
+                    Doc::empty()
+                } else {
+                    Doc::blank()
+                };
+                spacing
                     .then("@example")
                     .then(Doc::cr())
                     .then(Doc::text(&self.text(code)))
@@ -441,10 +473,10 @@ impl Renderer {
 
     fn text(&self, text: &str) -> String {
         let mut escaped = escape(text);
-        if self.in_node_name {
-            escaped.retain(|ch| !",:.()".contains(ch));
-        } else if self.in_argument {
+        if self.in_argument {
             escaped = escaped.replace(',', "@comma{}");
+        } else if self.in_node_name {
+            escaped.retain(|ch| !",:.()".contains(ch));
         }
         escaped
     }
@@ -493,9 +525,11 @@ impl Renderer {
             Inline::Math(_, source) => Doc::text(&format!("@math{{{source}}}")),
             Inline::RawInline(format, text) => raw(format, text),
             Inline::Note(content) => {
-                let outer = std::mem::replace(&mut self.in_argument, false);
+                let outer_argument = std::mem::replace(&mut self.in_argument, false);
+                let outer_note = std::mem::replace(&mut self.in_note, true);
                 let content = self.blocks(content);
-                self.in_argument = outer;
+                self.in_argument = outer_argument;
+                self.in_note = outer_note;
                 content.inside("@footnote{", "}")
             }
             Inline::Link(_, children, target) => self.link(children, &target.url),
