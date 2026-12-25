@@ -243,6 +243,16 @@ impl State<'_> {
         {
             return Doc::default();
         }
+        if let Some((Block::Div(title_attr, title_blocks), body)) = blocks.split_first()
+            && title_attr.identifier.is_empty()
+            && title_attr.classes == ["title"]
+            && matches!(
+                body.first(),
+                Some(Block::BulletList(_) | Block::OrderedList(_, _))
+            )
+        {
+            return cat![self.blocks(title_blocks), self.blocks(body)];
+        }
         if let Some(cell) = self.notebook_cell(attr, blocks) {
             return cell;
         }
