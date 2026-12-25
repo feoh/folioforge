@@ -686,7 +686,6 @@
     "id": "texinfo-writer-sweep-97f575a5",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-97f575a5.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-97f575a5.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -702,7 +701,6 @@
     "id": "texinfo-writer-sweep-0622d609",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -1007,13 +1005,11 @@
     "json_document": "crates/folio-formats/tests/compat/rst/writer/mailto-links.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-mailto-links"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"@url{mailto:long.address+tag@example.org}\", Folioforge \"@url{mailto:long.address+tag@@example.org}\""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-markdown-caption-blocks",

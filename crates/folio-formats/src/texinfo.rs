@@ -538,7 +538,7 @@ impl Renderer {
             && text == target
             && !text.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`".contains(ch))
         {
-            return format!("@url{{{address}}}").into();
+            return format!("@url{{{}}}", escape_uri_target(target)).into();
         }
         self.argument(children)
             .inside(format!("@uref{{{address},"), "}")
@@ -773,6 +773,10 @@ fn length(value: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+fn escape_uri_target(text: &str) -> String {
+    text.split('@').map(escape).collect::<Vec<_>>().join("@")
 }
 
 fn escape(text: &str) -> String {
