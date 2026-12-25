@@ -307,5 +307,131 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-defaults",
+    "reader": "dokuwiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-defaults.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-ascii-identifiers",
+    "reader": "dokuwiki+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-ascii-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-auto-identifiers",
+    "reader": "dokuwiki+auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-auto-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-east-asian-line-breaks",
+    "reader": "dokuwiki+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-east-asian-line-breaks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-gfm-auto-identifiers",
+    "reader": "dokuwiki+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-gfm-auto-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-raw-html",
+    "reader": "dokuwiki+raw_html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-raw-html.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-raw-html"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-no-smart",
+    "reader": "dokuwiki-smart",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-no-smart.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-no-smart"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-tex-math-dollars",
+    "reader": "dokuwiki+tex_math_dollars",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-tex-math-dollars.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-tex-math-dollars"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers",
+    "reader": "dokuwiki+gfm_auto_identifiers+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/dokuwiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "dokuwiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

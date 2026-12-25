@@ -45,7 +45,9 @@ impl Layout {
         match std::mem::take(&mut self.gap) {
             Gap::None => {}
             Gap::Space => {
-                if !self.output.is_empty() && !self.output.ends_with('\n') {
+                // A space before a line end, also one in the text, goes away.
+                let ends_line = self.output.ends_with('\n') || text.starts_with('\n');
+                if !self.output.is_empty() && !ends_line {
                     self.output.push(' ');
                 }
             }

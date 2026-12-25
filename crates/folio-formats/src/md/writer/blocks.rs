@@ -760,11 +760,22 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
+            let plain = self.variant == Variant::Plain;
+            let trailing_space_before_dropped_raw = plain
+                && matches!(
+                    term.as_slice(),
+                    [.., Inline::Space | Inline::SoftBreak, Inline::RawInline(format, raw)]
+                        if self.raw_inline(format, raw).is_empty()
+                );
             let blanks = term
                 .iter()
                 .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
                 .count();
-            let label = if blanks > 0 && (native || blanks < term.len()) {
+            let label = if trailing_space_before_dropped_raw {
+                let mut label = self.inlines(&term[..term.len() - 2])?;
+                label.push(crate::layout::text(" "));
+                label
+            } else if blanks > 0 && (native || blanks < term.len()) {
                 // The space before the text stays, and so does the text.
                 cat![text(&" ".repeat(blanks)), self.inlines(&term[blanks..])?]
             } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
@@ -774,7 +785,6 @@ impl Renderer<'_> {
                 self.lead(term)?
             };
             if native {
-                let plain = self.variant == Variant::Plain;
                 let tight = matches!(
                     definitions.first().and_then(|blocks| blocks.first()),
                     Some(Block::Plain(_))

@@ -1,0 +1,10 @@
+# The usual form of a YAML bibliography.
+references:
+- id: a
+  type: book
+  title: "The *green* H~2~O -- <i>end</i>"
+  issued: 2001-05
+- id: b
+  type: book
+  title: B
+  issued: {literal: ca. 1900}

@@ -267,7 +267,7 @@
     "id": "mdoc-reader-sweep-6ac63161",
     "input": "crates/folio-formats/tests/compat/sweep/mdoc-reader-sweep-6ac63161.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/mdoc-reader-sweep-6ac63161.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "a continuation line in a quoted RTF string loses the backslash before its Unicode escape; the direct fixture and reader check reproduce it, but the generic mdoc line-join rule is not isolated",
     "reader": "mdoc",
     "writer": "json"
   }

@@ -5,10 +5,11 @@ use crate::extensions::Extensions;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
+use crate::tiki::identifiers::is_letter;
 use crate::xml_doc::{
-    Attributes, GridCell, XmlDoc, attribute, code_language, email_link, grid_rows, into_sections,
-    key_value, list_marker, prefixed_mathml, quotation_marks, rows_are_empty, section_parts,
-    sections, text_of, uses_mathml,
+    Attributes, GridCell, XmlDoc, attribute, code_language, email_link, escape, grid_rows,
+    into_sections, key_value, list_marker, prefixed_mathml, quotation_marks, rows_are_empty,
+    section_parts, sections, text_of, uses_mathml,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberDelimiter,
@@ -79,9 +80,7 @@ impl Writer for JatsWriter {
         let references = take_references(&mut body);
         jats.blocks(&body)?;
         drop(body);
-        if let Some(variables) = &mut variables
-            && options.template.variables.value("title").is_none()
-        {
+        if let Some(variables) = &mut variables {
             // Only a title of one line counts as one.
             let title = match document.metadata.get("title") {
                 // A plain string is one word.
@@ -412,7 +411,9 @@ impl Jats<'_> {
             self.doc.close("label");
             self.doc.fresh_line();
         }
-        self.element("title", &[], title);
+        self.doc.open("title", &[]);
+        self.cell_inlines(title);
+        self.doc.close("title");
         self.blocks(content)?;
         self.doc.close_block("sec");
         Ok(())
@@ -531,7 +532,7 @@ impl Jats<'_> {
             &["fig-type", "orientation", "position", "specific-use"],
         ));
         // Figures without other content form a group.
-        if !body.is_empty() && body.iter().all(|block| matches!(block, Block::Figure(..))) {
+        if body.is_empty() || body.iter().all(|block| matches!(block, Block::Figure(..))) {
             self.doc.open_block("fig-group", &attributes);
             self.figure_caption(caption)?;
             self.blocks(body)?;
@@ -785,7 +786,7 @@ impl Jats<'_> {
             Inline::Str(text) => self.doc.text(text),
             Inline::Space => self.doc.space(),
             Inline::SoftBreak => self.doc.soft_break(),
-            Inline::LineBreak => self.doc.newline(),
+            Inline::LineBreak => self.doc.fresh_line(),
             Inline::Emph(children) => self.element("italic", &[], children),
             Inline::Underline(children) => self.element("underline", &[], children),
             Inline::Strong(children) => self.element("bold", &[], children),
@@ -930,7 +931,8 @@ impl Jats<'_> {
                 if index > 0 {
                     self.doc.space();
                 }
-                self.doc.text(word);
+                // Pandoc escapes nothing here. Quotes are safe to follow.
+                self.doc.raw(&escape(word).replace("&quot;", "\""));
             }
             self.doc.close("alt-text");
             self.doc.close_block(tag);
@@ -1099,8 +1101,12 @@ fn nc_name(identifier: &str) -> String {
     let mut name = String::with_capacity(identifier.len());
     for (index, character) in identifier.chars().enumerate() {
         let allowed = character == '_'
-            || character.is_alphabetic()
-            || index > 0 && (character.is_numeric() || matches!(character, '-' | '.'));
+            || is_letter(character)
+            || index > 0
+                && matches!(
+                    character,
+                    '0'..='9' | '-' | '.' | '\u{b7}' | '\u{300}'..='\u{36f}' | '\u{203f}' | '\u{2040}'
+                );
         if allowed {
             name.push(character);
         } else {
@@ -1121,6 +1127,7 @@ fn media_type(url: &str) -> (&'static str, &'static str) {
         "gif" => ("image", "gif"),
         "svg" | "svgz" => ("image", "svg+xml"),
         "tif" | "tiff" => ("image", "tiff"),
+        "tga" => ("image", "x-tga"),
         "bmp" => ("image", "x-ms-bmp"),
         "webp" => ("image", "webp"),
         "ico" => ("image", "vnd.microsoft.icon"),

@@ -7,6 +7,8 @@
 //! kept verbatim as a literal.
 
 use super::json::Json;
+use folio_core::model::{Document, MetaValue};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct CslDate {
@@ -15,7 +17,42 @@ pub(crate) struct CslDate {
     pub(crate) literal: Option<String>,
 }
 
+/// Write the dates that a bibliography reader kept as text the way Pandoc
+/// shows them in metadata, where they look like any other date.
+pub(crate) fn flatten_literals(document: &mut Document) {
+    let Some(MetaValue::List(references)) = document.metadata.get_mut("references") else {
+        return;
+    };
+    for reference in references {
+        let MetaValue::Map(fields) = reference else {
+            continue;
+        };
+        for value in fields.values_mut() {
+            // Only dates are mappings in a reference.
+            if let MetaValue::Map(date) = value
+                && let Some(MetaValue::String(literal)) = date.get("literal")
+            {
+                let mark = if date.contains_key("circa") { "~" } else { "" };
+                *value = MetaValue::String(format!("{literal}{mark}"));
+            }
+        }
+    }
+}
+
 impl CslDate {
+    /// The date as metadata, with a date given as text told apart from others.
+    pub(crate) fn metadata(&self) -> MetaValue {
+        let Some(literal) = &self.literal else {
+            return MetaValue::String(self.render());
+        };
+        let mut fields =
+            BTreeMap::from([("literal".to_owned(), MetaValue::String(literal.clone()))]);
+        if self.circa {
+            fields.insert("circa".to_owned(), MetaValue::Bool(true));
+        }
+        MetaValue::Map(fields)
+    }
+
     /// The metadata string Pandoc writes for this date.
     pub(crate) fn render(&self) -> String {
         let mut rendered = match &self.literal {

@@ -574,7 +574,7 @@
       "known-gap",
       "citeproc-locator-words-afrikaans"
     ],
-    "known_gap": "Pandoc also reads English page labels in an Afrikaans document",
+    "known_gap": "Pandoc also reads English page labels in an Afrikaans document; adding English page aliases made suffixes parse but caused p./pp./page labels to disappear from citation output. Three hand-written variants confirmed the label-rendering difference; the change was reverted because it lost visible content",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -591,10 +591,8 @@
     "compare_as": "json",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-nested-locator-note-number"
     ],
-    "known_gap": "note number of a citation inside the locator of an author-in-text one",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -611,10 +609,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-csl-block-line-break"
     ],
-    "known_gap": "a csl-block span starts a new line",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -634,7 +630,7 @@
       "known-gap",
       "citeproc-year-with-leading-zero"
     ],
-    "known_gap": "the YAML reader keeps leading zeros of numbers",
+    "known_gap": "plain YAML 0999 is treated by Pandoc as number 999, which its citeproc date parser rejects as a year; serde_yaml classifies it as text, and changing date parsing alone cannot distinguish plain numeric from quoted text (which Pandoc formats as 999 AD), so the change was reverted rather than losing quoted-date behavior",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -696,10 +692,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/typst-writer-encoded-anchor.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-encoded-anchor"
     ],
-    "known_gap": "an encoded link target is not decoded",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -712,10 +706,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/texinfo-writer-code-with-backtick.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-code-with-backtick"
     ],
-    "known_gap": "code alone in a paragraph is an example block in Pandoc",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -728,10 +720,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-definition-raw-html.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-definition-raw-html"
     ],
-    "known_gap": "the space at the end of a term is removed",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -744,10 +734,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-wide-heading-tag.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-wide-heading-tag"
     ],
-    "known_gap": "the indentation of a contents line that is too wide is lost",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -785,10 +773,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-year-range-in-bib-file"
     ],
-    "known_gap": "a year that is not a number is read as a date range",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1031,10 +1017,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/typst-writer-data-uri-image.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-data-uri-image"
     ],
-    "known_gap": "Pandoc writes the bytes of the image",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -1047,10 +1031,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/icml-writer-data-uri-image.expected.json",
     "compare_as": "icml",
     "feature_ids": [
-      "known-gap",
       "icml-writer-data-uri-image"
     ],
-    "known_gap": "Pandoc writes the bytes of the image",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -1083,10 +1065,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-unknown-bibliography-type"
     ],
-    "known_gap": "the exit status is 1 instead of 4",
     "expected_exit": 4,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1104,10 +1084,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-literal-date-order"
     ],
-    "known_gap": "a date given as text is sorted last",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1125,10 +1103,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-literal-date-month"
     ],
-    "known_gap": "a date given as text shows where the style asks for the month only",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1149,7 +1125,7 @@
       "known-gap",
       "citeproc-added-names-same-family"
     ],
-    "known_gap": "names are added that differ only in the given name",
+    "known_gap": "disambiguate-add-names expands et-al-truncated references even when their family-name sequences are identical and only given names differ; three hand-written variants reproduced this, while a variant with different family names already distinguishes. No safe bounded fix identified",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1167,10 +1143,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-et-al-min-alone"
     ],
-    "known_gap": "et-al-min has an effect without et-al-use-first",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1188,10 +1162,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-short-form-of-substituted"
     ],
-    "known_gap": "the short form of a substituted variable is hidden",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1209,10 +1181,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-collapse-without-date"
     ],
-    "known_gap": "a delimiter stands between collapsed items without names or a date",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1230,10 +1200,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-sentence-case-after-stop"
     ],
-    "known_gap": "the last word after a full stop is capitalized",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1251,10 +1219,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-empty-brackets"
     ],
-    "known_gap": "empty brackets after an author-in-text citation stay",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1310,5 +1276,101 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "markdown",
     "writer": "json"
+  },
+  {
+    "id": "citeproc-text-dates-in-file",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-text-dates-in-file.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-text-dates-in-file.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-text-dates-in-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-text-dates.csl",
+      "--bibliography=text-dates.json"
+    ]
+  },
+  {
+    "id": "citeproc-yaml-references",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-yaml-references.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-yaml-references.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-yaml-references"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-text-dates.csl",
+      "--bibliography=references.yaml"
+    ]
+  },
+  {
+    "id": "citeproc-sentence-case-last-word",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-sentence-case-last-word.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-sentence-case-last-word.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-sentence-case-last-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-sentence-case.csl",
+      "--bibliography=sentence-case.json"
+    ]
+  },
+  {
+    "id": "citeproc-capitalize-all-abbreviation",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-capitalize-all-abbreviation.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-capitalize-all-abbreviation.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-capitalize-all-abbreviation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-capitalize-abbreviation.csl",
+      "--bibliography=sentence-case.json"
+    ],
+    "known_gap": "capitalize-all writes E.G. for e.g.; Pandoc writes E.g., as a single letter after a full stop without a space stays"
+  },
+  {
+    "id": "markdown-three-single-quotes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-three-single-quotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "three single quotes before a word: Pandoc closes, opens and closes; Folioforge closes twice and opens"
   }
 ]

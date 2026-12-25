@@ -32,6 +32,7 @@ mod text_case;
 mod word_field;
 
 pub use abbreviations::Abbreviations;
+pub(crate) use date::flatten_literals;
 pub(crate) use locator::{org_locator, page_locator};
 pub(crate) use markup::{push_inline, text_inlines};
 pub use reader::{CslJsonReader, read};

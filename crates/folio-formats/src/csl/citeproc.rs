@@ -419,9 +419,14 @@ impl Visitor for Collected<'_> {
             note: 0,
         });
         for citation in citations.iter_mut() {
+            let note = self.note;
             self.inlines(&mut citation.prefix, place);
             self.inlines(&mut citation.suffix, place);
-            citation.note_number = self.note;
+            citation.note_number = if citation.mode == CitationMode::AuthorInText {
+                note
+            } else {
+                self.note
+            };
         }
         // Citations inside others are copied with each of them.
         let affixes = |citation: &Citation| {

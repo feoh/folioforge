@@ -400,6 +400,17 @@ struct Renderer<'a> {
     error: Option<FormatError>,
 }
 
+/// Whether the blocks end in a list that closes its last line. A bullet list
+/// does so only through the list that ends it.
+fn closes_line(blocks: &[Block]) -> bool {
+    match blocks.last() {
+        Some(Block::OrderedList(..) | Block::DefinitionList(_)) => true,
+        Some(Block::BulletList(items)) => items.last().is_some_and(|item| closes_line(item)),
+        Some(Block::Div(_, children)) => closes_line(children),
+        _ => false,
+    }
+}
+
 /// Gaps that one cell may add to its width by spanning columns.
 const MAX_CELL_GAPS: usize = 10_000;
 
@@ -547,12 +558,7 @@ impl Renderer<'_> {
             }
             Block::Div(_, children) => self.blocks(children),
             Block::BulletList(items) => {
-                let ends_in_list = items.last().is_some_and(|item| {
-                    matches!(
-                        item.last(),
-                        Some(Block::OrderedList(_, _) | Block::DefinitionList(_))
-                    )
-                });
+                let ends_in_list = items.last().is_some_and(|item| closes_line(item));
                 let rendered: Vec<Doc> = items
                     .iter()
                     .map(|item| self.blocks(item).trim_blank().chomp_blank().hang(2, "• "))
