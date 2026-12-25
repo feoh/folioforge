@@ -719,13 +719,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 8: reference \" \\\\\\\\\", Folioforge \"& & n\\\\pandocfootnotemark{1} & b \\\\\\\\\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-rowspan-header",
@@ -735,12 +733,10 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"& a \\\\\\\\\", Folioforge \"& a & b \\\\\\\\\""
+    "expected_warnings": []
   }
 ]
