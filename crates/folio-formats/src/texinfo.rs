@@ -385,7 +385,9 @@ impl Renderer {
                     .iter()
                     .map(|block| {
                         let rendered = self.block(block).render(None);
-                        if self.in_note {
+                        let preserves_block_spacing = self.in_note
+                            || (blocks.len() > 1 && matches!(block, Block::CodeBlock(..)));
+                        if preserves_block_spacing {
                             rendered.trim_start_matches('\n').to_owned()
                         } else {
                             rendered.trim_start_matches('\n').replace("\n\n", "\n")

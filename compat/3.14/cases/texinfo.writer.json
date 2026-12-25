@@ -640,7 +640,6 @@
     "id": "texinfo-writer-sweep-b0512948",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-b0512948.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-b0512948.json",
-    "known_gap": "Pandoc preserves one blank line between a verbatim cell block and a following header in the multitable width sample, but trims the terminal blank line of a final verbatim block. Removing all sample newline normalization matched the first shape but regressed the terminal shape; capping newline runs also regressed terminal samples. Fix must distinguish inter-block separators from trailing layout blank lines.",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -746,7 +745,6 @@
     "id": "texinfo-writer-sweep-96e7825d",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-96e7825d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-96e7825d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
