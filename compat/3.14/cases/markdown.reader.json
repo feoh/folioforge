@@ -781,10 +781,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-year-range-in-bib-file"
     ],
-    "known_gap": "a year that is not a number is read as a date range",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
