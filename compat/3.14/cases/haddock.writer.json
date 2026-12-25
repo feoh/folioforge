@@ -243,7 +243,7 @@
     "id": "haddock-writer-sweep-7e236b2b",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "nested-list spacing depends on whether the enclosing list is loose: suppressing the item's trailing blank line fixes this case but breaks 11 of 113 variants; skip until Haddock list item and list separators can share the outer tightness rule",
     "reader": "json",
     "writer": "haddock"
   },
