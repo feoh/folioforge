@@ -822,7 +822,6 @@
     "id": "odt-writer-sweep-6238c63d",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-6238c63d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-6238c63d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],

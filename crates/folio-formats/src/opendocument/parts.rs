@@ -304,6 +304,9 @@ impl Objects for PackagedObjects<'_> {
     /// Addresses inside a package are relative to the package itself, so ones
     /// relative to its directory need to leave it first.
     fn link_target(&self, url: &str) -> String {
+        if url.starts_with(':') {
+            return url.to_owned();
+        }
         if let Some(fragment) = url.strip_prefix('#') {
             return format!("#{}", self.identifier(fragment));
         }
