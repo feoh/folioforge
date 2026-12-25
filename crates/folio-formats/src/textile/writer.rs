@@ -4,13 +4,13 @@
 //! written as HTML, inside which paragraphs need tags too.
 
 use crate::extensions::Extensions;
-use crate::layout::blocks::{Dimension, all_rows, body_rows, escape_uri, full_rows};
+use crate::layout::blocks::{Dimension, all_rows, body_rows, full_rows};
 use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, QuoteType,
-    Row, Table, Target,
+    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
+    QuoteType, Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -233,6 +233,51 @@ impl State {
     }
 
     fn table(&mut self, table: &Table) -> String {
+        if table.columns.is_empty() {
+            return self.table_without_columns(table);
+        }
+        let has_head = table
+            .head
+            .rows
+            .first()
+            .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
+        let head_rows = full_rows(table.columns.len(), table.head.rows.iter());
+        let data_rows = full_rows(
+            table.columns.len(),
+            body_rows(table).chain(&table.foot.rows),
+        );
+        let simple = table.caption.long.is_empty()
+            && table.columns.iter().all(|column| column.width.is_none());
+        if simple {
+            return self.simple_table_rows(table, &head_rows, &data_rows, has_head);
+        }
+        let mut out = String::from("<table>\n");
+        if !table.caption.long.is_empty() {
+            out.push_str(&format!(
+                "<caption>{}</caption>\n",
+                self.table_caption(&table.caption.long)
+            ));
+        }
+        if table.columns.iter().any(|column| column.width.is_some()) {
+            for column in &table.columns {
+                let percent = (100.0 * column.width.unwrap_or(0.0)).floor() as i64;
+                out.push_str(&format!("<col width=\"{percent}%\" />\n"));
+            }
+        }
+        let head_body_start = if head_rows.is_empty() { 0 } else { 1 };
+        if has_head {
+            out.push_str("<thead>\n");
+            self.html_grid_rows(table, "th", &head_rows[..1], &mut out);
+            out.push_str("</thead>\n");
+        }
+        out.push_str("<tbody>\n");
+        self.html_grid_rows(table, "td", &head_rows[head_body_start..], &mut out);
+        self.html_grid_rows(table, "td", &data_rows, &mut out);
+        out.push_str("</tbody>\n</table>\n");
+        out
+    }
+
+    fn table_without_columns(&mut self, table: &Table) -> String {
         let has_head = table
             .head
             .rows
@@ -252,12 +297,6 @@ impl State {
                 self.table_caption(&table.caption.long)
             ));
         }
-        if table.columns.iter().any(|column| column.width.is_some()) {
-            for column in &table.columns {
-                let percent = (100.0 * column.width.unwrap_or(0.0)).floor() as i64;
-                out.push_str(&format!("<col width=\"{percent}%\" />\n"));
-            }
-        }
         if has_head {
             out.push_str("<thead>\n");
             self.html_rows(table, "th", head.iter(), &mut out);
@@ -272,6 +311,62 @@ impl State {
         );
         out.push_str("</tbody>\n</table>\n");
         out
+    }
+
+    fn simple_table_rows(
+        &mut self,
+        table: &Table,
+        head_rows: &[Vec<Option<&Cell>>],
+        data_rows: &[Vec<Option<&Cell>>],
+        has_head: bool,
+    ) -> String {
+        let mut rows = Vec::new();
+        if has_head {
+            rows.push((true, &head_rows[0]));
+        }
+        let head_body_start = if head_rows.is_empty() { 0 } else { 1 };
+        rows.extend(head_rows[head_body_start..].iter().map(|row| (false, row)));
+        rows.extend(data_rows.iter().map(|row| (false, row)));
+        let mut lines = Vec::new();
+        for (heading, row) in rows {
+            let mut line = String::from("|");
+            for (cell, column) in row.iter().zip(&table.columns) {
+                let contents = cell.map_or_else(String::new, |cell| self.blocks(&cell.blocks));
+                line.push_str(match column.alignment {
+                    _ if heading => "_. ",
+                    Alignment::Left => "<. ",
+                    Alignment::Right => ">. ",
+                    Alignment::Center => "=. ",
+                    Alignment::Default => "",
+                });
+                line.push_str(contents.trim_end_matches('\n'));
+                line.push('|');
+            }
+            lines.push(line);
+        }
+        lines.join("\n") + "\n"
+    }
+
+    fn html_grid_rows(
+        &mut self,
+        table: &Table,
+        tag: &str,
+        rows: &[Vec<Option<&Cell>>],
+        out: &mut String,
+    ) {
+        for row in rows {
+            out.push_str("<tr>\n");
+            for (cell, column) in row.iter().zip(&table.columns) {
+                let side = match column.alignment {
+                    Alignment::Right => "right",
+                    Alignment::Center => "center",
+                    Alignment::Left | Alignment::Default => "left",
+                };
+                let contents = cell.map_or_else(String::new, |cell| self.blocks(&cell.blocks));
+                out.push_str(&format!("<{tag} align=\"{side}\">{contents}</{tag}>\n"));
+            }
+            out.push_str("</tr>\n");
+        }
     }
 
     fn html_rows<'a>(
@@ -390,7 +485,7 @@ impl State {
 
     fn link(&mut self, attr: &Attr, inner: &[Inline], target: &Target) -> String {
         if let [Inline::Str(label)] = inner
-            && (*label == target.url || escape_uri(label) == target.url)
+            && *label == target.url
         {
             let classes = if attr.classes == ["uri"] {
                 String::new()

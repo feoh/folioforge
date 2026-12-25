@@ -389,7 +389,6 @@
     "id": "commonmark-x-reader-sweep-49efee6a",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-49efee6a.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-49efee6a.expected.json",
-    "known_gap": "Two attempts reproduced a YAML CSL reference author `given: T.`; Pandoc emits an empty given-name in the MetaMap, while Folioforge preserves `T.`. The author-name initial normalization for YAML citation metadata is not implemented.",
     "reader": "commonmark_x",
     "writer": "json"
   },
@@ -405,7 +404,6 @@
     "id": "commonmark-x-reader-sweep-2e2b3b99",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-2e2b3b99.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-2e2b3b99.expected.json",
-    "known_gap": "Two attempts reproduced CSL given-name normalization: Pandoc drops given `J.` for author lists in references while Folioforge preserves it; given `Bo` remains in the related author case. The context-dependent initial-name rule is not implemented.",
     "reader": "commonmark_x",
     "writer": "json"
   },
@@ -421,7 +419,6 @@
     "id": "commonmark-x-reader-sweep-dacf37f3",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-dacf37f3.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-dacf37f3.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "commonmark_x",
     "writer": "json"
   }

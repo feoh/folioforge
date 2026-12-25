@@ -6,16 +6,16 @@
 
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    all_rows, begins_with_ordered_marker, escape_uri, is_punctuation, is_uri, soft_break,
-    stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
+    begins_with_ordered_marker, body_rows, escape_uri, full_rows, is_punctuation, is_uri,
+    soft_break, stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
-    QuoteType, Row, Table, Target,
+    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
+    MathType, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -432,20 +432,20 @@ impl State<'_> {
         let fence = format!("{bar}===");
         whole.push(fence.as_str());
         whole.push(cr());
-        let skipped = if has_head(table) {
-            0
-        } else {
-            table.head.rows.len()
-        };
+        let columns = table.columns.len();
+        let head_rows = one_line_row_group(&table.head.rows, columns);
+        let foot_rows = one_line_row_group(&table.foot.rows, columns);
+        let skipped = if has_head(table) { 0 } else { head_rows.len() };
         let feet = if has_contents(&table.foot.rows) {
-            table.foot.rows.len()
+            foot_rows.len()
         } else {
             0
         };
-        let count = all_rows(table).count() - table.foot.rows.len() + feet;
-        let mut rows: Vec<Doc> = all_rows(table)
-            .take(count)
+        let mut rows: Vec<Doc> = head_rows
+            .iter()
             .skip(skipped)
+            .chain(body_rows(table))
+            .chain(&foot_rows[..feet])
             .map(|row| self.row(row, bar))
             .collect();
         for row in &mut rows {
@@ -462,7 +462,7 @@ impl State<'_> {
         }
         let limit = wrap_columns(self.options).unwrap_or(100_000);
         let wide = rows.iter().any(|row| row.offset() > limit);
-        let head = table.head.rows.len() - skipped;
+        let head = head_rows.len() - skipped;
         let foot = rows.len() - feet;
         for (index, row) in rows.into_iter().enumerate() {
             if index > head && index < foot && wide {
@@ -833,6 +833,56 @@ fn alignment_mark(alignment: Alignment) -> &'static str {
 
 fn has_head(table: &Table) -> bool {
     has_contents(&table.head.rows)
+}
+
+/// The AsciiDoc header and footer are one line: a span of the first row of
+/// either into the next one goes on there as a blank cell, and a row that has
+/// no cells of its own goes away under it.
+fn one_line_row_group(rows: &[Row], columns: usize) -> Vec<Row> {
+    let mut rows = rows.to_vec();
+    if rows.len() < 2 || rows[0].cells.iter().all(|cell| cell.row_span <= 1) {
+        return rows;
+    }
+    let grid = full_rows(columns, &rows[..2]);
+    let column_of = |line: usize, cell: &Cell| {
+        grid[line]
+            .iter()
+            .position(|slot| slot.is_some_and(|slot| std::ptr::eq(slot, cell)))
+            .unwrap_or(columns)
+    };
+    let mut second: Vec<(usize, Cell)> = rows[1]
+        .cells
+        .iter()
+        .map(|cell| (column_of(1, cell), cell.clone()))
+        .collect();
+    let blanks: Vec<(usize, Cell)> = rows[0]
+        .cells
+        .iter()
+        .filter(|cell| cell.row_span > 1)
+        .map(|cell| {
+            let blank = Cell {
+                attr: Attr::empty(),
+                alignment: Alignment::Default,
+                row_span: cell.row_span - 1,
+                column_span: cell.column_span,
+                blocks: Vec::new(),
+            };
+            (column_of(0, cell), blank)
+        })
+        .collect();
+    for cell in &mut rows[0].cells {
+        cell.row_span = 1;
+    }
+    if second.is_empty() {
+        rows.remove(1);
+    } else {
+        for (column, blank) in blanks {
+            let at = second.iter().position(|(next, _)| *next > column);
+            second.insert(at.unwrap_or(second.len()), (column, blank));
+        }
+        rows[1].cells = second.into_iter().map(|(_, cell)| cell).collect();
+    }
+    rows
 }
 
 fn has_contents(rows: &[Row]) -> bool {

@@ -4,7 +4,7 @@ use crate::html::{HtmlWriter, page::date_of};
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, BufferedOutput, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
-use crate::xml_doc::{section_parts, sections};
+use crate::xml_doc::{section_parts, sections, shallowest_heading};
 use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 
@@ -26,6 +26,7 @@ impl Writer for OpmlWriter {
         };
         let mut outlines = Outlines {
             output: String::new(),
+            heading_shift: 1_i64.saturating_sub(shallowest_heading(document)),
             options: &inner,
             context,
         };
@@ -56,11 +57,12 @@ fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("opml", message)
 }
 
-fn shift_div_headings(blocks: &mut [Block]) {
+/// Move the headings of sections and divisions, but not those in other blocks.
+fn shift_div_headings(blocks: &mut [Block], shift: i64) {
     for block in blocks {
         match block {
-            Block::Header(level, _, _) => *level = level.saturating_add(1),
-            Block::Div(_, nested) => shift_div_headings(nested),
+            Block::Header(level, _, _) => *level = level.saturating_add(shift),
+            Block::Div(_, nested) => shift_div_headings(nested, shift),
             _ => {}
         }
     }
@@ -69,6 +71,8 @@ fn shift_div_headings(blocks: &mut [Block]) {
 struct Outlines<'a> {
     output: String,
     options: &'a FormatOptions,
+    /// Makes the shallowest heading of the document a first-level one.
+    heading_shift: i64,
     context: &'a mut ConversionContext,
 }
 
@@ -89,15 +93,9 @@ impl Outlines<'_> {
         self.render_markdown(blocks)
     }
 
-    fn note_markdown(
-        &mut self,
-        blocks: &[Block],
-        shift_headings: bool,
-    ) -> Result<String, FormatError> {
+    fn note_markdown(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
         let mut blocks = blocks.to_vec();
-        if shift_headings {
-            shift_div_headings(&mut blocks);
-        }
+        shift_div_headings(&mut blocks, self.heading_shift);
         self.render_markdown(&blocks)
     }
 
@@ -108,7 +106,7 @@ impl Outlines<'_> {
     /// One outline item. Its note holds the blocks before its first
     /// subsection; blocks that belong to no section are left out.
     fn section(&mut self, block: &Block, depth: usize) -> Result<(), FormatError> {
-        let Some((_, level, _, title, content)) = section_parts(block) else {
+        let Some((_, _, _, title, content)) = section_parts(block) else {
             return Ok(());
         };
         let end = content
@@ -127,8 +125,7 @@ impl Outlines<'_> {
                 Some((Block::Div(attr, _), before)) if attr.identifier == "refs" => before,
                 _ => text,
             };
-            // A zero-level outline title shifts headings in its note by one Markdown level.
-            let note = self.note_markdown(text, level == 0)?;
+            let note = self.note_markdown(text)?;
             attribute(note.trim_end(), &mut self.output);
         }
         self.output.push_str("\">\n");

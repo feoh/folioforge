@@ -140,9 +140,16 @@ impl Writer for MarkdownWriter {
         } else {
             0
         };
+        let variables_absent = variables.is_none();
         let mut output = template::finish_text(self.format, options, variables, &body, ending)?;
+        // Such a table writes nothing after the blank line that stays before it.
+        let ends_in_empty_table = variables_absent
+            && body.ends_with("\n\n")
+            && matches!(blocks.last(), Some(Block::Table(table)) if table.columns.is_empty());
         if trailing_raw_newlines > 1 {
             output.push_str(&"\n".repeat(trailing_raw_newlines - 1));
+        } else if ends_in_empty_table {
+            output.push('\n');
         }
         sink.write_main(output.as_bytes())
             .map_err(|failure| error(format!("failed writing output: {failure}")))
@@ -235,6 +242,9 @@ struct Renderer<'a> {
     escape_spaces: bool,
     in_inline_math: bool,
     in_delimited: bool,
+    /// The depth of a paragraph's own inlines, whose lines after a break need the
+    /// same escapes as its first.
+    lead_depth: Option<usize>,
 }
 
 impl<'a> Renderer<'a> {
@@ -267,6 +277,7 @@ impl<'a> Renderer<'a> {
             escape_spaces: false,
             in_inline_math: false,
             in_delimited: false,
+            lead_depth: None,
         }
     }
 
@@ -291,18 +302,7 @@ impl<'a> Renderer<'a> {
             .chomp()
             .trim_start_blanks()
             .render(crate::layout::blocks::wrap_columns(self.options));
-        // Indented code that opens the document keeps its first empty lines.
-        let empty_lines = match blocks.first() {
-            Some(Block::CodeBlock(attr, code))
-                if self.variant != Variant::Plain
-                    && self.indents_code(attr)
-                    && !code.trim_matches('\n').is_empty() =>
-            {
-                code.len() - code.trim_start_matches('\n').len()
-            }
-            _ => 0,
-        };
-        Ok("\n".repeat(empty_lines) + &body)
+        Ok(body)
     }
 
     fn blocks_and_notes(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {

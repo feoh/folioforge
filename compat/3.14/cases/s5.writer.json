@@ -246,5 +246,37 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/s5-writer-sweep-cc44b5a4.json",
     "reader": "json",
     "writer": "s5"
+  },
+  {
+    "id": "s5-writer-table-rows",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "s5-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /21/1: reference \"tbody\", Folioforge \"thead\""
+  },
+  {
+    "id": "s5-writer-table-cells",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "s5-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /36/1: reference \"tbody\", Folioforge \"thead\""
   }
 ]

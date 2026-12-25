@@ -2,7 +2,8 @@
 
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    Dimension, all_rows, breaks_lines, escape_uri, list_markers, one_line, soft_break, trim_inlines,
+    Dimension, all_rows, breaks_lines, escape_uri, full_rows, list_markers, one_line, row_sections,
+    soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
@@ -175,6 +176,17 @@ impl State<'_> {
         contents
     }
 
+    /// The contents of a table cell, which keep the space that text ends with.
+    fn cell(&mut self, blocks: &[Block]) -> Doc {
+        let mut contents = self.list_blocks(blocks);
+        if let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.last()
+            && matches!(inlines.last(), Some(Inline::Space | Inline::SoftBreak))
+        {
+            contents.push(" ");
+        }
+        contents
+    }
+
     /// Inlines that must stay on one line.
     fn line(&mut self, inlines: &[Inline]) -> Doc {
         let outer = std::mem::replace(&mut self.one_line, true);
@@ -318,50 +330,28 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        if table.columns.is_empty() && !table.head.rows.is_empty() {
-            return cat!["|  |", blankline()];
+        if table.columns.is_empty() {
+            return vcat(all_rows(table).map(|_| text("|  |")));
         }
         let simple = table.columns.len() > 1
             && table.columns.iter().all(|column| column.width.is_none())
-            && all_rows(table).flat_map(|row| &row.cells).all(|cell| {
-                match cell.blocks.as_slice() {
-                    [] => true,
-                    [Block::Plain(inlines) | Block::Para(inlines)] => !breaks_lines(inlines),
-                    _ => false,
-                }
+            // A cell that the spans leave no column for is not printed.
+            && row_sections(table).into_iter().all(|rows| {
+                full_rows(table.columns.len(), rows)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .all(|cell| match cell.blocks.as_slice() {
+                        [] => true,
+                        [Block::Plain(inlines) | Block::Para(inlines)] => !breaks_lines(inlines),
+                        _ => false,
+                    })
             });
         let caption = if simple {
             self.table_caption(&table.caption.long)
         } else {
             Doc::default()
         };
-        // Pandoc lays simple cells out once to measure them and once to
-        // print them, which numbers their notes twice.
-        if simple && (self.outside_lists || self.written_notes > 0) {
-            let mut occupied = vec![0; table.columns.len()];
-            for (index, row) in all_rows(table).enumerate() {
-                let mut column = 0;
-                let mut source = row.cells.iter();
-                while column < occupied.len() {
-                    if occupied[column] > 0 {
-                        occupied[column] -= 1;
-                        column += 1;
-                        continue;
-                    }
-                    let Some(cell) = source.next() else { break };
-                    if index >= table.head.rows.len() {
-                        self.blocks(&cell.blocks);
-                    }
-                    let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
-                    let row_span = usize::try_from(cell.row_span).unwrap_or(1).max(1);
-                    let end = column.saturating_add(span).min(occupied.len());
-                    if row_span > 1 {
-                        occupied[column..end].fill(row_span - 1);
-                    }
-                    column = end;
-                }
-            }
-        }
         let contents = if simple {
             self.simple_table(table)
         } else {
@@ -370,7 +360,7 @@ impl State<'_> {
                 unwrapped: self.options.wrap == WrapMode::None,
                 alignment_marks: true,
             };
-            grid_table_ruled_above(table, &options, &mut |blocks| self.list_blocks(blocks))
+            grid_table_ruled_above(table, &options, &mut |blocks| self.cell(blocks))
         };
         let caption = if caption.is_empty() {
             caption
@@ -412,21 +402,22 @@ impl State<'_> {
             .iter()
             .flat_map(|row| &row.cells)
             .any(|cell| !cell.blocks.is_empty());
-        let skipped = if has_head { 0 } else { table.head.rows.len() };
-        let source_rows: Vec<&Row> = all_rows(table).skip(skipped).collect();
-        let mut occupied = vec![0; table.columns.len()];
-        let rows: Vec<Vec<String>> = source_rows
-            .iter()
-            .map(|row| self.simple_row(row, &mut occupied))
-            .collect();
+        let sections = row_sections(table);
+        let (head, body) = sections.split_at(1);
+        let columns = table.columns.len();
+        let mut rows = if has_head {
+            self.simple_rows(head, columns)
+        } else {
+            Vec::new()
+        };
+        // Pandoc lays the body out once to measure it and once to print it,
+        // which numbers its notes twice.
+        self.simple_rows(body, columns);
+        rows.extend(self.simple_rows(body, columns));
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 rows.iter()
-                    .zip(&source_rows)
-                    .map(|(row, source)| {
-                        width(&row[column])
-                            + usize::from(source.cells.get(column).is_some_and(space_cell))
-                    })
+                    .map(|row| width(&row[column]))
                     .max()
                     .unwrap_or(0)
             })
@@ -443,14 +434,29 @@ impl State<'_> {
                 if column > 0 {
                     line.push_str(separator);
                 }
-                line.push_str(cell);
                 if column + 1 < row.len() {
+                    line.push_str(cell);
                     line.push_str(&" ".repeat(size - width(cell)));
+                } else {
+                    line.push_str(cell.trim_end());
                 }
             }
             lines.push(text(&line));
         }
         vcat(lines)
+    }
+
+    fn simple_rows(&mut self, sections: &[&[Row]], columns: usize) -> Vec<Vec<String>> {
+        let mut rows = Vec::new();
+        for section in sections {
+            let mut occupied = vec![0; columns];
+            rows.extend(
+                section
+                    .iter()
+                    .map(|row| self.simple_row(row, &mut occupied)),
+            );
+        }
+        rows
     }
 
     fn simple_row(&mut self, row: &Row, occupied: &mut [usize]) -> Vec<String> {
@@ -465,7 +471,7 @@ impl State<'_> {
                 continue;
             }
             let Some(cell) = source.next() else { break };
-            cells[column] = self.list_blocks(&cell.blocks).render(None);
+            cells[column] = self.cell(&cell.blocks).render(None);
             let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
             let row_span = usize::try_from(cell.row_span).unwrap_or(1).max(1);
             let end = column.saturating_add(span).min(occupied.len());
@@ -769,12 +775,6 @@ fn prepare_math_inline(inline: Inline, out: &mut Vec<Inline>) {
         }
         out.push(Inline::Str(source[split..].to_owned()));
     }
-}
-
-fn space_cell(cell: &folio_core::model::Cell) -> bool {
-    matches!(cell.blocks.as_slice(), [Block::Plain(inlines) | Block::Para(inlines)]
-        if inlines.contains(&Inline::Space)
-            && inlines.iter().all(|inline| matches!(inline, Inline::Space | Inline::SoftBreak)))
 }
 
 fn ordered_lists_differ(previous: &Block, block: &Block) -> bool {

@@ -214,6 +214,7 @@ const SCHEMES: &[&str] = &[
     "fish",
     "ftp",
     "geo",
+    "gemini",
     "gg",
     "git",
     "gizmoproject",

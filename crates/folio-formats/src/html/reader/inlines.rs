@@ -45,6 +45,11 @@ impl<'a> Parser<'a> {
                 self.raw_tag(tag, out);
                 true
             }
+            Some(Tag::Declaration(_)) if self.position.loose => false,
+            Some(Tag::Declaration(_)) => {
+                self.index += 1;
+                true
+            }
             Some(tag @ Tag::Close(name)) => {
                 if self.interrupts(name) {
                     return false;
@@ -646,7 +651,7 @@ fn mathml_tree(tags: &[Tag]) -> Option<MathmlNode> {
                 open.last_mut()?.children.push(node);
             }
             Tag::Text(text) => open.last_mut()?.text.push_str(text),
-            Tag::Comment(_) => {}
+            Tag::Comment(_) | Tag::Declaration(_) => {}
         }
     }
     let mut root = open.pop().filter(|_| open.is_empty())?;

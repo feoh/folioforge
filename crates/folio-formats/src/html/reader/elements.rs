@@ -78,7 +78,9 @@ const EMBEDDED: &[&str] = &[
 ];
 
 pub(super) fn is_block_element(name: &str) -> bool {
-    PARAGRAPH_ENDING.contains(&name) || OTHER_BLOCKS.contains(&name)
+    PARAGRAPH_ENDING.contains(&name)
+        || OTHER_BLOCKS.contains(&name)
+        || super::super::tags::is_docbook_block_element(name)
 }
 
 pub(super) fn is_embedded_element(name: &str) -> bool {
@@ -90,7 +92,7 @@ pub(super) fn ends_element(tag: &Tag, element: &str) -> bool {
     match tag {
         Tag::Open(open) => start_tag_ends(&open.name, element),
         Tag::Close(name) => end_tag_ends(name, element),
-        Tag::Text(_) | Tag::Comment(_) => false,
+        Tag::Text(_) | Tag::Comment(_) | Tag::Declaration(_) => false,
     }
 }
 

@@ -152,7 +152,7 @@ fn element_ends(tags: &[Tag]) -> Vec<usize> {
                     ends[start] = index;
                 }
             }
-            Tag::Text(_) | Tag::Comment(_) => {}
+            Tag::Text(_) | Tag::Comment(_) | Tag::Declaration(_) => {}
         }
     }
     ends
@@ -790,6 +790,7 @@ fn is_document_tag(tag: &Tag) -> bool {
             matches!(name.as_str(), "html" | "head" | "body")
         }
         Tag::Text(_) | Tag::Comment(_) => false,
+        Tag::Declaration(_) => true,
     }
 }
 

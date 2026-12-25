@@ -270,5 +270,52 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-bbe12a6b.json",
     "reader": "json",
     "writer": "rtf"
+  },
+  {
+    "id": "rtf-writer-table-rows",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 46: reference \"{\\\\pard \\\\ql \\\\f0 \\\\fs24 \\\\sa180 \\\\li0 \\\\fi0 \\\\par}\", Folioforge \"{\""
+  },
+  {
+    "id": "rtf-writer-table-cells",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 42: reference \"{\\\\pard \\\\ql \\\\f0 \\\\fs24 \\\\sa180 \\\\li0 \\\\fi0 C\\\\par}\", Folioforge \"{\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rtf-writer-jpeg-two-densities"
+    ],
+    "id": "rtf-writer-jpeg-two-densities",
+    "input": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
+    "known_gap": "With one given dimension Pandoc takes the aspect ratio from the pixels; the RTF writer takes it from the two densities (see pixel_aspect_ratio in docx/writer/pictures.rs).",
+    "reader": "json",
+    "writer": "rtf"
   }
 ]

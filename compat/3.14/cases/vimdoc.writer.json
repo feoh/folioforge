@@ -1507,5 +1507,53 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-autolink-classes",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/djot/writer/autolink-classes.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/autolink-classes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-autolink-classes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"http://x a@b.c t http://x a@b http://x a@b.c t http://x a@b\", Folioforge \"http://x a@b.c t http://x mailto:a@b a@b http://x a@b.c t http://x\""
+  },
+  {
+    "id": "vimdoc-writer-trailing-spaces",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-trailing-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 37: reference \"a                                                                         \", Folioforge \" a                                                                        \""
+  },
+  {
+    "id": "vimdoc-writer-plain-writer-final-table-without-columns",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/plain-writer-final-table-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-final-table-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-plain-writer-final-table-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"\", Folioforge end of output"
   }
 ]
