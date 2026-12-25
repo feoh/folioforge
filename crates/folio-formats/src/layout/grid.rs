@@ -1,6 +1,6 @@
 //! Bordered text tables with column and row spans.
 
-use crate::layout::{Doc, Justify, cat, cr, fill, rect, text};
+use crate::layout::{Doc, Justify, Node, cat, cr, fill, rect, text};
 use folio_core::model::{Alignment, Block, Row, Table};
 
 /// Limit on the width a document can give a column, in lines.
@@ -189,10 +189,18 @@ impl Lattice {
         let mut full = vec![1; count];
         for cell in &self.cells {
             let mut widest = cell.contents.offset();
+            let mut least_doc = cell.contents.clone().chomp_breaks();
+            for node in least_doc.nodes_mut().iter_mut().rev() {
+                if *node == Node::Space {
+                    *node = Node::Text(" ".into());
+                } else {
+                    break;
+                }
+            }
             let mut least = if options.unwrapped {
                 widest
             } else {
-                cell.contents.min_offset()
+                least_doc.min_offset()
             };
             let columns = cell.column..cell.column + cell.span;
             if cell.span > 1 {

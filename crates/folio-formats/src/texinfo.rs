@@ -88,6 +88,8 @@ struct Renderer {
     /// Commas separate the arguments of links and images.
     in_argument: bool,
     in_node_name: bool,
+    in_note: bool,
+    in_table_cell: bool,
     /// Whether the macro for deleted text is used.
     strikes_out: bool,
 }
@@ -104,6 +106,8 @@ impl Renderer {
             by_identifier: BTreeMap::new(),
             in_argument: false,
             in_node_name: false,
+            in_note: false,
+            in_table_cell: false,
             strikes_out: false,
         };
         let mut headings = Vec::new();
@@ -201,7 +205,12 @@ impl Renderer {
         match block {
             Block::Para(inlines) if inlines.is_empty() => empty_example(),
             Block::Para(inlines) if let [Inline::Code(_, code)] = inlines.as_slice() => {
-                Doc::blank()
+                let spacing = if self.in_note || self.in_table_cell {
+                    Doc::empty()
+                } else {
+                    Doc::blank()
+                };
+                spacing
                     .then("@example")
                     .then(Doc::cr())
                     .then(Doc::text(&self.text(code)))
@@ -210,12 +219,29 @@ impl Renderer {
             }
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
             Block::LineBlock(lines) if lines.is_empty() => empty_example(),
+            Block::LineBlock(lines)
+                if lines
+                    .iter()
+                    .all(|line| line.iter().all(|inline| matches!(inline, Inline::Code(..)))) =>
+            {
+                let content = lines
+                    .iter()
+                    .map(|line| crate::layout::blocks::stringify(line))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                Doc::blank()
+                    .then("@example")
+                    .then(Doc::cr())
+                    .then(Doc::text(&escape(&content)))
+                    .then(Doc::cr())
+                    .then("@end example")
+            }
             Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak)),
             Block::Header(level, _, title) => self.heading(*level, title),
             Block::CodeBlock(_, text) => Doc::blank()
                 .then("@verbatim")
                 .then(Doc::cr())
-                .then(Doc::text(text))
+                .then(Doc::text(text.strip_suffix('\n').unwrap_or(text)))
                 .then(Doc::cr())
                 .then("@end verbatim")
                 .then(Doc::blank()),
@@ -260,6 +286,19 @@ impl Renderer {
     }
 
     fn heading(&mut self, level: i64, title: &[Inline]) -> Doc {
+        if level == 0 {
+            let has_title = !title.is_empty();
+            let title = self.inlines(title);
+            let node = Doc::from("@node Top");
+            return if !has_title {
+                node.above("@top Top")
+            } else {
+                node.above(Doc::from("@top ").then(title))
+            };
+        }
+        if level > DEEPEST_NODE && title.is_empty() {
+            return empty_example();
+        }
         if !(1..=DEEPEST_NODE).contains(&level) {
             return self.inlines(title);
         }
@@ -310,30 +349,22 @@ impl Renderer {
     }
 
     fn caption(&mut self, caption: &Caption) -> Doc {
-        let mut joined = Vec::new();
-        for block in &caption.long {
-            let mut inlines = match block {
-                Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-                _ => continue,
-            };
-            if !joined.is_empty() {
-                joined.push(Inline::LineBreak);
-            }
-            joined.append(&mut inlines);
-        }
-        if joined.is_empty() {
+        let inlines = crate::wiki::blocks_to_inlines(&caption.long);
+        if inlines.is_empty() {
             Doc::empty()
         } else {
-            self.inlines(&joined).inside("@caption{", "}")
+            self.inlines(&inlines).inside("@caption{", "}")
         }
     }
 
     fn table(&mut self, table: &Table, caption: &Caption) -> Doc {
-        let has_head = !table.head.rows.is_empty();
-        let rows: Vec<Row> = table
+        let has_head = table
             .head
             .rows
+            .iter()
+            .any(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
+        let head_rows: &[Row] = if has_head { &table.head.rows } else { &[] };
+        let rows: Vec<Row> = head_rows
             .iter()
             .chain(
                 table
@@ -351,18 +382,24 @@ impl Renderer {
             body = body.above(if is_head { "@headitem " } else { "@item " });
             let mut row = Doc::empty();
             for (column, blocks) in cells.iter().enumerate() {
+                let outer_cell = std::mem::replace(&mut self.in_table_cell, true);
                 let first_node = self.next_node;
-                let sample: String = blocks
-                    .iter()
-                    .map(|block| {
-                        let rendered = self.block(block).render(None);
-                        rendered.trim_start_matches('\n').replace("\n\n", "\n")
-                    })
-                    .collect();
+                // Pandoc concatenates the blocks' layouts, without the
+                // separators that `blocks` adds in a cell body.
+                let mut sample = Doc::empty();
+                for block in blocks.iter() {
+                    sample.push(self.block(block));
+                }
+                let mut sample = sample.render(None);
+                // Pandoc's layout ends a document with one newline at most.
+                while sample.ends_with("\n\n") {
+                    sample.pop();
+                }
                 self.next_node = first_node;
                 let content = self.blocks(blocks);
+                self.in_table_cell = outer_cell;
                 if let Some(widest) = widest.get_mut(column)
-                    && crate::layout::width(&sample) >= crate::layout::width(widest)
+                    && sample.chars().count() >= widest.chars().count()
                 {
                     *widest = sample;
                 }
@@ -380,11 +417,19 @@ impl Renderer {
             let fractions: String = table
                 .columns
                 .iter()
-                .map(|column| format!("{:.2} ", column.width.unwrap_or(0.0)))
+                .map(|column| {
+                    let fraction = column.width.unwrap_or(0.0);
+                    let rounded = (fraction * 100.0).round_ties_even() / 100.0;
+                    format!("{rounded:.2} ")
+                })
                 .collect();
             format!("@multitable @columnfractions {fractions}")
         } else {
-            let samples: String = widest.iter().map(|text| format!("{{{text}}} ")).collect();
+            let samples: String = if widest.iter().all(String::is_empty) && rows.is_empty() {
+                String::new()
+            } else {
+                widest.iter().map(|text| format!("{{{text}}} ")).collect()
+            };
             format!("@multitable {samples}")
         };
         let content = Doc::text(&spec).above(body).above("@end multitable");
@@ -412,10 +457,10 @@ impl Renderer {
 
     fn text(&self, text: &str) -> String {
         let mut escaped = escape(text);
-        if self.in_node_name {
-            escaped.retain(|ch| !",:.()".contains(ch));
-        } else if self.in_argument {
+        if self.in_argument {
             escaped = escaped.replace(',', "@comma{}");
+        } else if self.in_node_name {
+            escaped.retain(|ch| !",:.()".contains(ch));
         }
         escaped
     }
@@ -429,7 +474,7 @@ impl Renderer {
 
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
-            Inline::Str(text) => Doc::text(&self.text(text)),
+            Inline::Str(text) => Doc::text_with_noncharacters_zero_width(&self.text(text)),
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.wrap {
                 WrapMode::Preserve => Doc::cr(),
@@ -464,9 +509,11 @@ impl Renderer {
             Inline::Math(_, source) => Doc::text(&format!("@math{{{source}}}")),
             Inline::RawInline(format, text) => raw(format, text),
             Inline::Note(content) => {
-                let outer = std::mem::replace(&mut self.in_argument, false);
+                let outer_argument = std::mem::replace(&mut self.in_argument, false);
+                let outer_note = std::mem::replace(&mut self.in_note, true);
                 let content = self.blocks(content);
-                self.in_argument = outer;
+                self.in_argument = outer_argument;
+                self.in_note = outer_note;
                 content.inside("@footnote{", "}")
             }
             Inline::Link(_, children, target) => self.link(children, &target.url),
@@ -501,9 +548,9 @@ impl Renderer {
         };
         if let [Inline::Str(text)] = children
             && text == target
-            && !text.contains(char::is_whitespace)
+            && !text.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`".contains(ch))
         {
-            return format!("@url{{{address}}}").into();
+            return format!("@url{{{}}}", escape_uri_target(target)).into();
         }
         self.argument(children)
             .inside(format!("@uref{{{address},"), "}")
@@ -536,7 +583,7 @@ impl Renderer {
 }
 
 fn empty_example() -> Doc {
-    Doc::from("@example\n@end example").then(Doc::cr())
+    Doc::from("@example\n@end example")
 }
 
 fn raw(format: &str, text: &str) -> Doc {
@@ -550,12 +597,103 @@ fn raw(format: &str, text: &str) -> Doc {
     }
 }
 
+fn block_inlines(block: &Block) -> Vec<&[Inline]> {
+    match block {
+        Block::Plain(content) | Block::Para(content) | Block::Header(_, _, content) => {
+            vec![content]
+        }
+        Block::LineBlock(lines) => lines.iter().map(Vec::as_slice).collect(),
+        Block::DefinitionList(items) => items.iter().map(|(term, _)| term.as_slice()).collect(),
+        Block::Table(table) => table.caption.short.iter().map(Vec::as_slice).collect(),
+        Block::Figure(_, caption, _) => caption.short.iter().map(Vec::as_slice).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn collect_inline_headings<'a>(inlines: &'a [Inline], out: &mut Vec<(&'a Attr, &'a [Inline])>) {
+    for inline in inlines {
+        match inline {
+            Inline::Emph(content)
+            | Inline::Underline(content)
+            | Inline::Strong(content)
+            | Inline::Strikeout(content)
+            | Inline::Superscript(content)
+            | Inline::Subscript(content)
+            | Inline::SmallCaps(content)
+            | Inline::Quoted(_, content)
+            | Inline::Link(_, content, _)
+            | Inline::Image(_, content, _)
+            | Inline::Span(_, content) => collect_inline_headings(content, out),
+            Inline::Cite(citations, content) => {
+                for citation in citations {
+                    collect_inline_headings(&citation.prefix, out);
+                    collect_inline_headings(&citation.suffix, out);
+                }
+                collect_inline_headings(content, out);
+            }
+            Inline::Note(blocks) => collect_headings(blocks, out),
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
+}
+
+fn inline_heading_count(inlines: &[Inline]) -> usize {
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Emph(content)
+            | Inline::Underline(content)
+            | Inline::Strong(content)
+            | Inline::Strikeout(content)
+            | Inline::Superscript(content)
+            | Inline::Subscript(content)
+            | Inline::SmallCaps(content)
+            | Inline::Quoted(_, content)
+            | Inline::Link(_, content, _)
+            | Inline::Image(_, content, _)
+            | Inline::Span(_, content) => inline_heading_count(content),
+            Inline::Cite(citations, content) => {
+                citations
+                    .iter()
+                    .map(|citation| {
+                        inline_heading_count(&citation.prefix)
+                            + inline_heading_count(&citation.suffix)
+                    })
+                    .sum::<usize>()
+                    + inline_heading_count(content)
+            }
+            Inline::Note(blocks) => blocks.iter().map(count_nodes).sum(),
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => 0,
+        })
+        .sum()
+}
+
 fn collect_headings<'a>(blocks: &'a [Block], out: &mut Vec<(&'a Attr, &'a [Inline])>) {
     for block in blocks {
         if let Block::Header(level, attr, title) = block
             && (1..=DEEPEST_NODE).contains(level)
         {
             out.push((attr, title));
+        }
+        for inlines in block_inlines(block) {
+            collect_inline_headings(inlines, out);
+        }
+        match block {
+            Block::Table(table) => collect_headings(&table.caption.long, out),
+            Block::Figure(_, caption, _) => collect_headings(&caption.long, out),
+            _ => {}
         }
         for children in child_blocks(block) {
             collect_headings(children, out);
@@ -565,7 +703,18 @@ fn collect_headings<'a>(blocks: &'a [Block], out: &mut Vec<(&'a Attr, &'a [Inlin
 
 fn count_nodes(block: &Block) -> usize {
     let own = matches!(block, Block::Header(level, _, _) if (1..=DEEPEST_NODE).contains(level));
+    let inline_nodes = block_inlines(block)
+        .into_iter()
+        .map(inline_heading_count)
+        .sum::<usize>();
+    let caption_nodes = match block {
+        Block::Table(table) => table.caption.long.iter().map(count_nodes).sum(),
+        Block::Figure(_, caption, _) => caption.long.iter().map(count_nodes).sum(),
+        _ => 0,
+    };
     usize::from(own)
+        + inline_nodes
+        + caption_nodes
         + child_blocks(block)
             .into_iter()
             .flatten()
@@ -629,13 +778,17 @@ fn length(value: &str) -> Option<String> {
     let (number, unit) = value.split_at(split);
     let number: f64 = number.parse().ok().filter(|number: &f64| *number < 1e6)?;
     match unit.trim() {
-        "" | "px" => Some(format!("{}in", short_decimal(number / 96.0, 5))),
+        "" | "px" => Some(format!("{}in", short_decimal(number.trunc() / 96.0, 5))),
         "inch" => Some(format!("{}in", short_decimal(number, 5))),
         unit @ ("in" | "cm" | "mm" | "pt" | "pc" | "em") => {
             Some(format!("{}{unit}", short_decimal(number, 5)))
         }
         _ => None,
     }
+}
+
+fn escape_uri_target(text: &str) -> String {
+    text.split('@').map(escape).collect::<Vec<_>>().join("@")
 }
 
 fn escape(text: &str) -> String {
