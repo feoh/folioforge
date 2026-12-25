@@ -1079,7 +1079,6 @@
     "id": "html-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 7 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "html"
   },
@@ -1195,5 +1194,20 @@
     "writer_options": [
       "--mathml"
     ]
+  },
+  {
+    "id": "html-writer-role-heading-section",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/role-heading-section.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/role-heading-section.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "heading-role-section"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

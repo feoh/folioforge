@@ -494,7 +494,7 @@ impl<'a> Renderer<'a> {
             .iter()
             .any(|(name, _)| name == "role");
         let kinds: &[&str] =
-            if self.slides.is_some() && section.heading.level > self.slide_level && has_role {
+            if has_role && (self.slides.is_some() || matches!(self.format, "html" | "html4")) {
                 &[]
             } else {
                 match (section.flat, self.html5) {

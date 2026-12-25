@@ -277,5 +277,20 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/html4-writer-sweep-6238c63d.json",
     "reader": "json",
     "writer": "html4"
+  },
+  {
+    "id": "html4-writer-role-heading-section",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/role-heading-section.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/role-heading-section.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer",
+      "heading-role-section"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
