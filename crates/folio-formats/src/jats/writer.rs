@@ -769,8 +769,19 @@ impl Jats<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) {
+        let mut has_linebreak = false;
         for inline in inlines {
-            self.inline(inline);
+            if *inline == Inline::LineBreak {
+                if !has_linebreak {
+                    self.inline(inline);
+                    has_linebreak = true;
+                }
+            } else {
+                self.inline(inline);
+                if *inline != Inline::Space {
+                    has_linebreak = false;
+                }
+            }
         }
     }
 
