@@ -232,7 +232,6 @@
     "id": "fb2-writer-sweep-97ef73ae",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-97ef73ae.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-97ef73ae.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); missing-resource Figure image with empty alt should fall back to the caption. Two probes confirmed Pandoc emits the caption while FolioForge emits an empty paragraph; the intended fallback was not recovered.",
     "reader": "json",
     "writer": "fb2"
   },
@@ -295,6 +294,21 @@
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-d97973a4.json",
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "fb2"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fb2-writer-sweep-bcc0d570"
+    ],
+    "id": "fb2-writer-sweep-bcc0d570",
+    "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-bcc0d570.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-bcc0d570.json",
     "reader": "json",
     "writer": "fb2"
   }

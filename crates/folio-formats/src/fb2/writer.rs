@@ -496,11 +496,7 @@ impl Fb2<'_> {
             };
             self.assets.insert(target.url.clone(), asset);
         }
-        let alternate = if alternate.is_empty() {
-            self.caption.clone()
-        } else {
-            plain(alternate)
-        };
+        let alternate = alternate_text(alternate, &self.caption);
         if !keep_missing && !self.in_note && !matches!(self.assets.get(&target.url), Some(Some(_)))
         {
             return if kind == "imageType" {
@@ -598,8 +594,22 @@ fn author_element(name: &str) -> Node {
     element("author", children)
 }
 
+/// The text of an image's alternate inlines. An image in a figure that has no
+/// inlines of its own is described by the caption.
+fn alternate_text(alternate: &[Inline], caption: &str) -> String {
+    if alternate.is_empty() {
+        caption.to_owned()
+    } else {
+        plain_with_captions(alternate, caption)
+    }
+}
+
 /// Text of inlines for attributes and names. Links keep their address.
 fn plain(inlines: &[Inline]) -> String {
+    plain_with_captions(inlines, "")
+}
+
+fn plain_with_captions(inlines: &[Inline], caption: &str) -> String {
     let mut output = String::new();
     for inline in inlines {
         match inline {
@@ -617,10 +627,14 @@ fn plain(inlines: &[Inline]) -> String {
             | Inline::SmallCaps(children)
             | Inline::Quoted(_, children)
             | Inline::Cite(_, children)
-            | Inline::Span(_, children)
-            | Inline::Image(_, children, _) => output.push_str(&plain(children)),
+            | Inline::Span(_, children) => {
+                output.push_str(&plain_with_captions(children, caption));
+            }
+            Inline::Image(_, children, _) => {
+                output.push_str(&alternate_text(children, caption));
+            }
             Inline::Link(_, children, target) => {
-                output.push_str(&plain(children));
+                output.push_str(&plain_with_captions(children, caption));
                 output.push_str(&format!(" <{}>", target.url));
             }
             Inline::Note(_) | Inline::RawInline(..) => {}
