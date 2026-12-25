@@ -805,8 +805,9 @@ fn org_path(target: &str) -> String {
     } else {
         "file:".to_owned()
     };
-    for ch in target.chars() {
-        if matches!(ch, '[' | ']') {
+    let mut chars = target.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if matches!(ch, '[' | ']') || (ch == '\\' && chars.peek().is_none()) {
             path.push('\\');
         }
         path.push(ch);
