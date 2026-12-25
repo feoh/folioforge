@@ -744,12 +744,9 @@ impl<'a> Roff<'a> {
             .count();
         let content = match &inlines[lead..] {
             [Inline::Space | Inline::SoftBreak, rest @ ..] if self.is_man() => {
+                // The space goes again when nothing follows it on the line.
                 let rest = self.inlines(rest);
-                if rest.is_empty() {
-                    Doc::from("\\")
-                } else {
-                    Doc::from("\\ ").then(rest)
-                }
+                Doc::from("\\").then(Doc::space()).then(rest)
             }
             rest => self.inlines(rest),
         };
@@ -760,8 +757,14 @@ impl<'a> Roff<'a> {
         let mut result = Doc::empty();
         let mut after_link = false;
         let mut after_space = false;
+        let mut after_break = false;
         for inline in inlines {
             let is_space = matches!(inline, Inline::Space | Inline::SoftBreak);
+            // A space that starts a line is kept by a backslash.
+            if is_space && after_break && self.is_man() {
+                result.push("\\");
+            }
+
             if is_space && after_link {
                 result.push("\\ ");
             } else {
@@ -770,6 +773,9 @@ impl<'a> Roff<'a> {
                     // Spaces around something invisible do not merge.
                     result.push(Doc::control(""));
                 }
+                // Something invisible leaves the line at its start.
+                after_break = matches!(inline, Inline::LineBreak)
+                    || after_break && rendered.is_empty();
                 result.push(rendered);
             }
             after_space = is_space;
