@@ -687,7 +687,12 @@ impl State<'_> {
         let image_title = target.title.strip_prefix("fig:").unwrap_or(&target.title);
         let label = if image_title.is_empty() {
             let outer = std::mem::replace(&mut self.inside_link, true);
-            let label = self.nested_inlines(trim_inlines(alt));
+            let alt = if alt.iter().all(|inline| matches!(inline, Inline::Space)) {
+                alt
+            } else {
+                trim_inlines(alt)
+            };
+            let label = self.nested_inlines(alt);
             self.inside_link = outer;
             label
         } else {
