@@ -285,6 +285,8 @@ impl Renderer {
             .max(1);
         Doc::blank()
             .then(rule.above(Doc::text(title).then(format!("{}{tag}", " ".repeat(gap)))))
+            // The padding is text, which a definition does not trim.
+            .then(Doc::control(""))
             .then(Doc::blank())
     }
 
@@ -379,6 +381,24 @@ impl Renderer {
                         .all(|block| matches!(block, Block::Plain(_)))
                         || matches!(cell.blocks.as_slice(), [] | [Block::Para(_)]))
             });
+        if !is_simple {
+            // The table is not written, but its cells are laid out for their
+            // notes. A cell that the spans leave no column for is dropped.
+            let columns = table.columns.len();
+            let head: Vec<Row> = table.head.rows.clone();
+            let body: Vec<Row> = rows.iter().map(|row| (*row).clone()).collect();
+            for part in [head, body] {
+                for cells in crate::roff::writer::expand_spans(&part, columns) {
+                    for blocks in cells.into_iter().take(columns) {
+                        self.blocks(blocks);
+                    }
+                }
+            }
+            return Doc::from("[TABLE]")
+                .then(Doc::blank())
+                .then(caption)
+                .then(Doc::blank());
+        }
         let mut header_rows = table.head.rows.iter();
         // A first header row without any content marks no heading.
         let head = header_rows
@@ -387,12 +407,6 @@ impl Renderer {
             .map_or_else(Vec::new, |row| self.row(row));
         let mut body: Vec<Vec<Doc>> = header_rows.map(|row| self.row(row)).collect();
         body.extend(rows.iter().map(|row| self.row(row)));
-        if !is_simple {
-            return Doc::from("[TABLE]")
-                .then(Doc::blank())
-                .then(caption)
-                .then(Doc::blank());
-        }
         let content = simple_table(self.columns, table, &head, &body);
         Doc::blank()
             .then(content.above_blank(caption).nest(4))
