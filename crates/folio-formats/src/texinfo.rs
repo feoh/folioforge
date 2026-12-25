@@ -462,7 +462,7 @@ impl Renderer {
 
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
-            Inline::Str(text) => Doc::text(&self.text(text)),
+            Inline::Str(text) => Doc::text_with_noncharacters_zero_width(&self.text(text)),
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.wrap {
                 WrapMode::Preserve => Doc::cr(),
