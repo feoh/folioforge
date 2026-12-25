@@ -221,7 +221,6 @@
     "id": "commonmark-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
-    "known_gap": "Two attempts reproduced the mismatch for commonmark and markdown: empty image alt is emitted as u.png by Folioforge but as empty by Pandoc. Source image writer appears to pass through the label; transformation adding fallback alt remains untraced.",
     "reader": "json",
     "writer": "commonmark"
   },

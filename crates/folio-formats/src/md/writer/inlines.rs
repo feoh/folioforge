@@ -640,6 +640,10 @@ impl Renderer<'_> {
         if self.on_wikilinks() && attr.classes.iter().any(|class| class == "wikilink") {
             return Ok(text(&format!("!{}", self.wikilink(label, &target.url))));
         }
+        let label = match label {
+            [Inline::Str(shown)] if shown == &target.url => &[][..],
+            _ => label,
+        };
         let contents = self.image_label(label)?;
         if self.options.markup.reference_links {
             return Ok(cat!["!", self.reference(attr, contents, target)]);
