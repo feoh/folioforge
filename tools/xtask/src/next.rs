@@ -196,6 +196,7 @@ fn known_gaps(
         run_case(config, home, scratch, case, "matrix")
     });
     let mut open = Vec::new();
+    let mut tried = Vec::new();
     for (case, result) in marked.iter().zip(results) {
         let detail = match result {
             Err(CaseFailure::Candidate(detail)) => detail,
@@ -220,7 +221,13 @@ fn known_gaps(
         if is_deliberate(case.known_gap.as_deref().unwrap_or_default()) {
             continue;
         }
-        open.push(Gap {
+        // What someone tried and could not close comes last.
+        let list = if is_tried(&case.id, case.known_gap.as_deref().unwrap_or_default()) {
+            &mut tried
+        } else {
+            &mut open
+        };
+        list.push(Gap {
             label: case.id.clone(),
             owner: parity::owner_of(case)?.to_owned(),
             kind: "case_evidence",
@@ -231,7 +238,22 @@ fn known_gaps(
             ),
         });
     }
+    open.append(&mut tried);
     Ok(open)
+}
+
+/// Whether a gap that a sweep pinned carries a note from an earlier attempt.
+fn is_tried(id: &str, known_gap: &str) -> bool {
+    id.contains("-sweep-") && !known_gap.ends_with("cause not named yet")
+}
+
+/// Whether one of the `--skip` values names a gap. `ansi-*` names every gap
+/// that starts with `ansi-`.
+fn is_skipped(skipped: &[String], label: &str) -> bool {
+    skipped.iter().any(|skip| match skip.strip_suffix('*') {
+        Some(start) => label.starts_with(start),
+        None => skip == label,
+    })
 }
 
 /// Whether the text of a known gap says that it is to stay.
@@ -604,7 +626,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let recorded = task.as_ref().is_some_and(|task| {
         known
             .iter()
-            .any(|gap| &gap.owner == task && !skipped.contains(&gap.label))
+            .any(|gap| &gap.owner == task && !is_skipped(&skipped, &gap.label))
     });
     let cases = parse_cases()?;
     let all = if recorded {
@@ -636,13 +658,16 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         return Ok(());
     }
     for label in &skipped {
-        if !own.iter().any(|gap| &gap.label == label) {
+        if !own
+            .iter()
+            .any(|gap| is_skipped(std::slice::from_ref(label), &gap.label))
+        {
             eprintln!("--skip {label}: not an open gap of this task");
         }
     }
     let open = own
         .iter()
-        .filter(|gap| !skipped.contains(&gap.label))
+        .filter(|gap| !is_skipped(&skipped, &gap.label))
         .collect::<Vec<_>>();
     let Some(gap) = open.first() else {
         println!(
@@ -660,7 +685,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .map_err(|error| format!("invalid reference inventory: {error}"))?;
     print!("{}", describe(&root, &config, &cases, &manifest, gap)?);
     println!(
-        "Before you commit: xtask variants CASE must match on nearly all variants, and xtask sweep --check --writers NAME (or --readers NAME) must report no regression.\nTwo failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
+        "Before you commit: xtask variants CASE --against OLD_BUILD must say BETTER, and xtask sweep --check --writers NAME (or --readers NAME) must report no regression.\nTwo failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
         quote(&gap.label)
     );
     println!(
@@ -674,6 +699,24 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
 mod tests {
     use super::{check_command, gaps, quote, without_known_gap};
     use serde_json::json;
+
+    #[test]
+    fn a_star_skips_a_group_of_gaps() {
+        let skipped = ["ansi-*".to_owned(), "man-writer-a".to_owned()];
+        assert!(super::is_skipped(&skipped, "ansi-writer-b"));
+        assert!(super::is_skipped(&skipped, "man-writer-a"));
+        assert!(!super::is_skipped(&skipped, "man-writer-ab"));
+        let pinned = "found by xtask sweep in 2 fixture(s); cause not named yet";
+        assert!(!super::is_tried("man-writer-sweep-1", pinned));
+        assert!(super::is_tried(
+            "man-writer-sweep-1",
+            "the font is reset twice"
+        ));
+        assert!(!super::is_tried(
+            "man-writer-tables",
+            "the font is reset twice"
+        ));
+    }
 
     #[test]
     fn a_closed_gap_loses_its_mark_and_nothing_else() {
