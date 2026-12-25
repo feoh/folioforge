@@ -782,7 +782,7 @@
     "id": "latex-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "Pandoc emits nothing for malformed data: image targets such as data:i, while the LaTeX writer emits an includegraphics command. Variants repeat the mismatch for changed alt text and paragraph placement. Valid embedded image data handling was not established, so blindly dropping data: images would risk content loss.",
     "reader": "json",
     "writer": "latex"
   },
