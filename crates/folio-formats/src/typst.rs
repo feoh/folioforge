@@ -921,16 +921,13 @@ fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
             arguments.push(format!("{name}: {value}"));
         }
     }
-    let alt = attr
-        .key_values
-        .iter()
-        .find(|(key, _)| key == "alt")
-        .map_or_else(
-            || crate::layout::blocks::stringify(alt),
-            |(_, value)| value.clone(),
-        );
-    if !alt.is_empty() {
-        arguments.push(format!("alt: {}", string(&alt)));
+    let alt_attribute = attr.key_values.iter().find(|(key, _)| key == "alt");
+    let alt_text = alt_attribute.map_or_else(
+        || crate::layout::blocks::stringify(alt),
+        |(_, value)| value.clone(),
+    );
+    if alt_attribute.is_some() || !alt.is_empty() {
+        arguments.push(format!("alt: {}", string(&alt_text)));
     }
     format!("image({})", arguments.join(", "))
 }
