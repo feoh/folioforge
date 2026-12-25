@@ -320,7 +320,7 @@
     "id": "epub-writer-sweep-0c2ac8da",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0c2ac8da.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0c2ac8da.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc exits with an error because the document references missing deck.png (confirmed by the reproduction's openBinaryFile error). Folioforge warns and continues; following Pandoc would fail the conversion on this dangling resource.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
