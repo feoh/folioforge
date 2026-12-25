@@ -964,5 +964,17 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/email-autolinks.json",
     "reader": "json",
     "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["djot-writer", "note-definition-order"],
+    "id": "djot-writer-note-definition-order",
+    "input": "crates/folio-formats/tests/compat/djot/writer/note-order.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/note-order.json",
+    "reader": "json",
+    "writer": "djot"
   }
 ]

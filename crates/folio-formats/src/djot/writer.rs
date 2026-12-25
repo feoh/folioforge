@@ -377,6 +377,7 @@ impl State<'_> {
     }
 
     fn pipe_table(&mut self, table: &Table) -> Doc {
+        let notes_before = self.notes.len();
         let head = self.pipe_rows(table, &table.head.rows);
         let mut body = Vec::new();
         for part in &table.bodies {
@@ -384,6 +385,14 @@ impl State<'_> {
             body.extend(self.pipe_rows(table, &part.body_rows));
         }
         body.extend(self.pipe_rows(table, &table.foot.rows));
+        let notes_after_rows = self.notes.len();
+        let caption = self.blocks(&table.caption.long);
+        let notes_after_caption = self.notes.len();
+        if notes_after_rows < notes_after_caption {
+            let mut notes = self.notes[notes_after_rows..notes_after_caption].to_vec();
+            notes.extend_from_slice(&self.notes[notes_before..notes_after_rows]);
+            self.notes.splice(notes_before..notes_after_caption, notes);
+        }
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 head.iter()
@@ -437,7 +446,6 @@ impl State<'_> {
         lines.extend(body.iter().map(line));
         let mut whole = cat![block_attributes(&table.attr), vcat(lines), blankline()];
         if !table.caption.long.is_empty() {
-            let caption = self.blocks(&table.caption.long);
             whole.push(hang(2, "^ ", caption));
             whole.push(blankline());
         }
