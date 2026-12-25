@@ -101,6 +101,9 @@ fn normalize_plain_numbers(source: &str) -> String {
             value_expected = true;
         }
         let mut index = 0;
+        // Where the innermost key or list mark of the line stands. What continues
+        // its value is indented more.
+        let mut mark = indent;
         let mut block_header = false;
         while index < line.len() {
             let byte = line.as_bytes()[index];
@@ -130,6 +133,9 @@ fn normalize_plain_numbers(source: &str) -> String {
                 break;
             }
             if byte == b'\'' || byte == b'"' {
+                if flow.is_empty() && value_expected {
+                    mark = index;
+                }
                 quote = Some(byte);
                 value_expected = false;
                 output.push(byte as char);
@@ -185,6 +191,7 @@ fn normalize_plain_numbers(source: &str) -> String {
                     .is_none_or(u8::is_ascii_whitespace)
             {
                 output.push('-');
+                mark = index;
                 index += 1;
                 value_expected = true;
                 continue;
@@ -221,13 +228,16 @@ fn normalize_plain_numbers(source: &str) -> String {
                         || (!flow.is_empty() && rest.starts_with([',', ']', '}']));
                     let continues = !key
                         && rest.is_empty()
-                        && plain_continues(source, line_end, indent, !flow.is_empty());
+                        && plain_continues(source, line_end, mark, !flow.is_empty());
                     if block_scalar_header(line, index, token_end) {
                         output.push_str(&line[index..token_end]);
-                        block_indent = Some(indent);
+                        block_indent = Some(mark);
                         block_header = true;
                         tagged_value = false;
                     } else if key || explicit_key {
+                        if flow.is_empty() {
+                            mark = index;
+                        }
                         output.push_str(token);
                         if key {
                             explicit_key = false;
@@ -254,7 +264,7 @@ fn normalize_plain_numbers(source: &str) -> String {
                         output.push_str(token);
                     }
                     if continues {
-                        continuation_indent = Some(indent);
+                        continuation_indent = Some(mark);
                     }
                     value_expected = false;
                     index = token_end;
@@ -426,7 +436,7 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
     while digits.len() > 1 && digits.ends_with('0') {
         digits.pop();
     }
-    if point > 19 || point < -6 {
+    if !(-6..=19).contains(&point) {
         let exponent = point - 1;
         let fraction = &digits[1..];
         let mantissa = if fraction.is_empty() {

@@ -31,8 +31,6 @@ pub(super) const LABELS: &[&str] = &[
 pub(super) struct Locator {
     /// Term name of the label, or nothing when the locator has none.
     pub(super) label: Option<&'static str>,
-    /// Spelling used for a label in the citation suffix, if it had one.
-    pub(super) input_label: Option<String>,
     pub(super) text: String,
 }
 
@@ -99,29 +97,17 @@ enum LocatorUse {
 pub(super) fn split(
     suffix: &[Inline],
     words: &[(String, &'static str)],
-    preserve_english_page_label: bool,
 ) -> (Option<Locator>, Vec<Inline>) {
-    split_with(
-        suffix,
-        words,
-        LocatorUse::Citeproc,
-        preserve_english_page_label,
-    )
+    split_with(suffix, words, LocatorUse::Citeproc)
 }
 
 fn split_with(
     suffix: &[Inline],
     words: &[(String, &'static str)],
     locator_use: LocatorUse,
-    preserve_english_page_label: bool,
 ) -> (Option<Locator>, Vec<Inline>) {
     let source = Characters::new(suffix);
-    match find(
-        &source.characters,
-        words,
-        locator_use,
-        preserve_english_page_label,
-    ) {
+    match find(&source.characters, words, locator_use) {
         Some((locator, place)) => (locator, source.rest(suffix, place.end)),
         None => (None, suffix.to_vec()),
     }
@@ -179,7 +165,6 @@ fn find(
     characters: &[char],
     words: &[(String, &'static str)],
     locator_use: LocatorUse,
-    preserve_english_page_label: bool,
 ) -> Option<(Option<Locator>, Range<usize>)> {
     let mut start = 0;
     if characters.first() == Some(&',') {
@@ -192,33 +177,19 @@ fn find(
         let end = balanced(characters, start)?;
         let inner = &characters[start + 1..end - 1];
         let skipped = inner.iter().take_while(|c| is_space(**c)).count();
-        let (label, input_label, offset) = match label(inner, skipped, words) {
-            Some((label, next)) => {
-                let input = inner[skipped..next].iter().collect::<String>();
-                let input_label = preserve_label(label, &input, preserve_english_page_label);
-                (Some(label), input_label, next)
-            }
-            None if inner.get(skipped).is_some_and(char::is_ascii_digit) => {
-                (Some("page"), None, skipped)
-            }
-            None => (None, None, skipped),
+        let (label, offset) = match label(inner, skipped, words) {
+            Some((label, next)) => (Some(label), next),
+            None if inner.get(skipped).is_some_and(char::is_ascii_digit) => (Some("page"), skipped),
+            None => (None, skipped),
         };
         let text = inner[offset..].iter().collect::<String>();
         let text = text.trim().to_owned();
-        let locator = (!text.is_empty()).then_some(Locator {
-            label,
-            input_label,
-            text,
-        });
+        let locator = (!text.is_empty()).then_some(Locator { label, text });
         return Some((locator, start..end));
     }
-    let (label, input_label, first) = match label(characters, start, words) {
-        Some((label, next)) => {
-            let input = characters[start..next].iter().collect::<String>();
-            let input_label = preserve_label(label, &input, preserve_english_page_label);
-            (label, input_label, next)
-        }
-        None => ("page", None, start),
+    let (label, first) = match label(characters, start, words) {
+        Some((label, next)) => (label, next),
+        None => ("page", start),
     };
     let needs_digit = label == "page" && first == start;
     let mut end = word(characters, first)?;
@@ -254,7 +225,6 @@ fn find(
     }
     let locator = Locator {
         label: Some(label),
-        input_label,
         text: plain(&text),
     };
     Some((Some(locator), start..end))
@@ -291,7 +261,7 @@ fn split_english(suffix: &[Inline]) -> (Option<Locator>, Vec<Inline>) {
         ("vol.", "volume"),
     ];
     let words = WORDS.map(|(word, label)| (word.to_owned(), label));
-    split_with(suffix, &words, LocatorUse::Writer, false)
+    split_with(suffix, &words, LocatorUse::Writer)
 }
 
 /// A page locator at the start of a suffix, without its label, and the rest of
@@ -315,7 +285,7 @@ pub(crate) fn org_locator(suffix: &[Inline]) -> Option<(String, Vec<Inline>)> {
         .map(|word| (word.to_owned(), "locator"))
         .collect();
     let source = Characters::new(suffix);
-    let (_, place) = find(&source.characters, &words, LocatorUse::Writer, false)?;
+    let (_, place) = find(&source.characters, &words, LocatorUse::Writer)?;
     let spelled = source.characters[place.clone()].iter().collect::<String>();
     let spelled = spelled
         .strip_prefix('{')
@@ -342,16 +312,6 @@ fn plain(text: &str) -> String {
     }
     plain.push_str(rest);
     plain
-}
-
-fn preserve_label(label: &'static str, input: &str, preserve: bool) -> Option<String> {
-    let input = input.trim();
-    (preserve
-        && label == "page"
-        && ["p.", "pp.", "page"]
-            .iter()
-            .any(|alias| input.eq_ignore_ascii_case(alias)))
-    .then(|| input.to_owned())
 }
 
 /// The longest label word at a position, with the position after it.
@@ -476,7 +436,7 @@ mod tests {
             ("§".to_owned(), "section"),
         ];
         let suffix = text_inlines(text);
-        let (locator, rest) = split(&suffix, &words, false);
+        let (locator, rest) = split(&suffix, &words);
         let rest = crate::layout::blocks::stringify(&rest);
         match locator {
             Some(locator) => format!(
