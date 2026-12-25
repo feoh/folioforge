@@ -24,6 +24,13 @@ struct Covered {
     span: i64,
 }
 
+/// Where a row stands in its table section.
+struct RowPlace {
+    is_head: bool,
+    /// Rows of the section from this one on.
+    remaining_rows: usize,
+}
+
 impl DocumentWriter<'_> {
     pub(super) fn table(
         &mut self,
@@ -115,8 +122,10 @@ impl DocumentWriter<'_> {
             for (index, row) in rows.iter().enumerate() {
                 xml.push_str(&writer.table_row(
                     row,
-                    is_head,
-                    rows.len() - index,
+                    &RowPlace {
+                        is_head,
+                        remaining_rows: rows.len() - index,
+                    },
                     &alignments,
                     &mut covered,
                     &cell_format,
@@ -141,15 +150,14 @@ impl DocumentWriter<'_> {
     fn table_row(
         &mut self,
         row: &Row,
-        is_head: bool,
-        remaining_rows: usize,
+        place: &RowPlace,
         alignments: &[Alignment],
         covered: &mut [Covered],
         format: &BlockFormat,
         run: &RunFormat,
     ) -> String {
         let mut xml = "<w:tr>".to_owned();
-        if is_head {
+        if place.is_head {
             xml.push_str("<w:trPr><w:tblHeader w:val=\"on\" /></w:trPr>");
         }
         let mut cells = row.cells.iter();
@@ -177,7 +185,7 @@ impl DocumentWriter<'_> {
             let end = (column + cell.column_span.max(1) as usize).min(covered.len());
             let span = (end - column) as i64;
             // Pandoc does not merge cells beyond the current table section.
-            let row_span = cell.row_span.max(1).min(remaining_rows as i64);
+            let row_span = cell.row_span.max(1).min(place.remaining_rows as i64);
             let mut properties = String::new();
             if span > 1 {
                 properties.push_str(&format!("<w:gridSpan w:val=\"{span}\" />"));
