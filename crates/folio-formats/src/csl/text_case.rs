@@ -183,7 +183,17 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
         output.push(first);
         *state = match first {
             '’' | '\'' if *state == State::InWord => State::AfterApostrophe,
-            '.' | '?' | '!' | ':' if case == TextCase::Sentence => State::Middle,
+            '.' if case == TextCase::Sentence => {
+                let word = text[..position]
+                    .rsplit(|character: char| !character.is_alphabetic())
+                    .find(|word| !word.is_empty());
+                if word.is_some_and(is_capitalized) {
+                    State::AfterStop
+                } else {
+                    State::Middle
+                }
+            }
+            '?' | '!' | ':' if case == TextCase::Sentence => State::Middle,
             '.' | '?' | '!' | ':' => State::AfterStop,
             _ if first.is_whitespace() => {
                 space(state);
