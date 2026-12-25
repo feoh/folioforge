@@ -890,10 +890,8 @@ fn typst_image_source(target: &str) -> String {
         && metadata
             .split(';')
             .any(|parameter| parameter.eq_ignore_ascii_case("base64"))
-        && let Ok(bytes) = base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            encoded,
-        )
+        && let Ok(bytes) =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
     {
         let bytes = bytes
             .iter()
