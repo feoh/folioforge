@@ -1027,11 +1027,18 @@ fn has_contents(inline: &Inline) -> bool {
 fn transform(inlines: &[Inline]) -> Vec<Inline> {
     let mut result = Vec::with_capacity(inlines.len());
     let mut after_display_math = false;
+    let mut display_math_count = 0;
     for inline in inlines {
         if after_display_math && *inline == Inline::Space {
+            if display_math_count > 1 {
+                result.push(Inline::Space);
+            }
             continue;
         }
         after_display_math = matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        if after_display_math {
+            display_math_count += 1;
+        }
         let mut inline = inline.clone();
         if let Inline::Note(blocks) = &mut inline {
             edit_inline_lists(blocks, &mut |inlines| *inlines = transform(inlines));
@@ -1288,6 +1295,39 @@ mod tests {
             vec![
                 inner,
                 Inline::Link(outer_attr, vec![Inline::Space], same_target),
+            ]
+        );
+    }
+
+    #[test]
+    fn later_display_math_spaces_do_not_create_rst_separators() {
+        let display = |source: &str| Inline::Math(MathType::DisplayMath, source.into());
+        assert_eq!(
+            transform(&[display("a"), display("b"), Inline::Space, display("c")]),
+            vec![
+                display("a"),
+                Inline::RawInline("rst".into(), "\\ ".into()),
+                display("b"),
+                Inline::Space,
+                display("c"),
+            ]
+        );
+        assert_eq!(
+            transform(&[
+                display("a"),
+                Inline::Str("w".into()),
+                display("b"),
+                Inline::Space,
+                display("c"),
+            ]),
+            vec![
+                display("a"),
+                Inline::RawInline("rst".into(), "\\ ".into()),
+                Inline::Str("w".into()),
+                Inline::RawInline("rst".into(), "\\ ".into()),
+                display("b"),
+                Inline::Space,
+                display("c"),
             ]
         );
     }
