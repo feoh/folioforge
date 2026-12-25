@@ -872,7 +872,6 @@
     "id": "ms-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -906,5 +905,17 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-55edf978.json",
     "reader": "json",
     "writer": "ms"
+  },
+  {
+    "id": "ms-writer-div-table-caption-content",
+    "reader": "json",
+    "writer": "ms",
+    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["table-caption", "nested-caption-div"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

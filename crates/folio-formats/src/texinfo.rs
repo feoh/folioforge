@@ -15,6 +15,19 @@ use folio_core::model::{
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 
+fn caption_parts(blocks: &[Block], parts: &mut Vec<Vec<Inline>>) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => parts.push(inlines.clone()),
+            Block::CodeBlock(attr, text) => {
+                parts.push(vec![Inline::Code(attr.clone(), text.clone())]);
+            }
+            Block::Div(_, children) => caption_parts(children, parts),
+            _ => {}
+        }
+    }
+}
+
 pub struct TexinfoWriter;
 
 impl Writer for TexinfoWriter {
@@ -310,18 +323,18 @@ impl Renderer {
     }
 
     fn caption(&mut self, caption: &Caption) -> Doc {
-        let mut joined = Vec::new();
-        for block in &caption.long {
-            let mut inlines = match block {
-                Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-                _ => continue,
-            };
-            if !joined.is_empty() {
-                joined.push(Inline::LineBreak);
-            }
-            joined.append(&mut inlines);
-        }
+        let mut parts = Vec::new();
+        caption_parts(&caption.long, &mut parts);
+        let joined: Vec<Inline> = parts
+            .into_iter()
+            .enumerate()
+            .flat_map(|(index, mut inlines)| {
+                if index > 0 {
+                    inlines.insert(0, Inline::LineBreak);
+                }
+                inlines
+            })
+            .collect();
         if joined.is_empty() {
             Doc::empty()
         } else {

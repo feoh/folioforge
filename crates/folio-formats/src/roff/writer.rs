@@ -69,6 +69,19 @@ pub(crate) struct Roff<'a> {
 /// Width that relative column widths refer to, in ens.
 const LINE_LENGTH: f64 = 70.0;
 
+fn caption_parts(blocks: &[Block], parts: &mut Vec<Vec<Inline>>) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => parts.push(inlines.clone()),
+            Block::CodeBlock(attr, text) => {
+                parts.push(vec![Inline::Code(attr.clone(), text.clone())]);
+            }
+            Block::Div(_, children) => caption_parts(children, parts),
+            _ => {}
+        }
+    }
+}
+
 impl template::FragmentWriter for Roff<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
         Ok(self.line(inlines).chomp().into())
@@ -624,21 +637,18 @@ impl<'a> Roff<'a> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption: Vec<Inline> = {
-            let mut joined = Vec::new();
-            for block in &table.caption.long {
-                let mut inlines = match block {
-                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                    Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-                    _ => continue,
-                };
-                if !joined.is_empty() {
-                    joined.push(Inline::LineBreak);
+        let mut parts = Vec::new();
+        caption_parts(&table.caption.long, &mut parts);
+        let caption: Vec<Inline> = parts
+            .into_iter()
+            .enumerate()
+            .flat_map(|(index, mut inlines)| {
+                if index > 0 {
+                    inlines.insert(0, Inline::LineBreak);
                 }
-                joined.append(&mut inlines);
-            }
-            joined
-        };
+                inlines
+            })
+            .collect();
         let caption = self.line(&caption);
         let has_widths = table.columns.iter().any(|column| column.width.is_some());
         let widths: Vec<Option<String>> = table
