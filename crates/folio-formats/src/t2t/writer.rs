@@ -201,6 +201,9 @@ impl Context {
             .all(|cell| cell.blocks.is_empty());
         let skipped = if bare_head { table.head.rows.len() } else { 0 };
         let rows = self.cells(table, skipped);
+        if rows.is_empty() && all_rows(table).next().is_none() {
+            return out;
+        }
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 rows.iter()
