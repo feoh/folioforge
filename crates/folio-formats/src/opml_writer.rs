@@ -56,6 +56,21 @@ fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("opml", message)
 }
 
+fn leading_text_newlines(blocks: &[Block]) -> Option<usize> {
+    let first = match blocks.first()? {
+        Block::Plain(inlines) | Block::Para(inlines) => inlines.first()?,
+        _ => return None,
+    };
+    let Inline::Str(text) = first else {
+        return None;
+    };
+    let count = text
+        .chars()
+        .take_while(|character| *character == '\n')
+        .count();
+    (count > 0).then_some(count)
+}
+
 struct Outlines<'a> {
     output: String,
     options: &'a FormatOptions,
@@ -76,7 +91,15 @@ impl FragmentWriter for Outlines<'_> {
 
 impl Outlines<'_> {
     fn markdown(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
-        crate::md::writer::fragment("markdown", blocks, self.options, self.context)
+        let mut source =
+            crate::md::writer::fragment("markdown", blocks, self.options, self.context)?;
+        // A leading newline in a note's first text inline is part of that text, not paragraph layout.
+        if let Some(count) = leading_text_newlines(blocks)
+            && !source.starts_with('\n')
+        {
+            source.insert_str(0, &"\n".repeat(count));
+        }
+        Ok(source)
     }
 
     /// One outline item. Its note holds the blocks before its first
