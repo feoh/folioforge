@@ -459,8 +459,10 @@ impl State<'_> {
         if attr.identifier.is_empty() && attr.classes == ["title"] {
             return Doc::default();
         }
-        let head = match attr.classes.first() {
-            Some(class) if ADMONITIONS.contains(&class.as_str()) => format!(".. {class}::"),
+        let (head, empty_container_classes) = match attr.classes.first() {
+            Some(class) if ADMONITIONS.contains(&class.as_str()) => {
+                (format!(".. {class}::"), false)
+            }
             _ => {
                 let classes = attr
                     .classes
@@ -468,16 +470,22 @@ impl State<'_> {
                     .filter(|class| *class != "container")
                     .cloned()
                     .collect::<Vec<_>>();
-                format!(".. container:: {}", classes.join(" "))
-                    .trim_end()
-                    .to_owned()
+                if classes.is_empty() {
+                    (".. container::".to_owned(), true)
+                } else {
+                    (format!(".. container:: {}", classes.join(" ")), false)
+                }
             }
         };
         let mut contents = self.blocks(blocks, false);
         if quote_comment && matches!(blocks.first(), Some(Block::BlockQuote(_))) {
             contents = cat!["..", blankline(), contents];
         }
-        let mut whole = cat![blankline(), head, cr()];
+        let mut whole = cat![blankline(), head];
+        if empty_container_classes {
+            whole.push(space());
+        }
+        whole.push(cr());
         if !attr.identifier.is_empty() {
             whole.push(format!("   :name: {}", attr.identifier));
         }
