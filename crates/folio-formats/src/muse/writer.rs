@@ -648,16 +648,16 @@ impl State<'_> {
 
     fn link(&mut self, inner: &[Inline], target: &Target) -> Doc {
         let address = target.url.replace(']', "%5D");
-        if let [Inline::Str(label)] = inner
-            && escape_uri(label) == target.url
-        {
-            return text(&format!("[[{}]]", escape_uri(label)));
-        }
         let prefix = if is_image_name(&target.url) {
             "URL:"
         } else {
             ""
         };
+        if let [Inline::Str(label)] = inner
+            && escape_uri(label) == target.url
+        {
+            return text(&format!("[[{prefix}{}]]", escape_uri(label)));
+        }
         let outer = std::mem::replace(&mut self.inside_link, true);
         self.tags = false;
         let label = self.nested_inlines(inner);
