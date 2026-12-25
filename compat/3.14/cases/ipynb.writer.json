@@ -226,7 +226,6 @@
     "id": "ipynb-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
-    "known_gap": "Pandoc's ipynb writer keeps the space after a control-bearing Str with an embedded line break on the same source line, while the Markdown fragment wraps there. Setting ipynb fragment wrapping to none fixes the base document but makes 4 sibling variants WORSE; preserving only that space fixes the base but makes 6 variants WORSE when the adjacent strings contain leading/trailing newlines or duplicates. No general wrapping rule has been established.",
     "reader": "json",
     "writer": "ipynb"
   },

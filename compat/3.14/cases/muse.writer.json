@@ -563,7 +563,6 @@
     "id": "muse-writer-sweep-d1b41945",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-d1b41945.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-d1b41945.json",
-    "known_gap": "control characters in one long Str cause Muse to wrap before the remaining text while Pandoc keeps it on one line; variants do not isolate a safe formatting fix, so defer",
     "reader": "json",
     "writer": "muse"
   },

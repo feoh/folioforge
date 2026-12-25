@@ -10,9 +10,11 @@ pub(crate) mod references;
 
 use unicode_width::UnicodeWidthStr;
 
-/// Columns occupied by one line of text.
+/// Columns occupied by one line of text; control characters take none.
 pub fn width(text: &str) -> usize {
-    UnicodeWidthStr::width(text)
+    text.split(char::is_control)
+        .map(UnicodeWidthStr::width)
+        .sum()
 }
 
 #[derive(Clone, Debug, PartialEq)]

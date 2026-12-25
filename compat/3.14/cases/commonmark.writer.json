@@ -446,7 +446,6 @@
     "id": "commonmark-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
-    "known_gap": "Two attempts reproduced the mismatch: a Str containing an embedded newline is followed by more inline nodes, but Folioforge output ends after the first Str while Pandoc retains following text. Variants confirm truncation is tied to that embedded-newline Str shape; the truncation path in the Markdown document layout remains untraced.",
     "reader": "json",
     "writer": "commonmark"
   },
