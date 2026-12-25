@@ -102,6 +102,10 @@ impl Parser<'_> {
     fn marker_gap(&self, at: usize) -> Option<usize> {
         let text = &self.source.text[at..];
         let spaces = scan::spaces(text);
+        if text[spaces..].starts_with('\t') {
+            let after_tab = spaces + 1;
+            return Some(at + after_tab + scan::spaces(&text[after_tab..]));
+        }
         if text[spaces..].starts_with('\n') || text[spaces..].is_empty() {
             return Some(at + spaces);
         }

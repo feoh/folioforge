@@ -919,10 +919,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-preserved-tab-list.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-preserved-tab-list"
     ],
-    "known_gap": "a list marker followed by a preserved tab is no list",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
