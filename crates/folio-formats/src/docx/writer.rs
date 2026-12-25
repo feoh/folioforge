@@ -63,7 +63,8 @@ struct RunFormat {
     strike: bool,
     highlight: bool,
     underline: bool,
-    vertical: Option<&'static str>,
+    subscript: bool,
+    superscript: bool,
     right_to_left: Option<bool>,
     language: Option<String>,
 }
@@ -95,8 +96,11 @@ impl RunFormat {
         if self.underline {
             xml.push_str("<w:u w:val=\"single\" />");
         }
-        if let Some(vertical) = self.vertical {
-            xml.push_str(&format!("<w:vertAlign w:val=\"{vertical}\" />"));
+        if self.subscript {
+            xml.push_str("<w:vertAlign w:val=\"subscript\" />");
+        }
+        if self.superscript {
+            xml.push_str("<w:vertAlign w:val=\"superscript\" />");
         }
         match self.right_to_left {
             Some(true) => xml.push_str("<w:rtl />"),

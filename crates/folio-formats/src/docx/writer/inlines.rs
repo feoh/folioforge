@@ -80,11 +80,11 @@ impl DocumentWriter<'_> {
                 output.push_str(&self.inlines(children, &run));
             }
             Inline::Superscript(children) => {
-                let run = with(|format| format.vertical = Some("superscript"));
+                let run = with(|format| format.superscript = true);
                 output.push_str(&self.inlines(children, &run));
             }
             Inline::Subscript(children) => {
-                let run = with(|format| format.vertical = Some("subscript"));
+                let run = with(|format| format.subscript = true);
                 output.push_str(&self.inlines(children, &run));
             }
             Inline::Quoted(kind, children) => {

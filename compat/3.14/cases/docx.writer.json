@@ -1340,13 +1340,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-spaces.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-markdown-script-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/169/2/0/1: reference \"subscript\", Folioforge \"superscript\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1391,6 +1389,52 @@
       "custom-character-style",
       "run-language",
       "run-direction"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-table-rowspan-boundaries",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/table-rowspan-boundaries.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/table-rowspan-boundaries.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "table-rowspan",
+      "table-grid-padding",
+      "table-section-boundaries"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-nested-script-precedence",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/nested-script-precedence.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/nested-script-precedence.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "nested-script-precedence",
+      "subscript",
+      "superscript"
     ],
     "expected_exit": 0,
     "expected_errors": [],
