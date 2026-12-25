@@ -259,6 +259,8 @@ impl Entry<'_> {
                 };
             }
             "booktitle" | "journal" if self.container_field() != Some(name) => return Ok(None),
+            // The title of the volume names the book that a part belongs to.
+            "booktitle" if self.item.variables.contains_key("volume-title") => "volume-title",
             "booktitle" | "journal" => "container-title",
             "number" => match ["number", "collection-number", "issue"]
                 .into_iter()
