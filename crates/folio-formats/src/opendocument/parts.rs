@@ -292,6 +292,10 @@ impl Objects for PackagedObjects<'_> {
         true
     }
 
+    fn allows_wide_table_width(&self) -> bool {
+        self.embed
+    }
+
     /// Editors only accept names that begin with a letter.
     fn identifier(&self, identifier: &str) -> String {
         if identifier.is_empty() || identifier.starts_with(char::is_alphabetic) {

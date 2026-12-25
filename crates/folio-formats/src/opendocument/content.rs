@@ -48,6 +48,11 @@ pub(crate) trait Objects {
         false
     }
 
+    /// Whether package-relative table widths may exceed the page width.
+    fn allows_wide_table_width(&self) -> bool {
+        false
+    }
+
     /// The name to write for an element identifier.
     fn identifier(&self, identifier: &str) -> String {
         identifier.to_owned()
@@ -273,6 +278,7 @@ enum ParagraphStyle {
 
 struct TableStyle {
     columns: Vec<Option<f64>>,
+    allows_wide_width: bool,
 }
 
 /// Paragraph styles of a table's columns.
@@ -532,6 +538,7 @@ impl<'a> ContentWriter<'a> {
         if !self.objects.separates_display_math()
             || inlines.len() == 1
             || !inlines.iter().any(is_display)
+            || inlines.iter().all(is_display)
         {
             return None;
         }
@@ -844,6 +851,7 @@ impl<'a> ContentWriter<'a> {
     fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         self.tables.push(TableStyle {
             columns: table.columns.iter().map(|column| column.width).collect(),
+            allows_wide_width: self.objects.allows_wide_table_width(),
         });
         let name = format!("Table{}", self.tables.len());
         let caption = if table.caption.long.is_empty() {
@@ -1354,7 +1362,9 @@ impl<'a> ContentWriter<'a> {
 impl TableStyle {
     fn write(&self, number: usize, out: &mut String) {
         let total: f64 = self.columns.iter().flatten().sum();
-        let width = if self.columns.iter().any(Option::is_some) {
+        let width = if (total <= 1.0 || self.allows_wide_width)
+            && self.columns.iter().any(Option::is_some)
+        {
             format!(" style:rel-width=\"{}%\"", (total * 100.0).round())
         } else {
             String::new()
