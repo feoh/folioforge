@@ -400,11 +400,23 @@ impl<'a> Roff<'a> {
             };
             return Doc::from(".IP").above(".EX").above(end);
         }
+        let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
+        let blank_lines = if !is_highlighted && trailing_newlines == 2 {
+            1
+        } else if !is_highlighted && trailing_newlines > 2 {
+            2
+        } else {
+            0
+        };
+        let end = if blank_lines > 0 {
+            content.above(Doc::blanks(blank_lines)).above("\\f[]")
+        } else {
+            content.above("\\f[]")
+        };
         Doc::from(".IP")
             .above(".nf")
             .above("\\f[C]")
-            .above(content)
-            .above("\\f[]")
+            .above(end)
             .above(".fi")
     }
 
