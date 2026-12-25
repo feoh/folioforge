@@ -720,13 +720,12 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-control-character"
     ],
-    "known_gap": "a control character becomes its visible symbol",
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes control characters of the document as they are, so an escape sequence in a document would reach the terminal that shows the text. Folioforge writes a visible symbol for them (sanitize_terminal_text)."
   },
   {
     "compare_as": "text",
@@ -740,7 +739,6 @@
     "id": "plain-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
   },
@@ -756,7 +754,6 @@
     "id": "plain-writer-sweep-90de2e2b",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-90de2e2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-90de2e2b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
   },
@@ -787,7 +784,6 @@
     "id": "plain-writer-sweep-0622d609",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-0622d609.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-0622d609.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
   },
@@ -803,7 +799,7 @@
     "id": "plain-writer-sweep-8dc6e863",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-8dc6e863.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-8dc6e863.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "DisplayMath nested in Strikeout is output inline only when it is the sole child. Variants with adjacent ordinary text lose part of the content in Pandoc, while suppressing display breaks lost text across shared Markdown variants; leave this tree recorded rather than changing shared rendering.",
     "reader": "json",
     "writer": "plain"
   },
@@ -834,9 +830,9 @@
     "id": "plain-writer-sweep-b2c7fe98",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-b2c7fe98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
-    "writer": "plain"
+    "writer": "plain",
+    "known_gap": "deliberate: Pandoc writes control characters of the document as they are, so an escape sequence in a document would reach the terminal that shows the text. Folioforge writes a visible symbol for them (sanitize_terminal_text)."
   },
   {
     "compare_as": "text",
@@ -910,7 +906,7 @@
     "id": "plain-writer-sweep-3a991a92",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3a991a92.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3a991a92.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "A final empty table after a caption should leave one extra trailing newline in plain output. An unconditional empty-table blankline regressed Markdown and Markua, while the plain-only blankline was removed by the final body chomp; leave this trailing-layout mismatch recorded.",
     "reader": "json",
     "writer": "plain"
   },

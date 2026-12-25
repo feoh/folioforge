@@ -844,7 +844,6 @@
     "id": "man-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -949,13 +948,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "man-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"head\", Folioforge \".TS\""
+    "expected_warnings": []
   },
   {
     "id": "man-writer-span-2x2",
@@ -1004,5 +1001,20 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 14: reference \"T}\", Folioforge \"T}@T{\""
+  },
+  {
+    "id": "man-writer-div-table-caption-content",
+    "reader": "json",
+    "writer": "man",
+    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "table-caption",
+      "nested-caption-div"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

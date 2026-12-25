@@ -80,11 +80,13 @@ fn render(expression: &Expr) -> String {
             }
         }
         Expr::Space(width) => match width {
+            0 => "zws".into(),
             167 => "thin".into(),
             222 => "med".into(),
             278 => "thick".into(),
             1000 => "quad".into(),
             2000 => "wide".into(),
+            width if width % 1000 == 0 => format!("#h({}em)", width / 1000),
             _ => format!("#h({:.3}em)", f64::from(*width) / 1000.0),
         },
         Expr::Group(inner) if inner.is_empty() => "zws".into(),
