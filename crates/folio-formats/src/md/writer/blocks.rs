@@ -406,6 +406,9 @@ impl Renderer<'_> {
         ) {
             return Ok(contents);
         }
+        if matches!(inlines, [Inline::Space, Inline::Str(marker)] if marker == "-") {
+            return Ok(contents);
+        }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
