@@ -176,11 +176,7 @@ impl Renderer<'_> {
                 let mut result = Doc::from("\\startlines");
                 for line in lines {
                     let line = self.inlines(line);
-                    result = result.above(if line.is_empty() {
-                        Doc::blank()
-                    } else {
-                        line
-                    });
+                    result = result.above(if line.is_empty() { Doc::blank() } else { line });
                 }
                 result.above("\\stoplines").then(Doc::blank())
             }

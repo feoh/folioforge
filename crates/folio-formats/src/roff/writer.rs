@@ -774,8 +774,8 @@ impl<'a> Roff<'a> {
                     result.push(Doc::control(""));
                 }
                 // Something invisible leaves the line at its start.
-                after_break = matches!(inline, Inline::LineBreak)
-                    || after_break && rendered.is_empty();
+                after_break =
+                    matches!(inline, Inline::LineBreak) || after_break && rendered.is_empty();
                 result.push(rendered);
             }
             after_space = is_space;
