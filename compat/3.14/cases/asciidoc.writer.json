@@ -836,5 +836,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 3: reference \"|w |b\", Folioforge \".2+|w |b\""
+  },
+  {
+    "id": "asciidoc-writer-non-ascii-bare-url",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/asciidoc-writer-non-ascii-bare-url.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/asciidoc-writer-non-ascii-bare-url.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "asciidoc-writer-non-ascii-bare-url"
+    ],
+    "known_gap": "a URL with non-ASCII characters is written without link:, which Pandoc adds",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -345,5 +345,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "gfm-writer-code-class-capital-alias"
+    ],
+    "known_gap": "a capitalized class that is only an alias of a language gets a space before it; Pandoc matches aliases case-sensitively",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

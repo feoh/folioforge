@@ -914,5 +914,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-marker-after-leading-space",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-marker-after-leading-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-marker-after-leading-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-writer-marker-after-leading-space"
+    ],
+    "known_gap": "a lone list marker behind a leading space is escaped; Pandoc leaves it",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-indented-code-opening-quote",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-indented-code-opening-quote.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-indented-code-opening-quote.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-writer-indented-code-opening-quote"
+    ],
+    "known_gap": "indented code that opens a quote loses its first empty line",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
