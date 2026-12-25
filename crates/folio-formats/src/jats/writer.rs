@@ -410,7 +410,9 @@ impl Jats<'_> {
             self.doc.close("label");
             self.doc.fresh_line();
         }
-        self.element("title", &[], title);
+        self.doc.open("title", &[]);
+        self.cell_inlines(title);
+        self.doc.close("title");
         self.blocks(content)?;
         self.doc.close_block("sec");
         Ok(())
@@ -1095,14 +1097,21 @@ fn table_part_attributes(prefix: &str, attr: &Attr) -> Attributes {
 /// allowed become `U` and their code point.
 fn nc_name(identifier: &str) -> String {
     let mut name = String::with_capacity(identifier.len());
-    for (index, character) in identifier.chars().enumerate() {
+    let characters = identifier.chars().collect::<Vec<_>>();
+    for (index, character) in characters.iter().copied().enumerate() {
         let allowed = character == '_'
             || character.is_alphabetic()
-            || index > 0 && (character.is_numeric() || matches!(character, '-' | '.'));
+            || index > 0 && (character.is_ascii_digit() || matches!(character, '-' | '.'));
         if allowed {
             name.push(character);
         } else {
             name.push_str(&format!("U{:04X}", u32::from(character)));
+            if character.is_numeric()
+                && !character.is_ascii_digit()
+                && characters.get(index + 1) != Some(&'_')
+            {
+                name.push('_');
+            }
         }
     }
     name

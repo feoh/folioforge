@@ -206,7 +206,6 @@
     "id": "jats-writer-sweep-03fedf89",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-03fedf89.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-03fedf89.json",
-    "known_gap": "found by xtask sweep in 9 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats"
   },
@@ -222,7 +221,6 @@
     "id": "jats-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats"
   },
