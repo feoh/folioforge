@@ -273,23 +273,48 @@ fn columns_of(table: &Table) -> Columns {
                 [] | [Block::Plain(_) | Block::Para(_)]
             ) && !cell.blocks.iter().any(has_line_break)
         });
-    let even = 1.0 / table.columns.len().max(1) as f64;
+    let inferred_count = table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+        )
+        .chain(&table.foot.rows)
+        .map(|row| {
+            row.cells
+                .iter()
+                .map(|cell| usize::try_from(cell.column_span).unwrap_or(1).max(1))
+                .sum::<usize>()
+        })
+        .max()
+        .unwrap_or(0);
+    let count = table.columns.len().max(inferred_count).max(1);
+    let even = 1.0 / count as f64;
+    let mut specs = table
+        .columns
+        .iter()
+        .map(|column| Column {
+            alignment: column.alignment,
+            width: if natural {
+                even
+            } else {
+                column
+                    .width
+                    .filter(|width| width.is_finite())
+                    .unwrap_or(0.0)
+            },
+        })
+        .collect::<Vec<_>>();
+    specs.resize_with(count, || Column {
+        alignment: Alignment::Left,
+        width: even,
+    });
     Columns {
-        specs: table
-            .columns
-            .iter()
-            .map(|column| Column {
-                alignment: column.alignment,
-                width: if natural {
-                    even
-                } else {
-                    column
-                        .width
-                        .filter(|width| width.is_finite())
-                        .unwrap_or(0.0)
-                },
-            })
-            .collect(),
+        specs,
         natural,
         paragraphs: !simple,
     }

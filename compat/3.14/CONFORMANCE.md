@@ -37,6 +37,10 @@ Formats that share an adapter get one case, for the main name. Sweep a task's fo
 matched before differs now. `sweep --update-baseline` also removes from that file what matches now;
 run it when a branch is merged, not on the branch.
 
+Both `sweep --check` and `variants` print `TEXT LOST` with the words of the document that Pandoc writes
+and Folioforge does not. `variants` fails on a loss that the change caused. `sweep --check` lists every
+loss, old ones too, without failing: fix those before differences in layout.
+
 What a sweep does not count as a gap:
 
 - shapes in `sweep-deliberate.json`, each with its reason;

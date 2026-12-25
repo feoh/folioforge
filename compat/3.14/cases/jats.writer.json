@@ -184,10 +184,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/jats-writer-title-variable.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "jats-writer-title-variable"
     ],
-    "known_gap": "a title variable wins over the metadata title",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -208,7 +206,6 @@
     "id": "jats-writer-sweep-03fedf89",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-03fedf89.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-03fedf89.json",
-    "known_gap": "found by xtask sweep in 9 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats"
   },
@@ -224,7 +221,6 @@
     "id": "jats-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats"
   },
@@ -240,7 +236,6 @@
     "id": "jats-writer-sweep-ddae44db",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-ddae44db.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-ddae44db.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats"
   },
@@ -256,7 +251,6 @@
     "id": "jats-writer-sweep-17735964",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-17735964.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-17735964.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats"
   },
@@ -272,7 +266,7 @@
     "id": "jats-writer-sweep-c918c002",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-c918c002.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-c918c002.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "An identifier-free Header inside this table cell is rendered as title by Folioforge but as p by Pandoc. Demoting all or direct table-cell headers fixed the probe variants but caused broad JATS regressions in unrelated table/list fixtures; reverted after sweep named regressions.",
     "reader": "json",
     "writer": "jats"
   },
@@ -303,7 +297,7 @@
     "id": "jats-writer-sweep-72510da2",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-72510da2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-72510da2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "An identifier-free Header inside a table cell is rendered as title by Folioforge but p by Pandoc. Direct and broad table-cell demotion caused regressions across unrelated JATS table/list fixtures; no general condition was found.",
     "reader": "json",
     "writer": "jats"
   },
@@ -319,7 +313,6 @@
     "id": "jats-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats"
   },

@@ -221,7 +221,6 @@
     "id": "commonmark-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
-    "known_gap": "Two attempts reproduced the mismatch for commonmark and markdown: empty image alt is emitted as u.png by Folioforge but as empty by Pandoc. Source image writer appears to pass through the label; transformation adding fallback alt remains untraced.",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -447,7 +446,7 @@
     "id": "commonmark-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduced the mismatch: a Str containing an embedded newline is followed by more inline nodes, but Folioforge output ends after the first Str while Pandoc retains following text. Variants confirm truncation is tied to that embedded-newline Str shape; the truncation path in the Markdown document layout remains untraced.",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -463,7 +462,6 @@
     "id": "commonmark-writer-sweep-3d52803b",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-3d52803b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-3d52803b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -479,7 +477,7 @@
     "id": "commonmark-writer-sweep-75950f0a",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduced a csl-block Span mismatch. Variants show Pandoc omits this span when it follows paragraph inline content, but retains it at the beginning of a paragraph; the context-sensitive rule is not implemented.",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -495,7 +493,7 @@
     "id": "commonmark-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduce a Str starting with newline; Pandoc removes the whole leading-newline Str, while Folioforge renders its following characters. Variants preserve this whole-Str suppression with added content and several surrounding inline/block shapes; the rule for dropping the node is not implemented.",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -511,7 +509,7 @@
     "id": "commonmark-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduced a missing closing emphasis delimiter when a Strong span ends in LineBreak. Variants show the delimiter is lost across nested emphasis and surrounding inline shapes, indicating layout discards content following the hard-break node.",
     "reader": "json",
     "writer": "commonmark"
   }

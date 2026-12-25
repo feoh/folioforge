@@ -640,6 +640,10 @@ impl Renderer<'_> {
         if self.on_wikilinks() && attr.classes.iter().any(|class| class == "wikilink") {
             return Ok(text(&format!("!{}", self.wikilink(label, &target.url))));
         }
+        let label = match label {
+            [Inline::Str(shown)] if shown == &target.url => &[][..],
+            _ => label,
+        };
         let contents = self.image_label(label)?;
         if self.options.markup.reference_links {
             return Ok(cat!["!", self.reference(attr, contents, target)]);
@@ -670,6 +674,9 @@ impl Renderer<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
+        if self.variant == Variant::Plain && attr.classes.iter().any(|class| class == "csl-block") {
+            return Ok(cat![cr(), self.inlines(inner)?]);
+        }
         if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
         {
@@ -699,12 +706,17 @@ impl Renderer<'_> {
             return Ok(contents);
         }
         if self.on("bracketed_spans") {
-            return Ok(cat![
-                "[",
-                contents,
-                "]",
+            let attributes = if attr.identifier.chars().any(char::is_whitespace)
+                || attr
+                    .classes
+                    .iter()
+                    .any(|class| class.chars().any(char::is_whitespace))
+            {
+                text(&escape::attributes(attr, &self.options.identifier_prefix))
+            } else {
                 escape::breakable_attributes(attr, &self.options.identifier_prefix)
-            ]);
+            };
+            return Ok(cat!["[", contents, "]", attributes]);
         }
         if self.on("raw_html") || self.on("native_spans") {
             return Ok(cat![

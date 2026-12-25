@@ -236,6 +236,9 @@ pub struct FormatOptions {
     pub template: crate::template::TemplateOptions,
     /// Settings of the formats that divide a document into several pages.
     pub book: BookOptions,
+    /// The input is a bibliography for citations, so a date given as text
+    /// stays apart from other dates in the metadata of the references.
+    pub bibliography: bool,
     /// Put before the identifiers in HTML, DocBook, JATS, TEI and Markdown
     /// output, and before the note labels of plain text and Haddock.
     pub identifier_prefix: String,
@@ -557,6 +560,7 @@ impl Default for FormatOptions {
             cite_method: None,
             template: crate::template::TemplateOptions::default(),
             book: BookOptions::default(),
+            bibliography: false,
             identifier_prefix: String::new(),
             email_obfuscation: EmailObfuscation::default(),
             html_q_tags: false,

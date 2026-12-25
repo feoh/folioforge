@@ -1,0 +1,51 @@
+[
+ {
+  "id": "a",
+  "type": "book",
+  "title": "A",
+  "issued": {
+   "date-parts": [
+    [
+     2001,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "id": "b",
+  "type": "book",
+  "title": "B",
+  "issued": {
+   "literal": "no date, 1999"
+  }
+ },
+ {
+  "id": "c",
+  "type": "book",
+  "title": "C",
+  "issued": {
+   "literal": "2001/2003"
+  }
+ },
+ {
+  "id": "d",
+  "type": "book",
+  "title": "D",
+  "issued": "c. 1999"
+ },
+ {
+  "id": "e",
+  "type": "book",
+  "title": "E",
+  "issued": {
+   "literal": "early",
+   "circa": true
+  }
+ },
+ {
+  "id": "f",
+  "type": "book",
+  "title": "F"
+ }
+]

@@ -566,13 +566,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-af072a06"
     ],
     "id": "ms-writer-sweep-af072a06",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-af072a06.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-af072a06.json",
-    "known_gap": "found by xtask sweep in 13 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -582,13 +580,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-03fedf89"
     ],
     "id": "ms-writer-sweep-03fedf89",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-03fedf89.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-03fedf89.json",
-    "known_gap": "found by xtask sweep in 10 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -598,13 +594,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-90de2e2b"
     ],
     "id": "ms-writer-sweep-90de2e2b",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-90de2e2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-90de2e2b.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -620,7 +614,7 @@
     "id": "ms-writer-sweep-b3fd1969",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b3fd1969.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b3fd1969.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
+    "known_gap": "the expected center count depends on figure caption structure, but the hand-generated variants show 73 additional figure shape differences and a caption-line adjustment did not improve the total; avoid changing the shared figure renderer until that rule is isolated",
     "reader": "json",
     "writer": "ms"
   },
@@ -630,13 +624,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-19a2e604"
     ],
     "id": "ms-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -646,13 +638,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-81132ae4"
     ],
     "id": "ms-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -668,7 +658,6 @@
     "id": "ms-writer-sweep-203a3a96",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-203a3a96.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-203a3a96.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -732,7 +721,6 @@
     "id": "ms-writer-sweep-f673ecbb",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-f673ecbb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-f673ecbb.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -822,13 +810,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-082648a0"
     ],
     "id": "ms-writer-sweep-082648a0",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-082648a0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-082648a0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -860,7 +846,6 @@
     "id": "ms-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -876,7 +861,6 @@
     "id": "ms-writer-sweep-3acfe763",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-3acfe763.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-3acfe763.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -908,7 +892,6 @@
     "id": "ms-writer-sweep-13194c2c",
     "input": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -924,7 +907,6 @@
     "id": "ms-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   }

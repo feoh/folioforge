@@ -192,7 +192,14 @@ impl Renderer {
         if dots >= FEWEST_DOTS {
             return format!("{label} {} {tag}", ".".repeat(dots));
         }
-        let kept = free.saturating_sub(FEWEST_DOTS);
+        let indent: String = label
+            .chars()
+            .take_while(|character| character.is_whitespace())
+            .collect();
+        if free < FEWEST_DOTS {
+            return format!("{indent}... {tag}");
+        }
+        let kept = free - FEWEST_DOTS;
         let label: String = label.chars().take(kept).collect();
         let label = label.trim_end();
         let dots = free.saturating_sub(label.chars().count());

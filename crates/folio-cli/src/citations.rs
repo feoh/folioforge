@@ -1,5 +1,6 @@
 //! Styles, bibliographies and abbreviations for the `--citeproc` pass.
 
+use crate::defaults::metadata_file_value;
 use crate::failure::{self, Failure};
 use crate::read_local_file;
 use folio_core::model::{DiagnosticCode, Document, MetaValue};
@@ -92,7 +93,10 @@ impl CitationOptions {
             Some(source) => {
                 let bytes = read(&source, None, context, "abbreviations file")?;
                 Abbreviations::parse(&bytes).map_err(|error| {
-                    format!("abbreviations file {}: {error}", source.path.display())
+                    Failure::new(
+                        24,
+                        format!("abbreviations file {}: {error}", source.path.display()),
+                    )
                 })?
             }
             None => Abbreviations::default(),
@@ -166,16 +170,50 @@ fn read(
     }
 }
 
-fn bibliography_format(path: &Path) -> Result<&'static str, String> {
+fn bibliography_format(path: &Path) -> Result<&'static str, Failure> {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("bib" | "biblatex") => Ok("biblatex"),
         Some("bibtex") => Ok("bibtex"),
-        Some("json" | "yaml" | "yml") => Ok("csljson"),
+        Some("json") => Ok("csljson"),
         Some("ris") => Ok("ris"),
-        _ => Err(format!(
-            "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
-            path.display()
+        _ => Err(Failure::new(
+            4,
+            format!(
+                "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
+                path.display()
+            ),
         )),
+    }
+}
+
+/// The references of a YAML file, which are metadata: a list, or a mapping
+/// with the list under `references`. Only the first YAML document counts.
+fn yaml_references(bytes: &[u8], path: &Path) -> Result<Vec<MetaValue>, Failure> {
+    let invalid = |error: &dyn std::fmt::Display| {
+        Failure::new(
+            64,
+            format!("bibliography {}: invalid YAML: {error}", path.display()),
+        )
+    };
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let Some(first) = serde_yaml::Deserializer::from_slice(bytes).next() else {
+        return Ok(Vec::new());
+    };
+    let value = <serde_yaml::Value as serde::Deserialize>::deserialize(first)
+        .map_err(|error| invalid(&error))?;
+    let references = match &value {
+        serde_yaml::Value::Mapping(fields) => fields.get("references"),
+        value => Some(value),
+    };
+    match references {
+        Some(references @ serde_yaml::Value::Sequence(_)) => {
+            match metadata_file_value(references, path, 0) {
+                Ok(MetaValue::List(references)) => Ok(references),
+                Ok(_) => Ok(Vec::new()),
+                Err(error) => Err(invalid(&error)),
+            }
+        }
+        _ => Ok(Vec::new()),
     }
 }
 
@@ -191,23 +229,21 @@ fn load_bibliographies(
     for source in sources.iter().rev() {
         let path = &source.path;
         let bytes = read(source, None, context, "bibliography")?;
-        let format = bibliography_format(path)?;
-        let normalized_bytes = if matches!(
+        if matches!(
             path.extension().and_then(|extension| extension.to_str()),
             Some("yaml" | "yml")
         ) {
-            let value: serde_json::Value = serde_yaml::from_slice(&bytes).map_err(|error| {
-                format!("bibliography {}: invalid YAML: {error}", path.display())
-            })?;
-            serde_json::to_vec(&value).map_err(|error| {
-                format!("bibliography {}: invalid CSL YAML: {error}", path.display())
-            })?
-        } else {
-            bytes
-        };
+            external_references.extend(yaml_references(&bytes, path)?);
+            continue;
+        }
+        let format = bibliography_format(path)?;
         let reader = registry.reader(format).map_err(|error| error.to_string())?;
+        let options = FormatOptions {
+            bibliography: true,
+            ..FormatOptions::default()
+        };
         let parsed = reader
-            .read(&normalized_bytes, &FormatOptions::default(), context)
+            .read(&bytes, &options, context)
             .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
         if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
             external_references.extend(references.iter().cloned());

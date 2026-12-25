@@ -58,15 +58,8 @@ fn div_count(blocks: &[Block], budget: usize) -> usize {
         .iter()
         .map(|block| match block {
             Block::Div(_, inner) => 1 + of(inner),
-            Block::BlockQuote(inner) => of(inner),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                items.iter().map(|item| of(item)).sum()
-            }
-            Block::DefinitionList(items) => items
-                .iter()
-                .flat_map(|(_, definitions)| definitions)
-                .map(|definition| of(definition))
-                .sum(),
+            Block::BlockQuote(_) => 0,
+            Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_) => 0,
             Block::Figure(_, _, content) => of(content),
             _ => 0,
         })
@@ -201,6 +194,15 @@ fn is_known_language(class: &str) -> bool {
         || FURTHER_LANGUAGES.binary_search(&name.as_str()).is_ok()
 }
 
+/// A task-list box at the start of an item, which here may stand alone.
+fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
+    match inlines {
+        [Inline::Str(mark)] if mark == "☐" => Some((false, &[])),
+        [Inline::Str(mark)] if mark == "☒" => Some((true, &[])),
+        _ => shape::task_item(inlines),
+    }
+}
+
 /// Whether every item starts with plain text, looking into nested lists.
 fn is_tight(items: &[Vec<Block>]) -> bool {
     items.iter().all(|item| match item.first() {
@@ -275,7 +277,9 @@ impl Renderer<'_> {
                 // Text before a list or other block still needs its blank line,
                 // except inside an item, where both stay tight.
                 (Block::Plain(inlines), Some(next))
-                    if !self.in_list && !matches!(next, Block::RawBlock(..)) =>
+                    if (!self.in_list
+                        || (self.on("fenced_divs") && matches!(next, Block::Div(..))))
+                        && !matches!(next, Block::RawBlock(..)) =>
                 {
                     self.paragraph(inlines)?
                 }
@@ -650,7 +654,7 @@ impl Renderer<'_> {
         let task = self
             .on("task_lists")
             .then(|| match item.first() {
-                Some(Block::Plain(inlines) | Block::Para(inlines)) => shape::task_item(inlines),
+                Some(Block::Plain(inlines) | Block::Para(inlines)) => task_item(inlines),
                 _ => None,
             })
             .flatten();
@@ -756,14 +760,31 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
-            let label = if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
+            let plain = self.variant == Variant::Plain;
+            let trailing_space_before_dropped_raw = plain
+                && matches!(
+                    term.as_slice(),
+                    [.., Inline::Space | Inline::SoftBreak, Inline::RawInline(format, raw)]
+                        if self.raw_inline(format, raw).is_empty()
+                );
+            let blanks = term
+                .iter()
+                .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                .count();
+            let label = if trailing_space_before_dropped_raw {
+                let mut label = self.inlines(&term[..term.len() - 2])?;
+                label.push(crate::layout::text(" "));
+                label
+            } else if blanks > 0 && (native || blanks < term.len()) {
+                // The space before the text stays, and so does the text.
+                cat![text(&" ".repeat(blanks)), self.inlines(&term[blanks..])?]
+            } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
             {
                 self.inlines(term)?
             } else {
                 self.lead(term)?
             };
             if native {
-                let plain = self.variant == Variant::Plain;
                 let tight = matches!(
                     definitions.first().and_then(|blocks| blocks.first()),
                     Some(Block::Plain(_))
@@ -846,7 +867,7 @@ impl Renderer<'_> {
         let contents = self.inlines(inlines)?.nowrap();
         let setext = level < 3 && self.options.markup.setext_headings;
         let plain = attr.classes.is_empty() && attr.key_values.is_empty();
-        let implied = plain && automatic && !keeps_breaks;
+        let implied = plain && automatic;
         let suffix = if self.variant == Variant::Markua && setext {
             escape::markua_attributes(attr, &self.options.identifier_prefix)
         } else if is_empty_attr(attr) || implied || self.variant == Variant::Markua {
