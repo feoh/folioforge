@@ -335,10 +335,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/org-reader-list-latex-indent.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "org-reader-list-latex-indent"
     ],
-    "known_gap": "all indentation of a LaTeX environment in a list item is removed",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
