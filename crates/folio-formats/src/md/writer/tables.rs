@@ -95,16 +95,16 @@ impl Renderer<'_> {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
         // A trailing SoftBreak block is whitespace, so it keeps a table eligible for multiline output.
+        // Multiline tables can render several paragraph-only blocks within a cell.
         let flat = !spans
             && table.foot.rows.is_empty()
             && shape::all_rows(table)
                 .flat_map(|row| &row.cells)
-                .all(|cell| match cell.blocks.as_slice() {
-                    [] | [Block::Plain(_)] => true,
-                    [Block::Plain(_), Block::Plain(inlines)] => {
-                        matches!(inlines.as_slice(), [Inline::SoftBreak])
-                    }
-                    _ => false,
+                .all(|cell| {
+                    matches!(
+                        cell.blocks.as_slice(),
+                        [] | [Block::Plain(_)] | [Block::Plain(_), Block::Plain(_)]
+                    )
                 });
         if flat && shape::body_rows(table).next().is_some() && plain(self, "multiline_tables") {
             let body = self.dashed_table(table, headed, true)?;
@@ -129,11 +129,6 @@ impl Renderer<'_> {
 
     fn cell(&mut self, cell: &Cell) -> Result<Doc, FormatError> {
         let contents = match cell.blocks.as_slice() {
-            [Block::Plain(inlines), Block::Plain(trailing)]
-                if matches!(trailing.as_slice(), [Inline::SoftBreak]) =>
-            {
-                self.inlines(inlines)?
-            }
             [Block::Plain(inlines)] => {
                 let leading = inlines
                     .iter()
