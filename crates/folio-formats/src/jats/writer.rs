@@ -1,5 +1,6 @@
 //! JATS article output for the three tag sets.
 use super::element_citations;
+use crate::creole::uri::is_haskell_space;
 use crate::csl::item::Item;
 use crate::extensions::Extensions;
 use crate::layout::Doc;
@@ -928,7 +929,9 @@ impl Jats<'_> {
         } else {
             self.doc.open_block(tag, &attributes);
             self.doc.open("alt-text", &[]);
-            for (index, word) in text_of(alternate).split(' ').enumerate() {
+            let text = text_of(alternate);
+            let words = text.split(is_haskell_space).filter(|word| !word.is_empty());
+            for (index, word) in words.enumerate() {
                 if index > 0 {
                     self.doc.space();
                 }

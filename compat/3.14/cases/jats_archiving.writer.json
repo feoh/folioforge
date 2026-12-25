@@ -193,12 +193,10 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "jats-archiving-writer-space-only-image-alt"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /4/0: reference \"end\", Folioforge \"text\""
+    "expected_warnings": []
   }
 ]
