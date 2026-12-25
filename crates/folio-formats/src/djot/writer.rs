@@ -89,6 +89,20 @@ fn class_attr(class: &str) -> Attr {
     }
 }
 
+fn without_wrapper_marker(attr: &Attr) -> Option<Attr> {
+    let mut attr = attr.clone();
+    if !attr
+        .key_values
+        .iter()
+        .any(|(key, value)| key == "wrapper" && value == "1")
+    {
+        return None;
+    }
+    attr.key_values
+        .retain(|(key, value)| key != "wrapper" || value != "1");
+    Some(attr)
+}
+
 impl State<'_> {
     /// The links and notes collected so far, which are then forgotten.
     fn definitions(&mut self) -> Doc {
@@ -334,11 +348,8 @@ impl State<'_> {
             blocks.extend(rest.iter().cloned());
             return self.blocks(&blocks);
         }
-        let is_wrapper = |(key, value): &(String, String)| key == "wrapper" && value == "1";
-        if attr.key_values.iter().any(is_wrapper) {
+        if let Some(attr) = without_wrapper_marker(attr) {
             // The div only carries attributes for the block inside it.
-            let mut attr = attr.clone();
-            attr.key_values.retain(|pair| !is_wrapper(pair));
             return cat![block_attributes(&attr), self.blocks(blocks)];
         }
         let contents = self.blocks(blocks);
@@ -593,6 +604,14 @@ impl State<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Doc {
+        if let Some(attr) = without_wrapper_marker(attr) {
+            let contents = self.sequence(inner);
+            return if attr == Attr::empty() {
+                contents
+            } else {
+                cat![contents, attributes(&attr, None)]
+            };
+        }
         let contents = self.enclosed("[", inner, "]");
         if *attr == Attr::empty() {
             cat![contents, "{}"]
