@@ -590,8 +590,7 @@
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a0225231.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a0225231.json",
     "reader": "json",
-    "writer": "ansi",
-    "known_gap": "Pandoc ends the line of a numbered item in two nested lists before closing escapes; Folioforge keeps the escapes on the line. Variants show the trailing reset/link marker also differs across 43 of 58 small variants, so a fix limited to this nested-list shape would be incorrect; no broad rule was found after two attempts."
+    "writer": "ansi"
   },
   {
     "compare_as": "text",
