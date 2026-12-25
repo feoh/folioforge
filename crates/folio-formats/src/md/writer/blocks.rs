@@ -347,7 +347,18 @@ impl Renderer<'_> {
             if let Some(next) = next
                 && self.needs_separator(block, next)
             {
-                out.push(cat![self.separator(), blankline()]);
+                // Indented code keeps its first empty lines after the separator.
+                let empty = match next {
+                    Block::CodeBlock(attr, code)
+                        if self.variant != Variant::CommonMark
+                            && self.indents_code(attr)
+                            && !code.trim_matches('\n').is_empty() =>
+                    {
+                        code.len() - code.trim_start_matches('\n').len()
+                    }
+                    _ => 0,
+                };
+                out.push(cat![self.separator(), crate::layout::blanklines(1 + empty)]);
             }
         }
         self.depth -= 1;
