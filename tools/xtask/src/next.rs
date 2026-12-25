@@ -196,6 +196,7 @@ fn known_gaps(
         run_case(config, home, scratch, case, "matrix")
     });
     let mut open = Vec::new();
+    let mut tried = Vec::new();
     for (case, result) in marked.iter().zip(results) {
         let detail = match result {
             Err(CaseFailure::Candidate(detail)) => detail,
@@ -220,7 +221,13 @@ fn known_gaps(
         if is_deliberate(case.known_gap.as_deref().unwrap_or_default()) {
             continue;
         }
-        open.push(Gap {
+        // What someone tried and could not close comes last.
+        let list = if is_tried(&case.id, case.known_gap.as_deref().unwrap_or_default()) {
+            &mut tried
+        } else {
+            &mut open
+        };
+        list.push(Gap {
             label: case.id.clone(),
             owner: parity::owner_of(case)?.to_owned(),
             kind: "case_evidence",
@@ -231,7 +238,13 @@ fn known_gaps(
             ),
         });
     }
+    open.append(&mut tried);
     Ok(open)
+}
+
+/// Whether a gap that a sweep pinned carries a note from an earlier attempt.
+fn is_tried(id: &str, known_gap: &str) -> bool {
+    id.contains("-sweep-") && !known_gap.ends_with("cause not named yet")
 }
 
 /// Whether one of the `--skip` values names a gap. `ansi-*` names every gap
@@ -672,7 +685,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .map_err(|error| format!("invalid reference inventory: {error}"))?;
     print!("{}", describe(&root, &config, &cases, &manifest, gap)?);
     println!(
-        "Before you commit: xtask variants CASE must match on nearly all variants, and xtask sweep --check --writers NAME (or --readers NAME) must report no regression.\nTwo failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
+        "Before you commit: xtask variants CASE --against OLD_BUILD must say BETTER, and xtask sweep --check --writers NAME (or --readers NAME) must report no regression.\nTwo failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
         quote(&gap.label)
     );
     println!(
@@ -693,6 +706,16 @@ mod tests {
         assert!(super::is_skipped(&skipped, "ansi-writer-b"));
         assert!(super::is_skipped(&skipped, "man-writer-a"));
         assert!(!super::is_skipped(&skipped, "man-writer-ab"));
+        let pinned = "found by xtask sweep in 2 fixture(s); cause not named yet";
+        assert!(!super::is_tried("man-writer-sweep-1", pinned));
+        assert!(super::is_tried(
+            "man-writer-sweep-1",
+            "the font is reset twice"
+        ));
+        assert!(!super::is_tried(
+            "man-writer-tables",
+            "the font is reset twice"
+        ));
     }
 
     #[test]
