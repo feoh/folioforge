@@ -692,8 +692,11 @@ impl State<'_> {
         if target.url.contains("--") {
             return cat!["link:++", target.url.as_str(), "++[", label, "]"];
         }
+        // Asciidoctor links only these schemes without the macro's name.
         let is_bare = is_uri(&target.url)
-            && !target.url.starts_with("file:")
+            && ["http:", "https:", "ftp:", "irc:", "mailto:"]
+                .iter()
+                .any(|scheme| target.url.starts_with(scheme))
             && target.url.matches('#').count() < 2;
         let prefix = if is_bare { "" } else { "link:" };
         cat![prefix, target.url.as_str(), "[", label, "]"]
