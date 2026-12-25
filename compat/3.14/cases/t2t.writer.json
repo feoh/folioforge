@@ -319,7 +319,6 @@
     "id": "t2t-writer-sweep-d4a706d2",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-d4a706d2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-d4a706d2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -365,7 +364,6 @@
     "id": "t2t-writer-sweep-97276280",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-97276280.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-97276280.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -392,7 +390,6 @@
     "id": "t2t-empty-first-header-row",
     "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
-    "known_gap": "T2T emits an empty header slot for an empty first table-header row; Pandoc omits that row.",
     "reader": "json",
     "writer": "t2t"
   }
