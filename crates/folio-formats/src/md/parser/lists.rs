@@ -402,13 +402,15 @@ impl Parser<'_> {
         if indent >= self.options.tab_stop || !text[indent..].starts_with([':', '~']) {
             return None;
         }
-        let gap = scan::spaces(&text[indent + 1..]);
-        let wanted = self.options.tab_stop.saturating_sub(indent + 1);
-        if wanted > 0 && gap >= wanted {
-            Some(indent + 1 + wanted)
+        let after_marker = indent + 1;
+        let rest = &text[after_marker..];
+        let spaces = scan::spaces(rest);
+        let gap = if rest[spaces..].starts_with('\t') {
+            spaces + 1 + scan::spaces(&rest[spaces + 1..])
         } else {
-            (gap > 0 || self.blank_at(at + indent + 1)).then_some(indent + 1 + gap)
-        }
+            spaces
+        };
+        (gap > 0 || self.blank_at(at + after_marker)).then_some(after_marker + gap)
     }
 
     /// Where the first definition of a term on the line at `at` starts.
