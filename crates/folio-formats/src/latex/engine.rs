@@ -132,6 +132,32 @@ impl<'b> Section<'b> {
             content,
         })
     }
+
+    /// Beamer keeps an empty slide-level heading with distinct wrapper and heading IDs as a section.
+    pub fn for_slide_div(attr: &Attr, children: &'b [Block], slide_level: i64) -> Option<Self> {
+        let section = Self::of_div(attr, children)?;
+        if section.level <= slide_level
+            && section.content.is_empty()
+            && !attr.identifier.is_empty()
+            && !section.heading.identifier.is_empty()
+            && attr.identifier != section.heading.identifier
+        {
+            return None;
+        }
+        Some(section)
+    }
+}
+
+/// Whether a slide-level heading has any non-heading block after it in a Div.
+fn has_slide_body_after_heading(blocks: &[Block], slide_level: i64) -> bool {
+    let mut seen_heading = false;
+    blocks.iter().any(|block| match block {
+        Block::Header(level, _, _) if *level <= slide_level => {
+            seen_heading = true;
+            false
+        }
+        _ => seen_heading,
+    })
 }
 
 impl<'a> Engine<'a> {
@@ -377,11 +403,26 @@ impl<'a> Engine<'a> {
             ))
             .above(content);
         }
-        let mut content = if self.slides.is_some() {
-            self.slide_body(children)
-        } else {
-            self.blocks(children)
-        };
+        let is_slide_section = self
+            .slides
+            .is_some_and(|slides| Section::for_slide_div(attr, children, slides.level).is_some());
+        let has_slide_heading = self.slides.is_some_and(|slides| {
+            children
+                .iter()
+                .any(|block| matches!(block, Block::Header(level, _, _) if *level <= slides.level))
+        });
+        let has_slide_body = self
+            .slides
+            .is_some_and(|slides| has_slide_body_after_heading(children, slides.level));
+        let mut content =
+            if self.slides.is_some() && !is_slide_section && has_slide_heading && !has_slide_body {
+                // A non-section Div with no slide body keeps its headings as ordinary sections.
+                self.blocks(children)
+            } else if self.slides.is_some() {
+                self.slide_body(children)
+            } else {
+                self.blocks(children)
+            };
         if self.slides.is_some() {
             if has_class(attr, "columns") {
                 let mut options = vec![column_alignment(attr).unwrap_or("T").to_owned()];

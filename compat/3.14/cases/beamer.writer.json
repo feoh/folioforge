@@ -613,7 +613,6 @@
     "id": "beamer-writer-sweep-b8cce3a2",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
-    "known_gap": "wrapper-identifier case: the Div has an id and a class and wraps one Header with its own id. Pandoc emits separate targets for wrapper and heading; do not generalize this to ordinary sections, where the wrapper-id priority rule differs.",
     "reader": "json",
     "writer": "beamer"
   },
@@ -629,7 +628,6 @@
     "id": "beamer-writer-sweep-b84012e9",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b84012e9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b84012e9.json",
-    "known_gap": "sibling-heading case: one Div contains two same-level Headers. It is not a single section wrapper; Pandoc keeps both as subsections. A fix must distinguish this shape from ordinary sections and wrappers with one heading.",
     "reader": "json",
     "writer": "beamer"
   },
