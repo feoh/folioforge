@@ -288,7 +288,6 @@
     "id": "ipynb-writer-sweep-c23c385b",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-c23c385b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-c23c385b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
