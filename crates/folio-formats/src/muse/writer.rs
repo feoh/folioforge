@@ -213,7 +213,7 @@ impl State<'_> {
                 blankline(),
                 "<quote>",
                 cr(),
-                self.nested_blocks(blocks, true).chomp(),
+                self.nested_blocks(blocks, self.outside_lists).chomp(),
                 cr(),
                 "</quote>",
                 blankline(),
