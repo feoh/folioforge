@@ -228,7 +228,7 @@ impl Renderer {
             Block::CodeBlock(_, text) => Doc::blank()
                 .then("@verbatim")
                 .then(Doc::cr())
-                .then(Doc::text(text))
+                .then(Doc::text(text.strip_suffix('\n').unwrap_or(text)))
                 .then(Doc::cr())
                 .then("@end verbatim")
                 .then(Doc::blank()),
@@ -343,10 +343,13 @@ impl Renderer {
     }
 
     fn table(&mut self, table: &Table, caption: &Caption) -> Doc {
-        let has_head = !table.head.rows.is_empty();
-        let rows: Vec<Row> = table
+        let has_head = table
             .head
             .rows
+            .iter()
+            .any(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
+        let head_rows: &[Row] = if has_head { &table.head.rows } else { &[] };
+        let rows: Vec<Row> = head_rows
             .iter()
             .chain(
                 table
@@ -514,7 +517,7 @@ impl Renderer {
         };
         if let [Inline::Str(text)] = children
             && text == target
-            && !text.contains(char::is_whitespace)
+            && !text.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`".contains(ch))
         {
             return format!("@url{{{address}}}").into();
         }
