@@ -699,8 +699,14 @@ impl Renderer {
 
     fn link(&self, children: &[Inline], target: &str) -> Doc {
         let destination = match target.strip_prefix('#') {
-            Some(identifier) if is_plain_label(identifier) => format!("<{identifier}>"),
-            Some(identifier) => format!("label({})", string(identifier)),
+            Some(identifier) => {
+                let identifier = crate::latex::escape::percent_decode(identifier);
+                if is_plain_label(&identifier) {
+                    format!("<{identifier}>")
+                } else {
+                    format!("label({})", string(&identifier))
+                }
+            }
             None => string(target),
         };
         let open = format!("#link({destination})");

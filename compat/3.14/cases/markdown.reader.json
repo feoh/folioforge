@@ -696,10 +696,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/typst-writer-encoded-anchor.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-encoded-anchor"
     ],
-    "known_gap": "an encoded link target is not decoded",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
