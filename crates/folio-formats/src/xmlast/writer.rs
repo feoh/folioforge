@@ -7,6 +7,8 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 
+const PANDOC_API_VERSION: [u64; 4] = [1, 23, 1, 2];
+
 pub struct XmlAstWriter;
 
 impl Writer for XmlAstWriter {
@@ -73,8 +75,7 @@ enum Blank {
 
 impl Xml {
     fn document(&mut self, document: &Document) {
-        let version = document
-            .api_version
+        let version = PANDOC_API_VERSION
             .iter()
             .map(u64::to_string)
             .collect::<Vec<_>>()
@@ -736,8 +737,18 @@ mod tests {
         assert_eq!(write_xml(&Document::empty(), false).unwrap(), b"\n");
         assert_eq!(
             String::from_utf8(write_xml(&Document::empty(), true).unwrap()).unwrap(),
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Pandoc api-version=\"\">\n  <meta />\n  <blocks />\n</Pandoc>\n"
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Pandoc api-version=\"1,23,1,2\">\n  <meta />\n  <blocks />\n</Pandoc>\n"
         );
+    }
+
+    #[test]
+    fn standalone_uses_pandocs_api_version_not_the_input_version() {
+        for api_version in [vec![1, 23], vec![1, 23, 1], vec![1, 23, 1, 9]] {
+            let mut document = Document::empty();
+            document.api_version = api_version;
+            let output = String::from_utf8(write_xml(&document, true).unwrap()).unwrap();
+            assert!(output.contains("<Pandoc api-version=\"1,23,1,2\">"));
+        }
     }
 
     #[test]
