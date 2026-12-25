@@ -71,18 +71,24 @@ impl State {
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> String {
-        blocks
-            .iter()
-            .map(|block| self.block(block))
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.blocks_with_empty_table_elision(blocks, blocks.len() > 1)
     }
 
     fn html_container_blocks(&mut self, blocks: &[Block]) -> String {
+        self.blocks_with_empty_table_elision(blocks, true)
+    }
+
+    fn blocks_with_empty_table_elision(
+        &mut self,
+        blocks: &[Block],
+        elide_empty_tables: bool,
+    ) -> String {
         blocks
             .iter()
             .map(|block| match block {
-                Block::Table(table) if is_empty_simple_table(table) => String::new(),
+                Block::Table(table) if elide_empty_tables && is_empty_simple_table(table) => {
+                    String::new()
+                }
                 _ => self.block(block),
             })
             .collect::<Vec<_>>()
