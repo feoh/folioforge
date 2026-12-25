@@ -917,7 +917,11 @@ impl<'a> Roff<'a> {
                     .then(Doc::text(&format!(
                         "[IMAGE: {}] \\\" \"{}\"{}",
                         self.escape(&crate::layout::blocks::stringify(alt)),
-                        self.escape_text(&target.url, false),
+                        if self.is_man() {
+                            self.escape_text(&target.url, false)
+                        } else {
+                            self.escape_text(&target.url, false).replace("\\(ti", "~")
+                        },
                         points(attr)
                     )))
                     .then(Doc::cr()),

@@ -624,13 +624,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-19a2e604"
     ],
     "id": "ms-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
