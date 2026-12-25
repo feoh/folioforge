@@ -599,11 +599,15 @@ impl Icml<'_> {
                 attribute("Bottom", short_decimal(height * height / shown_height)),
             ],
         );
+        // Only base64 data goes into the file; other data stays a link.
         let data_payload = target
             .url
             .strip_prefix("data:")
-            .and_then(|uri| uri.split_once(',').map(|(_, payload)| payload));
+            .and_then(|uri| uri.split_once("base64,"))
+            .map(|(_, payload)| payload)
+            .filter(|payload| !payload.contains("]]>"));
         if let Some(payload) = data_payload {
+            self.doc.fresh_line();
             self.doc.open_block("Contents", &[]);
             self.doc.raw(&format!("<![CDATA[{payload}]]>"));
             self.doc.close_block("Contents");

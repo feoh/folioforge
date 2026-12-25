@@ -5,10 +5,11 @@ use crate::extensions::Extensions;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
+use crate::tiki::identifiers::is_letter;
 use crate::xml_doc::{
-    Attributes, GridCell, XmlDoc, attribute, code_language, email_link, grid_rows, into_sections,
-    key_value, list_marker, prefixed_mathml, quotation_marks, rows_are_empty, section_parts,
-    sections, text_of, uses_mathml,
+    Attributes, GridCell, XmlDoc, attribute, code_language, email_link, escape, grid_rows,
+    into_sections, key_value, list_marker, prefixed_mathml, quotation_marks, rows_are_empty,
+    section_parts, sections, text_of, uses_mathml,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberDelimiter,
@@ -769,19 +770,8 @@ impl Jats<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) {
-        let mut has_linebreak = false;
         for inline in inlines {
-            if *inline == Inline::LineBreak {
-                if !has_linebreak {
-                    self.inline(inline);
-                    has_linebreak = true;
-                }
-            } else {
-                self.inline(inline);
-                if *inline != Inline::Space {
-                    has_linebreak = false;
-                }
-            }
+            self.inline(inline);
         }
     }
 
@@ -796,7 +786,7 @@ impl Jats<'_> {
             Inline::Str(text) => self.doc.text(text),
             Inline::Space => self.doc.space(),
             Inline::SoftBreak => self.doc.soft_break(),
-            Inline::LineBreak => self.doc.newline(),
+            Inline::LineBreak => self.doc.fresh_line(),
             Inline::Emph(children) => self.element("italic", &[], children),
             Inline::Underline(children) => self.element("underline", &[], children),
             Inline::Strong(children) => self.element("bold", &[], children),
@@ -941,7 +931,8 @@ impl Jats<'_> {
                 if index > 0 {
                     self.doc.space();
                 }
-                self.doc.text(word);
+                // Pandoc escapes nothing here. Quotes are safe to follow.
+                self.doc.raw(&escape(word).replace("&quot;", "\""));
             }
             self.doc.close("alt-text");
             self.doc.close_block(tag);
@@ -1108,21 +1099,18 @@ fn table_part_attributes(prefix: &str, attr: &Attr) -> Attributes {
 /// allowed become `U` and their code point.
 fn nc_name(identifier: &str) -> String {
     let mut name = String::with_capacity(identifier.len());
-    let characters = identifier.chars().collect::<Vec<_>>();
-    for (index, character) in characters.iter().copied().enumerate() {
+    for (index, character) in identifier.chars().enumerate() {
         let allowed = character == '_'
-            || character.is_alphabetic()
-            || index > 0 && (character.is_ascii_digit() || matches!(character, '-' | '.'));
+            || is_letter(character)
+            || index > 0
+                && matches!(
+                    character,
+                    '0'..='9' | '-' | '.' | '\u{b7}' | '\u{300}'..='\u{36f}' | '\u{203f}' | '\u{2040}'
+                );
         if allowed {
             name.push(character);
         } else {
             name.push_str(&format!("U{:04X}", u32::from(character)));
-            if character.is_numeric()
-                && !character.is_ascii_digit()
-                && characters.get(index + 1) != Some(&'_')
-            {
-                name.push('_');
-            }
         }
     }
     name
