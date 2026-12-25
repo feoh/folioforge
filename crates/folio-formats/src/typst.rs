@@ -309,6 +309,8 @@ impl Renderer {
                 options.push_str(", numbering: none");
             }
             title.inside(format!("#heading({options})["), "]")
+        } else if level == 0 {
+            Doc::from(" ").then(title.nowrap())
         } else {
             let marks = "=".repeat(usize::try_from(level).unwrap_or(1).clamp(1, 512));
             // The line end closes the heading.
