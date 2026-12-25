@@ -386,7 +386,7 @@ impl State<'_> {
         }
         body.extend(self.pipe_rows(table, &table.foot.rows));
         let notes_after_rows = self.notes.len();
-        let caption = self.blocks(&table.caption.long);
+        let caption = self.inlines(&crate::wiki::blocks_to_inlines(&table.caption.long));
         let notes_after_caption = self.notes.len();
         if notes_after_rows < notes_after_caption {
             let mut notes = self.notes[notes_after_rows..notes_after_caption].to_vec();

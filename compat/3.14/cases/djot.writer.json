@@ -829,7 +829,6 @@
     "id": "djot-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
@@ -845,7 +844,6 @@
     "id": "djot-writer-sweep-7b9ce584",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-7b9ce584.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-7b9ce584.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
@@ -922,7 +920,6 @@
     "id": "djot-writer-sweep-55cc77c8",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-55cc77c8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-55cc77c8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
@@ -982,12 +979,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "djot-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"^ head\\\\\", Folioforge \"^ # head\""
+    "expected_warnings": []
   }
 ]
