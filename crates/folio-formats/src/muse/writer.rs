@@ -805,7 +805,9 @@ fn starts_word(inline: &Inline) -> bool {
 
 fn ends_in_word(inline: &Inline) -> bool {
     match inline {
-        Inline::Str(text) => text.chars().next_back().is_some_and(is_alpha_num),
+        Inline::Str(text) => {
+            !needs_verbatim(text, false) && text.chars().next_back().is_some_and(is_alpha_num)
+        }
         Inline::Emph(_) | Inline::Strong(_) | Inline::Underline(_) | Inline::SmallCaps(_) => true,
         _ => false,
     }
