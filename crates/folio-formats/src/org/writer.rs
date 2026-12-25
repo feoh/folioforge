@@ -753,7 +753,10 @@ fn code_block(attr: &Attr, code: &str) -> Doc {
         whole.push(format!("#+name: {}", attr.identifier));
         whole.push(cr());
     }
-    let language = attr.classes.first().filter(|class| *class != "example");
+    let language = attr
+        .classes
+        .first()
+        .filter(|class| !matches!(class.as_str(), "example" | "code"));
     let (open, close) = match language {
         None => ("#+begin_example".to_owned(), "#+end_example"),
         Some(language) => {
