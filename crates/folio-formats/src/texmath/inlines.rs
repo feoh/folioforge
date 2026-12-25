@@ -82,19 +82,21 @@ fn sequence(
     Ok(())
 }
 
-fn space(thousandths: i32) -> &'static str {
-    match thousandths {
-        i32::MIN..-170 => "\u{200b}",
-        -170..50 => "\u{200a}",
-        50..200 => THIN_SPACE,
-        200..240 => "\u{a0}",
-        240..300 => BINARY_SPACE,
-        300..450 => RELATION_SPACE,
-        450..650 => "\u{2000}",
-        650..950 => "\u{2002}",
-        950..1500 => "\u{200a}\u{2001}",
-        _ => "\u{200a}\u{2001}\u{2001}",
-    }
+/// The characters for a space. A wide one is made of narrower ones, with the
+/// whole ems last.
+fn space(thousandths: i32) -> String {
+    let narrow = match thousandths % 1000 {
+        _ if thousandths <= -1000 => return "\u{200b}".to_owned(),
+        ..=111 => "\u{200a}".to_owned(),
+        112..=167 => THIN_SPACE.to_owned(),
+        168..=222 => "\u{a0}".to_owned(),
+        223..=278 => BINARY_SPACE.to_owned(),
+        279..=389 => RELATION_SPACE.to_owned(),
+        390..=500 => "\u{2000}".to_owned(),
+        rest => format!("\u{2000}{}", space(rest - 500)),
+    };
+    let ems = usize::try_from(thousandths / 1000).unwrap_or(0);
+    narrow + &"\u{2001}".repeat(ems)
 }
 
 fn combining_mark(mark: &str) -> Option<&str> {
@@ -117,7 +119,7 @@ fn single(expression: &Expr, style: Option<Style>, out: &mut Vec<Inline>) -> Res
             push_text(out, THIN_SPACE);
         }
         Expr::Symbol(_, text) | Expr::Middle(text) => symbol(text, style, out),
-        Expr::Space(thousandths) => push_text(out, space(*thousandths)),
+        Expr::Space(thousandths) => push_text(out, &space(*thousandths)),
         Expr::Group(children) => sequence(children, style, out)?,
         Expr::Delimited(open, content, close) => {
             symbol(open, style, out);

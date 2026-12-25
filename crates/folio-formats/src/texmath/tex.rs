@@ -833,7 +833,8 @@ impl Parser {
             "xcancel" => Expr::Struck(Strike::Cross, self.boxed_argument()?),
             "ensuremath" => self.argument()?,
             "medspace" => Expr::Symbol(Class::Ordinary, "\u{205f}".into()),
-            "hspace" | "mspace" => Expr::Space(self.length()?),
+            "hspace" => Expr::Space(self.length()?),
+            "mspace" => Expr::Space(self.math_units()?),
             "not" => self.negation()?,
             "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" | "nonumber"
             | "allowbreak" => return Ok(None),
@@ -934,18 +935,25 @@ impl Parser {
             .trim()
             .parse()
             .map_err(|_| "invalid TeX length".to_owned())?;
+        // Pandoc knows these units only.
         let per_unit = match unit {
             "em" => 1000.0,
-            "mu" => 1000.0 / 18.0,
-            "ex" => 430.0,
-            "pt" => 100.0,
-            "pc" => 1200.0,
-            "in" => 7227.0,
-            "cm" => 2845.0,
-            "mm" => 284.5,
+            "pt" => 1000.0 / 12.0,
+            "in" => 6000.0,
+            "cm" => 50_000.0 / 21.0,
             _ => return Err("unsupported TeX length unit".into()),
         };
         Ok((number * per_unit).round().clamp(-1e6, 1e6) as i32)
+    }
+
+    /// The argument of `\\mspace`: a whole number of math units.
+    fn math_units(&mut self) -> Parsed<i32> {
+        let text = self.raw_text()?;
+        text.strip_suffix("mu")
+            .filter(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<f64>().ok())
+            .map(|units| (units * 1000.0 / 18.0).round().min(1e6) as i32)
+            .ok_or_else(|| "unsupported TeX math space".to_owned())
     }
 
     fn negation(&mut self) -> Parsed<Expr> {

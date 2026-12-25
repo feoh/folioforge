@@ -596,5 +596,27 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "id": "fodt-writer-math-spaces-and-spans",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-math-spaces-and-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1215/1: reference \"a ~ b\\n%% TeX: a\\\\mspace{30mu}b\", Folioforge \"a ~~ b\\n%% TeX: a\\\\mspace{30mu}b\"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]
