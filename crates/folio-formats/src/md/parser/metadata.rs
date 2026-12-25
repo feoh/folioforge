@@ -155,7 +155,9 @@ impl Parser<'_> {
                 for (key, value) in entries {
                     let value = if yaml::is_date_variable(&key) {
                         match value {
-                            yaml::Value::Number(number) => yaml::numeric_date(&number),
+                            yaml::Value::Number(number) => {
+                                yaml::numeric_date(&number).unwrap_or(yaml::Value::Number(number))
+                            }
                             value => value,
                         }
                     } else {
