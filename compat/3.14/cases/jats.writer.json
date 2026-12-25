@@ -409,5 +409,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "jats-writer-sweep-a051ba9e"
+    ],
+    "id": "jats-writer-sweep-a051ba9e",
+    "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "jats",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]
