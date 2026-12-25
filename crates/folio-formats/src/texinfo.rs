@@ -217,6 +217,23 @@ impl Renderer {
             }
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
             Block::LineBlock(lines) if lines.is_empty() => empty_example(),
+            Block::LineBlock(lines)
+                if lines
+                    .iter()
+                    .all(|line| line.iter().all(|inline| matches!(inline, Inline::Code(..)))) =>
+            {
+                let content = lines
+                    .iter()
+                    .map(|line| crate::layout::blocks::stringify(line))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                Doc::blank()
+                    .then("@example")
+                    .then(Doc::cr())
+                    .then(Doc::text(&escape(&content)))
+                    .then(Doc::cr())
+                    .then("@end example")
+            }
             Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak)),
             Block::Header(level, _, title) => self.heading(*level, title),
             Block::CodeBlock(_, text) => Doc::blank()
