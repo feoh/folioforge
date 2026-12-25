@@ -719,7 +719,12 @@ impl<'a> Roff<'a> {
             .count();
         let content = match &inlines[lead..] {
             [Inline::Space | Inline::SoftBreak, rest @ ..] if self.is_man() => {
-                Doc::from("\\ ").then(self.inlines(rest))
+                let rest = self.inlines(rest);
+                if rest.is_empty() {
+                    Doc::from("\\")
+                } else {
+                    Doc::from("\\ ").then(rest)
+                }
             }
             rest => self.inlines(rest),
         };
