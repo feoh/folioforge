@@ -464,8 +464,11 @@ impl<'a> Processor<'a> {
         {
             body = output::style_text(layout);
         }
-        let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
+        let after = options
+            .after_collapse_delimiter
+            .as_deref()
+            .unwrap_or(if by_year { "" } else { layout });
         for (index, chunk) in chunks.into_iter().enumerate() {
             let chunk = self.join_pieces(chunk);
             if index > 0 && !chunk.is_empty() {
@@ -570,7 +573,14 @@ impl<'a> Processor<'a> {
             Some(Collapse::Year | Collapse::YearSuffix | Collapse::YearSuffixRanged)
         );
         let within = options.cite_group_delimiter.as_deref().unwrap_or(", ");
-        let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
+        let after = options
+            .after_collapse_delimiter
+            .as_deref()
+            .unwrap_or(if options.collapse == Some(Collapse::Year) {
+                ""
+            } else {
+                layout
+            });
         let groups = grouped(pieces);
         let mut previous_size = 0;
         let by_year = options.collapse == Some(Collapse::Year);
@@ -602,7 +612,7 @@ impl<'a> Processor<'a> {
             } else {
                 collapse && group.iter().any(|piece| !piece.is_plain())
             };
-            let within = if apart { after.as_str() } else { within };
+            let within = if by_year || apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
                 if position > 0 || !is_first {
