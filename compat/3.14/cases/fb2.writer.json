@@ -247,7 +247,7 @@
     "id": "fb2-writer-sweep-b2c7fe98",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b2c7fe98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-forbidden U+000B verbatim into FB2 text, producing malformed XML; reproducing it would make the output invalid.",
     "reader": "json",
     "writer": "fb2"
   },
@@ -293,22 +293,7 @@
     "id": "fb2-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "fb2"
-  },
-  {
-    "compare_as": "xml",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "fb2-writer-sweep-bcc0d570"
-    ],
-    "id": "fb2-writer-sweep-bcc0d570",
-    "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-bcc0d570.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-bcc0d570.json",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-forbidden control characters verbatim into FB2 text, producing malformed XML; reproducing them would make the output invalid.",
     "reader": "json",
     "writer": "fb2"
   },
@@ -324,6 +309,21 @@
     "id": "fb2-writer-sweep-b41ca391-2",
     "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b41ca391-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-b41ca391-2.json",
+    "reader": "json",
+    "writer": "fb2"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fb2-writer-sweep-bcc0d570"
+    ],
+    "id": "fb2-writer-sweep-bcc0d570",
+    "input": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-bcc0d570.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/fb2-writer-sweep-bcc0d570.json",
     "reader": "json",
     "writer": "fb2"
   }
