@@ -905,7 +905,6 @@
     "id": "plain-writer-sweep-3a991a92",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3a991a92.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3a991a92.json",
-    "known_gap": "A final empty table after a caption should leave one extra trailing newline in plain output. An unconditional empty-table blankline regressed Markdown and Markua, while the plain-only blankline was removed by the final body chomp; leave this trailing-layout mismatch recorded.",
     "reader": "json",
     "writer": "plain"
   },
@@ -973,13 +972,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-final-table-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-final-table-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a table without columns that ends the document: Pandoc keeps the blank line before it in plain too"
+    "expected_warnings": []
   },
   {
     "compare_as": "text",

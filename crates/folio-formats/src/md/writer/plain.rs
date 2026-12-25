@@ -18,6 +18,13 @@ fn extensions(options: &FormatOptions) -> Result<MarkdownOptions, FormatError> {
         .map_err(|failure| FormatError::new(WRITER.format, failure.to_string()))
 }
 
+fn empty_uncolumned_table(table: &folio_core::model::Table) -> bool {
+    table.columns.is_empty()
+        && table.caption.short.as_ref().is_none_or(Vec::is_empty)
+        && table.caption.long.is_empty()
+        && crate::layout::blocks::all_rows(table).next().is_none()
+}
+
 fn trailing_code_line_breaks(blocks: &[Block]) -> usize {
     let trailing_code = match blocks.last() {
         Some(Block::CodeBlock(_, code)) => Some(code),
@@ -85,12 +92,21 @@ pub(crate) fn render(
             _ => body.trim_start_blanks(),
         };
     }
+    let keep_final_table_gap = variables.is_none()
+        && matches!(blocks.last(), Some(Block::Table(table)) if empty_uncolumned_table(table))
+        && body
+            .render(None)
+            .chars()
+            .any(|character| !character.is_whitespace());
     let trailing_code_lines = if variables.is_none() {
         trailing_code_line_breaks(blocks)
     } else {
         0
     };
     let mut output = template::finish(WRITER.format, options, variables, body)?;
+    if keep_final_table_gap {
+        output.push('\n');
+    }
     output.push_str(&"\n".repeat(trailing_code_lines));
     Ok(output)
 }
