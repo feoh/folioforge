@@ -191,7 +191,11 @@ impl State<'_> {
                 if self.outermost {
                     self.look_at_title(inlines);
                 }
-                let contents = self.inlines(inlines);
+                let contents = if *level > 0 {
+                    self.sequence(inlines)
+                } else {
+                    self.inlines(inlines)
+                };
                 if self.outermost && !attr.identifier.is_empty() {
                     self.headings
                         .entry(stringify(inlines))

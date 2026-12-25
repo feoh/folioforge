@@ -299,7 +299,6 @@
       "known-gap"
     ],
     "id": "djot-writer-sweep-e79e9cd4",
-    "known_gap": "header whitespace needs context-specific rendering: suppressing the leading-space marker matches this fixture but differs on 3 of 22 variants (space-only level zero, soft break, and repeated spaces); skip until heading whitespace is preserved without changing those cases.",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-e79e9cd4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-e79e9cd4.json",
     "reader": "json",
