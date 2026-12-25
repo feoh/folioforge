@@ -582,6 +582,18 @@ impl<'a> Evaluator<'a> {
                         Some("page") => self.page_ranges(&locator.text, self.style.page_range),
                         _ => self.page_ranges(&locator.text, None),
                     };
+                    let text = match &locator.input_label {
+                        Some(label) => {
+                            let label =
+                                match (label.as_str(), number::is_plural_locator(&locator.text)) {
+                                    ("p.", true) => "pp.",
+                                    ("page", true) => "pages",
+                                    _ => label,
+                                };
+                            format!("{label} {text}")
+                        }
+                        None => text,
+                    };
                     self.text(&text).tagged(Tag::Locator)
                 }
                 None => Node::Empty,
@@ -732,6 +744,9 @@ impl<'a> Evaluator<'a> {
                 let Some(locator) = &self.cite.locator else {
                     return Node::Empty;
                 };
+                if locator.input_label.is_some() {
+                    return Node::Empty;
+                }
                 let Some(term) = locator.label else {
                     return Node::Empty;
                 };

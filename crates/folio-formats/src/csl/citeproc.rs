@@ -81,7 +81,13 @@ fn process_within(
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 
     let words = locales.locator_words();
-    let groups = positioned(&collected.groups, &by_id, &words, style.is_note);
+    let groups = positioned(
+        &collected.groups,
+        &by_id,
+        &words,
+        style.is_note,
+        locales.is_afrikaans(),
+    );
     for (group, items) in collected.groups.iter().zip(&groups) {
         for entry in items
             .iter()
@@ -480,6 +486,7 @@ fn positioned(
     by_id: &HashMap<String, usize>,
     words: &[(String, &'static str)],
     is_note: bool,
+    preserve_english_page_label: bool,
 ) -> Vec<Vec<CitationItem>> {
     let mut last_note: HashMap<String, (i64, i64)> = HashMap::new();
     let mut previous: Option<(String, Option<locator::Locator>)> = None;
@@ -494,7 +501,8 @@ fn positioned(
         }
         let mut items: Vec<CitationItem> = Vec::with_capacity(group.citations.len());
         for citation in &group.citations {
-            let (found, suffix) = locator::split(&citation.suffix, words);
+            let (found, suffix) =
+                locator::split(&citation.suffix, words, preserve_english_page_label);
             let position = match (&previous, last_note.contains_key(&citation.id)) {
                 (_, false) => Position::First,
                 (Some((id, before)), true) if *id == citation.id => match (before, &found) {
