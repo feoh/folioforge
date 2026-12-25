@@ -652,7 +652,6 @@
     "id": "typst-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -668,7 +667,6 @@
     "id": "typst-writer-sweep-9450aa87",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-9450aa87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-9450aa87.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },

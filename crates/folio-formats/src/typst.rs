@@ -892,15 +892,20 @@ fn label(identifier: &str) -> Doc {
 }
 
 fn typst_image_source(target: &str) -> String {
-    if let Some((metadata, encoded)) = target
-        .strip_prefix("data:")
-        .and_then(|data| data.split_once(','))
-        && metadata
+    if let Some(data) = target.strip_prefix("data:") {
+        let Some((metadata, payload)) = data.split_once(',') else {
+            return "bytes(())".to_owned();
+        };
+        let bytes = if metadata
             .split(';')
             .any(|parameter| parameter.eq_ignore_ascii_case("base64"))
-        && let Ok(bytes) =
-            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
-    {
+        {
+            decode_data_uri_base64(payload)
+        } else if let Some(bytes) = decode_data_uri_bytes(payload) {
+            bytes
+        } else {
+            return string(target);
+        };
         let bytes = bytes
             .iter()
             .map(u8::to_string)
@@ -914,6 +919,51 @@ fn typst_image_source(target: &str) -> String {
         crate::latex::escape::percent_decode(target)
     };
     string(&target)
+}
+
+fn decode_data_uri_base64(payload: &str) -> Vec<u8> {
+    let mut encoded: String = payload
+        .chars()
+        .filter(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '=')
+        })
+        .collect();
+    let padding = (4 - encoded.len() % 4) % 4;
+    encoded.push_str(&"=".repeat(padding));
+    let decoder = base64::engine::general_purpose::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        base64::engine::general_purpose::GeneralPurposeConfig::new()
+            .with_decode_allow_trailing_bits(true)
+            .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+    );
+    base64::Engine::decode(&decoder, encoded).unwrap_or_default()
+}
+
+fn decode_data_uri_bytes(payload: &str) -> Option<Vec<u8>> {
+    let encoded = payload.as_bytes();
+    let mut decoded = Vec::with_capacity(encoded.len());
+    let mut index = 0;
+    while index < encoded.len() {
+        if encoded[index] == b'%' {
+            let high = hex_digit(*encoded.get(index + 1)?)?;
+            let low = hex_digit(*encoded.get(index + 2)?)?;
+            decoded.push(high << 4 | low);
+            index += 3;
+        } else {
+            decoded.push(encoded[index]);
+            index += 1;
+        }
+    }
+    Some(decoded)
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
