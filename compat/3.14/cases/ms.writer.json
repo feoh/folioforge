@@ -993,13 +993,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-empty-first-header-row"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"T{\", Folioforge \"_\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-list-caption-followed-by-text",
