@@ -104,15 +104,21 @@ impl Renderer<'_> {
                     .iter()
                     .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
                     .count();
-                if leading == 0 || self.variant == Variant::Plain {
+                if self.variant == Variant::Plain {
                     self.blocks(&cell.blocks)?
                 } else {
                     // One node for each space, which a dashed table drops again.
+                    // The empty node keeps it from dropping literal spaces.
                     let mut contents = Doc::default();
                     for _ in 0..leading {
                         contents.push(text(" "));
                     }
-                    contents.push(self.inlines(&inlines[leading..])?);
+                    contents.push(crate::layout::Node::Text(String::new()));
+                    contents.push(if leading == 0 {
+                        self.blocks(&cell.blocks)?
+                    } else {
+                        self.inlines(&inlines[leading..])?
+                    });
                     contents
                 }
             }
