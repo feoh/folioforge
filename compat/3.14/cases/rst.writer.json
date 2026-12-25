@@ -741,7 +741,7 @@
     "id": "rst-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: the source is a zero-column table with a header row and caption; Pandoc invents a blank one-column RST row, while Folioforge omits the invalid table per the explicit writer constraint.",
     "reader": "json",
     "writer": "rst"
   },
