@@ -172,8 +172,23 @@ impl State<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
-        for inline in inlines {
-            whole.push(self.inline(inline));
+        for (index, inline) in inlines.iter().enumerate() {
+            let before = index.checked_sub(1).and_then(|index| match &inlines[index] {
+                Inline::Str(text) => text.chars().last(),
+                _ => None,
+            });
+            let after = inlines.get(index + 1).and_then(|inline| match inline {
+                Inline::Str(text) => text.chars().next(),
+                _ => None,
+            });
+            if *inline == Inline::Space
+                && before.is_some_and(|ch| unicode_width::UnicodeWidthChar::width(ch) == Some(0))
+                && after.is_some_and(|ch| unicode_width::UnicodeWidthChar::width(ch) > Some(0))
+            {
+                whole.push(text(" "));
+            } else {
+                whole.push(self.inline(inline));
+            }
         }
         whole
     }
