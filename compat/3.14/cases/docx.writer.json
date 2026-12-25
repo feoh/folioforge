@@ -1310,13 +1310,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-math-spaces-and-spans"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/47/1: reference \" \", Folioforge \" \"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

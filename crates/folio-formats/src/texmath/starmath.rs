@@ -425,8 +425,8 @@ impl StarMath {
             Expr::Function(text) => Piece::word(format!("func \"{text}\"")),
             Expr::Space(thousandths) => match thousandths {
                 ..=0 => Piece::tight(""),
-                1..950 => Piece::tight(" "),
-                950..1500 => Piece::word("~"),
+                1..=950 => Piece::tight(" "),
+                951..=2250 => Piece::word("~"),
                 _ => Piece::word("~~"),
             },
             Expr::Group(children) if children.is_empty() => Piece::tight("{}"),
@@ -476,6 +476,9 @@ impl StarMath {
                     }
                     piece.word = true;
                     piece
+                }
+                (base, Some(mark), None) if matches!(mark.as_ref(), Expr::Symbol(_, text) if text == "⏝") => {
+                    self.scripted(base, ["_", "^"], under, over)
                 }
                 (Expr::Accent { mark, base, .. }, Some(label), None) if mark == "⏟" => {
                     self.brace(base, "underbrace", Some(label))
