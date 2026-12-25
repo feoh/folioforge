@@ -450,7 +450,7 @@
     "id": "muse-writer-sweep-93083a14",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-93083a14.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-93083a14.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "empty Emph before Strong incorrectly affects the strong markup boundary; two attempted boundary fixes made whitespace/empty Strong variants worse, so defer this case",
     "reader": "json",
     "writer": "muse"
   },
