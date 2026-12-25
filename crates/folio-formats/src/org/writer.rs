@@ -244,25 +244,27 @@ impl State<'_> {
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
         // Org generates the bibliography from its own citations.
-        if (self.citations && attr.identifier == "refs")
-            || (attr.identifier.is_empty() && attr.classes == ["title"])
-        {
+        if self.citations && attr.identifier == "refs" {
             return Doc::default();
-        }
-        if let Some((Block::Div(title_attr, title_blocks), body)) = blocks.split_first()
-            && title_attr.identifier.is_empty()
-            && title_attr.classes == ["title"]
-            && matches!(
-                body.first(),
-                Some(Block::BulletList(_) | Block::OrderedList(_, _))
-            )
-        {
-            return cat![self.blocks(title_blocks), self.blocks(body)];
         }
         if let Some(cell) = self.notebook_cell(attr, blocks) {
             return cell;
         }
-        let contents = self.blocks(blocks);
+        let block = attr
+            .classes
+            .iter()
+            .position(|class| BLOCK_CLASSES.contains(&class.to_lowercase().as_str()));
+        let contents_blocks = if block.is_some()
+            && matches!(
+                blocks.first(),
+                Some(Block::Div(title_attr, _))
+                    if title_attr.identifier.is_empty() && title_attr.classes == ["title"]
+            ) {
+            &blocks[1..]
+        } else {
+            blocks
+        };
+        let contents = self.blocks(contents_blocks);
         if let [first, name, ..] = attr.classes.as_slice()
             && first == "drawer"
         {
@@ -280,10 +282,6 @@ impl State<'_> {
                 blankline(),
             ];
         }
-        let block = attr
-            .classes
-            .iter()
-            .position(|class| BLOCK_CLASSES.contains(&class.to_lowercase().as_str()));
         let Some(block) = block else {
             let mut whole = blankline();
             if !attr.identifier.is_empty() {

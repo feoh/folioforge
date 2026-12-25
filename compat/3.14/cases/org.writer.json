@@ -690,5 +690,17 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/titled-list.expected.json",
     "reader": "json",
     "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "title-div-contexts"],
+    "id": "org-writer-title-div-contexts",
+    "input": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
+    "reader": "json",
+    "writer": "org"
   }
 ]
