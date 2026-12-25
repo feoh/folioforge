@@ -132,6 +132,18 @@
     ]
   },
   {
+    "id": "vimdoc-writer-table-sections-keep-every-row",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/typst/writer/table-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/typst/writer/table-sections.json",
+    "compare_as": "text",
+    "feature_ids": ["vimdoc-writer", "table-sections"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "vimdoc-writer-layout-blocks-and-raw",
     "reader": "json",
     "writer": "vimdoc",
