@@ -740,7 +740,7 @@ impl<'a> Engine<'a> {
         join(parts, &Doc::cr().then("\\hfill").then(Doc::cr()))
     }
 
-    fn fail(&mut self, message: String) {
+    pub(super) fn fail(&mut self, message: String) {
         let format = self.format();
         self.error
             .get_or_insert_with(|| FormatError::new(format, message));
