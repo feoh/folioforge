@@ -637,7 +637,7 @@ impl State<'_> {
             .unwrap_or_default();
         let address = target.url.replace(']', "%5D");
         let mut whole = text(&format!("[[{address}{size}]"));
-        if !title.is_empty() {
+        if !target.title.is_empty() || !alt.is_empty() {
             whole.push(cat!["[", title, "]"]);
         }
         whole.push("]");
