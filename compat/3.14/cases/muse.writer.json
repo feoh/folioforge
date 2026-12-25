@@ -390,7 +390,6 @@
     "id": "muse-writer-sweep-cbb8d8c1",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-cbb8d8c1.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-cbb8d8c1.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -421,7 +420,6 @@
     "id": "muse-writer-sweep-1e7901dd",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-1e7901dd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-1e7901dd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },

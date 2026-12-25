@@ -128,6 +128,8 @@ impl State<'_> {
             let previous = index.checked_sub(1).map(|index| &blocks[index]);
             if previous.is_some_and(|previous| would_merge(previous, block)) {
                 whole.push(blanklines(2));
+            } else if previous.is_some_and(|previous| ordered_lists_differ(previous, block)) {
+                whole.push(blanklines(2));
             }
             // Notes stay out of the middle of lists and tables.
             let position = self.note_position;
@@ -680,6 +682,13 @@ impl State<'_> {
     }
 }
 
+fn muse_list_style(style: ListNumberStyle) -> ListNumberStyle {
+    match style {
+        ListNumberStyle::DefaultStyle => ListNumberStyle::Decimal,
+        style => style,
+    }
+}
+
 /// Keep trailing mathematical punctuation outside Muse emphasis marks.
 fn prepare_math_inline(inline: Inline, out: &mut Vec<Inline>) {
     let Inline::Emph(inner) = &inline else {
@@ -712,6 +721,15 @@ fn space_cell(cell: &folio_core::model::Cell) -> bool {
     matches!(cell.blocks.as_slice(), [Block::Plain(inlines) | Block::Para(inlines)]
         if inlines.contains(&Inline::Space)
             && inlines.iter().all(|inline| matches!(inline, Inline::Space | Inline::SoftBreak)))
+}
+
+fn ordered_lists_differ(previous: &Block, block: &Block) -> bool {
+    match (previous, block) {
+        (Block::OrderedList(first, _), Block::OrderedList(second, _)) => {
+            first.style != second.style && muse_list_style(first.style) == muse_list_style(second.style)
+        }
+        _ => false,
+    }
 }
 
 /// Whether a reader would join the two blocks into one list.
