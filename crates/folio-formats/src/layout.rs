@@ -10,9 +10,17 @@ pub(crate) mod references;
 
 use unicode_width::UnicodeWidthStr;
 
-/// Columns occupied by one line of text.
+/// Columns occupied by one line of text, ignoring control characters.
 pub fn width(text: &str) -> usize {
-    UnicodeWidthStr::width(text)
+    let mut columns = 0;
+    let mut start = 0;
+    for (index, character) in text.char_indices() {
+        if character.is_control() {
+            columns += UnicodeWidthStr::width(&text[start..index]);
+            start = index + character.len_utf8();
+        }
+    }
+    columns + UnicodeWidthStr::width(&text[start..])
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -693,6 +701,17 @@ mod tests {
         ];
         assert_eq!(doc.render(Some(7)), "one two\nthree\n\nx");
         assert_eq!(doc.render(None), "one two three\n\nx");
+    }
+
+    #[test]
+    fn control_characters_do_not_take_columns_when_wrapping() {
+        let control = '\u{7}';
+        let doc = cat!["x".repeat(67), control, space(), "word"];
+        assert_eq!(
+            doc.render(Some(72)),
+            format!("{}\u{7} word", "x".repeat(67))
+        );
+        assert_eq!(width("a\u{9}\u{85}界"), width("a界"));
     }
 
     #[test]
