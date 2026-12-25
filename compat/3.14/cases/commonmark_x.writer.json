@@ -327,7 +327,6 @@
     "id": "commonmark-x-writer-sweep-7ee41884",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-7ee41884.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-7ee41884.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark_x"
   },

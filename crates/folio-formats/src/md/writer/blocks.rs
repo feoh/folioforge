@@ -268,7 +268,10 @@ impl Renderer<'_> {
                 // Text before a list or other block still needs its blank line,
                 // except inside an item, where both stay tight.
                 (Block::Plain(inlines), Some(next))
-                    if !self.in_list && !matches!(next, Block::RawBlock(..)) =>
+                    if (!self.in_list
+                        || (self.variant == Variant::CommonMark
+                            && matches!(next, Block::Div(..))))
+                        && !matches!(next, Block::RawBlock(..)) =>
                 {
                     self.paragraph(inlines)?
                 }
@@ -751,7 +754,8 @@ impl Renderer<'_> {
         for (term, definitions) in items {
             let label = if matches!(term.first(), Some(Inline::Space | Inline::SoftBreak)) {
                 text(" ")
-            } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty()) {
+            } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
+            {
                 self.inlines(term)?
             } else {
                 self.lead(term)?
