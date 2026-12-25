@@ -455,7 +455,11 @@ impl State<'_> {
         match inline {
             Inline::Cite(_, inner) => self.prepare_all(inner, out),
             Inline::Math(kind, source) => match crate::texmath::tex_to_inlines(source) {
-                Ok(inlines) => out.extend(inlines),
+                Ok(inlines) => {
+                    for inline in inlines {
+                        prepare_math_inline(inline, out);
+                    }
+                },
                 Err(_) => {
                     let mark = if *kind == MathType::DisplayMath {
                         "$$"
@@ -654,6 +658,34 @@ impl State<'_> {
         }
         whole.push("]");
         whole
+    }
+}
+
+/// Keep trailing mathematical punctuation outside Muse emphasis marks.
+fn prepare_math_inline(inline: Inline, out: &mut Vec<Inline>) {
+    let Inline::Emph(inner) = &inline else {
+        out.push(inline);
+        return;
+    };
+    let [Inline::Str(source)] = inner.as_slice() else {
+        out.push(inline);
+        return;
+    };
+    let split = source
+        .char_indices()
+        .rev()
+        .find(|(_, ch)| {
+            is_alpha_num(*ch)
+                || unicode_width::UnicodeWidthChar::width(*ch).is_some_and(|width| width == 0)
+        })
+        .map_or(0, |(index, ch)| index + ch.len_utf8());
+    if split == source.len() {
+        out.push(inline);
+    } else {
+        if split > 0 {
+            out.push(Inline::Emph(vec![Inline::Str(source[..split].to_owned())]));
+        }
+        out.push(Inline::Str(source[split..].to_owned()));
     }
 }
 
