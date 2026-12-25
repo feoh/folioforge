@@ -596,25 +596,7 @@ impl State<'_> {
                     .collect(),
             );
         }
-        let mut widths = vec![0; table.columns.len()];
-        for row in &rows {
-            let mut column = 0;
-            for (contents, span) in row {
-                if let Some(size) = widths.get_mut(column) {
-                    *size = contents.offset().max(*size);
-                }
-                column += span;
-            }
-        }
-        let rule = widths
-            .iter()
-            .filter(|size| **size > 0)
-            .map(|size| "=".repeat(*size))
-            .collect::<Vec<_>>()
-            .join(" ");
         let (head, body) = rows.split_at_mut(table.head.rows.len());
-        let mut whole = cat![rule.as_str(), cr()];
-
         for section in [&mut *head, &mut *body] {
             // A row that starts with blanks would continue the rule above it.
             if let Some((first, _)) = section.first_mut().and_then(|row| row.first_mut())
@@ -629,6 +611,31 @@ impl State<'_> {
             .iter()
             .flat_map(|row| &row.cells)
             .all(|cell| cell.blocks.is_empty());
+        let mut widths = vec![0; table.columns.len()];
+        let mut measure = |row: &[(Doc, usize)]| {
+            let mut column = 0;
+            for (contents, span) in row {
+                if let Some(size) = widths.get_mut(column) {
+                    *size = contents.offset().max(*size);
+                }
+                column += span;
+            }
+        };
+        if !headless {
+            for row in head.iter() {
+                measure(row);
+            }
+        }
+        for row in body.iter() {
+            measure(row);
+        }
+        let rule = widths
+            .iter()
+            .filter(|size| **size > 0)
+            .map(|size| "=".repeat(*size))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut whole = cat![rule.as_str(), cr()];
         if !headless {
             whole.push(simple_rows(head, &widths));
             whole.push(rule.as_str());
