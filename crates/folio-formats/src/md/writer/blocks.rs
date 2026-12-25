@@ -59,14 +59,7 @@ fn div_count(blocks: &[Block], budget: usize) -> usize {
         .map(|block| match block {
             Block::Div(_, inner) => 1 + of(inner),
             Block::BlockQuote(inner) => of(inner),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                items.iter().map(|item| of(item)).sum()
-            }
-            Block::DefinitionList(items) => items
-                .iter()
-                .flat_map(|(_, definitions)| definitions)
-                .map(|definition| of(definition))
-                .sum(),
+            Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_) => 0,
             Block::Figure(_, _, content) => of(content),
             _ => 0,
         })
