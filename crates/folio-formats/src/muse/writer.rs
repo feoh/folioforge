@@ -272,6 +272,9 @@ impl State<'_> {
     }
 
     fn item(&mut self, marker: &str, blocks: &[Block]) -> Doc {
+        if blocks.is_empty() && marker.trim_end().ends_with('.') {
+            return text(marker.trim_end());
+        }
         let contents = self.list_blocks(blocks);
         hang(marker.len(), marker, contents)
     }
