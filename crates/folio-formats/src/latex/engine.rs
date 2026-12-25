@@ -662,7 +662,7 @@ impl<'a> Engine<'a> {
     }
 
     fn caption_parts(&mut self, caption: &Caption) -> (Doc, Doc) {
-        let long = caption_inlines(&caption.long);
+        let long = crate::wiki::blocks_to_inlines(&caption.long);
         let short = match &caption.short {
             Some(short) => self.inlines(short).inside("[", "]"),
             None if contains_note(&long) => {
@@ -1228,40 +1228,6 @@ fn contains_table(block: &Block) -> bool {
         }
         _ => false,
     }
-}
-
-/// Caption text as inlines, with paragraphs separated by line breaks.
-fn caption_inlines(blocks: &[Block]) -> Vec<Inline> {
-    let mut result = Vec::new();
-    for block in blocks {
-        let mut inlines = match block {
-            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-                inlines.clone()
-            }
-            Block::LineBlock(lines) => lines.join(&Inline::LineBreak),
-            Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-            Block::RawBlock(format, text) => vec![Inline::RawInline(format.clone(), text.clone())],
-            Block::BlockQuote(children)
-            | Block::Div(_, children)
-            | Block::Figure(_, _, children) => caption_inlines(children),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                let mut joined = Vec::new();
-                for item in items {
-                    if !joined.is_empty() {
-                        joined.push(Inline::LineBreak);
-                    }
-                    joined.extend(caption_inlines(item));
-                }
-                joined
-            }
-            Block::DefinitionList(_) | Block::HorizontalRule | Block::Table(_) => continue,
-        };
-        if !result.is_empty() && !inlines.is_empty() {
-            result.push(Inline::LineBreak);
-        }
-        result.append(&mut inlines);
-    }
-    result
 }
 
 fn children_of(inline: &Inline) -> Option<&Vec<Inline>> {

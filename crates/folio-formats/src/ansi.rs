@@ -822,13 +822,8 @@ impl Renderer<'_> {
                 &Doc::space(),
             )
         };
-        let rendered_caption: Vec<Doc> = table
-            .caption
-            .long
-            .iter()
-            .map(|block| self.block(block))
-            .collect();
-        let caption = join(rendered_caption, &Doc::text("\n"))
+        let caption = self
+            .inlines(&crate::wiki::blocks_to_inlines(&table.caption.long))
             .chomp_blank()
             .nest(2);
         let mut result = Doc::empty();
