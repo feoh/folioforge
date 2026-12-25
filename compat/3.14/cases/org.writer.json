@@ -210,7 +210,6 @@
     "id": "org-writer-sweep-90de2e2b",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-90de2e2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-90de2e2b.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -226,7 +225,7 @@
     "id": "org-writer-sweep-de42cbeb",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-de42cbeb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-de42cbeb.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
+    "known_gap": "a standalone title Div is omitted, but rendering title Div paragraphs also regresses 13 other Org writer fixtures; defer until title-wrapper context can be preserved",
     "reader": "json",
     "writer": "org"
   },
