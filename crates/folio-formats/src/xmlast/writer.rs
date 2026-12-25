@@ -419,7 +419,7 @@ impl Xml {
             match blank {
                 Blank::Space => self.output.push(' '),
                 Blank::SoftBreak => self.new_line(),
-                Blank::LineEnd => self.output.push('\n'),
+                Blank::LineEnd => self.new_line(),
             }
         } else {
             for blank in blanks.iter() {
