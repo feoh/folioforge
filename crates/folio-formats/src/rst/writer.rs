@@ -1105,13 +1105,20 @@ fn flatten(outer: Inline) -> Vec<Inline> {
     let mut result: Vec<Inline> = Vec::new();
     let mut open: Vec<Inline> = Vec::new();
     for part in inner {
+        let same_link = matches!(
+            (&outer, &part),
+            (
+                Inline::Link(outer_attr, _, outer_target),
+                Inline::Link(inner_attr, _, inner_target)
+            ) if outer_attr == inner_attr && outer_target == inner_target
+        );
         let keep = matches!(outer, Inline::Quoted(..))
             || matches!(part, Inline::Quoted(..))
             || plain_span(&outer)
             || plain_span(&part)
             || matches!((&outer, &part), (Inline::Link(..), Inline::Image(..)));
         let emerge = !keep
-            && (matches!(part, Inline::Link(..))
+            && ((matches!(part, Inline::Link(..)) && !same_link)
                 || matches!((&outer, &part), (Inline::Emph(_), Inline::Strong(_))));
         if keep {
             open.push(part);
@@ -1213,6 +1220,75 @@ mod tests {
         assert_eq!(
             image_attribute_options(&image_attr(&["align-right", "custom"])).render(None),
             ":class: align-right custom"
+        );
+    }
+
+    #[test]
+    fn nested_links_merge_only_when_attributes_and_targets_match() {
+        let target = Target {
+            url: "https://example.org/".into(),
+            title: String::new(),
+        };
+        let attr = Attr::empty();
+        let inner = Inline::Link(attr.clone(), vec![Inline::Str("b".into())], target.clone());
+        let outer = Inline::Link(attr.clone(), vec![inner, Inline::Space], target.clone());
+        assert_eq!(
+            flatten(outer),
+            vec![Inline::Link(
+                attr,
+                vec![Inline::Str("b".into()), Inline::Space],
+                target
+            )]
+        );
+
+        let inner_target = Target {
+            url: "https://inner.example/".into(),
+            title: String::new(),
+        };
+        let outer_target = Target {
+            url: "https://outer.example/".into(),
+            title: String::new(),
+        };
+        let inner = Inline::Link(
+            Attr::empty(),
+            vec![Inline::Str("b".into())],
+            inner_target.clone(),
+        );
+        let outer = Inline::Link(
+            Attr::empty(),
+            vec![inner.clone(), Inline::Space],
+            outer_target.clone(),
+        );
+        assert_eq!(
+            flatten(outer),
+            vec![
+                inner,
+                Inline::Link(Attr::empty(), vec![Inline::Space], outer_target),
+            ]
+        );
+
+        let same_target = Target {
+            url: "https://same.example/".into(),
+            title: String::new(),
+        };
+        let inner = Inline::Link(
+            Attr::empty(),
+            vec![Inline::Str("b".into())],
+            same_target.clone(),
+        );
+        let mut outer_attr = Attr::empty();
+        outer_attr.identifier = "outer".into();
+        let outer = Inline::Link(
+            outer_attr.clone(),
+            vec![inner.clone(), Inline::Space],
+            same_target.clone(),
+        );
+        assert_eq!(
+            flatten(outer),
+            vec![
+                inner,
+                Inline::Link(outer_attr, vec![Inline::Space], same_target),
+            ]
         );
     }
 
