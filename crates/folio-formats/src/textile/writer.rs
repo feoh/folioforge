@@ -63,10 +63,10 @@ struct State {
 
 impl State {
     fn keeps_raw(&self, format: &str) -> bool {
-        match format {
-            "html" | "textile" => true,
-            "latex" | "tex" => self.keeps_tex,
-            _ => false,
+        if format.eq_ignore_ascii_case("html") || format.eq_ignore_ascii_case("textile") {
+            true
+        } else {
+            matches!(format, "latex" | "tex") && self.keeps_tex
         }
     }
 
@@ -104,7 +104,7 @@ impl State {
                 self.paragraph(contents)
             }
             Block::RawBlock(format, source) => {
-                if matches!(format.as_str(), "html" | "textile") {
+                if format.eq_ignore_ascii_case("html") || format.eq_ignore_ascii_case("textile") {
                     source.clone()
                 } else {
                     String::new()
