@@ -310,11 +310,11 @@ impl Renderer {
             }
             title.inside(format!("#heading({options})["), "]")
         } else if level == 0 {
-            Doc::from(" ").then(title.nowrap())
+            Doc::from(" ").then(title.nowrap_preserving_spaces())
         } else {
             let marks = "=".repeat(usize::try_from(level).unwrap_or(1).clamp(1, 512));
             // The line end closes the heading.
-            Doc::from(format!("{marks} ")).then(title.nowrap())
+            Doc::from(format!("{marks} ")).then(title.nowrap_preserving_spaces())
         };
         heading.above(label(&attr.identifier))
     }

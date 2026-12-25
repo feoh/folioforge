@@ -271,11 +271,22 @@ impl Doc {
         }
     }
 
-    /// Turn breakable spaces into literal ones.
+    /// Turn breakable spaces into literal ones, collapsing adjacent spaces.
     #[must_use]
     pub fn nowrap(mut self) -> Self {
         self.tokens
             .dedup_by(|next, token| *next == Token::Space && *token == Token::Space);
+        for token in &mut self.tokens {
+            if *token == Token::Space {
+                *token = Token::Text(" ".into(), 1);
+            }
+        }
+        self
+    }
+
+    /// Turn breakable spaces into literal ones without collapsing them.
+    #[must_use]
+    pub fn nowrap_preserving_spaces(mut self) -> Self {
         for token in &mut self.tokens {
             if *token == Token::Space {
                 *token = Token::Text(" ".into(), 1);
