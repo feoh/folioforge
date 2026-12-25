@@ -379,7 +379,6 @@
     "id": "rst-writer-sweep-bf98ae7e",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-bf98ae7e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-bf98ae7e.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -490,7 +489,6 @@
     "id": "rst-writer-sweep-686ed1a2",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-686ed1a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-686ed1a2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -506,7 +504,6 @@
     "id": "rst-writer-sweep-5138b1b9",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5138b1b9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5138b1b9.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -850,6 +847,18 @@
     "id": "rst-writer-empty-bullets",
     "input": "crates/folio-formats/tests/compat/rst/writer/empty-bullets.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/empty-bullets.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["rst-writer", "combining-heading-width"],
+    "id": "rst-writer-combining-heading-width",
+    "input": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "reader": "json",
     "writer": "rst"
   }
