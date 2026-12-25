@@ -970,8 +970,14 @@ impl<'a> Roff<'a> {
 
     fn math(&mut self, kind: MathType, source: &str) -> Doc {
         let is_display = kind == MathType::DisplayMath;
-        let fallback =
-            |mark: &str| Doc::text(&self.escape(&format!("{mark}{}{mark}", source.trim())));
+        let fallback = |mark: &str| {
+            let source = if self.is_man() {
+                source.trim()
+            } else {
+                source.trim_end()
+            };
+            Doc::text(&self.escape(&format!("{mark}{source}{mark}")))
+        };
         if !self.is_man() {
             return match crate::texmath::tex_to_eqn(source, is_display) {
                 Ok(formula) if is_display => Doc::cr()
