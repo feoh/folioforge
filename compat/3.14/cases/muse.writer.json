@@ -930,5 +930,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["muse-writer", "empty-strong-boundary"],
+    "id": "muse-writer-empty-strong-boundary",
+    "input": "crates/folio-formats/tests/compat/muse/writer/empty-strong-boundary.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/empty-strong-boundary.json",
+    "reader": "json",
+    "writer": "muse"
   }
 ]

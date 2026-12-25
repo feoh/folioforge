@@ -826,11 +826,14 @@ fn ends_in_word(inline: &Inline) -> bool {
         Inline::Str(text) => {
             !needs_verbatim(text, false) && text.chars().next_back().is_some_and(is_alpha_num)
         }
-        Inline::Strong(inner) => inner.last().is_none_or(|last| match last {
-            Inline::Space | Inline::SoftBreak => false,
-            Inline::Str(text) => !text.chars().next_back().is_some_and(haskell_is_space),
-            _ => true,
-        }),
+        Inline::Strong(inner) => {
+            !inner.is_empty()
+                && inner.last().is_none_or(|last| match last {
+                    Inline::Space | Inline::SoftBreak => false,
+                    Inline::Str(text) => !text.chars().next_back().is_some_and(haskell_is_space),
+                    _ => true,
+                })
+        }
         Inline::Emph(_) | Inline::Underline(_) | Inline::SmallCaps(_) => true,
         _ => false,
     }
