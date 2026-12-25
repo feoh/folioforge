@@ -267,7 +267,7 @@
     "id": "gfm-writer-sweep-31908433",
     "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-31908433.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-31908433.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduced a DisplayMath cell in a pipe table: Pandoc keeps the fenced math multiline and aligns the other cells on the final line. Flattening cell newlines loses that layout; preserving raw newlines and then adding a leading blank line both still misalign the table. The table writer needs multiline pipe-row layout before this case can close.",
     "reader": "json",
     "writer": "gfm"
   },
