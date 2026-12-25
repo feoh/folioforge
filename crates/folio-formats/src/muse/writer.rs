@@ -784,7 +784,7 @@ fn merge(inlines: Vec<Inline>) -> Vec<Inline> {
             | (Some(Inline::SmallCaps(first)), Inline::SmallCaps(second)) => first.extend(second),
             (Some(Inline::Code(_, first)), Inline::Code(_, second)) => first.push_str(&second),
             (Some(Inline::RawInline(format, first)), Inline::RawInline(other, second))
-                if *format == other =>
+                if format.eq_ignore_ascii_case(&other) =>
             {
                 first.push_str(&second);
             }
