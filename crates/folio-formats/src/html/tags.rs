@@ -127,9 +127,9 @@ fn markup<'s>(source: &'s str, tags: &mut Vec<Tag>) -> &'s str {
         push_text(tags, text);
         return rest;
     }
-    if source.starts_with("<!>") {
+    if let Some(rest) = source.strip_prefix("<!>") {
         tags.push(Tag::Comment(String::new()));
-        return &source[3..];
+        return rest;
     }
     if let Some(body) = source.strip_prefix("<!") {
         let Some(end) = body.find('>') else {
