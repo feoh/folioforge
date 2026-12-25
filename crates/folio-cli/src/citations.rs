@@ -92,7 +92,10 @@ impl CitationOptions {
             Some(source) => {
                 let bytes = read(&source, None, context, "abbreviations file")?;
                 Abbreviations::parse(&bytes).map_err(|error| {
-                    format!("abbreviations file {}: {error}", source.path.display())
+                    Failure::new(
+                        24,
+                        format!("abbreviations file {}: {error}", source.path.display()),
+                    )
                 })?
             }
             None => Abbreviations::default(),
