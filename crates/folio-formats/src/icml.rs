@@ -416,7 +416,7 @@ impl Icml<'_> {
         names.sort_unstable();
         names.dedup();
         let name = names.join(" ");
-        let applied = if name.is_empty() {
+        let applied = if styles.is_empty() {
             NORMAL_CHARACTER.to_owned()
         } else {
             format!("CharacterStyle/{name}")
