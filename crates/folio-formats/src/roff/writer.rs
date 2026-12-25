@@ -1151,12 +1151,12 @@ fn points(attr: &Attr) -> String {
     let mut out = String::new();
     let width = attribute(attr, "width");
     let height = attribute(attr, "height");
-    let value = |length: &str| -> u64 {
+    let value = |length: &str| -> Option<u64> {
         let split = length
             .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
             .unwrap_or(length.len());
         let (number, unit) = length.split_at(split);
-        let number: f64 = number.parse().unwrap_or(0.0);
+        let number: f64 = number.parse().ok()?;
         let scale = match unit.trim() {
             "" | "px" => 0.75,
             "in" | "inch" => 72.0,
@@ -1168,12 +1168,12 @@ fn points(attr: &Attr) -> String {
             _ => 0.0,
         };
         // Saturates for absurd sizes.
-        (number * scale) as u64
+        Some((number * scale) as u64)
     };
-    if let Some(width) = width {
-        out.push_str(&format!(" \"{}p\"", value(width)));
-        if let Some(height) = height {
-            out.push_str(&format!(" \"{}p\"", value(height)));
+    if let Some(width) = width.and_then(value) {
+        out.push_str(&format!(" \"{width}p\""));
+        if let Some(height) = height.and_then(value) {
+            out.push_str(&format!(" \"{height}p\""));
         }
     }
     out
