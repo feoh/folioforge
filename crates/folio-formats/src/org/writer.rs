@@ -158,7 +158,7 @@ impl State<'_> {
                     .zip(markers(*attributes, items.len()))
                     .enumerate()
                 {
-                    let start = if index == 0 && attributes.start > 1 {
+                    let start = if index == 0 && attributes.start != 1 {
                         format!("[@{}] ", attributes.start)
                     } else {
                         String::new()
