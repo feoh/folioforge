@@ -386,12 +386,11 @@ impl State<'_> {
         let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
         let head_rows = table.head.rows.as_slice();
         let mut head = self.rows(table, head_rows);
-        if head_rows
-            .iter()
-            .flat_map(|row| &row.cells)
-            .all(|cell| cell.blocks.is_empty())
-        {
-            head.clear();
+        let empty_first_head = head_rows
+            .first()
+            .is_some_and(|row| row.cells.iter().all(|cell| cell.blocks.is_empty()));
+        if empty_first_head && !head.is_empty() {
+            head.remove(0);
         }
         let mut body = Vec::new();
         for part in &table.bodies {
@@ -427,7 +426,7 @@ impl State<'_> {
         let mut lines = Vec::new();
         for (index, row) in head.iter().enumerate() {
             lines.push(row_line(row));
-            if index == 0 {
+            if index == 0 && !empty_first_head {
                 lines.push(text(&format!("|{rule}|")));
             }
         }
