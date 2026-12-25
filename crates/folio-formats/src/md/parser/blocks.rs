@@ -805,7 +805,8 @@ impl Parser<'_> {
             let closes = self.source.closes_element(&tag.name, start);
             if verbatim
                 && closes
-                && let Some(length) = scan::html_balanced(self.rest())
+                && let Some(length) =
+                    scan::html_balanced(self.rest(), self.options.commonmark_html_attributes)
             {
                 self.raw_html_block(start + length, out);
                 return true;
@@ -828,7 +829,8 @@ impl Parser<'_> {
             }
             if !tag.is_inline()
                 && closes
-                && let Some(length) = scan::html_balanced(self.rest())
+                && let Some(length) =
+                    scan::html_balanced(self.rest(), self.options.commonmark_html_attributes)
             {
                 self.raw_html_block(start + length, out);
                 return true;

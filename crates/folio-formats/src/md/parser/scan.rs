@@ -1,6 +1,7 @@
 //! Lexical helpers over borrowed text. Every function is a pure look-up that
 //! returns byte lengths, so callers decide whether to advance.
 use crate::common::decode_entity;
+use crate::html::is_docbook_block_element;
 
 /// Elements that only occur at block level.
 const BLOCK_TAGS: &[&str] = &[
@@ -23,7 +24,6 @@ const BLOCK_TAGS: &[&str] = &[
     "div",
     "dl",
     "dt",
-    "epigraph",
     "fieldset",
     "figcaption",
     "figure",
@@ -113,9 +113,11 @@ impl Tag {
 
     pub fn is_inline(&self) -> bool {
         match self.kind {
-            TagKind::Open | TagKind::Close => !BLOCK_TAGS.contains(&self.name.as_str()),
+            TagKind::Open | TagKind::Close => {
+                !BLOCK_TAGS.contains(&self.name.as_str()) && !is_docbook_block_element(&self.name)
+            }
             TagKind::Comment => true,
-            TagKind::Declaration => self.name != "?xml",
+            TagKind::Declaration => true,
         }
     }
 
@@ -168,7 +170,7 @@ fn skip_space(text: &str, at: usize) -> usize {
 }
 
 /// Recognize one HTML tag, comment or declaration at the start of `text`.
-pub(super) fn html_tag(text: &str) -> Option<Tag> {
+pub(super) fn html_tag(text: &str, commonmark_attributes: bool) -> Option<Tag> {
     let rest = text.strip_prefix('<')?;
     let other = |kind, name: &str, length| {
         Some(Tag {
@@ -193,8 +195,8 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
         let name = if body.starts_with("xml") { "?xml" } else { "?" };
         return other(TagKind::Declaration, name, 2 + body.find('>')? + 1);
     }
-    if let Some(body) = rest.strip_prefix("![CDATA[") {
-        return other(TagKind::Declaration, "!", 9 + body.find("]]>")? + 3);
+    if rest.starts_with("![CDATA[") {
+        return None;
     }
     let (kind, start) = if rest.starts_with('/') {
         (TagKind::Close, 2)
@@ -209,6 +211,7 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
     let name = source_name.to_ascii_lowercase();
     let mut attributes = Vec::new();
     let mut self_closing = false;
+    let mut adjacent_quoted = false;
     loop {
         let next = skip_space(text, at);
         let separated = next > at;
@@ -222,9 +225,10 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
             at += 2;
             break;
         }
-        if !separated || kind == TagKind::Close {
+        if (!separated && !adjacent_quoted) || kind == TagKind::Close {
             return None;
         }
+        adjacent_quoted = false;
         let key_length = text[at..]
             .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_' | ':' | '.' | '@')))
             .unwrap_or(text.len() - at);
@@ -243,22 +247,28 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
         }
         at = skip_space(text, equals + 1);
         let quote = text[at..].chars().next()?;
-        let value = if matches!(quote, '"' | '\'') {
+        let quoted = matches!(quote, '"' | '\'');
+        let value = if quoted {
             let length = text[at + 1..].find(quote)?;
             let value = &text[at + 1..at + 1 + length];
             at += length + 2;
             value
         } else {
             let length = text[at..]
-                .find(|ch: char| is_space(ch) || matches!(ch, '"' | '\'' | '=' | '<' | '>' | '`'))
+                .find(|ch: char| {
+                    is_space(ch)
+                        || ch == '>'
+                        || commonmark_attributes && matches!(ch, '"' | '\'' | '=' | '<' | '`')
+                })
                 .unwrap_or(text.len() - at);
-            if length == 0 {
+            if length == 0 && commonmark_attributes {
                 return None;
             }
             let value = &text[at..at + length];
             at += length;
             value
         };
+        adjacent_quoted = quoted && !commonmark_attributes;
         attributes.push((key, decode_references(value)));
     }
     Some(Tag {
@@ -272,8 +282,8 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
 }
 
 /// Balanced `<name>...</name>` starting at an opening tag; returns its length.
-pub(super) fn html_balanced(text: &str) -> Option<usize> {
-    let open = html_tag(text)?;
+pub(super) fn html_balanced(text: &str, commonmark_attributes: bool) -> Option<usize> {
+    let open = html_tag(text, commonmark_attributes)?;
     if open.kind != TagKind::Open || open.self_closing {
         return None;
     }
@@ -281,7 +291,7 @@ pub(super) fn html_balanced(text: &str) -> Option<usize> {
         let mut at = open.length;
         loop {
             at += text[at..].find("</")?;
-            if let Some(close) = html_tag(&text[at..])
+            if let Some(close) = html_tag(&text[at..], commonmark_attributes)
                 && close.is_close(&open.name)
             {
                 return Some(at + close.length);
@@ -293,7 +303,7 @@ pub(super) fn html_balanced(text: &str) -> Option<usize> {
     let mut at = open.length;
     loop {
         at += text[at..].find('<')?;
-        let Some(tag) = html_tag(&text[at..]) else {
+        let Some(tag) = html_tag(&text[at..], commonmark_attributes) else {
             at += 1;
             continue;
         };

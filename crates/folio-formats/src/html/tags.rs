@@ -28,6 +28,7 @@ pub(super) enum Tag {
     Close(String),
     Text(String),
     Comment(String),
+    Declaration(String),
 }
 
 /// Elements that never have content, so `<br/>` is only a start tag.
@@ -35,6 +36,53 @@ const VOID_ELEMENTS: &[&str] = &[
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
     "track", "wbr",
 ];
+
+/// DocBook elements that Pandoc treats as block-level in HTML and Markdown.
+const DOCBOOK_BLOCK_ELEMENTS: &[&str] = &[
+    "bibliolist",
+    "calloutlist",
+    "caution",
+    "classsynopsis",
+    "cmdsynopsis",
+    "epigraph",
+    "equation",
+    "example",
+    "formalpara",
+    "funcsynopsis",
+    "glosslist",
+    "important",
+    "informalequation",
+    "informalexample",
+    "informalfigure",
+    "informaltable",
+    "itemizedlist",
+    "literallayout",
+    "mediaobject",
+    "msgset",
+    "note",
+    "orderedlist",
+    "para",
+    "procedure",
+    "programlisting",
+    "programlistingco",
+    "qandaset",
+    "screen",
+    "screenco",
+    "screenshot",
+    "segmentedlist",
+    "sidebar",
+    "simpara",
+    "simplelist",
+    "synopsis",
+    "task",
+    "tip",
+    "variablelist",
+    "warning",
+];
+
+pub(super) fn is_docbook_block_element(name: &str) -> bool {
+    DOCBOOK_BLOCK_ELEMENTS.contains(&name)
+}
 
 pub(super) fn tokenize(source: &str) -> Vec<Tag> {
     let mut tags = Vec::new();
@@ -79,8 +127,29 @@ fn markup<'s>(source: &'s str, tags: &mut Vec<Tag>) -> &'s str {
         push_text(tags, text);
         return rest;
     }
-    if source.starts_with("<!") || source.starts_with("<?") {
-        return source.split_once('>').map_or("", |(_, rest)| rest);
+    if source.starts_with("<!>") {
+        tags.push(Tag::Comment(String::new()));
+        return &source[3..];
+    }
+    if let Some(body) = source.strip_prefix("<!") {
+        let Some(end) = body.find('>') else {
+            return "";
+        };
+        let length = 2 + end + 1;
+        tags.push(Tag::Declaration(source[..length].to_owned()));
+        return &source[length..];
+    }
+    if let Some(body) = source.strip_prefix("<?") {
+        if !body.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
+            push_text(tags, "<");
+            return &source[1..];
+        }
+        let Some(end) = processing_instruction_end(body) else {
+            return "";
+        };
+        let length = 2 + end;
+        tags.push(Tag::Declaration(source[..length].to_owned()));
+        return &source[length..];
     }
     let (body, is_close) = match source.strip_prefix("</") {
         Some(body) => (body, true),
@@ -125,6 +194,28 @@ fn markup<'s>(source: &'s str, tags: &mut Vec<Tag>) -> &'s str {
         return &rest[end..];
     }
     rest
+}
+
+fn processing_instruction_end(source: &str) -> Option<usize> {
+    if source
+        .get(..3)
+        .is_some_and(|name| name.eq_ignore_ascii_case("php"))
+    {
+        let mut quote = None;
+        for (at, ch) in source.char_indices() {
+            if let Some(mark) = quote {
+                if ch == mark {
+                    quote = None;
+                }
+            } else if matches!(ch, '\'' | '"') {
+                quote = Some(ch);
+            } else if ch == '?' && source[at + 1..].starts_with('>') {
+                return Some(at + 2);
+            }
+        }
+        return None;
+    }
+    source.find('>').map(|end| end + 1)
 }
 
 fn find_end_tag(source: &str, name: &str) -> Option<usize> {
@@ -293,6 +384,7 @@ pub(super) fn render(tags: &[Tag]) -> String {
                 output.push_str(text);
                 output.push_str("-->");
             }
+            Tag::Declaration(_) => {}
             Tag::Close(name) => {
                 output.push_str("</");
                 output.push_str(name);
@@ -358,6 +450,23 @@ mod tests {
             tokenize(source);
         }
         assert_eq!(tokenize("a<b"), [Tag::Text("a".into()), open("b", &[])]);
+    }
+
+    #[test]
+    fn declarations_split_at_their_markup_end() {
+        assert_eq!(
+            tokenize("<?pi a>b?>"),
+            [Tag::Declaration("<?pi a>".into()), Tag::Text("b?>".into())]
+        );
+        assert_eq!(tokenize("<!X>"), [Tag::Declaration("<!X>".into())]);
+        assert_eq!(tokenize("<!>"), [Tag::Comment(String::new())]);
+        assert_eq!(
+            tokenize("<!DOCTYPE html>"),
+            [Tag::Declaration("<!DOCTYPE html>".into())]
+        );
+        assert_eq!(tokenize("<?>"), [Tag::Text("<?>".into())]);
+        assert_eq!(tokenize("<? x>"), [Tag::Text("<? x>".into())]);
+        assert_eq!(tokenize("<![CDATA[z]]>"), [Tag::Text("z".into())]);
     }
 
     #[test]

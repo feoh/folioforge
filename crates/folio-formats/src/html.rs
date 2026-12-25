@@ -32,6 +32,10 @@ use render::Renderer;
 pub use self_contained::embed_resources;
 pub(crate) use tags::decode_text;
 
+pub(crate) fn is_docbook_block_element(name: &str) -> bool {
+    tags::is_docbook_block_element(name)
+}
+
 pub(crate) fn warn_about_math(
     document: &Document,
     options: &FormatOptions,

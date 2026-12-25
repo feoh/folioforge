@@ -662,10 +662,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-grid-table-long-row.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-grid-table-long-row"
     ],
-    "known_gap": "a grid table with rows longer than its border is read as a paragraph",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -921,10 +919,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-preserved-tab-list.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-preserved-tab-list"
     ],
-    "known_gap": "a list marker followed by a preserved tab is no list",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -940,10 +936,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-tab-stop-definition.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-tab-stop-definition"
     ],
-    "known_gap": "a definition is read as a code block",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1045,10 +1039,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/defaults-file-ipynb-output.expected.json",
     "compare_as": "html",
     "feature_ids": [
-      "known-gap",
       "defaults-file-ipynb-output"
     ],
-    "known_gap": "Pandoc accepts no value of this key",
     "expected_exit": 64,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1241,7 +1233,6 @@
     "id": "markdown-reader-sweep-d6d4c079",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-d6d4c079.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-d6d4c079.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "markdown",
     "writer": "json"
   },
