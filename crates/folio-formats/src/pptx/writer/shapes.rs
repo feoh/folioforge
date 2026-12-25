@@ -545,7 +545,6 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             .head
             .as_ref()
             .filter(|row| row.iter().any(|cell| !cell.is_empty()));
-        let start = self.content.len();
         self.content.push_str(&format!(
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\">{style}</a:tblPr><a:tblGrid>{columns}</a:tblGrid>",
             transform("p:xfrm", frame),
@@ -576,10 +575,6 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
         }
         self.content
             .push_str("</a:tbl></a:graphicData></a:graphic></p:graphicFrame>");
-        if self.content[start..].contains(FORMULA) {
-            self.content.insert_str(start, ALTERNATIVE_START);
-            self.content.push_str(ALTERNATIVE_END);
-        }
         self.shape_ids.push("6".to_owned());
         if has_caption {
             self.caption(&grid.caption, area);
