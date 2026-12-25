@@ -12,8 +12,8 @@ use crate::layout::{
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, Document, Inline, MathType, QuoteType, Row, Table,
-    Target,
+    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListNumberStyle, MathType, QuoteType,
+    Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -248,7 +248,17 @@ impl State<'_> {
                 self.list(&markers, items)
             }
             Block::OrderedList(attributes, items) => {
-                self.list(&list_markers(*attributes, items.len()), items)
+                // Letters go round, also before the first one.
+                let mut attributes = *attributes;
+                if attributes.start < 1
+                    && matches!(
+                        attributes.style,
+                        ListNumberStyle::LowerAlpha | ListNumberStyle::UpperAlpha
+                    )
+                {
+                    attributes.start = (attributes.start - 1).rem_euclid(26) + 1;
+                }
+                self.list(&list_markers(attributes, items.len()), items)
             }
             Block::DefinitionList(items) => {
                 let mut tight = true;
