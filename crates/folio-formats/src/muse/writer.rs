@@ -336,7 +336,7 @@ impl State<'_> {
                 }
             });
         let caption = if simple {
-            self.blocks(&table.caption.long).chomp()
+            self.table_caption(&table.caption.long)
         } else {
             Doc::default()
         };
@@ -369,6 +369,27 @@ impl State<'_> {
         };
         let end = if simple { blankline() } else { cr() };
         cat![contents, caption, end]
+    }
+
+    fn table_caption(&mut self, blocks: &[Block]) -> Doc {
+        let paragraphs = blocks
+            .iter()
+            .map(|block| match block {
+                Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>();
+        let Some(paragraphs) = paragraphs else {
+            return self.blocks(blocks).chomp();
+        };
+        let mut caption = Doc::default();
+        for (index, inlines) in paragraphs.iter().enumerate() {
+            if index > 0 {
+                caption.push(cat!["<br>", cr()]);
+            }
+            caption.push(self.inlines(inlines));
+        }
+        caption.chomp()
     }
 
     fn simple_table(&mut self, table: &Table) -> Doc {
