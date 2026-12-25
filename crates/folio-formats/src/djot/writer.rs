@@ -308,6 +308,28 @@ impl State<'_> {
     }
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
+        if let Some(attr) = without_wrapper_marker(attr) {
+            // The div only carries attributes for the blocks inside it.
+            // Where headings open sections, a section takes the attributes on
+            // its heading alone.
+            let mut section = None;
+            return vsep(blocks.iter().map(|block| {
+                let inside = match block {
+                    Block::Header(level, ..) if section.is_none_or(|open| *level <= open) => {
+                        section = self.outermost.then_some(*level);
+                        false
+                    }
+                    _ => section.is_some(),
+                };
+                let contents = if inside {
+                    self.block(block)
+                } else {
+                    self.wrapped(block, &attr)
+                };
+                self.plus_bullet = matches!(block, Block::BulletList(_)) && !self.plus_bullet;
+                contents
+            }));
+        }
         if let [Block::Header(level, header, title), rest @ ..] = blocks
             && stays_in_section(*level, rest)
             && (self.outermost || attr.classes.iter().any(|class| class == "section"))
@@ -333,16 +355,39 @@ impl State<'_> {
             blocks.extend(rest.iter().cloned());
             return self.blocks(&blocks);
         }
-        if let Some(attr) = without_wrapper_marker(attr) {
-            // The div only carries attributes for the block inside it.
-            return cat![block_attributes(&attr), self.blocks(blocks)];
-        }
         let contents = self.blocks(blocks);
         fenced(
             attr,
             contents,
             ":".repeat(3 + fence_count(blocks, self.outermost)),
         )
+    }
+
+    /// A block with the attributes of a wrapper div added to its own.
+    fn wrapped(&mut self, block: &Block, added: &Attr) -> Doc {
+        let mut block = block.clone();
+        if let Block::Header(_, attr, title) = &mut block {
+            let mut own = attr.clone();
+            *attr = Attr::empty();
+            // The identifier a heading would get anyway is not printed.
+            let generated = identifier(&stringify(title));
+            if self.outermost && own.identifier == generated {
+                own.identifier.clear();
+                attr.identifier = generated;
+            }
+            return cat![heading_attributes(&own, added), self.block(&block)];
+        }
+        let own = match &mut block {
+            Block::CodeBlock(attr, _) | Block::Figure(attr, ..) => {
+                std::mem::replace(attr, Attr::empty())
+            }
+            Block::Div(attr, _) if without_wrapper_marker(attr).is_none() => {
+                std::mem::replace(attr, Attr::empty())
+            }
+            Block::Table(table) => std::mem::replace(&mut table.attr, Attr::empty()),
+            _ => Attr::empty(),
+        };
+        cat![merged_attributes(&own, added), self.block(&block)]
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
@@ -801,6 +846,65 @@ fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
             .iter()
             .map(|(key, value)| format!("{key}=\"{}\"", quote(value))),
     );
+    braced(parts, indent)
+}
+
+/// The attribute line of a heading inside a wrapper: the wrapper's identifier
+/// wins, but the heading's own value for any other name does.
+fn heading_attributes(own: &Attr, added: &Attr) -> Doc {
+    let mut attr = own.clone();
+    if !added.identifier.is_empty() {
+        attr.identifier.clone_from(&added.identifier);
+    }
+    attr.classes.extend(added.classes.iter().cloned());
+    attr.key_values.clone_from(&added.key_values);
+    for (key, value) in &own.key_values {
+        match attr.key_values.iter_mut().find(|(other, _)| other == key) {
+            Some(pair) => pair.1.clone_from(value),
+            None => attr.key_values.push((key.clone(), value.clone())),
+        }
+    }
+    block_attributes(&attr)
+}
+
+/// The names of a block's attributes, each with what it prints.
+fn attribute_entries(attr: &Attr) -> Vec<(&str, Vec<String>)> {
+    let quote = |value: &str| escape(value, Surroundings::default(), false);
+    let id = (!attr.identifier.is_empty()).then(|| ("#", vec![format!("#{}", attr.identifier)]));
+    let classes = attr.classes.iter().map(|class| format!(".{class}"));
+    let classes = (!attr.classes.is_empty()).then(|| (".", classes.collect::<Vec<_>>()));
+    let pairs = attr
+        .key_values
+        .iter()
+        .map(|(key, value)| (key.as_str(), vec![format!("{key}=\"{}\"", quote(value))]));
+    id.into_iter().chain(classes).chain(pairs).collect()
+}
+
+/// The attribute line of another block inside a wrapper. What the wrapper adds
+/// goes to the end, except classes, which join those already there.
+fn merged_attributes(own: &Attr, added: &Attr) -> Doc {
+    let mut all = attribute_entries(own);
+    for (key, printed) in attribute_entries(added) {
+        match all.iter().position(|(other, _)| *other == key) {
+            Some(at) if key == "." => all[at].1.extend(printed),
+            found => {
+                if let Some(at) = found {
+                    all.remove(at);
+                }
+                all.push((key, printed));
+            }
+        }
+    }
+    let parts = all.into_iter().flat_map(|(_, printed)| printed).collect();
+    let line = braced(parts, 1);
+    if line.is_empty() {
+        line
+    } else {
+        cat![line, cr()]
+    }
+}
+
+fn braced(parts: Vec<String>, indent: usize) -> Doc {
     if parts.is_empty() {
         return Doc::default();
     }
