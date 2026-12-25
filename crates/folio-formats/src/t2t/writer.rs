@@ -375,7 +375,7 @@ fn heading_inlines(inlines: &[Inline], preserve_breaks: bool) -> String {
     for inline in inlines {
         match inline {
             Inline::Str(source) => out.push_str(&escape(source)),
-            Inline::Code(_, source) | Inline::Math(_, source) => out.push_str(source),
+            Inline::Code(_, source) | Inline::Math(_, source) => out.push_str(&escape(source)),
             Inline::SoftBreak if preserve_breaks => out.push('\n'),
             Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
             Inline::Cite(citations, inner) => {
