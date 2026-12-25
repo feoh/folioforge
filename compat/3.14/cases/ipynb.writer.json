@@ -226,7 +226,7 @@
     "id": "ipynb-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "found by xtask sweep in 1 fixture(s); ipynb Markdown source serialization loses text after a control-character-containing Str boundary; 47 of 96 variants still differ, so no safe general fix identified",
     "reader": "json",
     "writer": "ipynb"
   },
