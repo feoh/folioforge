@@ -921,7 +921,6 @@
     "id": "docx-writer-sweep-be679064",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-be679064.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-be679064.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1356,6 +1355,29 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /word~1document.xml/169/2/0/1: reference \"subscript\", Folioforge \"superscript\"",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-display-math-paragraph-styles",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "display-math",
+      "paragraph-style-boundaries",
+      "whitespace-around-math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

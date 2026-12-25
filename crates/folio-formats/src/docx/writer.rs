@@ -562,7 +562,14 @@ impl DocumentWriter<'_> {
         if !has_display {
             parts = vec![content];
         }
-        let is_split = parts.len() > 1;
+        // Pandoc resets style for top-level display math even when adjacent whitespace is discarded.
+        let has_display_spacing = content
+            .iter()
+            .any(|inline| matches!(inline, Inline::Math(MathType::DisplayMath, _)))
+            && content
+                .iter()
+                .any(|inline| matches!(inline, Inline::Space | Inline::SoftBreak));
+        let is_split = parts.len() > 1 || has_display_spacing;
         let outer_first = self.first_paragraph;
         self.first_paragraph |= is_split;
         for part in parts {
@@ -584,7 +591,7 @@ impl DocumentWriter<'_> {
             }
         }
         if is_split {
-            self.first_paragraph = outer_first || content.last().is_some_and(is_display);
+            self.first_paragraph = outer_first || has_display;
         }
     }
 

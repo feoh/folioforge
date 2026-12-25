@@ -1,0 +1,30 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t": "Header", "c": [1, ["math-space", [], []], [{"t": "Str", "c": "Math space"}] ]},
+    {"t": "Para", "c": [{"t": "Str", "c": "before"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "u"]}, {"t": "Space"}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary after math space"}]},
+
+    {"t": "Header", "c": [1, ["math-only", [], []], [{"t": "Str", "c": "Math only"}] ]},
+    {"t": "Para", "c": [{"t": "Str", "c": "before"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "u"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary after math only"}]},
+
+    {"t": "Header", "c": [1, ["space-math", [], []], [{"t": "Str", "c": "Space before math"}] ]},
+    {"t": "Para", "c": [{"t": "Str", "c": "before"}]},
+    {"t": "Para", "c": [{"t": "Space"}, {"t": "Math", "c": [{"t": "DisplayMath"}, "u"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary after space math"}]},
+
+    {"t": "Header", "c": [1, ["math-text-after", [], []], [{"t": "Str", "c": "Math with inline text"}] ]},
+    {"t": "Para", "c": [{"t": "Str", "c": "before"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "u"]}, {"t": "Space"}, {"t": "Str", "c": "inline after"}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary after inline text"}]},
+
+    {"t": "Header", "c": [1, ["math-softbreak", [], []], [{"t": "Str", "c": "Math soft break"}] ]},
+    {"t": "Para", "c": [{"t": "Str", "c": "before"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "u"]}, {"t": "SoftBreak"}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary after soft break"}]}
+  ]
+}
