@@ -275,7 +275,8 @@
     "id": "haddock-writer-sweep-de7f2443",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "nested Haddock lists add a redundant blank line before the next outer item; removing it globally breaks tight-list variants, and passing outer tightness through the item printer did not improve the variant match rate; skip pending tighter list semantics",
+
     "reader": "json",
     "writer": "haddock"
   },
