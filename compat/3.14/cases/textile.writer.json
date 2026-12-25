@@ -226,7 +226,7 @@
     "id": "textile-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "known_gap": "Zero-column table with a row: Pandoc emits an invented empty column (`||`), while Folioforge preserves the zero-column row as `|` per the explicit writer constraint.",
     "reader": "json",
     "writer": "textile"
   },
