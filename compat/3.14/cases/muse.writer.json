@@ -527,7 +527,6 @@
     "id": "muse-writer-sweep-3278d75c",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-3278d75c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-3278d75c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -543,7 +542,6 @@
     "id": "muse-writer-sweep-6e2fb643",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-6e2fb643.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-6e2fb643.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -559,7 +557,7 @@
     "id": "muse-writer-sweep-d1b41945",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-d1b41945.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-d1b41945.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "control characters in one long Str cause Muse to wrap before the remaining text while Pandoc keeps it on one line; variants do not isolate a safe formatting fix, so defer",
     "reader": "json",
     "writer": "muse"
   },
