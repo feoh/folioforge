@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 pub(crate) enum Value {
     Null,
     Bool(bool),
+    Number(String),
     Text(String),
     Sequence(Vec<Value>),
     Mapping(BTreeMap<String, Value>),
@@ -38,21 +39,415 @@ pub(crate) fn metadata_block(source: &str) -> Option<(&str, usize)> {
 
 /// Parse a metadata mapping. `None` means valid YAML that is not a mapping.
 pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, String> {
+    let normalized = normalize_plain_numbers(source);
     // The parser limits how many nodes aliases repeat, not how much text. What
     // it cannot read here, it reports below.
     if source.contains('*')
-        && let Ok(TextBytes(bytes)) = serde_yaml::from_str(source)
+        && let Ok(TextBytes(bytes)) = serde_yaml::from_str(&normalized)
         && !crate::repetition::may_copy(bytes.saturating_sub(source.len()))
     {
         return Err("aliases repeat more text than the limit allows".to_owned());
     }
     let value: serde_yaml::Value =
-        serde_yaml::from_str(source).map_err(|error| describe(&error.to_string()))?;
+        serde_yaml::from_str(&normalized).map_err(|error| describe(&error.to_string()))?;
     match value {
         serde_yaml::Value::Null => Ok(Some(BTreeMap::new())),
         serde_yaml::Value::Mapping(entries) => convert_mapping(entries).map(Some),
         _ => Ok(None),
     }
+}
+
+/// Normalize only complete plain YAML numeric values before YAML 1.2 parses
+/// them. Quotes, tags, keys, comments, block scalars, and continued scalars
+/// keep their source spelling.
+fn normalize_plain_numbers(source: &str) -> String {
+    let mut output = String::with_capacity(source.len());
+    let mut at = 0;
+    let mut flow = Vec::new();
+    let mut quote = None;
+    let mut block_indent = None;
+    let mut continuation_indent = None;
+    let mut value_expected = true;
+    let mut tagged_value = false;
+    let mut explicit_key = false;
+    while at < source.len() {
+        let end = source[at..]
+            .find('\n')
+            .map_or(source.len(), |length| at + length);
+        let line_end = if end < source.len() { end + 1 } else { end };
+        let line = &source[at..end];
+        let indent = line
+            .bytes()
+            .take_while(|byte| *byte == b' ' || *byte == b'\t')
+            .count();
+        let content = line[indent..].trim_end_matches('\r');
+        if let Some(parent) = block_indent {
+            if content.is_empty() || indent > parent {
+                output.push_str(&source[at..line_end]);
+                at = line_end;
+                continue;
+            }
+            block_indent = None;
+        }
+        if let Some(parent) = continuation_indent {
+            if content.is_empty() || content.starts_with('#') || indent > parent {
+                output.push_str(&source[at..line_end]);
+                at = line_end;
+                continue;
+            }
+            continuation_indent = None;
+        }
+        if flow.is_empty() && quote.is_none() {
+            value_expected = true;
+        }
+        let mut index = 0;
+        let mut block_header = false;
+        while index < line.len() {
+            let byte = line.as_bytes()[index];
+            if let Some(delimiter) = quote {
+                let character = line[index..].chars().next().expect("index is in the line");
+                output.push(character);
+                index += character.len_utf8();
+                if delimiter == b'"' && character == '\\' {
+                    if index < line.len() {
+                        let escaped = line[index..].chars().next().expect("index is in the line");
+                        output.push(escaped);
+                        index += escaped.len_utf8();
+                    }
+                } else if character as u32 == u32::from(delimiter) {
+                    if delimiter == b'\'' && line.as_bytes().get(index) == Some(&b'\'') {
+                        output.push('\'');
+                        index += 1;
+                    } else {
+                        quote = None;
+                    }
+                }
+                continue;
+            }
+            if byte == b'#' && (index == 0 || line.as_bytes()[index - 1].is_ascii_whitespace()) {
+                output.push_str(&line[index..]);
+                index = line.len();
+                break;
+            }
+            if byte == b'\'' || byte == b'"' {
+                quote = Some(byte);
+                value_expected = false;
+                output.push(byte as char);
+                index += 1;
+                continue;
+            }
+            if byte == b'[' || byte == b'{' {
+                flow.push(byte);
+                value_expected = true;
+                output.push(byte as char);
+                index += 1;
+                continue;
+            }
+            if byte == b']' || byte == b'}' {
+                flow.pop();
+                value_expected = false;
+                output.push(byte as char);
+                index += 1;
+                continue;
+            }
+            if byte == b',' && !flow.is_empty() {
+                value_expected = true;
+                output.push(',');
+                index += 1;
+                continue;
+            }
+            if byte == b':' && colon_delimits(line, index) {
+                explicit_key = false;
+                value_expected = true;
+                output.push(':');
+                index += 1;
+                continue;
+            }
+            if value_expected
+                && byte == b'?'
+                && line
+                    .as_bytes()
+                    .get(index + 1)
+                    .is_none_or(u8::is_ascii_whitespace)
+            {
+                output.push('?');
+                explicit_key = true;
+                value_expected = true;
+                index += 1;
+                continue;
+            }
+            if flow.is_empty()
+                && value_expected
+                && line[index..].starts_with('-')
+                && line
+                    .as_bytes()
+                    .get(index + 1)
+                    .is_none_or(u8::is_ascii_whitespace)
+            {
+                output.push('-');
+                index += 1;
+                value_expected = true;
+                continue;
+            }
+            if value_expected && (byte == b'!' || byte == b'&') {
+                let token_end = plain_token_end(line, index);
+                output.push_str(&line[index..token_end]);
+                tagged_value = byte == b'!';
+                value_expected = true;
+                index = token_end;
+                continue;
+            }
+            if value_expected && byte == b'*' {
+                let token_end = plain_token_end(line, index);
+                output.push_str(&line[index..token_end]);
+                value_expected = false;
+                index = token_end;
+                continue;
+            }
+            if value_expected {
+                let token_end = plain_token_end(line, index);
+                if token_end > index {
+                    let token = &line[index..token_end];
+                    let key = line[token_end..].trim_start().starts_with(':')
+                        && colon_delimits(
+                            line,
+                            token_end + line[token_end..].len()
+                                - line[token_end..].trim_start().len(),
+                        );
+                    let rest = line[token_end..].trim_start();
+                    let complete = key
+                        || rest.is_empty()
+                        || rest.starts_with('#')
+                        || (!flow.is_empty() && rest.starts_with([',', ']', '}']));
+                    let continues = !key
+                        && rest.is_empty()
+                        && plain_continues(source, line_end, indent, !flow.is_empty());
+                    if block_scalar_header(line, index, token_end) {
+                        output.push_str(&line[index..token_end]);
+                        block_indent = Some(indent);
+                        block_header = true;
+                        tagged_value = false;
+                    } else if key || explicit_key {
+                        output.push_str(token);
+                        if key {
+                            explicit_key = false;
+                        }
+                        tagged_value = false;
+                    } else if tagged_value {
+                        output.push_str(token);
+                        tagged_value = false;
+                    } else if !complete || continues {
+                        output.push_str(token);
+                    } else if let Some(number) = normalize_yaml_number(token) {
+                        if numeric_text_needs_quotes(&number) {
+                            output.push('\'');
+                            output.push_str(&number);
+                            output.push('\'');
+                        } else {
+                            output.push_str(&number);
+                        }
+                    } else if pandoc_text_number(token) {
+                        output.push('\'');
+                        output.push_str(token);
+                        output.push('\'');
+                    } else {
+                        output.push_str(token);
+                    }
+                    if continues {
+                        continuation_indent = Some(indent);
+                    }
+                    value_expected = false;
+                    index = token_end;
+                    continue;
+                }
+            }
+            if !byte.is_ascii_whitespace() {
+                value_expected = false;
+            }
+            let character = line[index..].chars().next().expect("index is in the line");
+            output.push(character);
+            index += character.len_utf8();
+        }
+        if index < line.len() {
+            output.push_str(&line[index..]);
+        }
+        if line_end > end {
+            output.push('\n');
+        }
+        if block_header {
+            value_expected = false;
+        }
+        at = line_end;
+    }
+    output
+}
+
+fn plain_token_end(line: &str, start: usize) -> usize {
+    let bytes = line.as_bytes();
+    let mut end = start;
+    while end < bytes.len() {
+        let byte = bytes[end];
+        if byte.is_ascii_whitespace() || matches!(byte, b',' | b']' | b'}') {
+            break;
+        }
+        if byte == b':' && colon_delimits(line, end) {
+            break;
+        }
+        if byte == b'#' && (end == start || bytes[end - 1].is_ascii_whitespace()) {
+            break;
+        }
+        end += 1;
+    }
+    end
+}
+
+fn colon_delimits(line: &str, at: usize) -> bool {
+    line.as_bytes()
+        .get(at + 1)
+        .is_none_or(|next| next.is_ascii_whitespace() || matches!(next, b',' | b']' | b'}'))
+}
+
+fn block_scalar_header(line: &str, start: usize, end: usize) -> bool {
+    let token = &line[start..end];
+    let Some(marker) = token.as_bytes().first() else {
+        return false;
+    };
+    if !matches!(marker, b'|' | b'>') {
+        return false;
+    }
+    token.as_bytes()[1..]
+        .iter()
+        .all(|byte| matches!(byte, b'+' | b'-' | b'0'..=b'9'))
+}
+
+fn plain_continues(source: &str, next: usize, parent_indent: usize, in_flow: bool) -> bool {
+    let mut at = next;
+    while at < source.len() {
+        let end = source[at..]
+            .find('\n')
+            .map_or(source.len(), |length| at + length);
+        let line = &source[at..end];
+        let indent = line
+            .bytes()
+            .take_while(|byte| *byte == b' ' || *byte == b'\t')
+            .count();
+        let rest = line[indent..].trim_end_matches('\r');
+        if !rest.is_empty() && !rest.starts_with('#') {
+            return if in_flow {
+                !rest.starts_with([',', ']', '}'])
+            } else {
+                indent > parent_indent
+            };
+        }
+        at = (end + 1).min(source.len());
+    }
+    false
+}
+
+fn numeric_text_needs_quotes(number: &str) -> bool {
+    number
+        .split_once('e')
+        .is_some_and(|(mantissa, _)| mantissa.bytes().filter(u8::is_ascii_digit).count() > 19)
+}
+
+fn pandoc_text_number(token: &str) -> bool {
+    let unsigned = token.strip_prefix(['+', '-']).unwrap_or(token);
+    (unsigned.starts_with("0b") || unsigned.starts_with("0B"))
+        && unsigned[2..].bytes().all(|byte| byte.is_ascii_digit())
+        || unsigned.contains('_')
+            && unsigned
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || byte == b'_')
+}
+
+fn normalize_yaml_number(token: &str) -> Option<String> {
+    let (negative, unsigned) = match token.strip_prefix('-') {
+        Some(unsigned) => (true, unsigned),
+        None => (false, token.strip_prefix('+').unwrap_or(token)),
+    };
+    let sign = |digits: String| {
+        if negative && digits != "0" {
+            format!("-{digits}")
+        } else {
+            digits
+        }
+    };
+    if let Some(digits) = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+    {
+        return u128::from_str_radix(digits, 16)
+            .ok()
+            .map(|number| sign(number.to_string()));
+    }
+    if let Some(digits) = unsigned
+        .strip_prefix("0o")
+        .or_else(|| unsigned.strip_prefix("0O"))
+    {
+        return u128::from_str_radix(digits, 8)
+            .ok()
+            .map(|number| sign(number.to_string()));
+    }
+    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent.parse::<i64>().ok()?)),
+        None => (unsigned, None),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (mantissa, None),
+    };
+    if whole.is_empty() && fraction.is_none_or(str::is_empty) {
+        return None;
+    }
+    if !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || fraction.is_some_and(|fraction| !fraction.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return None;
+    }
+    if fraction.is_none() && exponent.is_none() {
+        let digits = whole.trim_start_matches('0');
+        if digits.len() > 19 {
+            let mantissa = format!("{}.{}", &digits[..1], &digits[1..]);
+            return Some(sign(format!("{mantissa}e{}", digits.len() - 1)));
+        }
+        return Some(sign(
+            if digits.is_empty() { "0" } else { digits }.to_owned(),
+        ));
+    }
+    let fraction = fraction.unwrap_or_default();
+    let mut digits = format!("{whole}{fraction}");
+    let mut point = whole.len() as i64 + exponent.unwrap_or(0);
+    let leading = digits.bytes().take_while(|byte| *byte == b'0').count();
+    if leading == digits.len() {
+        return Some("0".into());
+    }
+    digits.drain(..leading);
+    point -= leading as i64;
+    while digits.len() > 1 && digits.ends_with('0') {
+        digits.pop();
+    }
+    if point > 19 || point < -6 {
+        let exponent = point - 1;
+        let fraction = &digits[1..];
+        let mantissa = if fraction.is_empty() {
+            digits[..1].to_owned()
+        } else {
+            format!("{}.{}", &digits[..1], fraction)
+        };
+        return Some(sign(format!("{mantissa}e{exponent}")));
+    }
+    let plain = if point <= 0 {
+        format!("0.{}{}", "0".repeat((-point) as usize), digits)
+    } else if point as usize >= digits.len() {
+        format!("{}{}", digits, "0".repeat(point as usize - digits.len()))
+    } else {
+        format!(
+            "{}.{}",
+            &digits[..point as usize],
+            &digits[point as usize..]
+        )
+    };
+    Some(sign(plain))
 }
 
 /// The bytes of text in a YAML document with its aliases followed. Reading it
@@ -143,6 +538,7 @@ fn convert_mapping(entries: serde_yaml::Mapping) -> Result<BTreeMap<String, Valu
                 Value::Text(text) => text,
                 Value::Null => "null".to_owned(),
                 Value::Bool(value) => value.to_string(),
+                Value::Number(number) => number,
                 Value::Sequence(_) | Value::Mapping(_) => {
                     return Err("metadata keys must be scalars".to_owned());
                 }
@@ -156,7 +552,7 @@ fn convert(value: serde_yaml::Value) -> Result<Value, String> {
     Ok(match value {
         serde_yaml::Value::Null => Value::Null,
         serde_yaml::Value::Bool(value) => Value::Bool(value),
-        serde_yaml::Value::Number(number) => Value::Text(number_text(&number)),
+        serde_yaml::Value::Number(number) => Value::Number(number_text(&number)),
         serde_yaml::Value::String(text) => Value::Text(text),
         serde_yaml::Value::Sequence(items) => {
             Value::Sequence(items.into_iter().map(convert).collect::<Result<_, _>>()?)
@@ -174,6 +570,24 @@ fn number_text(number: &serde_yaml::Number) -> String {
         }
         _ => number.to_string(),
     }
+}
+
+pub(crate) fn is_date_variable(key: &str) -> bool {
+    matches!(
+        key,
+        "accessed" | "available-date" | "event-date" | "issued" | "original-date" | "submitted"
+    )
+}
+
+pub(crate) fn numeric_date(number: &str) -> Option<Value> {
+    let year = number.parse::<i64>().ok()?;
+    if (1000..=9999).contains(&year) {
+        return None;
+    }
+    Some(Value::Mapping(BTreeMap::from([(
+        "date-parts".to_owned(),
+        Value::Sequence(Vec::new()),
+    )])))
 }
 
 /// Collapse the blocks of a metadata string into inline content; consecutive
@@ -227,8 +641,9 @@ pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, mapping};
+    use super::{Value, mapping, numeric_date};
     use crate::repetition::CopyBudget;
+    use std::collections::BTreeMap;
 
     #[test]
     fn text_that_aliases_repeat_is_charged_before_it_is_copied() {
@@ -247,6 +662,73 @@ mod tests {
         assert!(read(20).unwrap_err().contains("aliases"));
         let tagged = "tide: !note &tide [a, {b: 1.5, c: true, d: ~}]\nagain: *tide\n";
         assert!(mapping(tagged).unwrap().is_some());
+    }
+
+    #[test]
+    fn plain_numeric_dates_keep_their_type_and_year_range() {
+        let mapped = mapping("plain: 0999\nquoted: '0999'\nvalid: 2001\n")
+            .unwrap()
+            .unwrap();
+        assert_eq!(mapped["plain"], Value::Number("999".into()));
+        assert_eq!(mapped["quoted"], Value::Text("0999".into()));
+        assert!(numeric_date("999").is_some());
+        assert!(numeric_date("2001").is_none());
+    }
+
+    #[test]
+    fn plain_numbers_change_only_when_the_yaml_scalar_is_complete() {
+        let source = "plain: 007\nplus: +07\nshort: 08\nnegative: -07\nzero: 00\nnegative-zero: -0\ndecimal: 00.5\nfraction: 01.5\nexponent: 01e3\noctal: 0o17\nhex: 0x1F\nlarge: 99999999999999999999\nunderscore: 0_7\nunderscored: 1_000\nbinary: 0b11\nquoted: \"007\"\ntagged: !!str 007\nanchored: &x 007\nflow: [01, 02]\nflow-map: {a: 01}\nitems:\n  - 01\n  - a: 02\n  -   03\n01: key\n? 02\n: explicit key\nblock: |\n  time: 007\n  more: 01\ncontinued: 0999\n  more\n";
+        let mapped = mapping(source).unwrap().unwrap();
+        let number = |key| match &mapped[key] {
+            Value::Number(number) => number.as_str(),
+            other => panic!("{key} was {other:?}"),
+        };
+        assert_eq!(number("plain"), "7");
+        assert_eq!(number("plus"), "7");
+        assert_eq!(number("short"), "8");
+        assert_eq!(number("negative"), "-7");
+        assert_eq!(number("zero"), "0");
+        assert_eq!(number("negative-zero"), "0");
+        assert_eq!(number("decimal"), "0.5");
+        assert_eq!(number("fraction"), "1.5");
+        assert_eq!(number("exponent"), "1000");
+        assert_eq!(number("octal"), "15");
+        assert_eq!(number("hex"), "31");
+        assert_eq!(
+            mapped["large"],
+            Value::Text("9.9999999999999999999e19".into())
+        );
+        assert_eq!(mapped["underscore"], Value::Text("0_7".into()));
+        assert_eq!(mapped["underscored"], Value::Text("1_000".into()));
+        assert_eq!(mapped["binary"], Value::Text("0b11".into()));
+        assert_eq!(mapped["quoted"], Value::Text("007".into()));
+        assert_eq!(mapped["tagged"], Value::Text("007".into()));
+        assert_eq!(number("anchored"), "7");
+        assert_eq!(
+            mapped["flow"],
+            Value::Sequence(vec![Value::Number("1".into()), Value::Number("2".into())])
+        );
+        assert_eq!(
+            mapped["flow-map"],
+            Value::Mapping(BTreeMap::from([("a".into(), Value::Number("1".into()))]))
+        );
+        assert_eq!(mapped["01"], Value::Text("key".into()));
+        assert_eq!(mapped["02"], Value::Text("explicit key".into()));
+        assert!(
+            matches!(&mapped["block"], Value::Text(text) if text.contains("time: 007") && text.contains("more: 01"))
+        );
+        assert!(
+            matches!(&mapped["continued"], Value::Text(text) if text.contains("0999") && text.contains("more"))
+        );
+        let Value::Sequence(items) = &mapped["items"] else {
+            panic!("items was not a list");
+        };
+        assert_eq!(items[0], Value::Number("1".into()));
+        assert_eq!(
+            items[1],
+            Value::Mapping(BTreeMap::from([("a".into(), Value::Number("2".into()))]))
+        );
+        assert_eq!(items[2], Value::Number("3".into()));
     }
 
     #[test]
