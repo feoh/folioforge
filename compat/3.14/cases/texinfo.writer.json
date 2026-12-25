@@ -1118,7 +1118,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 15: reference \"*   a: a 2.\", Folioforge \"* a: a 2.\""
+    "known_gap": "Texinfo menu titles preserve selected source whitespace while node IDs normalize it: literalizing layout spaces changed node IDs, and a raw-text menu label still mismatched leading SoftBreak and whitespace-only headings. Keep recorded until the two representations are matched."
   },
   {
     "id": "texinfo-writer-table-cells",
