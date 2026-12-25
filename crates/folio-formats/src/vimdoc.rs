@@ -350,10 +350,11 @@ impl Renderer {
             .all(|cell| {
                 cell.row_span == 1
                     && cell.column_span == 1
-                    && matches!(
-                        cell.blocks.as_slice(),
-                        [] | [Block::Plain(_) | Block::Para(_)]
-                    )
+                    && (cell
+                        .blocks
+                        .iter()
+                        .all(|block| matches!(block, Block::Plain(_)))
+                        || matches!(cell.blocks.as_slice(), [] | [Block::Para(_)]))
             });
         let mut header_rows = table.head.rows.iter();
         let head = header_rows
