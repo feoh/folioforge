@@ -971,5 +971,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "djot-writer",
+      "table-rows"
+    ],
+    "id": "djot-writer-table-rows",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "reader": "json",
+    "writer": "djot"
   }
 ]

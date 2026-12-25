@@ -2,8 +2,7 @@
 
 use super::reader::identifier;
 use crate::layout::blocks::{
-    all_rows, breaks_lines, full_rows, is_tight_list, list_markers, soft_break, stays_in_section,
-    stringify,
+    breaks_lines, full_rows, is_tight_list, list_markers, soft_break, stays_in_section, stringify,
 };
 use crate::layout::{
     Doc, Node, after_break, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep,
@@ -359,9 +358,14 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let simple = all_rows(table)
-            .flat_map(|row| &row.cells)
-            .all(is_simple_cell);
+        // A cell that the spans leave no column for is not printed.
+        let simple = sections(table).into_iter().all(|rows| {
+            full_rows(table.columns.len(), rows)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .all(is_simple_cell)
+        });
         if simple {
             self.pipe_table(table)
         } else {
@@ -482,16 +486,10 @@ impl State<'_> {
     fn list_table(&mut self, table: &Table) -> Doc {
         let count = table.columns.len();
         let mut rows = Vec::new();
-        let mut sections: Vec<&[Row]> = vec![&table.head.rows];
-        for part in &table.bodies {
-            sections.push(&part.intermediate_head);
-            sections.push(&part.body_rows);
-        }
-        sections.push(&table.foot.rows);
         if table.head.rows.is_empty() {
             rows.push(vec![Block::BulletList(Vec::new())]);
         }
-        for section in sections {
+        for section in sections(table) {
             for row in full_rows(count, section) {
                 let cells = row
                     .into_iter()
@@ -698,6 +696,17 @@ impl State<'_> {
             }
         }
     }
+}
+
+/// The groups of rows that spans stay within, in the order printed.
+fn sections(table: &Table) -> Vec<&[Row]> {
+    let mut sections: Vec<&[Row]> = vec![&table.head.rows];
+    for part in &table.bodies {
+        sections.push(&part.intermediate_head);
+        sections.push(&part.body_rows);
+    }
+    sections.push(&table.foot.rows);
+    sections
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
