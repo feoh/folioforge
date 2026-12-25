@@ -1061,7 +1061,9 @@ impl<'a> Renderer<'a> {
             (!style.is_empty())
                 .then_some(("style", style.as_str()))
                 .into_iter()
-                .chain(borrow_pairs(attr)),
+                .chain(borrow_pairs(attr).filter(|(name, _)| {
+                    !self.omits_directives() || *name != "wrapper"
+                })), 
             self.html5,
         ));
         if tags.is_empty() {
