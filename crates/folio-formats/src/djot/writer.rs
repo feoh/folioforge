@@ -479,10 +479,12 @@ impl State<'_> {
             }
             text(&line)
         };
+        // A table without a head has the rule only if its first column is
+        // aligned.
         let aligned = table
             .columns
-            .iter()
-            .any(|column| column.alignment != Alignment::Default);
+            .first()
+            .is_some_and(|column| column.alignment != Alignment::Default);
         let mut rule = String::from("|");
         for (column, size) in table.columns.iter().zip(&widths) {
             rule.push_str(&match column.alignment {
