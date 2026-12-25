@@ -364,7 +364,6 @@
     "id": "epub-writer-sweep-abbf410d",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-abbf410d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-abbf410d.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
