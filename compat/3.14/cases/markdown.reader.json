@@ -1159,10 +1159,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-et-al-min-alone"
     ],
-    "known_gap": "et-al-min has an effect without et-al-use-first",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
