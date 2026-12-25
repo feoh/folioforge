@@ -1006,7 +1006,7 @@ fn report_regressions(
                 continue;
             }
             regressions += 1;
-            if regressions <= 20 {
+            if regressions <= 100 {
                 let detail = details[&(route.clone(), input.clone())];
                 // Every document goes through every writer, so a new one can
                 // show a difference that is older than the change.

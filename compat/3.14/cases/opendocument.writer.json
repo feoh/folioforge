@@ -803,6 +803,68 @@
     "expected_warnings": []
   },
   {
+    "id": "opendocument-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "opendocument-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-span-2x2",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-span-2x2"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /22/1: reference \"\\n  \", Folioforge \"\\n    \""
+  },
+  {
+    "id": "opendocument-writer-rowspan-header",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-rowspan-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /40/1: reference \"\\n    \", Folioforge \"\\n      \""
+  },
+  {
+    "id": "opendocument-writer-combining-heading-width",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-combining-heading-width"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /2/1: reference \"\\ń\", Folioforge \" ́\""
+  },
+  {
     "id": "opendocument-writer-caption-list-blocks",
     "reader": "json",
     "writer": "opendocument",
@@ -816,20 +878,6 @@
       "caption-list-items",
       "caption-empty-rule",
       "caption-block-line-breaks"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "opendocument-writer-markdown-caption-blocks",
-    "reader": "json",
-    "writer": "opendocument",
-    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
-    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
-    "compare_as": "xml",
-    "feature_ids": [
-      "opendocument-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],

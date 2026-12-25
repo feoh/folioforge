@@ -159,7 +159,8 @@ impl State<'_> {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                cat![self.inlines(inlines), blankline()]
+                let inlines = trim_trailing_spaces(inlines);
+                cat![self.inlines(&inlines), blankline()]
             }
             Block::LineBlock(lines) => {
                 let mut contents = Doc::default();
@@ -191,10 +192,21 @@ impl State<'_> {
                 if self.outermost {
                     self.look_at_title(inlines);
                 }
-                let contents = if *level > 0 {
-                    self.sequence(inlines)
+                let title = trim_trailing_spaces(inlines);
+                let trailing_spaces = title
+                    .iter()
+                    .rev()
+                    .take_while(|inline| matches!(inline, Inline::Space))
+                    .count();
+                let contents = if *level > 0 && trailing_spaces > 1 {
+                    cat![
+                        self.sequence(&title[..title.len() - trailing_spaces]),
+                        text(&" ".repeat(trailing_spaces)),
+                    ]
+                } else if *level > 0 {
+                    self.sequence(&title)
                 } else {
-                    self.inlines(inlines)
+                    self.inlines(&title)
                 };
                 if self.outermost && !attr.identifier.is_empty() {
                     self.headings
@@ -365,13 +377,22 @@ impl State<'_> {
     }
 
     fn pipe_table(&mut self, table: &Table) -> Doc {
-        let mut head = self.pipe_rows(table, &table.head.rows);
+        let notes_before = self.notes.len();
+        let head = self.pipe_rows(table, &table.head.rows);
         let mut body = Vec::new();
         for part in &table.bodies {
             body.extend(self.pipe_rows(table, &part.intermediate_head));
             body.extend(self.pipe_rows(table, &part.body_rows));
         }
         body.extend(self.pipe_rows(table, &table.foot.rows));
+        let notes_after_rows = self.notes.len();
+        let caption = self.inlines(&crate::wiki::blocks_to_inlines(&table.caption.long));
+        let notes_after_caption = self.notes.len();
+        if notes_after_rows < notes_after_caption {
+            let mut notes = self.notes[notes_after_rows..notes_after_caption].to_vec();
+            notes.extend_from_slice(&self.notes[notes_before..notes_after_rows]);
+            self.notes.splice(notes_before..notes_after_caption, notes);
+        }
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 head.iter()
@@ -402,24 +423,29 @@ impl State<'_> {
             .columns
             .iter()
             .any(|column| column.alignment != Alignment::Default);
-        let mut lines: Vec<Doc> = head.drain(..).map(|row| line(&row)).collect();
-        if !lines.is_empty() || aligned {
-            let mut rule = String::from("|");
-            for (column, size) in table.columns.iter().zip(&widths) {
-                rule.push_str(&match column.alignment {
-                    Alignment::Left => format!(":{}", "-".repeat(size + 1)),
-                    Alignment::Right => format!("{}:", "-".repeat(size + 1)),
-                    Alignment::Center => format!(":{}:", "-".repeat(*size)),
-                    Alignment::Default => "-".repeat(*size),
-                });
-                rule.push('|');
+        let mut rule = String::from("|");
+        for (column, size) in table.columns.iter().zip(&widths) {
+            rule.push_str(&match column.alignment {
+                Alignment::Left => format!(":{}", "-".repeat(size + 1)),
+                Alignment::Right => format!("{}:", "-".repeat(size + 1)),
+                Alignment::Center => format!(":{}:", "-".repeat(*size)),
+                Alignment::Default => "-".repeat(*size),
+            });
+            rule.push('|');
+        }
+        let mut lines = Vec::new();
+        for (index, row) in head.into_iter().enumerate() {
+            lines.push(line(&row));
+            if index == 0 {
+                lines.push(text(&rule));
             }
+        }
+        if lines.is_empty() && aligned {
             lines.push(text(&rule));
         }
         lines.extend(body.iter().map(line));
         let mut whole = cat![block_attributes(&table.attr), vcat(lines), blankline()];
         if !table.caption.long.is_empty() {
-            let caption = self.blocks(&table.caption.long);
             whole.push(hang(2, "^ ", caption));
             whole.push(blankline());
         }
@@ -616,8 +642,10 @@ impl State<'_> {
                     };
                     if let Some(address) = autolink {
                         let mut attr = attr.clone();
-                        attr.classes
-                            .retain(|class| class != "uri" && class != "email");
+                        attr.classes.retain(|class| {
+                            class != "uri"
+                                && !(class == "email" && target.url.starts_with("mailto:"))
+                        });
                         let title = (!target.title.is_empty()).then_some(target.title.as_str());
                         return cat![format!("<{address}>"), attributes(&attr, title)];
                     }
@@ -653,6 +681,25 @@ impl State<'_> {
             }
         }
     }
+}
+
+fn trim_trailing_spaces(inlines: &[Inline]) -> Vec<Inline> {
+    let mut inlines = inlines.to_vec();
+    let mut index = inlines.len();
+    while index > 0 && matches!(inlines[index - 1], Inline::SoftBreak) {
+        index -= 1;
+    }
+    if let Some(Inline::Str(text)) = index
+        .checked_sub(1)
+        .and_then(|index| inlines.get_mut(index))
+    {
+        let length = text.trim_end_matches(' ').len();
+        text.truncate(length);
+        if text.is_empty() {
+            inlines.remove(index - 1);
+        }
+    }
+    inlines
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {

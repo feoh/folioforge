@@ -576,7 +576,7 @@ impl Evaluator<'_> {
         }
         let with_particle = || {
             let parts = vec![family_node(non_dropping), family_node(family)];
-            spaced(parts, non_dropping, &bare(&family_format))
+            spaced(parts, non_dropping, &bare(&family_format), false)
         };
         if short {
             let shown = if is_unspaced_name(name) {
@@ -625,7 +625,17 @@ impl Evaluator<'_> {
                 family = Node::Join(separator.into(), vec![family, self.literal(suffix)]);
             }
             let family = affixed(family, &family_format);
-            return spaced(vec![given, family], dropping, &bare(&given_format));
+            let initialize_with_hyphen = options
+                .initialize_with
+                .as_deref()
+                .is_some_and(|mark| mark.ends_with('-'))
+                && options.initialize != Some(false);
+            return spaced(
+                vec![given, family],
+                dropping,
+                &bare(&given_format),
+                initialize_with_hyphen,
+            );
         }
         let demoted = match self.style.demote {
             DemoteParticle::Never => false,
@@ -651,9 +661,9 @@ impl Evaluator<'_> {
 
 /// Two parts with a space between them unless the first ends in an elision.
 /// The reference overlooks the elision in a particle with a format.
-fn spaced(parts: Vec<Node>, particle: &str, format: &Format) -> Node {
+fn spaced(parts: Vec<Node>, particle: &str, format: &Format, join: bool) -> Node {
     let elided = particle.ends_with(['’', '\'', '-', '–']);
-    let separator = if elided && *format == Format::default() {
+    let separator = if join || (elided && *format == Format::default()) {
         ""
     } else {
         " "

@@ -969,5 +969,69 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 2: reference \"head\", Folioforge \".na\""
+  },
+  {
+    "id": "ms-writer-span-2x2",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-span-2x2"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 12: reference \"T}\", Folioforge \"T}\\tT{\""
+  },
+  {
+    "id": "ms-writer-empty-first-header-row",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-empty-first-header-row"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \"T{\", Folioforge \"_\""
+  },
+  {
+    "id": "ms-writer-list-caption-followed-by-text",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-list-caption-followed-by-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \".ce 5\", Folioforge \".ce 1\""
+  },
+  {
+    "id": "ms-writer-rowspan-header",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-rowspan-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 15: reference \"T}\", Folioforge \"T}\\tT{\""
   }
 ]

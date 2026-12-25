@@ -443,8 +443,48 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "odt-writer-reference-template", "reader": "json", "writer": "odt", "input": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "json_document": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/template.ott"], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip", "feature_ids": ["odt-writer", "reference-doc", "reference-template", "image-sizes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "odt-writer-default-look", "reader": "json", "writer": "odt", "input": "tests/compat/docx/writer/reference-probe.json", "json_document": "tests/compat/docx/writer/reference-probe.json", "writer_options": [], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip-default-look", "feature_ids": ["odt-writer", "default-reference-document"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "odt-writer-reference-template",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/template.ott"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "reference-doc",
+      "reference-template",
+      "image-sizes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-default-look",
+    "reader": "json",
+    "writer": "odt",
+    "input": "tests/compat/docx/writer/reference-probe.json",
+    "json_document": "tests/compat/docx/writer/reference-probe.json",
+    "writer_options": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip-default-look",
+    "feature_ids": [
+      "odt-writer",
+      "default-reference-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "odt-writer-extension-empty-paragraphs-on",
     "reader": "json",
@@ -1127,6 +1167,70 @@
     ]
   },
   {
+    "id": "odt-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-span-2x2",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-span-2x2"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /content.xml/76/1: reference \"\\n  \", Folioforge \"\\n    \"",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-rowspan-header",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-rowspan-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /content.xml/94/1: reference \"\\n    \", Folioforge \"\\n      \"",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
     "id": "odt-writer-caption-list-blocks",
     "reader": "json",
     "writer": "odt",
@@ -1152,14 +1256,14 @@
     "expected_warnings": []
   },
   {
-    "id": "odt-writer-markdown-caption-blocks",
+    "id": "odt-writer-math-infix-symbols",
     "reader": "json",
     "writer": "odt",
-    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
-    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
     "compare_as": "zip",
     "feature_ids": [
-      "odt-writer-markdown-caption-blocks"
+      "odt-writer-math-infix-symbols"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -1170,25 +1274,5 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
-  },
- {
-  "id": "odt-writer-math-infix-symbols",
-  "reader": "json",
-  "writer": "odt",
-  "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
-  "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
-  "compare_as": "zip",
-  "feature_ids": [
-   "odt-writer-math-infix-symbols"
-  ],
-  "expected_exit": 0,
-  "expected_errors": [],
-  "expected_warnings": [],
-  "normalization_exceptions": [
-   "odt-meta-timestamps"
-  ],
-  "writer_options": [
-   "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
-  ]
- }
+  }
 ]

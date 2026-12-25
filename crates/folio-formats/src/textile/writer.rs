@@ -228,6 +228,10 @@ impl State {
             .join("\n")
     }
 
+    fn table_caption(&mut self, blocks: &[Block]) -> String {
+        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
+    }
+
     fn table(&mut self, table: &Table) -> String {
         let has_head = table
             .head
@@ -245,7 +249,7 @@ impl State {
         if !table.caption.long.is_empty() {
             out.push_str(&format!(
                 "<caption>{}</caption>\n",
-                self.caption(&table.caption.long)
+                self.table_caption(&table.caption.long)
             ));
         }
         if table.columns.iter().any(|column| column.width.is_some()) {

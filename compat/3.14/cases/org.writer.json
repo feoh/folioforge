@@ -225,7 +225,6 @@
     "id": "org-writer-sweep-de42cbeb",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-de42cbeb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-de42cbeb.json",
-    "known_gap": "a standalone title Div is omitted, but rendering title Div paragraphs also regresses 13 other Org writer fixtures; defer until title-wrapper context can be preserved",
     "reader": "json",
     "writer": "org"
   },
@@ -241,7 +240,6 @@
     "id": "org-writer-sweep-6af390b0",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-6af390b0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-6af390b0.json",
-    "known_gap": "same standalone title Div loss as org-writer-sweep-de42cbeb; rendering title Divs regresses other Org writer fixtures, so defer with that cause",
     "reader": "json",
     "writer": "org"
   },
@@ -347,7 +345,6 @@
     "id": "org-writer-sweep-7e236b2b",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-7e236b2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-7e236b2b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -363,7 +360,6 @@
     "id": "org-writer-sweep-0f2f4c3c",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-0f2f4c3c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-0f2f4c3c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -379,7 +375,6 @@
     "id": "org-writer-sweep-65d61693",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-65d61693.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-65d61693.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -395,7 +390,6 @@
     "id": "org-writer-sweep-68eb38ad",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-68eb38ad.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-68eb38ad.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -411,7 +405,6 @@
     "id": "org-writer-sweep-5e52a081",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-5e52a081.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-5e52a081.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -427,7 +420,6 @@
     "id": "org-writer-sweep-72a94507",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-72a94507.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-72a94507.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -443,7 +435,6 @@
     "id": "org-writer-sweep-0e6eb74a",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-0e6eb74a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-0e6eb74a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -459,7 +450,6 @@
     "id": "org-writer-sweep-d62cd383",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-d62cd383.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-d62cd383.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -475,7 +465,6 @@
     "id": "org-writer-sweep-928c8277",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-928c8277.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-928c8277.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -491,7 +480,6 @@
     "id": "org-writer-sweep-c7eebb0c",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-c7eebb0c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-c7eebb0c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -568,7 +556,6 @@
     "id": "org-writer-sweep-05a70e63",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-05a70e63.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-05a70e63.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -629,7 +616,6 @@
     "id": "org-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -660,7 +646,6 @@
     "id": "org-writer-sweep-55cc77c8",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-55cc77c8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-55cc77c8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -692,6 +677,114 @@
     "writer": "org"
   },
   {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "title-div-contexts"],
+    "id": "org-writer-title-div-contexts",
+    "input": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "code-class-language"],
+    "id": "org-writer-code-class-language",
+    "input": "crates/folio-formats/tests/compat/org/writer/code-class-language.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/code-class-language.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "rowspan-header"],
+    "id": "org-writer-rowspan-header",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "empty-ordered-items"],
+    "id": "org-writer-empty-ordered-items",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-ordered-items.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-ordered-items.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "heading-whitespace"],
+    "id": "org-writer-heading-whitespace",
+    "input": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "notebook-results-followed-by-text"],
+    "id": "org-writer-notebook-results-followed-by-text",
+    "input": "crates/folio-formats/tests/compat/org/writer/notebook-results-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/notebook-results-followed-by-text.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "list-caption-followed-by-text"],
+    "id": "org-writer-list-caption-followed-by-text",
+    "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "tag-span-heading-followed-by-text"],
+    "id": "org-writer-tag-span-heading-followed-by-text",
+    "input": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "ordered-list-zero-followed-by-text"],
+    "id": "org-writer-ordered-list-zero-followed-by-text",
+    "input": "crates/folio-formats/tests/compat/org/writer/ordered-list-zero-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/ordered-list-zero-followed-by-text.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
     "id": "org-writer-markdown-caption-blocks",
     "reader": "json",
     "writer": "org",
@@ -699,12 +792,22 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "org-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"#+caption: head\\\\\\\\\", Folioforge \"#+caption: * head\\\\\\\\\""
+    "feature_ids": ["org-writer", "empty-first-header-row"],
+    "id": "org-writer-empty-first-header-row",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "reader": "json",
+    "writer": "org"
   }
 ]
