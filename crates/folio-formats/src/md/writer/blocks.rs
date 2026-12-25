@@ -406,7 +406,10 @@ impl Renderer<'_> {
         }
         let blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let leading = inlines.iter().take_while(blank).count();
-        let mut contents = self.inlines(&inlines[leading..])?;
+        let outer = self.lead_depth.replace(self.depth + 1);
+        let contents = self.inlines(&inlines[leading..]);
+        self.lead_depth = outer;
+        let mut contents = contents?;
         if matches!(
             inlines[leading..].first(),
             Some(Inline::RawInline(format, raw)) if self.raw_inline(format, raw).is_empty()
@@ -436,18 +439,21 @@ impl Renderer<'_> {
             let mut chars = first_line.chars();
             let first = chars.next();
             let alone = chars.next().is_none_or(|ch| ch == ' ');
-            let special = match first {
-                Some('+' | '-' | '#') => alone,
-                Some('%') => {
-                    alone && self.on("pandoc_title_block") && self.on("all_symbols_escapable")
-                }
-                _ => false,
-            };
-            if special {
+            if alone && first.is_some_and(|first| self.starts_block(&first.to_string())) {
                 contents = cat!["\\", contents];
             }
         }
         Ok(contents)
+    }
+
+    /// Whether a mark standing alone at the start of a line would open a block.
+    pub(super) fn starts_block(&self, mark: &str) -> bool {
+        self.variant != Variant::Markua
+            && match mark {
+                "+" | "-" | "#" => true,
+                "%" => self.on("pandoc_title_block") && self.on("all_symbols_escapable"),
+                _ => false,
+            }
     }
 
     fn line_block(&mut self, lines: &[Vec<Inline>]) -> Result<Doc, FormatError> {

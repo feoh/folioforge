@@ -925,5 +925,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 3: reference \"  r\", Folioforge \"  • r\""
+  },
+  {
+    "id": "ansi-writer-trailing-spaces",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-trailing-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 40: reference \"a  \", Folioforge \"a\""
   }
 ]

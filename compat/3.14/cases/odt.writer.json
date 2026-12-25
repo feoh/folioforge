@@ -1391,5 +1391,39 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "id": "odt-writer-table-rows",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "zip",
+    "feature_ids": ["known-gap", "odt-writer-table-rows"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /content.xml/144/1: reference \"\\n  \", Folioforge \"\\n    \"",
+    "normalization_exceptions": ["odt-meta-timestamps"],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-table-cells",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "zip",
+    "feature_ids": ["known-gap", "odt-writer-table-cells"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /content.xml/189/1: reference \"\\n  \", Folioforge \"\\n    \"",
+    "normalization_exceptions": ["odt-meta-timestamps"],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]

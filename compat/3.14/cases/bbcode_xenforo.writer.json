@@ -209,5 +209,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "bbcode-xenforo-writer-table-rows",
+    "reader": "json",
+    "writer": "bbcode_xenforo",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "bbcode-xenforo-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"[tr][td]w[/td][td][/td][/tr]\", Folioforge \"[tr][/tr]\""
+  },
+  {
+    "id": "bbcode-xenforo-writer-table-cells",
+    "reader": "json",
+    "writer": "bbcode_xenforo",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "bbcode-xenforo-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 6: reference \"[table]\", Folioforge \"C\""
   }
 ]

@@ -2,17 +2,18 @@
 
 use super::reader::identifier;
 use crate::layout::blocks::{
-    all_rows, breaks_lines, full_rows, is_tight_list, list_markers, soft_break, stays_in_section,
-    stringify,
+    breaks_lines, full_rows, is_tight_list, list_markers, row_sections, soft_break,
+    stays_in_section, stringify,
 };
 use crate::layout::{
-    Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
+    Doc, Node, after_break, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep,
+    width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, Document, Inline, MathType, QuoteType, Row, Table,
-    Target,
+    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListNumberStyle, MathType, QuoteType,
+    Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -89,6 +90,20 @@ fn class_attr(class: &str) -> Attr {
     }
 }
 
+fn without_wrapper_marker(attr: &Attr) -> Option<Attr> {
+    let mut attr = attr.clone();
+    if !attr
+        .key_values
+        .iter()
+        .any(|(key, value)| key == "wrapper" && value == "1")
+    {
+        return None;
+    }
+    attr.key_values
+        .retain(|(key, value)| key != "wrapper" || value != "1");
+    Some(attr)
+}
+
 impl State<'_> {
     /// The links and notes collected so far, which are then forgotten.
     fn definitions(&mut self) -> Doc {
@@ -159,8 +174,7 @@ impl State<'_> {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                let inlines = trim_trailing_spaces(inlines);
-                cat![self.inlines(&inlines), blankline()]
+                cat![self.inlines(inlines), blankline()]
             }
             Block::LineBlock(lines) => {
                 let mut contents = Doc::default();
@@ -192,22 +206,7 @@ impl State<'_> {
                 if self.outermost {
                     self.look_at_title(inlines);
                 }
-                let title = trim_trailing_spaces(inlines);
-                let trailing_spaces = title
-                    .iter()
-                    .rev()
-                    .take_while(|inline| matches!(inline, Inline::Space))
-                    .count();
-                let contents = if *level > 0 && trailing_spaces > 1 {
-                    cat![
-                        self.sequence(&title[..title.len() - trailing_spaces]),
-                        text(&" ".repeat(trailing_spaces)),
-                    ]
-                } else if *level > 0 {
-                    self.sequence(&title)
-                } else {
-                    self.inlines(&title)
-                };
+                let contents = self.inlines(inlines);
                 if self.outermost && !attr.identifier.is_empty() {
                     self.headings
                         .entry(stringify(inlines))
@@ -220,7 +219,7 @@ impl State<'_> {
                 let heading = if marks.is_empty() || contents.is_empty() {
                     cat![marks, contents]
                 } else {
-                    cat![marks, " ", contents]
+                    cat![marks, space(), contents]
                 };
                 cat![block_attributes(&attr), heading, blankline()]
             }
@@ -249,7 +248,17 @@ impl State<'_> {
                 self.list(&markers, items)
             }
             Block::OrderedList(attributes, items) => {
-                self.list(&list_markers(*attributes, items.len()), items)
+                // Letters go round, also before the first one.
+                let mut attributes = *attributes;
+                if attributes.start < 1
+                    && matches!(
+                        attributes.style,
+                        ListNumberStyle::LowerAlpha | ListNumberStyle::UpperAlpha
+                    )
+                {
+                    attributes.start = (attributes.start - 1).rem_euclid(26) + 1;
+                }
+                self.list(&list_markers(attributes, items.len()), items)
             }
             Block::DefinitionList(items) => {
                 let mut tight = true;
@@ -309,24 +318,39 @@ impl State<'_> {
     }
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
+        if let Some(attr) = without_wrapper_marker(attr) {
+            // The div only carries attributes for the blocks inside it.
+            // Where headings open sections, a section takes the attributes on
+            // its heading alone.
+            let mut section = None;
+            return vsep(blocks.iter().map(|block| {
+                let inside = match block {
+                    Block::Header(level, ..) if section.is_none_or(|open| *level <= open) => {
+                        section = self.outermost.then_some(*level);
+                        false
+                    }
+                    _ => section.is_some(),
+                };
+                let contents = if inside {
+                    self.block(block)
+                } else {
+                    self.wrapped(block, &attr)
+                };
+                self.plus_bullet = matches!(block, Block::BulletList(_)) && !self.plus_bullet;
+                contents
+            }));
+        }
         if let [Block::Header(level, header, title), rest @ ..] = blocks
             && stays_in_section(*level, rest)
             && (self.outermost || attr.classes.iter().any(|class| class == "section"))
             && !attr.classes.iter().any(|class| class == "cell")
         {
-            let mut section = header.clone();
-            if !attr.identifier.is_empty() {
-                section.identifier.clone_from(&attr.identifier);
-            }
-            let classes = attr.classes.iter().filter(|class| *class != "section");
-            section.classes.extend(classes.cloned());
-            let mut key_values = attr.key_values.clone();
-            for pair in &header.key_values {
-                if !key_values.iter().any(|(key, _)| *key == pair.0) {
-                    key_values.push(pair.clone());
-                }
-            }
-            section.key_values = key_values;
+            let section = heading_attributes(
+                header,
+                &attr.identifier,
+                attr.classes.iter().filter(|class| *class != "section"),
+                &attr.key_values,
+            );
             if !self.outermost {
                 self.look_at_title(title);
             }
@@ -334,19 +358,45 @@ impl State<'_> {
             blocks.extend(rest.iter().cloned());
             return self.blocks(&blocks);
         }
-        let is_wrapper = |(key, value): &(String, String)| key == "wrapper" && value == "1";
-        if attr.key_values.iter().any(is_wrapper) {
-            // The div only carries attributes for the block inside it.
-            let mut attr = attr.clone();
-            attr.key_values.retain(|pair| !is_wrapper(pair));
-            return cat![block_attributes(&attr), self.blocks(blocks)];
-        }
         let contents = self.blocks(blocks);
         fenced(
             attr,
             contents,
             ":".repeat(3 + fence_count(blocks, self.outermost)),
         )
+    }
+
+    /// A block with the attributes of a wrapper div added to its own.
+    fn wrapped(&mut self, block: &Block, added: &Attr) -> Doc {
+        let mut block = block.clone();
+        if let Block::Header(_, attr, title) = &mut block {
+            let mut own = attr.clone();
+            *attr = Attr::empty();
+            // The identifier a heading would get anyway is not printed.
+            let generated = identifier(&stringify(title));
+            if self.outermost && own.identifier == generated {
+                own.identifier.clear();
+                attr.identifier = generated;
+            }
+            let merged = heading_attributes(
+                &own,
+                &added.identifier,
+                added.classes.iter(),
+                &added.key_values,
+            );
+            return cat![block_attributes(&merged), self.block(&block)];
+        }
+        let own = match &mut block {
+            Block::CodeBlock(attr, _) | Block::Figure(attr, ..) => {
+                std::mem::replace(attr, Attr::empty())
+            }
+            Block::Div(attr, _) if without_wrapper_marker(attr).is_none() => {
+                std::mem::replace(attr, Attr::empty())
+            }
+            Block::Table(table) => std::mem::replace(&mut table.attr, Attr::empty()),
+            _ => Attr::empty(),
+        };
+        cat![merged_attributes(&own, added), self.block(&block)]
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
@@ -363,12 +413,14 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        if table.columns.is_empty() {
-            return text("|--|");
-        }
-        let simple = all_rows(table)
-            .flat_map(|row| &row.cells)
-            .all(is_simple_cell);
+        // A cell that the spans leave no column for is not printed.
+        let simple = row_sections(table).into_iter().all(|rows| {
+            full_rows(table.columns.len(), rows)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .all(is_simple_cell)
+        });
         if simple {
             self.pipe_table(table)
         } else {
@@ -378,7 +430,12 @@ impl State<'_> {
 
     fn pipe_table(&mut self, table: &Table) -> Doc {
         let notes_before = self.notes.len();
-        let head = self.pipe_rows(table, &table.head.rows);
+        // Without columns, the head is not printed.
+        let head = if table.columns.is_empty() {
+            Vec::new()
+        } else {
+            self.pipe_rows(table, &table.head.rows)
+        };
         let mut body = Vec::new();
         for part in &table.bodies {
             body.extend(self.pipe_rows(table, &part.intermediate_head));
@@ -403,6 +460,9 @@ impl State<'_> {
             })
             .collect();
         let line = |row: &Vec<String>| {
+            if row.is_empty() {
+                return text("|  |");
+            }
             let mut line = String::from("|");
             for ((cell, size), column) in row.iter().zip(&widths).zip(&table.columns) {
                 let missing = size - width(cell);
@@ -419,10 +479,12 @@ impl State<'_> {
             }
             text(&line)
         };
+        // A table without a head has the rule only if its first column is
+        // aligned.
         let aligned = table
             .columns
-            .iter()
-            .any(|column| column.alignment != Alignment::Default);
+            .first()
+            .is_some_and(|column| column.alignment != Alignment::Default);
         let mut rule = String::from("|");
         for (column, size) in table.columns.iter().zip(&widths) {
             rule.push_str(&match column.alignment {
@@ -433,6 +495,7 @@ impl State<'_> {
             });
             rule.push('|');
         }
+        let no_rows = head.is_empty() && body.is_empty();
         let mut lines = Vec::new();
         for (index, row) in head.into_iter().enumerate() {
             lines.push(line(&row));
@@ -440,7 +503,9 @@ impl State<'_> {
                 lines.push(text(&rule));
             }
         }
-        if lines.is_empty() && aligned {
+        if no_rows {
+            lines.push(text("|--|"));
+        } else if lines.is_empty() && aligned {
             lines.push(text(&rule));
         }
         lines.extend(body.iter().map(line));
@@ -459,8 +524,13 @@ impl State<'_> {
             .map(|row| {
                 row.into_iter()
                     .map(|cell| {
-                        cell.map_or_else(String::new, |cell| {
-                            self.blocks(&cell.blocks).chomp().render(None)
+                        // Text keeps the space it ends with.
+                        cell.map_or_else(String::new, |cell| match cell.blocks.as_slice() {
+                            [Block::Plain(inlines) | Block::Para(inlines)] => {
+                                let end = Doc::from(Node::Text(String::new()));
+                                cat![self.inlines(inlines), end].render(None)
+                            }
+                            blocks => self.blocks(blocks).chomp().render(None),
                         })
                     })
                     .collect()
@@ -473,16 +543,10 @@ impl State<'_> {
     fn list_table(&mut self, table: &Table) -> Doc {
         let count = table.columns.len();
         let mut rows = Vec::new();
-        let mut sections: Vec<&[Row]> = vec![&table.head.rows];
-        for part in &table.bodies {
-            sections.push(&part.intermediate_head);
-            sections.push(&part.body_rows);
-        }
-        sections.push(&table.foot.rows);
         if table.head.rows.is_empty() {
             rows.push(vec![Block::BulletList(Vec::new())]);
         }
-        for section in sections {
+        for section in row_sections(table) {
             for row in full_rows(count, section) {
                 let cells = row
                     .into_iter()
@@ -517,20 +581,15 @@ impl State<'_> {
         ]
     }
 
+    /// Adjacent text and spaces are one string, as they are one node in
+    /// Djot. A hard break takes the spaces off the inline right before it.
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
-        if matches!(inlines.first(), Some(Inline::Space | Inline::SoftBreak)) {
-            whole.push("{}");
-        }
-        whole.push(self.sequence(inlines));
-        whole
-    }
-
-    fn sequence(&mut self, inlines: &[Inline]) -> Doc {
-        let mut whole = Doc::default();
+        let mut run = String::new();
         for (index, inline) in inlines.iter().enumerate() {
             let before = index.checked_sub(1).map(|index| &inlines[index]);
             let after = inlines.get(index + 1);
+            let breaks = matches!(after, Some(Inline::LineBreak));
             match inline {
                 Inline::Str(source) => {
                     let mut around = Surroundings {
@@ -547,22 +606,22 @@ impl State<'_> {
                         }
                         around.following.push_str(next);
                     }
-                    whole.push(breakable(&escape(source, around, true)));
+                    let source = if breaks {
+                        source.trim_end_matches([' ', '\t'])
+                    } else {
+                        source
+                    };
+                    run.push_str(&escape(source, around, true));
                 }
-                Inline::Space | Inline::SoftBreak => {
-                    let hard = *inline == Inline::Space;
-                    if hard && matches!(before, Some(Inline::LineBreak)) {
-                        whole.push("{}");
-                    }
-                    if matches!(after, Some(Inline::Space)) {
-                        whole.push(" ");
-                    } else if !(hard && matches!(after, Some(Inline::LineBreak))) {
-                        whole.push(self.inline(inline));
-                    }
+                Inline::Space if breaks => {}
+                Inline::Space => run.push(' '),
+                _ => {
+                    whole.push(breakable(&std::mem::take(&mut run)));
+                    whole.push(self.inline(inline));
                 }
-                _ => whole.push(self.inline(inline)),
             }
         }
+        whole.push(breakable(&run));
         whole
     }
 
@@ -571,17 +630,22 @@ impl State<'_> {
     fn styled(&mut self, mark: &'static str, inner: &[Inline]) -> Doc {
         let nested = self.open_marks.contains(&mark);
         self.open_marks.push(mark);
-        let contents = self.sequence(inner);
+        let contents = self.inlines(inner);
         self.open_marks.pop();
-        let blank = |inline: Option<&Inline>| {
-            inline.is_none_or(|inline| {
-                matches!(
-                    inline,
-                    Inline::Space | Inline::SoftBreak | Inline::LineBreak
-                )
-            })
+        // A space at either end of the contents, or a break at its end.
+        let blank = |ch: char| ch == ' ' || ch == '\t';
+        let printed = |inline: &&Inline| !matches!(inline, Inline::Str(text) if text.is_empty());
+        let opens_blank = match inner.iter().find(printed) {
+            Some(Inline::Space) => true,
+            Some(Inline::Str(text)) => text.starts_with(blank),
+            _ => false,
         };
-        if nested || blank(inner.first()) || blank(inner.last()) {
+        let closes_blank = match inner.iter().rfind(printed) {
+            Some(Inline::Space | Inline::SoftBreak | Inline::LineBreak) => true,
+            Some(Inline::Str(text)) => text.ends_with(blank),
+            _ => false,
+        };
+        if nested || inner.is_empty() || opens_blank || closes_blank {
             cat![format!("{{{mark}"), contents, format!("{mark}}}")]
         } else {
             cat![mark, contents, mark]
@@ -589,10 +653,18 @@ impl State<'_> {
     }
 
     fn enclosed(&mut self, open: &str, inner: &[Inline], close: &str) -> Doc {
-        cat![open, self.sequence(inner), close]
+        cat![open, self.inlines(inner), close]
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Doc {
+        if let Some(attr) = without_wrapper_marker(attr) {
+            let contents = self.inlines(inner);
+            return if attr == Attr::empty() {
+                contents
+            } else {
+                cat![contents, attributes(&attr, None)]
+            };
+        }
         let contents = self.enclosed("[", inner, "]");
         if *attr == Attr::empty() {
             cat![contents, "{}"]
@@ -616,7 +688,7 @@ impl State<'_> {
             Inline::SmallCaps(inner) => self.span(&class_attr("smallcaps"), inner),
             Inline::Quoted(QuoteType::SingleQuote, inner) => self.styled("'", inner),
             Inline::Quoted(QuoteType::DoubleQuote, inner) => self.styled("\"", inner),
-            Inline::Cite(_, inner) => self.sequence(inner),
+            Inline::Cite(_, inner) => self.inlines(inner),
             Inline::Code(attr, code) => {
                 cat![verbatim(code), attributes(attr, None)]
             }
@@ -633,19 +705,17 @@ impl State<'_> {
                 {
                     let label = stringify(inner);
                     let address = target.url.strip_prefix("mailto:").unwrap_or(&target.url);
+                    // The autolink itself says which class it is.
                     let autolink = if label == target.url {
-                        Some(target.url.as_str())
+                        Some((target.url.as_str(), "uri"))
                     } else if label == address {
-                        Some(address)
+                        Some((address, "email"))
                     } else {
                         None
                     };
-                    if let Some(address) = autolink {
+                    if let Some((address, implied)) = autolink {
                         let mut attr = attr.clone();
-                        attr.classes.retain(|class| {
-                            class != "uri"
-                                && !(class == "email" && target.url.starts_with("mailto:"))
-                        });
+                        attr.classes.retain(|class| class != implied);
                         let title = (!target.title.is_empty()).then_some(target.title.as_str());
                         return cat![format!("<{address}>"), attributes(&attr, title)];
                     }
@@ -681,25 +751,6 @@ impl State<'_> {
             }
         }
     }
-}
-
-fn trim_trailing_spaces(inlines: &[Inline]) -> Vec<Inline> {
-    let mut inlines = inlines.to_vec();
-    let mut index = inlines.len();
-    while index > 0 && matches!(inlines[index - 1], Inline::SoftBreak) {
-        index -= 1;
-    }
-    if let Some(Inline::Str(text)) = index
-        .checked_sub(1)
-        .and_then(|index| inlines.get_mut(index))
-    {
-        let length = text.trim_end_matches(' ').len();
-        text.truncate(length);
-        if text.is_empty() {
-            inlines.remove(index - 1);
-        }
-    }
-    inlines
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
@@ -794,18 +845,93 @@ fn attributes(attr: &Attr, title: Option<&str>) -> Doc {
 fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
     let quote = |value: &str| escape(value, Surroundings::default(), false);
     let mut parts = Vec::new();
-    if let Some(title) = title {
+    // A title among the attributes wins over the target's.
+    if let Some(title) = title.filter(|_| attr.key_values.iter().all(|(key, _)| key != "title")) {
         parts.push(format!("title=\"{}\"", quote(title)));
     }
     if !attr.identifier.is_empty() {
         parts.push(format!("#{}", attr.identifier));
     }
     parts.extend(attr.classes.iter().map(|class| format!(".{class}")));
-    parts.extend(
-        attr.key_values
-            .iter()
-            .map(|(key, value)| format!("{key}=\"{}\"", quote(value))),
-    );
+    for (key, value) in &attr.key_values {
+        match key.as_str() {
+            "class" => parts.extend(value.split_whitespace().map(|class| format!(".{class}"))),
+            "id" => parts.push(format!("#{value}")),
+            _ => parts.push(format!("{key}=\"{}\"", quote(value))),
+        }
+    }
+    braced(parts, indent)
+}
+
+/// The attributes of a heading that takes some from the div around it. The
+/// div's identifier wins, but the heading's own value for any other name does.
+/// Each class and name is kept once.
+fn heading_attributes<'a>(
+    own: &'a Attr,
+    identifier: &str,
+    classes: impl Iterator<Item = &'a String>,
+    key_values: &[(String, String)],
+) -> Attr {
+    let mut attr = Attr {
+        identifier: if identifier.is_empty() {
+            own.identifier.clone()
+        } else {
+            identifier.to_owned()
+        },
+        ..Attr::empty()
+    };
+    for class in own.classes.iter().chain(classes) {
+        if !attr.classes.contains(class) {
+            attr.classes.push(class.clone());
+        }
+    }
+    for (key, value) in key_values.iter().chain(&own.key_values) {
+        match attr.key_values.iter_mut().find(|(other, _)| other == key) {
+            Some(pair) => pair.1.clone_from(value),
+            None => attr.key_values.push((key.clone(), value.clone())),
+        }
+    }
+    attr
+}
+
+/// The names of a block's attributes, each with what it prints.
+fn attribute_entries(attr: &Attr) -> Vec<(&str, Vec<String>)> {
+    let quote = |value: &str| escape(value, Surroundings::default(), false);
+    let id = (!attr.identifier.is_empty()).then(|| ("#", vec![format!("#{}", attr.identifier)]));
+    let classes = attr.classes.iter().map(|class| format!(".{class}"));
+    let classes = (!attr.classes.is_empty()).then(|| (".", classes.collect::<Vec<_>>()));
+    let pairs = attr
+        .key_values
+        .iter()
+        .map(|(key, value)| (key.as_str(), vec![format!("{key}=\"{}\"", quote(value))]));
+    id.into_iter().chain(classes).chain(pairs).collect()
+}
+
+/// The attribute line of another block inside a wrapper. What the wrapper adds
+/// goes to the end, except classes, which join those already there.
+fn merged_attributes(own: &Attr, added: &Attr) -> Doc {
+    let mut all = attribute_entries(own);
+    for (key, printed) in attribute_entries(added) {
+        match all.iter().position(|(other, _)| *other == key) {
+            Some(at) if key == "." => all[at].1.extend(printed),
+            found => {
+                if let Some(at) = found {
+                    all.remove(at);
+                }
+                all.push((key, printed));
+            }
+        }
+    }
+    let parts = all.into_iter().flat_map(|(_, printed)| printed).collect();
+    let line = braced(parts, 1);
+    if line.is_empty() {
+        line
+    } else {
+        cat![line, cr()]
+    }
+}
+
+fn braced(parts: Vec<String>, indent: usize) -> Doc {
     if parts.is_empty() {
         return Doc::default();
     }
@@ -826,16 +952,24 @@ fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
 }
 
 /// Text whose single spaces may become line breaks.
+/// The first space after a word may break the line; any further one is kept.
+/// Text that starts with a space gets `{}` at the start of a line, which
+/// counts as a word.
 fn breakable(source: &str) -> Doc {
     let mut whole = Doc::default();
-    let mut words = source.split(' ').peekable();
-    while let Some(word) = words.next() {
-        whole.push(word);
-        match words.peek() {
-            Some(&"") => whole.push(" "),
-            Some(_) => whole.push(space()),
-            None => {}
+    let starts_blank = source.starts_with(' ');
+    if starts_blank {
+        whole.push(after_break("{}"));
+    }
+    let mut word_before = starts_blank;
+    for (index, word) in source.split(' ').enumerate() {
+        if index > 0 && word_before {
+            whole.push(space());
+        } else if index > 0 {
+            whole.push(" ");
         }
+        word_before = !word.is_empty() || (index == 0 && starts_blank);
+        whole.push(word);
     }
     whole
 }

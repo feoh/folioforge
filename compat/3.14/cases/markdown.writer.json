@@ -705,7 +705,6 @@
     "id": "markdown-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-6678b260.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -841,7 +840,6 @@
     "id": "markdown-writer-sweep-3a991a92",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-3a991a92.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-3a991a92.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -857,7 +855,6 @@
     "id": "markdown-writer-sweep-f404cebe",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f404cebe.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f404cebe.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -901,7 +898,22 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-commonmark-x-writer-dash-after-leading-space",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-writer-commonmark-x-writer-dash-after-leading-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "a line break that ends a superscript or subscript: Pandoc closes the mark first and breaks the line after it"
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"-\", Folioforge \"\\\\-\""
   }
 ]
