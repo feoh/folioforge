@@ -710,10 +710,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/texinfo-writer-code-with-backtick.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-code-with-backtick"
     ],
-    "known_gap": "code alone in a paragraph is an example block in Pandoc",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

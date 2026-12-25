@@ -200,6 +200,12 @@ impl Renderer {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Para(inlines) if inlines.is_empty() => empty_example(),
+            Block::Para(inlines) if let [Inline::Code(_, code)] = inlines.as_slice() => Doc::blank()
+                .then("@example")
+                .then(Doc::cr())
+                .then(Doc::text(&self.text(code)))
+                .then(Doc::cr())
+                .then("@end example"),
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
             Block::LineBlock(lines) if lines.is_empty() => empty_example(),
             Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak)),
