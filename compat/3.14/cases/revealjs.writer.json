@@ -240,13 +240,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "revealjs-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /21/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "id": "revealjs-writer-table-cells",
@@ -256,12 +254,10 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "revealjs-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /36/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   }
 ]
