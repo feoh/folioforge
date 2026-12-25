@@ -334,21 +334,7 @@ impl Renderer {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption = {
-            let mut joined = Vec::new();
-            for block in &table.caption.long {
-                let mut inlines = match block {
-                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                    Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-                    _ => continue,
-                };
-                if !joined.is_empty() {
-                    joined.push(Inline::LineBreak);
-                }
-                joined.append(&mut inlines);
-            }
-            self.inlines(&joined)
-        };
+        let caption = self.inlines(&crate::xml_doc::blocks_to_inlines(&table.caption.long));
         let rows: Vec<&Row> = table
             .bodies
             .iter()

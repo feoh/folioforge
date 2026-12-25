@@ -255,6 +255,18 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-writer-nested-table-caption-retains-text",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-writer", "table-caption"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-writer-extension-shortcut-reference-links-off",
     "reader": "json",
     "writer": "markdown",
