@@ -122,7 +122,28 @@ impl Writer for MarkdownWriter {
             // A line end that the template cannot take away.
             prefixed("", cr())
         };
-        let output = template::finish_text(self.format, options, variables, &body, ending)?;
+        let trailing_raw_newlines = if variables.is_none() && self.variant == Variant::Markdown {
+            match blocks.last() {
+                Some(Block::RawBlock(format, raw))
+                    if blocks::is_markdown(format, self.variant)
+                        || (blocks::is_html(format)
+                            && (renderer.on("raw_html") || renderer.on("markdown_attribute")))
+                        || (blocks::is_tex(format) && renderer.on("raw_tex")) =>
+                {
+                    raw.chars()
+                        .rev()
+                        .take_while(|character| *character == '\n')
+                        .count()
+                }
+                _ => 0,
+            }
+        } else {
+            0
+        };
+        let mut output = template::finish_text(self.format, options, variables, &body, ending)?;
+        if trailing_raw_newlines > 1 {
+            output.push_str(&"\n".repeat(trailing_raw_newlines - 1));
+        }
         sink.write_main(output.as_bytes())
             .map_err(|failure| error(format!("failed writing output: {failure}")))
     }
