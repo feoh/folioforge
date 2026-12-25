@@ -714,9 +714,8 @@ impl Renderer<'_> {
             }
         };
         self.in_figure = outer;
-        let rendered_caption: Vec<Doc> =
-            caption.long.iter().map(|block| self.block(block)).collect();
-        let caption = join(rendered_caption, &Doc::text("\n"))
+        let caption = self
+            .inlines(&crate::wiki::blocks_to_inlines(&caption.long))
             .chomp_blank()
             .nest(2);
         body.above_blank(caption)
