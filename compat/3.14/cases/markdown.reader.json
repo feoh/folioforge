@@ -574,7 +574,7 @@
       "known-gap",
       "citeproc-locator-words-afrikaans"
     ],
-    "known_gap": "Pandoc also reads English page labels in an Afrikaans document",
+    "known_gap": "Pandoc also reads English page labels in an Afrikaans document; adding English page aliases made suffixes parse but caused p./pp./page labels to disappear from citation output. Three hand-written variants confirmed the label-rendering difference; the change was reverted because it lost visible content",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
