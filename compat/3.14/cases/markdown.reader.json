@@ -625,7 +625,7 @@
       "citeproc",
       "citeproc-year-with-leading-zero"
     ],
-    "known_gap": "plain YAML 0999 is treated by Pandoc as number 999, which its citeproc date parser rejects as a year; serde_yaml classifies it as text, and changing date parsing alone cannot distinguish plain numeric from quoted text (which Pandoc formats as 999 AD), so the change was reverted rather than losing quoted-date behavior"
+    "known_gap": "plain YAML 0999 is normalized to number 999, then flattened to MetaInlines text before citeproc; Folioforge's CSL date parser reads that text as 999 AD, while Pandoc treats the numeric date as invalid and prints n.d. Quoted '0999' is text and Pandoc prints 999 AD, so the number-versus-text distinction must survive the metadata-to-CSL boundary.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
