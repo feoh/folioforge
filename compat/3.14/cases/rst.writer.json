@@ -809,13 +809,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-zimwiki-header-cell-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"+-----------------------+\", Folioforge \"+----------------------+\""
+    "expected_warnings": []
   },
   {
     "compare_as": "text",

@@ -368,7 +368,7 @@ impl State<'_> {
                 }
                 cat![blankline(), vcat(contents), blankline()]
             }
-            Block::Div(attr, blocks) => self.div(attr, blocks, true),
+            Block::Div(attr, blocks) => self.div(attr, blocks, true, false),
             Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
             Block::Table(table) => self.table(table),
         }
@@ -473,7 +473,13 @@ impl State<'_> {
         cat![head, blankline(), nest(3, text(code)), blankline()]
     }
 
-    fn div(&mut self, attr: &Attr, blocks: &[Block], quote_comment: bool) -> Doc {
+    fn div(
+        &mut self,
+        attr: &Attr,
+        blocks: &[Block],
+        quote_comment: bool,
+        figure_width_space: bool,
+    ) -> Doc {
         if attr.identifier.is_empty() && attr.classes == ["title"] {
             return Doc::default();
         }
@@ -500,7 +506,7 @@ impl State<'_> {
             contents = cat!["..", blankline(), contents];
         }
         let mut whole = cat![blankline(), head];
-        if empty_container_classes {
+        if empty_container_classes || figure_width_space {
             whole.push(space());
         }
         whole.push(cr());
@@ -537,13 +543,14 @@ impl State<'_> {
                 blankline(),
             ];
         }
+        let figure_width_space = attr.classes.is_empty();
         let mut classes = vec!["float".to_owned()];
         classes.extend(attr.classes.iter().cloned());
         let attr = Attr {
             classes,
             ..attr.clone()
         };
-        self.div(&attr, content, false)
+        self.div(&attr, content, false, figure_width_space)
     }
 
     fn table(&mut self, table: &Table) -> Doc {
