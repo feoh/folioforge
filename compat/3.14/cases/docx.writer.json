@@ -1005,7 +1005,6 @@
     "id": "docx-writer-sweep-9450aa87",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-9450aa87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-9450aa87.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1374,6 +1373,31 @@
       "display-math",
       "paragraph-style-boundaries",
       "whitespace-around-math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-missing-image-alt-formatting",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "missing-image-fallback",
+      "alt-text-formatting",
+      "custom-character-style",
+      "run-language",
+      "run-direction"
     ],
     "expected_exit": 0,
     "expected_errors": [],

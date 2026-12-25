@@ -296,6 +296,25 @@ impl DocumentWriter<'_> {
         self.reference.styles.id(StyleKind::Character, name)
     }
 
+    fn run_format_with_attr(&mut self, attr: &Attr, run: &RunFormat) -> RunFormat {
+        let mut format = run.clone();
+        if let Some(style) = attribute(attr, "custom-style") {
+            self.custom_character_styles
+                .insert(folded(style), style.to_owned());
+            format.style = Some(self.character_style(style));
+        }
+        // Pandoc marks RTL runs but does not emit an explicit LTR run override.
+        match attribute(attr, "dir") {
+            Some("rtl") => format.right_to_left = Some(true),
+            Some("ltr") => format.right_to_left = None,
+            _ => {}
+        }
+        if let Some(language) = attribute(attr, "lang") {
+            format.language = Some(language.to_owned());
+        }
+        format
+    }
+
     fn body_style(&mut self) -> String {
         let name = if self.in_note {
             "Footnote Text"

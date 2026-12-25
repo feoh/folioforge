@@ -1,5 +1,5 @@
 //! Runs, links, notes, comments and tracked changes.
-use super::{BlockFormat, DocumentWriter, RunFormat, attribute, bookmark_name, package::folded};
+use super::{BlockFormat, DocumentWriter, RunFormat, attribute, bookmark_name};
 use crate::docx::xml::escape;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MathType, QuoteType, Target};
 
@@ -227,21 +227,7 @@ impl DocumentWriter<'_> {
             output.push_str(&self.inlines(children, run));
             return;
         }
-        let mut format = run.clone();
-        if let Some(style) = attribute(attr, "custom-style") {
-            self.custom_character_styles
-                .insert(folded(style), style.to_owned());
-            format.style = Some(self.character_style(style));
-        }
-        // Pandoc marks RTL runs but does not emit an explicit LTR run override.
-        match attribute(attr, "dir") {
-            Some("rtl") => format.right_to_left = Some(true),
-            Some("ltr") => format.right_to_left = None,
-            _ => {}
-        }
-        if let Some(language) = attribute(attr, "lang") {
-            format.language = Some(language.to_owned());
-        }
+        let mut format = self.run_format_with_attr(attr, run);
         if attr.classes == ["mark"] && attr.identifier.is_empty() && attr.key_values.is_empty() {
             format.highlight = true;
         }
