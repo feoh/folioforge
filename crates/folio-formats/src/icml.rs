@@ -1,6 +1,6 @@
 //! InDesign ICML writer.
 use crate::common::media::stored;
-use crate::docx::writer::pictures::natural_size;
+use crate::docx::writer::pictures::{natural_size, pixel_aspect_ratio};
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext};
@@ -85,6 +85,15 @@ struct Hyperlink {
     url: String,
 }
 
+fn image_metrics(bytes: &[u8], dpi: u32) -> Option<(f64, f64, f64)> {
+    let (width, height) = natural_size(bytes, dpi)?;
+    Some((
+        width,
+        height,
+        pixel_aspect_ratio(bytes).unwrap_or(width / height),
+    ))
+}
+
 struct Icml<'a> {
     doc: XmlDoc,
     context: &'a mut ConversionContext,
@@ -94,7 +103,7 @@ struct Icml<'a> {
     paragraph_styles: BTreeSet<String>,
     character_styles: BTreeSet<String>,
     document: &'a Document,
-    image_sizes: HashMap<String, (f64, f64)>,
+    image_sizes: HashMap<String, (f64, f64, f64)>,
     /// What a line break in the source text becomes.
     soft_break: &'static str,
 }
@@ -521,8 +530,7 @@ impl Icml<'_> {
     }
 
     fn image(&mut self, styles: &Styles, attr: &Attr, target: &Target) {
-        let (width, height) = self.image_size(&target.url);
-        let ratio = width / height;
+        let (width, height, ratio) = self.image_size(&target.url);
         let desired = |name| key_value(attr, name).and_then(points);
         let (shown_width, shown_height) = match (desired("width"), desired("height")) {
             (Some(width), Some(height)) => (width, height),
@@ -637,21 +645,21 @@ impl Icml<'_> {
     }
 
     /// Natural size in points, or a stand-in for images that are unavailable.
-    fn image_size(&mut self, url: &str) -> (f64, f64) {
+    fn image_size(&mut self, url: &str) -> (f64, f64, f64) {
         if let Some(size) = self.image_sizes.get(url) {
             return *size;
         }
         let size = match stored(self.document, url) {
-            Some(asset) => natural_size(&asset.bytes, self.dpi),
+            Some(asset) => image_metrics(&asset.bytes, self.dpi),
             None => match self.context.resolve(url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => {
-                    natural_size(&asset.bytes, self.dpi)
+                    image_metrics(&asset.bytes, self.dpi)
                 }
                 _ => None,
             },
         }
-        .filter(|(width, height)| *width > 0.0 && *height > 0.0)
-        .unwrap_or((300.0, 200.0));
+        .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
+        .unwrap_or((300.0, 200.0, 1.5));
         self.image_sizes.insert(url.to_owned(), size);
         size
     }

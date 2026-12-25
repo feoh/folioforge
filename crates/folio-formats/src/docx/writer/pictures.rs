@@ -275,6 +275,41 @@ fn boxed_size(corners: [f64; 4]) -> Option<(f64, f64)> {
     (size.0 > 0.0 && size.1 > 0.0).then_some(size)
 }
 
+/// Width over height in pixels, which differs from the ratio of the natural size
+/// when the two densities of an image differ.
+pub(crate) fn pixel_aspect_ratio(bytes: &[u8]) -> Option<f64> {
+    let (width, height) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        (be32(bytes, 16)?, be32(bytes, 20)?)
+    } else if bytes.starts_with(b"\xff\xd8") {
+        jpeg_pixel_dimensions(bytes)?
+    } else {
+        return None;
+    };
+    (width > 0 && height > 0).then(|| f64::from(width) / f64::from(height))
+}
+
+fn jpeg_pixel_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut at = 2_usize;
+    loop {
+        if *bytes.get(at)? != 0xff {
+            return None;
+        }
+        let marker = *bytes.get(at + 1)?;
+        if marker == 0xff {
+            at += 1;
+            continue;
+        }
+        let length = be16(bytes, at + 2)? as usize;
+        if (0xc0..=0xc3).contains(&marker) {
+            return Some((be16(bytes, at + 7)?, be16(bytes, at + 5)?));
+        }
+        if marker == 0xda || marker == 0xd9 {
+            return None;
+        }
+        at = at.checked_add(2)?.checked_add(length)?;
+    }
+}
+
 /// Natural size in points when vector images have `dpi` pixels to an inch.
 pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {

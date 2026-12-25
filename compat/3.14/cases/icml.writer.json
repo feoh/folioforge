@@ -587,5 +587,20 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-jpeg-centimetre-density.json",
     "reader": "json",
     "writer": "icml"
+  },
+  {
+    "compare_as": "icml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-sweep-19a2e604-2"
+    ],
+    "id": "icml-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "reader": "json",
+    "writer": "icml"
   }
 ]
