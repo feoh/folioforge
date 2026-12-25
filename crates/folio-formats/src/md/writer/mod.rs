@@ -140,9 +140,16 @@ impl Writer for MarkdownWriter {
         } else {
             0
         };
+        let variables_absent = variables.is_none();
         let mut output = template::finish_text(self.format, options, variables, &body, ending)?;
+        // Such a table writes nothing after the blank line that stays before it.
+        let ends_in_empty_table = variables_absent
+            && body.ends_with("\n\n")
+            && matches!(blocks.last(), Some(Block::Table(table)) if table.columns.is_empty());
         if trailing_raw_newlines > 1 {
             output.push_str(&"\n".repeat(trailing_raw_newlines - 1));
+        } else if ends_in_empty_table {
+            output.push('\n');
         }
         sink.write_main(output.as_bytes())
             .map_err(|failure| error(format!("failed writing output: {failure}")))

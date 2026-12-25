@@ -2,7 +2,7 @@
 use super::blocks::is_empty_attr;
 use super::{Renderer, Variant, escape, html};
 use crate::layout::grid::{GridOptions, grid_table};
-use crate::layout::{
+use crate::layout::{Node, 
     Doc, Justify, blankline, blocks as shape, cat, cr, fill, nest, rect, space, text,
 };
 use crate::registry::FormatError;
@@ -62,6 +62,11 @@ impl Renderer<'_> {
         let markua = self.variant == Variant::Markua;
         let plain = |renderer: &Self, extension: &str| !markua && renderer.on(extension);
         if simple && !relative && plain(self, "simple_tables") && table.foot.rows.is_empty() {
+            // A table without columns writes nothing, but the blank line before it stays.
+            if table.columns.is_empty() {
+                let empty = Doc::from(Node::Lines(String::new()));
+                return Ok(cat![empty, nest(2, caption), blankline()]);
+            }
             let body = self.dashed_table(table, headed, false)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
         }
