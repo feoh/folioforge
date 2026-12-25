@@ -739,6 +739,7 @@ impl Renderer<'_> {
             match item.first() {
                 Some(Block::DefinitionList(_)) => contents,
                 // Code keeps its indentation on the line of the marker.
+                Some(Block::CodeBlock(_, code)) if code.is_empty() => contents,
                 Some(Block::CodeBlock(..)) => cat!["    ", contents],
                 _ => begin_beside(contents, item),
             }

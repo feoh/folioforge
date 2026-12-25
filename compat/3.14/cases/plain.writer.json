@@ -1032,5 +1032,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-list-empty-codeblock",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/plain-list-empty-codeblock.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/plain-list-empty-codeblock.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "list-empty-codeblock"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
