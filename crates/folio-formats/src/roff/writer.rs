@@ -543,6 +543,7 @@ impl<'a> Roff<'a> {
     }
 
     fn definition(&mut self, term: &[Inline], definitions: &[Vec<Block>]) -> Doc {
+        let first_paragraph = self.first_paragraph;
         if self.is_man() {
             let term = self.line(term);
             let blocks: Vec<Block> = definitions.iter().flatten().cloned().collect();
@@ -588,7 +589,7 @@ impl<'a> Roff<'a> {
                 };
                 result = result.above(first);
             }
-            self.first_paragraph = true;
+            self.first_paragraph = first_paragraph;
             let rest = self.blocks(rest);
             result = result.above(".RS 3").above(rest).above(".RE");
         }

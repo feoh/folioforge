@@ -701,7 +701,6 @@
     "id": "ms-writer-sweep-c54f1d27",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-c54f1d27.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-c54f1d27.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
