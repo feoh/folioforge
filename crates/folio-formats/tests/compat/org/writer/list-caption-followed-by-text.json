@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Figure","c":[["",[],[]],[null,[{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"r"}]},{"t":"Plain","c":[{"t":"Str","c":"s"}]}]]}]], [{"t":"Plain","c":[{"t":"Image","c":[["",[],[]],[{"t":"Str","c":"h"}],["p",""]]}]}]]},{"t":"Para","c":[{"t":"Str","c":"ordinary text after figure"}]}]}

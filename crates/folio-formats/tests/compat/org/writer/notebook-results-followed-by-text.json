@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Div","c":[["",["output","execute_result"],[["execution_count","x"],["k","v"]]],[{"t":"CodeBlock","c":[["",[],[]],"n"]}]]},{"t":"Para","c":[{"t":"Str","c":"ordinary text after results"}]},{"t":"CodeBlock","c":[["",[],[]],"n"]}]}

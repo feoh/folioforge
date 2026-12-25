@@ -533,7 +533,6 @@
     "id": "textile-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -581,7 +580,6 @@
     "id": "textile-writer-sweep-55cc77c8",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-55cc77c8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-55cc77c8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -609,12 +607,49 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "textile-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"<caption>head\", Folioforge \"<caption>h1. head\""
+    "feature_ids": ["known-gap", "textile-empty-first-header-row"],
+    "id": "textile-empty-first-header-row",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "known_gap": "Textile emits an empty header cell for an empty first table-header row; Pandoc omits that row.",
+    "reader": "json",
+    "writer": "textile"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["known-gap", "textile-list-caption-followed-by-text"],
+    "id": "textile-list-caption-followed-by-text",
+    "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "known_gap": "Textile figure captions retain list block markup; Pandoc flattens the caption content to inlines.",
+    "reader": "json",
+    "writer": "textile"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["known-gap", "textile-rowspan-header"],
+    "id": "textile-rowspan-header",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "known_gap": "Textile table header output differs from Pandoc for a cell spanning multiple columns.",
+    "reader": "json",
+    "writer": "textile"
   }
 ]

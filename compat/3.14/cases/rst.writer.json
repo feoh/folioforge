@@ -379,7 +379,6 @@
     "id": "rst-writer-sweep-bf98ae7e",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-bf98ae7e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-bf98ae7e.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -490,7 +489,6 @@
     "id": "rst-writer-sweep-686ed1a2",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-686ed1a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-686ed1a2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -506,7 +504,6 @@
     "id": "rst-writer-sweep-5138b1b9",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5138b1b9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5138b1b9.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -727,7 +724,6 @@
     "id": "rst-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -743,7 +739,6 @@
     "id": "rst-writer-sweep-7b9ce584",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7b9ce584.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7b9ce584.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -775,7 +770,6 @@
     "id": "rst-writer-sweep-55cc77c8",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-55cc77c8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-55cc77c8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -791,7 +785,6 @@
     "id": "rst-writer-sweep-5d90ac87",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5d90ac87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5d90ac87.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -840,6 +833,42 @@
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"+-----------------------+\", Folioforge \"+----------------------+\""
   },
   {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["rst-writer", "empty-bullets"],
+    "id": "rst-writer-empty-bullets",
+    "input": "crates/folio-formats/tests/compat/rst/writer/empty-bullets.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/empty-bullets.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["rst-writer", "combining-heading-width"],
+    "id": "rst-writer-combining-heading-width",
+    "input": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["rst-writer", "table-caption-paragraphs"],
+    "id": "rst-writer-table-caption-paragraphs",
+    "input": "crates/folio-formats/tests/fixtures/rst-table-caption-paragraphs.json",
+    "json_document": "crates/folio-formats/tests/fixtures/rst-table-caption-paragraphs.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
     "id": "rst-writer-markdown-caption-blocks",
     "reader": "json",
     "writer": "rst",
@@ -847,12 +876,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \".. table:: head\", Folioforge \".. table:: .. rubric:: head\""
+    "expected_warnings": []
   }
 ]

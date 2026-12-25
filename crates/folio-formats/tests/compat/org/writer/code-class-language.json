@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",["code"],[]],"plain"]},{"t":"CodeBlock","c":[["",["code","python"],[]],"x = 1"]},{"t":"Para","c":[{"t":"Str","c":"ordinary text after code"}]}]}
