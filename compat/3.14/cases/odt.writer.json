@@ -1170,5 +1170,25 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
-  }
+  },
+ {
+  "id": "odt-writer-math-infix-symbols",
+  "reader": "json",
+  "writer": "odt",
+  "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+  "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+  "compare_as": "zip",
+  "feature_ids": [
+   "odt-writer-math-infix-symbols"
+  ],
+  "expected_exit": 0,
+  "expected_errors": [],
+  "expected_warnings": [],
+  "normalization_exceptions": [
+   "odt-meta-timestamps"
+  ],
+  "writer_options": [
+   "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+  ]
+ }
 ]
