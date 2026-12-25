@@ -730,6 +730,7 @@ impl<'a> ContentWriter<'a> {
                 Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
                 Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak))?,
                 Block::Header(_, _, inlines) => self.inlines(inlines)?,
+                Block::BlockQuote(blocks) | Block::Div(_, blocks) => self.caption(blocks)?,
                 Block::OrderedList(_, items) | Block::BulletList(items) => {
                     let mut item_text = Doc::default();
                     for (index, item) in items.iter().enumerate() {
