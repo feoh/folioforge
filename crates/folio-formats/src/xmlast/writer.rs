@@ -389,6 +389,7 @@ impl Xml {
                         || next.is_none()
                         || is_break(previous)
                         || is_break(next)
+                        || matches!(next, Some(Inline::Str(text)) if text.starts_with('\n'))
                     {
                         self.empty("Space", &[]);
                     } else {
@@ -400,6 +401,32 @@ impl Xml {
                         self.empty("SoftBreak", &[]);
                     } else {
                         self.new_line();
+                    }
+                }
+                // A newline-leading string after one whitespace token becomes explicit SoftBreaks.
+                Inline::Str(text)
+                    if is_break(previous)
+                        && !matches!(
+                            previous,
+                            Some(Inline::Space) if index >= 2 && matches!(inlines.get(index - 2), Some(Inline::Space))
+                        )
+                        && text.starts_with('\n') =>
+                {
+                    let breaks = text
+                        .chars()
+                        .take_while(|character| *character == '\n')
+                        .count();
+                    for _ in 0..breaks {
+                        self.empty("SoftBreak", &[]);
+                    }
+                    let text = &text[breaks..];
+                    if text.is_empty() {
+                        wrote_text = true;
+                    } else if after_text || text.contains(' ') {
+                        self.empty_text_attribute("Str", "content", text);
+                    } else {
+                        self.escape_text(text);
+                        wrote_text = true;
                     }
                 }
                 Inline::Str(text) => {

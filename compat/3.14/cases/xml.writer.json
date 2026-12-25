@@ -261,7 +261,7 @@
     "id": "xml-writer-sweep-b2c7fe98",
     "input": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-b2c7fe98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML-forbidden control characters such as U+000B verbatim as text (`<Plain>\\u000b</Plain>`), so the result is invalid XML and the structural comparator cannot parse it.",
     "reader": "json",
     "writer": "xml"
   },
@@ -393,12 +393,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/text-with-line-end-after-space.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "xml-writer-text-with-line-end-after-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1/1: reference \"a\", Folioforge \"a \\nb \\n\""
+    "expected_warnings": []
   }
 ]
