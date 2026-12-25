@@ -982,5 +982,31 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "a table without columns that ends the document: Pandoc keeps the blank line before it in plain too"
+  },
+  {
+    "id": "plain-writer-definition-leading-softbreak",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "writer_options": ["--wrap=preserve"],
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "definition-leading-softbreak"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-definition-leading-softbreak-space",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "writer_options": ["--wrap=preserve"],
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "definition-leading-softbreak-space"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

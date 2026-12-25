@@ -421,5 +421,31 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-writer-definition-leading-softbreak",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "writer_options": ["--wrap=preserve"],
+    "compare_as": "text",
+    "feature_ids": ["markdown-phpextra-writer", "definition-leading-softbreak"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-writer-definition-leading-softbreak-space",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "writer_options": ["--wrap=preserve"],
+    "compare_as": "text",
+    "feature_ids": ["markdown-phpextra-writer", "definition-leading-softbreak-space"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

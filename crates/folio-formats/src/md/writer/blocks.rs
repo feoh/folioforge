@@ -5,7 +5,7 @@ use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
 };
 use crate::registry::FormatError;
-use crate::writer::sanitize_terminal_text;
+use crate::writer::{WrapMode, sanitize_terminal_text};
 use folio_core::model::{
     Attr, Block, Caption, DiagnosticCode, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle,
@@ -804,6 +804,15 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
+            let leading_softbreak = self.options.wrap == WrapMode::Preserve
+                && matches!(term.first(), Some(Inline::SoftBreak))
+                && (matches!(term.get(1), Some(Inline::Space))
+                    || matches!(term.get(1), Some(Inline::Str(text)) if !text.is_empty()));
+            let term_inlines = if leading_softbreak {
+                &term[1..]
+            } else {
+                term.as_slice()
+            };
             let plain = self.variant == Variant::Plain;
             let trailing_space_before_dropped_raw = plain
                 && matches!(
@@ -811,22 +820,25 @@ impl Renderer<'_> {
                     [.., Inline::Space | Inline::SoftBreak, Inline::RawInline(format, raw)]
                         if self.raw_inline(format, raw).is_empty()
                 );
-            let blanks = term
+            let blanks = term_inlines
                 .iter()
                 .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
                 .count();
             let label = if trailing_space_before_dropped_raw {
-                let mut label = self.inlines(&term[..term.len() - 2])?;
+                let mut label = self.inlines(&term_inlines[..term_inlines.len() - 2])?;
                 label.push(crate::layout::text(" "));
                 label
-            } else if blanks > 0 && (native || blanks < term.len()) {
+            } else if blanks > 0 && (native || blanks < term_inlines.len()) {
                 // The space before the text stays, and so does the text.
-                cat![text(&" ".repeat(blanks)), self.inlines(&term[blanks..])?]
-            } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
+                cat![
+                    text(&" ".repeat(blanks)),
+                    self.inlines(&term_inlines[blanks..])?
+                ]
+            } else if matches!(term_inlines.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
             {
-                self.inlines(term)?
+                self.inlines(term_inlines)?
             } else {
-                self.lead(term)?
+                self.lead(term_inlines)?
             };
             if native {
                 let tight = matches!(
