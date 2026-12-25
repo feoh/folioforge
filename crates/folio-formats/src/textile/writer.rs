@@ -215,9 +215,10 @@ impl State {
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> String {
-        let label = self.caption(&caption.long);
+        let caption_inlines = crate::wiki::blocks_to_inlines(&caption.long);
+        let label = self.inlines(&caption_inlines);
         let contents = self.html_container_blocks(content);
-        let label = if caption.long.is_empty() {
+        let label = if caption_inlines.is_empty() {
             label
         } else {
             format!("<figcaption>\n\n{label}\n\n</figcaption>\n\n")
@@ -226,10 +227,6 @@ impl State {
             "<figure{}>\n\n{label}{contents}\n\n</figure>\n",
             html_attributes(attr)
         )
-    }
-
-    fn caption(&mut self, blocks: &[Block]) -> String {
-        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
     }
 
     fn table_caption(&mut self, blocks: &[Block]) -> String {
