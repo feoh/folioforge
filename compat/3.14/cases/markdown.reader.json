@@ -1116,8 +1116,7 @@
     "writer_options": [
       "--citeproc",
       "--csl=csl-added-names-same-family.csl"
-    ],
-    "known_gap": "names that differ only in the given name do not count as different when names are added. Comparing family sequences everywhere (1d0ff354) closed this case but broke given.chicago.html, which is Pandoc output: there Pandoc adds names although the families are the same. The rule has to satisfy both"
+    ]
   },
   {
     "id": "citeproc-et-al-min-alone",

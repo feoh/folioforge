@@ -846,5 +846,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\startxcell a \\\\stopxcell\", Folioforge \"\\\\startxcell[nr=2] a \\\\stopxcell\""
+  },
+  {
+    "id": "context-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "context-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\starttyping\", Folioforge \"\\\\starthighlighting\""
   }
 ]

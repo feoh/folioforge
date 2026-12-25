@@ -282,7 +282,6 @@
     "id": "markdown-mmd-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-01ad103e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd"
   },
@@ -298,7 +297,6 @@
     "id": "markdown-mmd-writer-sweep-ab21830a",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-ab21830a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-ab21830a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd"
   },
@@ -314,7 +312,6 @@
     "id": "markdown-mmd-writer-sweep-dba81d0f",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-dba81d0f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-dba81d0f.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd"
   },
@@ -355,13 +352,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-mmd-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 44: reference \"|       |\", Folioforge \"|      |\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-mmd-writer-commonmark-x-writer-dash-after-leading-space",
@@ -371,13 +366,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-mmd-writer-commonmark-x-writer-dash-after-leading-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"-\", Folioforge \"\\\\-\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-mmd-writer-table-cells",
@@ -387,12 +380,26 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-mmd-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-mmd-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "markdown_mmd",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 38: reference \"|       |\", Folioforge \"|      |\""
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"```AD\", Folioforge \"``` AD\""
   }
 ]

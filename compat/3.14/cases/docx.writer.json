@@ -1364,5 +1364,27 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/12/2/0/1: reference \"VerbatimChar\", Folioforge \"NormalTok\"",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]

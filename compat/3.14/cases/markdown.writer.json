@@ -908,12 +908,52 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-writer-commonmark-x-writer-dash-after-leading-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"-\", Folioforge \"\\\\-\""
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-table-literal-space-cell",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/md/writer/table-literal-space-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/table-literal-space-cell.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-table-literal-space-cell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-marker-after-leading-space",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-marker-after-leading-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-marker-after-leading-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-marker-after-leading-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-indented-code-opening-quote",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-indented-code-opening-quote.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-indented-code-opening-quote.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-indented-code-opening-quote"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

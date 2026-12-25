@@ -147,6 +147,8 @@ fn escape_characters(
             match next {
                 _ if code => out.push_str("{}"),
                 None => out.push_str("{}"),
+                // A space written as a command ends the word by itself.
+                Some('\u{a0}' | '\u{202f}') => {}
                 Some(next) if next.is_whitespace() => out.push_str("{}"),
                 Some(next) if next.is_alphabetic() => out.push(' '),
                 Some(_) => {}

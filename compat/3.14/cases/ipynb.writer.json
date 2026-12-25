@@ -226,7 +226,6 @@
     "id": "ipynb-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); markdown fragment wrapping after a Str containing line ends and controls still splits its following text. Setting ipynb fragment wrapping to none made 4 variants WORSE, so that generalization was reverted; layout width accounting remains unresolved",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -302,7 +301,6 @@
     "id": "ipynb-writer-sweep-d3c482f8",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-d3c482f8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-d3c482f8.json",
-    "known_gap": "Pandoc preserves the leading newline from an empty HTML RawBlock before a paragraph; Markdown fragment leading-break normalization drops it. Skipping nestle gains only 1 of 53 variants and leaves 28 different, so no safe fix was established.",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -318,7 +316,6 @@
     "id": "ipynb-writer-sweep-ab21830a",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-ab21830a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-ab21830a.json",
-    "known_gap": "Pandoc leaves one more trailing space in the final pipe-table column than the Markdown renderer; 89 of 115 variants differ because the renderer's width calculation does not reproduce Pandoc's cell padding. No general fix identified on this attempt.",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -405,13 +402,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /cells/0/source/43: reference \"|       |\\n\", Folioforge \"|      |\\n\""
+    "expected_warnings": []
   },
   {
     "id": "ipynb-writer-commonmark-x-writer-dash-after-leading-space",
@@ -421,13 +416,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-commonmark-x-writer-dash-after-leading-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /cells/0/source/0: reference \"-\", Folioforge \"\\\\-\""
+    "expected_warnings": []
   },
   {
     "id": "ipynb-writer-table-cells",
@@ -437,12 +430,131 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 1,
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /cells/0/source/37: reference \"|       |\\n\", Folioforge \"|      |\\n\""
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-19a2e604-2"
+    ],
+    "id": "ipynb-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-19a2e604-2.json",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-90de2e2b-2"
+    ],
+    "id": "ipynb-writer-sweep-90de2e2b-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-90de2e2b-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-90de2e2b-2.json",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-92680eda"
+    ],
+    "id": "ipynb-writer-sweep-92680eda",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-92680eda.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-92680eda.json",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-f404cebe"
+    ],
+    "id": "ipynb-writer-sweep-f404cebe",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-f404cebe.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-f404cebe.json",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-6238c63d"
+    ],
+    "id": "ipynb-writer-sweep-6238c63d",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6238c63d.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6238c63d.json",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-0f28afa4"
+    ],
+    "id": "ipynb-writer-sweep-0f28afa4",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-0f28afa4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-0f28afa4.json",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "compare_as": "ipynb",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-sweep-31feb180"
+    ],
+    "id": "ipynb-writer-sweep-31feb180",
+    "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-31feb180.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-31feb180.json",
+    "reader": "json",
+    "writer": "ipynb"
+  },
+  {
+    "id": "ipynb-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "ipynb",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "ipynb",
+    "feature_ids": [
+      "known-gap",
+      "ipynb-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /cells/0/source/0: reference \"```AD\\n\", Folioforge \"``` AD\\n\""
   }
 ]

@@ -113,5 +113,35 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-340b32a1.json",
     "reader": "json",
     "writer": "bibtex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "bibtex-writer-sweep-139d4947-2"
+    ],
+    "id": "bibtex-writer-sweep-139d4947-2",
+    "input": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-139d4947-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-139d4947-2.json",
+    "reader": "json",
+    "writer": "bibtex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "bibtex-writer-sweep-139d4947-3"
+    ],
+    "id": "bibtex-writer-sweep-139d4947-3",
+    "input": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-139d4947-3.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-139d4947-3.json",
+    "reader": "json",
+    "writer": "bibtex"
   }
 ]

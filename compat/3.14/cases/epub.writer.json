@@ -620,5 +620,24 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "epub-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/18/1: reference \"\\n  \", Folioforge \"\\n    /* CSS for syntax highlighting */\\n    html { -webkit-text-size-adjust: 100%; }\\n    pre > co…",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]
