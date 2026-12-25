@@ -114,6 +114,31 @@ pub(crate) fn escape(text: &str) -> String {
     escaped
 }
 
+fn caption_has_content(blocks: &[Block]) -> bool {
+    if blocks.len() > 1 {
+        return true;
+    }
+    blocks.iter().any(|block| match block {
+        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+            !inlines.is_empty()
+        }
+        Block::LineBlock(lines) => !lines.is_empty(),
+        Block::BlockQuote(blocks) | Block::Div(_, blocks) => caption_has_content(blocks),
+        Block::Figure(_, caption, blocks) => {
+            caption_has_content(&caption.long) || caption_has_content(blocks)
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().any(|item| caption_has_content(item))
+        }
+        Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
+            !term.is_empty() || definitions.iter().any(|blocks| caption_has_content(blocks))
+        }),
+        Block::Table(_) | Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {
+            true
+        }
+    })
+}
+
 /// Escape an attribute value, in which a reader turns line ends into spaces.
 pub(crate) fn escape_attribute(value: &str) -> String {
     escape(value).replace('\n', "&#10;")
@@ -736,7 +761,7 @@ impl<'a> ContentWriter<'a> {
         caption: &Caption,
         blocks: &[Block],
     ) -> Result<Doc, FormatError> {
-        if caption.long.is_empty() {
+        if !caption_has_content(&caption.long) {
             return self.styled_blocks("Figure", blocks);
         }
         let content = self.styled_blocks("FigureWithCaption", blocks)?;
