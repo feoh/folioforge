@@ -959,12 +959,14 @@ impl<'a> ContentWriter<'a> {
                     .cloned()
                     .unwrap_or_else(|| "Table_20_Contents".into());
                 let style = self.cell_style(base, cell.alignment);
+                let available_columns =
+                    i64::try_from(width.saturating_sub(column)).unwrap_or(i64::MAX);
+                let column_span = cell.column_span.min(available_columns).max(1);
                 let mut spans = String::new();
-                if cell.column_span > 1 {
+                if column_span > 1 {
                     let _ = write!(
                         spans,
-                        " table:number-columns-spanned=\"{}\"",
-                        cell.column_span
+                        " table:number-columns-spanned=\"{column_span}\""
                     );
                 }
                 let available_rows = (rows.len() - row_index) as i64;
@@ -982,7 +984,7 @@ impl<'a> ContentWriter<'a> {
                     content,
                 );
                 cells.push(cell_element.laid_out(wrapped));
-                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let span = usize::try_from(column_span).unwrap_or(1).max(1);
                 let end = column.saturating_add(span).min(width);
                 for rows_left in &mut covered[column.min(end)..end] {
                     *rows_left = row_span - 1;
