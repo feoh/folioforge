@@ -1058,7 +1058,7 @@
       "known-gap",
       "html-writer-theme-file"
     ],
-    "known_gap": "a KDE theme file is refused",
+    "known_gap": "Two attempts confirmed that treating the .theme path as missing/default does not close the case: theme.json.theme exists and contains only a Keyword style, so Pandoc emits code span.kw CSS with #204060. Built-in default styling emits the full Pygments token palette instead; loading KDE theme JSON is needed.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
