@@ -187,13 +187,14 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
                 let word = text[..position]
                     .rsplit(|character: char| !character.is_alphabetic())
                     .find(|word| !word.is_empty());
-                if word.is_some_and(is_capitalized) {
+                if word.is_some_and(|word| word.chars().next().is_some_and(char::is_uppercase)) {
                     State::AfterStop
                 } else {
                     State::Middle
                 }
             }
-            '?' | '!' | ':' if case == TextCase::Sentence => State::Middle,
+            '?' | '!' if case == TextCase::Sentence => State::Middle,
+            ':' if case == TextCase::Sentence => State::AfterStop,
             '.' | '?' | '!' | ':' => State::AfterStop,
             _ if first.is_whitespace() => {
                 space(state);
