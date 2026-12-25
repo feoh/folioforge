@@ -478,7 +478,7 @@
     "id": "commonmark-writer-sweep-75950f0a",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduced a csl-block Span mismatch. Variants show Pandoc omits this span when it follows paragraph inline content, but retains it at the beginning of a paragraph; the context-sensitive rule is not implemented.",
     "reader": "json",
     "writer": "commonmark"
   },
