@@ -681,7 +681,7 @@
     "id": "muse-writer-sweep-0ce8926d",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-0ce8926d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-0ce8926d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "same proportional-grid guard-cell one-character width mismatch as muse-writer-sweep-1eed748e; no change to table width budget affected it, so defer with that cause",
     "reader": "json",
     "writer": "muse"
   },
