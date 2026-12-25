@@ -114,7 +114,7 @@ impl Renderer<'_> {
             Some((language, tokens)) => (Some(language), tokens),
             None => (None, plain_token(source)),
         };
-        self.has_highlight |= language.is_some();
+        self.has_highlight |= language.is_some() || number_lines;
         let id = if attr.identifier.is_empty() {
             self.generated_identifier(format_args!("cb{}", self.code_blocks))
         } else {

@@ -13,5 +13,10 @@
     "writer": "docx",
     "contains": "Subscript(Superscript(",
     "reason": "Pandoc repeats w:vertAlign, which the schema does not allow; see docx-writer-parity.md"
+  },
+  {
+    "writer": "html",
+    "contains": "Para(Span(Str))",
+    "reason": "The only mismatch with this shape is the span attribute name `a b`; following Pandoc would emit invalid HTML `data-a b=\"1\"`, so the writer keeps filtering whitespace in attribute names."
   }
 ]
