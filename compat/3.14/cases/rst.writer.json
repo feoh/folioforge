@@ -362,7 +362,7 @@
     "id": "rst-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc 3.14's RST writer panics with a negative index on Header(0) (RST.hs:303); Folioforge emits a safe plain-text fallback rather than reproducing a process failure.",
     "reader": "json",
     "writer": "rst"
   },
