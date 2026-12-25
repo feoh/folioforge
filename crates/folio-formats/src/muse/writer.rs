@@ -312,6 +312,14 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
+        if table.columns.is_empty() && !table.head.rows.is_empty() {
+            let caption = self.blocks(&table.caption.long).chomp();
+            return if caption.is_empty() {
+                cat!["|  |", blankline()]
+            } else {
+                cat!["|  |", cr(), "|+ ", caption, " +|", blankline()]
+            };
+        }
         let simple = table.columns.len() > 1
             && table.columns.iter().all(|column| column.width.is_none())
             && all_rows(table).flat_map(|row| &row.cells).all(|cell| {
