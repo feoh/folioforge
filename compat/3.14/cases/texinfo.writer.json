@@ -656,7 +656,6 @@
     "id": "texinfo-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
