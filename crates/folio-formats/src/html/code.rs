@@ -217,7 +217,11 @@ impl Renderer<'_> {
             None => "code",
         };
         out.open(tag, &attributes(&attr, self.naming()));
-        out.raw(&escape_text(source));
+        if tag == "code" {
+            out.raw(&escape_text(source));
+        } else {
+            out.text(source);
+        }
         out.close(tag);
     }
 

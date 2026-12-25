@@ -331,5 +331,19 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-55edf978.json",
     "reader": "json",
     "writer": "gfm"
+  },
+  {
+    "id": "gfm-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

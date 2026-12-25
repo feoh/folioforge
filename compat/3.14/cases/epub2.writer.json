@@ -247,7 +247,6 @@
     "id": "epub2-writer-sweep-e5e6086d",
     "input": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-e5e6086d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-e5e6086d.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -269,7 +268,7 @@
     "id": "epub2-writer-sweep-52c1f1b0",
     "input": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-52c1f1b0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-52c1f1b0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "The large table attribute set differs: Pandoc retains the prefix key while Folioforge omits it and retains rowspan in the adjacent position. Variants show the same table-wide ordering/content mismatch across HTML and EPUB2; a safe rule for the attribute mapping is unresolved.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],

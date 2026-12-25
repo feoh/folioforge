@@ -313,6 +313,7 @@ impl<'a> Renderer<'a> {
         match format.as_str() {
             "html5" => self.html5,
             "html" | "html4" | "slidy" | "s5" | "slideous" | "dzslides" | "revealjs" => true,
+            "epub" => self.format == "epub2" || self.format == "epub3",
             _ => false,
         }
     }
@@ -941,9 +942,6 @@ impl<'a> Renderer<'a> {
         }
         let mut escaped = String::with_capacity(url.len());
         for character in url.chars() {
-            if character.is_ascii_control() && !matches!(character, '\t'..='\r') {
-                continue;
-            }
             if character.is_ascii_graphic()
                 && !matches!(
                     character,
@@ -1063,7 +1061,10 @@ impl<'a> Renderer<'a> {
             (!style.is_empty())
                 .then_some(("style", style.as_str()))
                 .into_iter()
-                .chain(borrow_pairs(attr)),
+                .chain(
+                    borrow_pairs(attr)
+                        .filter(|(name, _)| !self.omits_directives() || *name != "wrapper"),
+                ),
             self.html5,
         ));
         if tags.is_empty() {

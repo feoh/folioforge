@@ -231,6 +231,8 @@ struct Renderer<'a> {
     depth: usize,
     image_depth: usize,
     in_list: bool,
+    /// Inside a superscript or subscript, where a space needs a backslash.
+    escape_spaces: bool,
     in_inline_math: bool,
     in_delimited: bool,
 }
@@ -262,6 +264,7 @@ impl<'a> Renderer<'a> {
             depth: 0,
             image_depth: 0,
             in_list: false,
+            escape_spaces: false,
             in_inline_math: false,
             in_delimited: false,
         }
@@ -286,7 +289,7 @@ impl<'a> Renderer<'a> {
         let body = self
             .blocks_and_notes(blocks)?
             .chomp()
-            .nestle()
+            .trim_start_blanks()
             .render(crate::layout::blocks::wrap_columns(self.options));
         // Indented code that opens the document keeps its first empty lines.
         let empty_lines = match blocks.first() {

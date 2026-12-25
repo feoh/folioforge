@@ -72,9 +72,7 @@ impl Writer for RstWriter {
         parts.push(state.image_definitions());
         if let Some(variables) = &mut variables {
             variables.define("titleblock", title);
-            if state.has_math {
-                variables.define("math", true);
-            }
+            variables.define("math", state.has_math);
             if state.raw_tex {
                 variables.define("rawtex", true);
             }
@@ -735,10 +733,15 @@ impl State<'_> {
     fn link(&mut self, inner: &[Inline], target: &Target) -> Doc {
         if let [Inline::Str(label)] = inner
             && is_uri(&target.url)
-            && (target.url == escape_uri(label)
-                || target.url == escape_uri(&format!("mailto:{label}")))
+            && target.url == escape_uri(label)
+            && !target.url.starts_with("mailto:")
         {
-            return text(target.url.strip_prefix("mailto:").unwrap_or(&target.url));
+            return text(&target.url);
+        }
+        if let [Inline::Str(label)] = inner
+            && target.url == escape_uri(&format!("mailto:{label}"))
+        {
+            return text(label);
         }
         if let [Inline::Image(attr, alt, image)] = inner {
             return self.image(attr, alt, image, Some(&target.url));

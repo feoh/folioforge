@@ -805,10 +805,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/org-writer-template-math-field.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "org-writer-template-math-field"
     ],
-    "known_gap": "math is false in Pandoc templates without math",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -824,10 +822,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/rst-writer-template-math-field.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-template-math-field"
     ],
-    "known_gap": "math is false in Pandoc templates without math",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -846,7 +842,7 @@
       "known-gap",
       "rst-writer-after-body-with-substitution"
     ],
-    "known_gap": "a blank line is missing before included text after substitutions",
+    "known_gap": "a blank line is missing before included text after substitutions; adding trailing blankline docs is trimmed during template fill and adding text newline is also ineffective, so defer until template body/include-after separation can be represented directly",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1344,8 +1340,7 @@
       "--citeproc",
       "--csl=csl-capitalize-abbreviation.csl",
       "--bibliography=sentence-case.json"
-    ],
-    "known_gap": "capitalize-all writes E.G. for e.g.; Pandoc writes E.g., as a single letter after a full stop without a space stays"
+    ]
   },
   {
     "id": "markdown-three-single-quotes",

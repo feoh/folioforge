@@ -449,5 +449,35 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-df0772af.json",
     "reader": "json",
     "writer": "commonmark_x"
+  },
+  {
+    "id": "commonmark-x-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "commonmark-x-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-writer-markdown-script-line-break",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-script-line-break.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-line-break.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-x-writer-markdown-script-line-break"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"x^a\\\\^\", Folioforge \"x^a\\\\\""
   }
 ]

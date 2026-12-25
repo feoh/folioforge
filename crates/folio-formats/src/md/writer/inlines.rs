@@ -25,38 +25,6 @@ fn code_span(code: &str) -> String {
     format!("{ticks}{gap}{code}{gap}{ticks}")
 }
 
-fn escape_script_spaces(source: &str) -> String {
-    let mut escaped = String::with_capacity(source.len());
-    let mut code_ticks = 0;
-    let mut backslash = false;
-    let mut characters = source.chars().peekable();
-    while let Some(character) = characters.next() {
-        if character == '`' {
-            let mut run = 1;
-            while characters.peek() == Some(&'`') {
-                characters.next();
-                run += 1;
-            }
-            if code_ticks == 0 {
-                if !backslash {
-                    code_ticks = run;
-                }
-            } else if code_ticks == run {
-                code_ticks = 0;
-            }
-            escaped.extend(std::iter::repeat_n('`', run));
-            backslash = false;
-        } else if character == ' ' && code_ticks == 0 {
-            escaped.push_str("\\ ");
-            backslash = false;
-        } else {
-            escaped.push(character);
-            backslash = character == '\\' && !backslash;
-        }
-    }
-    escaped
-}
-
 /// Text that could start a list or quote if a line break came before it.
 /// `unescaped` is for writers that print `*` and `>` as they are.
 fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
@@ -140,6 +108,7 @@ impl Renderer<'_> {
         let plain = self.variant == Variant::Plain;
         Ok(match inline {
             Inline::Str(source) => self.string(source),
+            Inline::Space | Inline::SoftBreak if self.escape_spaces => text("\\ "),
             Inline::Space => space(),
             Inline::SoftBreak => {
                 if self.options.wrap == WrapMode::Preserve {
@@ -340,15 +309,16 @@ impl Renderer<'_> {
         tag: &str,
         inner: &[Inline],
     ) -> Result<Doc, FormatError> {
-        let mut contents = self.inlines(inner)?;
+        // These marks may not enclose an unescaped space.
+        let escapes = self.variant == Variant::Markdown;
+        let outer = std::mem::replace(&mut self.escape_spaces, escapes);
+        let contents = self.inlines(inner);
+        self.escape_spaces = outer;
+        let contents = contents?;
         if contents.is_empty() {
             return Ok(contents);
         }
         let native = self.variant == Variant::Markua || self.on(extension);
-        // These marks may not enclose an unescaped space.
-        if self.variant == Variant::Markdown {
-            contents = text(&escape_script_spaces(&contents.nowrap().render(None)));
-        }
         Ok(if native {
             cat![mark, contents, mark]
         } else if self.on("raw_html") {

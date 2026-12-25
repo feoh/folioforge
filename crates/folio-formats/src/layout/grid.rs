@@ -209,10 +209,17 @@ impl Lattice {
                 minimum[column] = minimum[column].max(least);
             }
         }
+        // A proportional width smaller than one printable cell stays flexible.
         let mut widths: Vec<Option<usize>> = table
             .columns
             .iter()
-            .map(|column| column.width.filter(|width| *width > 0.0).map(official))
+            .map(|column| {
+                column
+                    .width
+                    .filter(|width| *width > 0.0)
+                    .map(official)
+                    .filter(|width| *width > 0)
+            })
             .collect();
         let mut available = options
             .columns

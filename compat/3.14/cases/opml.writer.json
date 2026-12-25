@@ -78,7 +78,6 @@
     "id": "opml-writer-sweep-6a6dd52f",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
@@ -169,7 +168,6 @@
     "id": "opml-writer-sweep-ecca7c08",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-ecca7c08.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-ecca7c08.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
@@ -230,7 +228,6 @@
     "id": "opml-writer-sweep-90f96107",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-90f96107.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-90f96107.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
@@ -246,7 +243,6 @@
     "id": "opml-writer-sweep-c72982db",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-c72982db.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-c72982db.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
@@ -277,7 +273,6 @@
     "id": "opml-writer-sweep-50506c15",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-50506c15.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-50506c15.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
@@ -293,7 +288,6 @@
     "id": "opml-writer-sweep-d670b900",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-d670b900.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-d670b900.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
