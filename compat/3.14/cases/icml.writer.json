@@ -312,7 +312,7 @@
     "id": "icml-writer-sweep-f4ebc798",
     "input": "tests/compat/docx/reader/list-continuations.expected.json",
     "json_document": "tests/compat/docx/reader/list-continuations.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Rust's shortest f64 spelling emits 106.951871657754 where Pandoc 3.14 emits 106.95187165775401 for the exact derived ICML column width. Variants match 357/357 against both builds; no general correction was established.",
     "reader": "json",
     "writer": "icml"
   },
