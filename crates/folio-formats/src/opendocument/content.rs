@@ -939,8 +939,9 @@ impl<'a> ContentWriter<'a> {
         let wrapped = self.options.wrap != WrapMode::None;
         let mut covered = vec![0i64; width];
         let mut parts = Vec::with_capacity(rows.len());
-        for row in rows {
+        for (row_index, row) in rows.iter().enumerate() {
             let mut cells = Vec::with_capacity(row.cells.len());
+            let mut clipped_row_span = false;
             let mut column = 0;
             for (index, cell) in row.cells.iter().enumerate() {
                 while column < width && covered[column] > 0 {
@@ -965,8 +966,11 @@ impl<'a> ContentWriter<'a> {
                         cell.column_span
                     );
                 }
-                if cell.row_span > 1 {
-                    let _ = write!(spans, " table:number-rows-spanned=\"{}\"", cell.row_span);
+                let available_rows = (rows.len() - row_index) as i64;
+                let row_span = cell.row_span.min(available_rows).max(1);
+                clipped_row_span |= cell.row_span > available_rows;
+                if row_span > 1 {
+                    let _ = write!(spans, " table:number-rows-spanned=\"{row_span}\"");
                 }
                 let content = self.styled_blocks(&style, &cell.blocks)?;
                 let cell_element = element(
@@ -980,9 +984,29 @@ impl<'a> ContentWriter<'a> {
                 let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
                 let end = column.saturating_add(span).min(width);
                 for rows_left in &mut covered[column.min(end)..end] {
-                    *rows_left = cell.row_span.max(1) - 1;
+                    *rows_left = row_span - 1;
                 }
                 column = end;
+            }
+            while clipped_row_span && column < width {
+                if covered[column] > 0 {
+                    covered[column] -= 1;
+                    cells.push(
+                        element("table:covered-table-cell", "", Doc::default()).laid_out(wrapped),
+                    );
+                } else {
+                    cells.push(
+                        element(
+                            "table:table-cell",
+                            &format!(
+                                " table:style-name=\"{cell_style}\" office:value-type=\"string\""
+                            ),
+                            Doc::default(),
+                        )
+                        .laid_out(wrapped),
+                    );
+                }
+                column += 1;
             }
             for rows_left in covered.iter_mut().skip(column) {
                 *rows_left = (*rows_left - 1).max(0);

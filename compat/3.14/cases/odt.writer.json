@@ -885,7 +885,6 @@
     "id": "odt-writer-sweep-24719a78",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-24719a78.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-24719a78.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -994,7 +993,6 @@
     "id": "odt-writer-sweep-48abe6b5",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-48abe6b5.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-48abe6b5.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1016,7 +1014,6 @@
     "id": "odt-writer-sweep-d24c7f90",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-d24c7f90.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-d24c7f90.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1038,7 +1035,6 @@
     "id": "odt-writer-sweep-97276280",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-97276280.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-97276280.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
