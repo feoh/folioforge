@@ -656,13 +656,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-markdown-three-single-quotes.expected"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"x '\\\\,`'b'\\\\,'\\\\,' y\", Folioforge \"x '`'b''\\\\,' y\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-zimwiki-header-cell-text",

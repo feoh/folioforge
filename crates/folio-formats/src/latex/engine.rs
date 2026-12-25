@@ -872,7 +872,21 @@ impl<'a> Engine<'a> {
             }
             leading = false;
             let rendered = self.inline(inline);
+            let is_quoted = matches!(inline, Inline::Quoted(..));
+            let thin_space_before =
+                is_quoted && index > 0 && Self::quote_edge(&inlines[index - 1], false);
+            let thin_space_after = is_quoted
+                && inlines
+                    .get(index + 1)
+                    .is_some_and(|next| Self::quote_edge(next, true));
+            // Pandoc separates a text quote adjacent to an inline quote with a thin space.
+            if thin_space_before {
+                result.push("\\,");
+            }
             result.push(rendered);
+            if thin_space_after {
+                result.push("\\,");
+            }
         }
         result
     }
@@ -977,6 +991,18 @@ impl<'a> Engine<'a> {
         let content = self.inlines(children);
         self.in_soul = outer;
         command(name, content)
+    }
+
+    fn quote_edge(inline: &Inline, at_start: bool) -> bool {
+        let Inline::Str(text) = inline else {
+            return false;
+        };
+        let quote = if at_start {
+            text.chars().next()
+        } else {
+            text.chars().next_back()
+        };
+        quote.is_some_and(escape::is_curly_quote)
     }
 
     fn quoted(&mut self, kind: QuoteType, children: &[Inline]) -> Doc {
