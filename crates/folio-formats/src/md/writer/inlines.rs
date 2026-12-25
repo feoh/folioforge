@@ -690,9 +690,11 @@ impl Renderer<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
-        if self.variant == Variant::Plain && attr.classes.iter().any(|class| class == "csl-block") {
+        let csl_block = attr.classes.iter().any(|class| class == "csl-block");
+        if self.variant == Variant::Plain && csl_block {
             return Ok(cat![cr(), self.inlines(inner)?]);
         }
+        let break_before = self.variant == Variant::Markdown && csl_block;
         if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
         {
@@ -732,16 +734,27 @@ impl Renderer<'_> {
             } else {
                 escape::breakable_attributes(attr, &self.options.identifier_prefix)
             };
-            return Ok(cat!["[", contents, "]", attributes]);
+            return Ok(cat![
+                if break_before { cr() } else { Doc::default() },
+                "[",
+                contents,
+                "]",
+                attributes
+            ]);
         }
         if self.on("raw_html") || self.on("native_spans") {
             return Ok(cat![
+                if break_before { cr() } else { Doc::default() },
                 html::open_tag_doc("span", attr, false),
                 contents,
                 "</span>"
             ]);
         }
-        Ok(contents)
+        Ok(if break_before {
+            cat![cr(), contents]
+        } else {
+            contents
+        })
     }
 }
 
