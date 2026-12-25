@@ -720,10 +720,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-control-character"
     ],
-    "known_gap": "a control character becomes its visible symbol",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -740,7 +738,6 @@
     "id": "plain-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
   },
@@ -834,7 +831,6 @@
     "id": "plain-writer-sweep-b2c7fe98",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-b2c7fe98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
   },

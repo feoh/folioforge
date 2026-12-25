@@ -1002,10 +1002,7 @@ impl<'a> Roff<'a> {
                     .above(".EN")
                     .then(Doc::cr()),
                 Ok(formula) => Doc::text(&format!("@{formula}@")),
-                Err(_) if is_display => Doc::cr()
-                    .then(".RS 3")
-                    .above(fallback("$$"))
-                    .above(".RE"),
+                Err(_) if is_display => Doc::cr().then(".RS 3").above(fallback("$$")).above(".RE"),
                 Err(_) => fallback("$"),
             };
         }

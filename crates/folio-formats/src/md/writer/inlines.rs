@@ -381,6 +381,19 @@ impl Renderer<'_> {
             }
         }
         match crate::texmath::tex_to_inlines(source) {
+            Ok(inlines)
+                if self.variant == Variant::Plain
+                    && (source.trim_end().ends_with('\\')
+                        && source.chars().last().is_some_and(char::is_whitespace)
+                        || !inlines.is_empty()
+                            && inlines.iter().all(|inline| match inline {
+                                Inline::Space | Inline::SoftBreak => true,
+                                Inline::Str(text) => text.chars().all(char::is_whitespace),
+                                _ => false,
+                            })) =>
+            {
+                Ok(text(&format!("${}$", source.trim())))
+            }
             Ok(inlines) => {
                 let outer = std::mem::replace(&mut self.in_inline_math, !display);
                 let contents = self.inlines(&inlines);
