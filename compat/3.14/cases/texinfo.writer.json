@@ -820,7 +820,7 @@
     "id": "texinfo-writer-sweep-6d30d259",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-6d30d259.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-6d30d259.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "A table-cell sample with Plain text followed by a CodeBlock needs a blank separator before @verbatim. Preserving the CodeBlock rendering wholesale or forcing fixed prefixes/suffixes worsened sibling variants because preceding blocks already carry separators. A future fix must coordinate trimmed block ends with the CodeBlock's leading spacing per cell.",
     "reader": "json",
     "writer": "texinfo"
   },
