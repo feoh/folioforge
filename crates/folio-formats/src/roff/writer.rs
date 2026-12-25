@@ -481,7 +481,7 @@ impl<'a> Roff<'a> {
             .max()
             .unwrap_or(0);
         let (pad, columns, rest_columns) = if self.is_man() {
-            (widest, widest + 1, widest + 2)
+            (widest, widest + 1, 4)
         } else {
             (widest + 1, widest + 2, widest + 2)
         };
