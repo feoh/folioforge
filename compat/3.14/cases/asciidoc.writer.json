@@ -740,7 +740,6 @@
     "id": "asciidoc-writer-sweep-05a70e63",
     "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-05a70e63.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-05a70e63.json",
-    "known_gap": "after two variants, Pandoc drops the row span from this header cell and emits a blank cell in the next row; the writer retains the row span. Skipped until grid row normalization is addressed",
 
     "reader": "json",
     "writer": "asciidoc"
@@ -829,12 +828,10 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoc-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"|w |b\", Folioforge \".2+|w |b\""
+    "expected_warnings": []
   }
 ]
