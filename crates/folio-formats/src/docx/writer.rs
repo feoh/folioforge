@@ -225,6 +225,8 @@ struct DocumentWriter<'a> {
     note_context: (Option<bool>, Option<String>, bool),
     insertions: usize,
     deletions: usize,
+    comment_insertions: usize,
+    comment_deletions: usize,
     in_deletion: bool,
     /// Whether the next body paragraph opens a stretch of text.
     first_paragraph: bool,
@@ -988,6 +990,8 @@ fn encode(
         note_context: (None, None, false),
         insertions: 0,
         deletions: 0,
+        comment_insertions: 0,
+        comment_deletions: 0,
         in_deletion: false,
         first_paragraph: true,
         item_starts: false,
@@ -1013,5 +1017,6 @@ fn encode(
             }),
     };
     let body = writer.document_body();
+    writer.finish_comment_revisions();
     writer.package(&body)
 }

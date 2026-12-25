@@ -304,11 +304,33 @@ impl DocumentWriter<'_> {
                 attributes.push_str(&format!(" {name}=\"{}\"", escape(value)));
             }
         }
+        let body_insertions = std::mem::replace(&mut self.insertions, self.comment_insertions);
+        let body_deletions = std::mem::replace(&mut self.deletions, self.comment_deletions);
         let content = self.inlines(children, run);
+        self.comment_insertions = self.insertions;
+        self.comment_deletions = self.deletions;
+        self.insertions = body_insertions;
+        self.deletions = body_deletions;
         self.comments.push(format!(
             "<w:comment{attributes}><w:p><w:pPr><w:pStyle w:val=\"CommentText\" /></w:pPr><w:r><w:rPr><w:rStyle w:val=\"CommentReference\" /></w:rPr><w:annotationRef /></w:r>{content}</w:p></w:comment>"
         ));
         output.push_str(&format!("<w:commentRangeStart w:id=\"{id}\" />"));
+    }
+
+    /// Word writes the body before comments, so tracked-change IDs in comments follow body IDs.
+    pub(super) fn finish_comment_revisions(&mut self) {
+        for comment in &mut self.comments {
+            for (tag, count, offset) in [
+                ("ins", self.comment_insertions, self.insertions),
+                ("del", self.comment_deletions, self.deletions),
+            ] {
+                for id in (1..=count).rev() {
+                    let old = format!("<w:{tag} w:id=\"{id}\"");
+                    let new = format!("<w:{tag} w:id=\"{}\"", id + offset);
+                    *comment = comment.replace(&old, &new);
+                }
+            }
+        }
     }
 }
 
