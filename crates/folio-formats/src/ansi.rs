@@ -406,6 +406,7 @@ fn closes_line(blocks: &[Block]) -> bool {
     match blocks.last() {
         Some(Block::OrderedList(..) | Block::DefinitionList(_)) => true,
         Some(Block::BulletList(items)) => items.last().is_some_and(|item| closes_line(item)),
+        Some(Block::Div(_, children)) => closes_line(children),
         _ => false,
     }
 }
