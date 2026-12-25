@@ -249,7 +249,7 @@
     "id": "docbook4-writer-sweep-3cb0222c",
     "input": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-3cb0222c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-3cb0222c.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc 3.14 and Folioforge both emit the raw HTML block text `>` verbatim for this input, producing invalid XML; structural XML parity cannot apply without changing Pandoc behavior.",
     "reader": "json",
     "writer": "docbook4"
   },
@@ -265,7 +265,7 @@
     "id": "docbook4-writer-sweep-5753586c",
     "input": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-5753586c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docbook4-writer-sweep-5753586c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc 3.14 and Folioforge preserve this raw HTML block verbatim in DocBook output, so the XML is invalid and structural parity cannot apply.",
     "reader": "json",
     "writer": "docbook4"
   }
