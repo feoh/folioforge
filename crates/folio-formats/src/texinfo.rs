@@ -15,44 +15,6 @@ use folio_core::model::{
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 
-fn caption_parts(blocks: &[Block], parts: &mut Vec<Vec<Inline>>) {
-    for block in blocks {
-        match block {
-            Block::Plain(inlines) | Block::Para(inlines)
-                if inlines
-                    .iter()
-                    .any(|inline| !matches!(inline, Inline::Str(text) if text.is_empty())) =>
-            {
-                parts.push(inlines.clone());
-            }
-            Block::Plain(_) | Block::Para(_) => {}
-            Block::CodeBlock(attr, text) => {
-                parts.push(vec![Inline::Code(attr.clone(), text.clone())]);
-            }
-            Block::BlockQuote(children) | Block::Div(_, children) => caption_parts(children, parts),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                let mut list_parts: Vec<Vec<Inline>> = Vec::new();
-                for item in items {
-                    let mut item_parts = Vec::new();
-                    caption_parts(item, &mut item_parts);
-                    if item_parts.is_empty() {
-                        continue;
-                    }
-                    let first = item_parts.remove(0);
-                    if let Some(last) = list_parts.last_mut() {
-                        last.extend(first);
-                    } else {
-                        list_parts.push(first);
-                    }
-                    list_parts.extend(item_parts);
-                }
-                parts.extend(list_parts);
-            }
-            _ => {}
-        }
-    }
-}
-
 pub struct TexinfoWriter;
 
 impl Writer for TexinfoWriter {
@@ -368,22 +330,11 @@ impl Renderer {
     }
 
     fn caption(&mut self, caption: &Caption) -> Doc {
-        let mut parts = Vec::new();
-        caption_parts(&caption.long, &mut parts);
-        let joined: Vec<Inline> = parts
-            .into_iter()
-            .enumerate()
-            .flat_map(|(index, mut inlines)| {
-                if index > 0 {
-                    inlines.insert(0, Inline::LineBreak);
-                }
-                inlines
-            })
-            .collect();
-        if joined.is_empty() {
+        let inlines = crate::wiki::blocks_to_inlines(&caption.long);
+        if inlines.is_empty() {
             Doc::empty()
         } else {
-            self.inlines(&joined).inside("@caption{", "}")
+            self.inlines(&inlines).inside("@caption{", "}")
         }
     }
 
