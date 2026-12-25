@@ -259,7 +259,9 @@ impl Tei<'_> {
     fn table(&mut self, table: &Table) -> Result<(), FormatError> {
         let rows = simple_table(table).map_err(error)?;
         self.doc.open_block("table", &[]);
-        if let Some(header) = &rows.header {
+        if let Some(header) = &rows.header
+            && !header.is_empty()
+        {
             self.row(&[attribute("role", "label")], header)?;
         }
         for row in &rows.rows {

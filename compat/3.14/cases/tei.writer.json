@@ -162,7 +162,6 @@
     "id": "tei-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "tei"
   },
@@ -178,7 +177,6 @@
     "id": "tei-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "tei"
   }
