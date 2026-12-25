@@ -51,8 +51,10 @@ impl State<'_> {
     /// Notes are gathered in a numbered list under an anchor.
     fn note_definitions(&mut self) -> Doc {
         let mut items = Vec::new();
+        let mut compact = true;
         while items.len() < self.notes.len() {
             let note = std::mem::take(&mut self.notes[items.len()]);
+            compact &= matches!(note.as_slice(), [Block::Plain(_)]);
             let marker = format!("{}.", items.len() + 1);
             let contents = self.blocks(&note);
             items.push(hang(4, format!("{marker:3} "), contents));
@@ -60,7 +62,8 @@ impl State<'_> {
         if items.is_empty() {
             Doc::default()
         } else {
-            cat!["#notes#", blankline(), vsep(items)]
+            let items = if compact { vcat(items) } else { vsep(items) };
+            cat!["#notes#", blankline(), items]
         }
     }
 
