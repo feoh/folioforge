@@ -343,7 +343,7 @@ fn attribute_text(text: &str) -> Doc {
         return Doc::default();
     }
     // Apostrophes stay, as in the reference.
-    Node::Text(crate::xml_doc::escape(&text.replace('\n', " "))).into()
+    Node::Text(crate::xml_doc::escape(text)).into()
 }
 
 /// A metadata value without its markup. Lists and maps have no text.

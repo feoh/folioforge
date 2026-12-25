@@ -53,10 +53,8 @@ impl Writer for OrgWriter {
         }
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();
-        if let Some(variables) = &mut variables
-            && state.has_math
-        {
-            variables.define("math", true);
+        if let Some(variables) = &mut variables {
+            variables.define("math", state.has_math);
         }
         let output = template::finish("org", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
@@ -217,7 +215,13 @@ impl State<'_> {
                 other => title.push(other.clone()),
             }
         }
-        let mut heading = self.inlines(crate::layout::blocks::trim_inlines(&title));
+        let mut title_inlines = title.as_slice();
+        while let [rest @ .., last] = title_inlines
+            && matches!(last, Inline::Space | Inline::SoftBreak)
+        {
+            title_inlines = rest;
+        }
+        let mut heading = self.inlines(title_inlines);
         if !tags.is_empty() {
             let tags = format!(":{}:", tags.join(":"));
             let depth = usize::try_from(level).unwrap_or(0).min(512) + 1;
@@ -244,6 +248,16 @@ impl State<'_> {
             || (attr.identifier.is_empty() && attr.classes == ["title"])
         {
             return Doc::default();
+        }
+        if let Some((Block::Div(title_attr, title_blocks), body)) = blocks.split_first()
+            && title_attr.identifier.is_empty()
+            && title_attr.classes == ["title"]
+            && matches!(
+                body.first(),
+                Some(Block::BulletList(_) | Block::OrderedList(_, _))
+            )
+        {
+            return cat![self.blocks(title_blocks), self.blocks(body)];
         }
         if let Some(cell) = self.notebook_cell(attr, blocks) {
             return cell;
@@ -367,17 +381,16 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
-        let mut head = self.rows(table, &table.head.rows);
-        if table
-            .head
-            .rows
+        let head_rows = table.head.rows.get(..1).unwrap_or_default();
+        let mut head = self.rows(table, head_rows);
+        if head_rows
             .iter()
             .flat_map(|row| &row.cells)
             .all(|cell| cell.blocks.is_empty())
         {
             head.clear();
         }
-        let mut body = Vec::new();
+        let mut body = self.rows(table, table.head.rows.get(1..).unwrap_or_default());
         for part in &table.bodies {
             body.extend(self.rows(table, &part.intermediate_head));
             body.extend(self.rows(table, &part.body_rows));
@@ -589,11 +602,13 @@ impl State<'_> {
                 whole.push(space());
             }
             whole.push(format!("@{}", citation.id));
+            let mut had_locator = false;
             let suffix = match crate::csl::org_locator(&citation.suffix) {
                 Some((locator, rest)) => {
                     if !locator.is_empty() {
                         whole.push(space());
                         whole.push(locator);
+                        had_locator = true;
                     }
                     rest
                 }
@@ -616,6 +631,13 @@ impl State<'_> {
             if !suffix.is_empty() {
                 whole.push(space());
                 whole.push(self.inlines(suffix));
+            } else if had_locator
+                && citation
+                    .suffix
+                    .last()
+                    .is_some_and(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+            {
+                whole.push(space());
             }
         }
         whole.push("]");
@@ -676,7 +698,7 @@ fn drawer(attr: &Attr) -> Doc {
 }
 
 fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {
-    if ends_in_line(blocks) {
+    if blocks.is_empty() || ends_in_line(blocks) {
         cat![contents.chomp(), cr()]
     } else {
         cat![contents, blankline()]
@@ -745,7 +767,10 @@ fn code_block(attr: &Attr, code: &str) -> Doc {
         whole.push(format!("#+name: {}", attr.identifier));
         whole.push(cr());
     }
-    let language = attr.classes.first().filter(|class| *class != "example");
+    let language = attr
+        .classes
+        .first()
+        .filter(|class| !matches!(class.as_str(), "example" | "code"));
     let (open, close) = match language {
         None => ("#+begin_example".to_owned(), "#+end_example"),
         Some(language) => {
@@ -794,8 +819,9 @@ fn org_path(target: &str) -> String {
     } else {
         "file:".to_owned()
     };
-    for ch in target.chars() {
-        if matches!(ch, '[' | ']') {
+    let mut chars = target.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if matches!(ch, '[' | ']') || (ch == '\\' && chars.peek().is_none()) {
             path.push('\\');
         }
         path.push(ch);

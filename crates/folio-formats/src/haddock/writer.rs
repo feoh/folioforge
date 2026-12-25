@@ -51,8 +51,10 @@ impl State<'_> {
     /// Notes are gathered in a numbered list under an anchor.
     fn note_definitions(&mut self) -> Doc {
         let mut items = Vec::new();
+        let mut compact = true;
         while items.len() < self.notes.len() {
             let note = std::mem::take(&mut self.notes[items.len()]);
+            compact &= matches!(note.as_slice(), [Block::Plain(_)]);
             let marker = format!("{}.", items.len() + 1);
             let contents = self.blocks(&note);
             items.push(hang(4, format!("{marker:3} "), contents));
@@ -60,7 +62,8 @@ impl State<'_> {
         if items.is_empty() {
             Doc::default()
         } else {
-            cat!["#notes#", blankline(), vsep(items)]
+            let items = if compact { vcat(items) } else { vsep(items) };
+            cat!["#notes#", blankline(), items]
         }
     }
 
@@ -155,6 +158,9 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = self.blocks(&table.caption.long);
+        if table.columns.is_empty() && !table.head.rows.is_empty() {
+            return cat!["|  |", blankline(), caption, blankline()];
+        }
         let options = GridOptions {
             columns: self.options.columns,
             unwrapped: self.options.wrap == WrapMode::None,
@@ -166,8 +172,25 @@ impl State<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
-        for inline in inlines {
-            whole.push(self.inline(inline));
+        for (index, inline) in inlines.iter().enumerate() {
+            let before = index
+                .checked_sub(1)
+                .and_then(|index| match &inlines[index] {
+                    Inline::Str(text) => text.chars().last(),
+                    _ => None,
+                });
+            let after = inlines.get(index + 1).and_then(|inline| match inline {
+                Inline::Str(text) => text.chars().next(),
+                _ => None,
+            });
+            if *inline == Inline::Space
+                && before.is_some_and(|ch| unicode_width::UnicodeWidthChar::width(ch) == Some(0))
+                && after.is_some_and(|ch| unicode_width::UnicodeWidthChar::width(ch) > Some(0))
+            {
+                whole.push(text(" "));
+            } else {
+                whole.push(self.inline(inline));
+            }
         }
         whole
     }

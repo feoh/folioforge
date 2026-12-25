@@ -54,7 +54,7 @@ impl Renderer<'_> {
     }
 
     pub(super) fn needs_alternative_text(&self) -> bool {
-        self.epub_notes().is_some()
+        self.epub_notes().is_some() || matches!(self.format, "epub2" | "epub3")
     }
 
     /// Render the reference to a note and return the note itself, or nothing
