@@ -37,7 +37,9 @@ const COMPILE_WEIGHT: u32 = 4;
 /// How far a pattern looks is not known, so in longer lines the time it takes
 /// counts, at this rate for a step.
 const TIMED_LINE_BYTES: usize = 1024;
-const STEP_TIME: Duration = Duration::from_nanos(200);
+/// A build without optimization, as the tests use, is several times slower and
+/// gets as much more time for the same work.
+const STEP_TIME: Duration = Duration::from_nanos(if cfg!(debug_assertions) { 800 } else { 200 });
 
 /// One language of a definition file.
 #[derive(Clone, Debug)]
