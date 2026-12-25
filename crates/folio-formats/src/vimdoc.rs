@@ -89,7 +89,8 @@ struct Renderer {
     columns: usize,
     /// Put before the identifiers of headings.
     prefix: String,
-    notes: Vec<Doc>,
+    /// Each note with its number, in the order they were finished.
+    notes: Vec<(usize, Doc)>,
 }
 
 impl Renderer {
@@ -339,8 +340,8 @@ impl Renderer {
             return Doc::empty();
         }
         let mut result = rule(self.columns);
-        for (index, note) in notes.into_iter().enumerate() {
-            let tag = format!("*footnote{}*", index + 1);
+        for (number, note) in notes {
+            let tag = format!("*footnote{number}*");
             result = result.above_blank(
                 Doc::from(format!(
                     "{tag:>width$}",
@@ -484,9 +485,12 @@ impl Renderer {
                 content.then(Doc::space()).then(Doc::text(address))
             }
             Inline::Note(content) => {
+                // The number is taken before the notes inside this one, which
+                // therefore share it.
+                let number = self.notes.len() + 1;
                 let content = self.blocks(content);
-                self.notes.push(content);
-                Doc::space().then(format!("|footnote{}|", self.notes.len()))
+                self.notes.push((number, content));
+                Doc::space().then(format!("|footnote{number}|"))
             }
         }
     }
