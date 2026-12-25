@@ -1343,7 +1343,6 @@
     "id": "vimdoc-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -1451,12 +1450,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"    head\", Folioforge \"    h ~\""
+    "expected_warnings": []
   }
 ]

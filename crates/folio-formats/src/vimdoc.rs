@@ -341,21 +341,7 @@ impl Renderer {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption = {
-            let mut joined = Vec::new();
-            for block in &table.caption.long {
-                let mut inlines = match block {
-                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                    Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-                    _ => continue,
-                };
-                if !joined.is_empty() {
-                    joined.push(Inline::LineBreak);
-                }
-                joined.append(&mut inlines);
-            }
-            self.inlines(&joined)
-        };
+        let caption = self.table_caption(&table.caption.long);
         let rows: Vec<&Row> = table
             .bodies
             .iter()
@@ -399,6 +385,32 @@ impl Renderer {
         Doc::blank()
             .then(content.above_blank(caption).nest(4))
             .then(Doc::blank())
+    }
+
+    fn table_caption(&mut self, blocks: &[Block]) -> Doc {
+        let mut caption = Doc::empty();
+        let mut line = Vec::new();
+        let mut empty_boundaries = 0;
+        for inline in crate::wiki::blocks_to_inlines(blocks) {
+            if matches!(inline, Inline::LineBreak) {
+                if line.is_empty() {
+                    empty_boundaries += 1;
+                } else {
+                    caption = caption.then(self.inlines(&line)).then(Doc::cr());
+                    line.clear();
+                }
+            } else {
+                if empty_boundaries > 0 {
+                    caption = caption.then(Doc::blanks(empty_boundaries));
+                    empty_boundaries = 0;
+                }
+                line.push(inline);
+            }
+        }
+        if !line.is_empty() {
+            caption = caption.then(self.inlines(&line));
+        }
+        caption
     }
 
     fn row(&mut self, row: &Row) -> Vec<Doc> {
