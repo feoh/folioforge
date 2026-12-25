@@ -319,7 +319,7 @@ impl Context {
                 return format!("<{label}>");
             }
             if escape_uri(label) == target.url {
-                return label.clone();
+                return target.url.clone();
             }
         }
         let address = target.url.strip_prefix('/').unwrap_or(&target.url);
