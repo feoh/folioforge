@@ -274,7 +274,9 @@ impl Parser<'_> {
         let next = self.peek();
         if self.quote == QuoteContext::Single
             || self.source.last_word == start - 1
-            || next.is_none_or(|ch| scan::is_space(ch) || ch == '\'')
+            || next.is_none_or(|ch| {
+                scan::is_space(ch) || ch == '\'' && !self.rest()[1..].starts_with(is_word)
+            })
             || self
                 .source
                 .failed
