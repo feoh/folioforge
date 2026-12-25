@@ -216,13 +216,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub3-writer-tag-span-heading-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/38/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]

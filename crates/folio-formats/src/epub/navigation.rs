@@ -174,6 +174,14 @@ pub(super) fn landmarks(title_page: bool, contents: bool, cover: bool) -> String
     )
 }
 
+fn is_navigation_whitespace(inline: &Inline) -> bool {
+    match inline {
+        Inline::Space | Inline::SoftBreak => true,
+        Inline::Str(text) => text.chars().all(char::is_whitespace),
+        _ => false,
+    }
+}
+
 fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
     fn strip(inlines: &[Inline], depth: usize) -> Vec<Inline> {
         if depth > NESTING_LIMIT {
@@ -204,13 +212,13 @@ fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
             .collect()
     }
     let mut result = strip(inlines, 0);
-    // Boundary whitespace is dropped only around a single non-text inline in an EPUB TOC label.
+    // A single non-text inline loses boundary whitespace; mixed and plain-text labels keep it.
     let first = result
         .iter()
-        .position(|inline| !matches!(inline, Inline::Space | Inline::SoftBreak));
+        .position(|inline| !is_navigation_whitespace(inline));
     let last = result
         .iter()
-        .rposition(|inline| !matches!(inline, Inline::Space | Inline::SoftBreak));
+        .rposition(|inline| !is_navigation_whitespace(inline));
     if let (Some(first), Some(last)) = (first, last)
         && first == last
         && !matches!(&result[first], Inline::Str(_))
