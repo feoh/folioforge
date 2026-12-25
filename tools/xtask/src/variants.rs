@@ -272,16 +272,31 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         let matched_before = earlier
             .as_ref()
             .is_some_and(|earlier| earlier.difference("json", writer, &input).is_none());
-        Ok::<_, String>((matched_before, runner.difference("json", writer, &input)))
+        let detail = runner.difference("json", writer, &input);
+        let mut lost = Vec::new();
+        if detail.is_some() {
+            let before = earlier
+                .as_ref()
+                .map(|earlier| earlier.lost_words("json", writer, &input))
+                .unwrap_or_default();
+            lost = runner.lost_words("json", writer, &input);
+            lost.retain(|word| !before.contains(word));
+        }
+        Ok::<_, String>((matched_before, detail, lost))
     });
     let mut differing = Vec::new();
     let mut before_count = 0;
+    let mut losing = 0;
     for ((_, (writer, document)), result) in jobs.iter().zip(results) {
-        let (matched_before, detail) = result?;
+        let (matched_before, detail, lost) = result?;
         before_count += usize::from(matched_before);
-        if let Some(detail) = detail {
+        if let Some(mut detail) = detail {
+            if !lost.is_empty() {
+                losing += 1;
+                detail = format!("TEXT LOST {lost:?}: {detail}");
+            }
             differing.push((
-                matched_before,
+                matched_before || !lost.is_empty(),
                 document["blocks"].to_string(),
                 *writer,
                 detail,
@@ -312,6 +327,11 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     );
     if earlier.is_some() && worse == 0 && jobs.len() - differing.len() > before_count {
         println!("BETTER, and nothing got worse: commit it.");
+    }
+    if losing > 0 {
+        return Err(format!(
+            "{losing} variants lose text that Pandoc keeps; never commit that"
+        ));
     }
     if worse > 0 {
         return Err(format!("{worse} variants got worse"));

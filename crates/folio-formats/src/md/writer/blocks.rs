@@ -194,6 +194,15 @@ fn is_known_language(class: &str) -> bool {
         || FURTHER_LANGUAGES.binary_search(&name.as_str()).is_ok()
 }
 
+/// A task-list box at the start of an item, which here may stand alone.
+fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
+    match inlines {
+        [Inline::Str(mark)] if mark == "☐" => Some((false, &[])),
+        [Inline::Str(mark)] if mark == "☒" => Some((true, &[])),
+        _ => shape::task_item(inlines),
+    }
+}
+
 /// Whether every item starts with plain text, looking into nested lists.
 fn is_tight(items: &[Vec<Block>]) -> bool {
     items.iter().all(|item| match item.first() {
@@ -645,7 +654,7 @@ impl Renderer<'_> {
         let task = self
             .on("task_lists")
             .then(|| match item.first() {
-                Some(Block::Plain(inlines) | Block::Para(inlines)) => shape::task_item(inlines),
+                Some(Block::Plain(inlines) | Block::Para(inlines)) => task_item(inlines),
                 _ => None,
             })
             .flatten();
@@ -751,8 +760,13 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
-            let label = if matches!(term.first(), Some(Inline::Space | Inline::SoftBreak)) {
-                text(" ")
+            let blanks = term
+                .iter()
+                .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                .count();
+            let label = if blanks > 0 && (native || blanks < term.len()) {
+                // The space before the text stays, and so does the text.
+                cat![text(&" ".repeat(blanks)), self.inlines(&term[blanks..])?]
             } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
             {
                 self.inlines(term)?
