@@ -898,7 +898,6 @@
     "id": "plain-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
   },
@@ -941,6 +940,20 @@
     "compare_as": "text",
     "feature_ids": [
       "plain-writer-math-spaces-and-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],

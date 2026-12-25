@@ -203,6 +203,7 @@ fn changes_all(case: TextCase) -> bool {
 
 fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
     let letter = word.chars().nth(1).is_none();
+    // A period without following whitespace can keep a one-letter abbreviation joined.
     // A single letter that ends a text does not start a sentence, and in
     // sentence case no last word does.
     let stays = last && (letter || case == TextCase::Sentence);
@@ -215,7 +216,11 @@ fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
         TextCase::Lowercase => word.to_lowercase(),
         TextCase::Uppercase => word.to_uppercase(),
         TextCase::CapitalizeFirst if state == State::Start => capitalized(word),
-        TextCase::CapitalizeAll if state != State::AfterApostrophe => capitalized(word),
+        TextCase::CapitalizeAll
+            if state != State::AfterApostrophe && !(state == State::AfterStop && letter) =>
+        {
+            capitalized(word)
+        }
         TextCase::Sentence if starts => capitalized(word),
         TextCase::Sentence if is_capitalized(word) => word.to_lowercase(),
         TextCase::Title
@@ -287,6 +292,18 @@ mod tests {
         ] {
             assert_eq!(cased(TextCase::Title, text), expected);
         }
+    }
+
+    #[test]
+    fn capitalize_all_keeps_single_letters_inside_abbreviations() {
+        assert_eq!(
+            cased(TextCase::CapitalizeAll, "see e.g. The Case and U.S. policy"),
+            "See E.g. The Case And U.S. Policy"
+        );
+        assert_eq!(
+            cased(TextCase::CapitalizeAll, "What? No Way"),
+            "What? No Way"
+        );
     }
 
     #[test]

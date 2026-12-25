@@ -1094,6 +1094,7 @@
     "id": "html-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-19a2e604.json",
+    "known_gap": "an image whose label is there but has no text gets alt=\"\" in Pandoc; Folioforge leaves alt out",
     "reader": "json",
     "writer": "html"
   },

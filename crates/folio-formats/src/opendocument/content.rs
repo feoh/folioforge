@@ -634,10 +634,10 @@ impl<'a> ContentWriter<'a> {
         let level = self.quote_level;
         let direction = self.direction;
         if level <= 1 && (!self.in_definition || self.definition_has_nested_list) {
-            return match self.direction {
-                Some(Direction::RightToLeft) => self.directed_style("Quotations"),
-                _ => "Quotations".into(),
-            };
+            // The paragraph adds the direction. Pandoc makes that style first,
+            // also if no paragraph uses it.
+            self.directed_style("Quotations");
+            return "Quotations".into();
         }
         let steps = level.saturating_sub(1).max(1);
         let position = self.paragraph_styles.iter().position(|style| {
@@ -733,9 +733,10 @@ impl<'a> ContentWriter<'a> {
             let outer_has_nested_list = self.definition_has_nested_list;
             for definition in definitions {
                 self.definition_has_nested_list = false;
-                let blocks =
-                    self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition);
-                parts.push(blocks?);
+                let style = format!("Definition_20_Definition{tight}");
+                // Pandoc makes the style first, also if no paragraph uses it.
+                self.directed_style(&style);
+                parts.push(self.styled_blocks(&style, definition)?);
             }
             self.in_definition = outer;
             self.definition_has_nested_list = outer_has_nested_list;
