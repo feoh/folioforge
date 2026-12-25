@@ -832,7 +832,6 @@
     "id": "muse-writer-sweep-7b9ce584",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-7b9ce584.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-7b9ce584.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -863,7 +862,6 @@
     "id": "muse-writer-sweep-c52b1c30",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-c52b1c30.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-c52b1c30.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -894,7 +892,6 @@
     "id": "muse-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -910,7 +907,7 @@
     "id": "muse-writer-sweep-b70a854b",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-b70a854b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-b70a854b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "adjacent strong/emphasis markup uses HTML where Pandoc uses Muse markers; a global boundary change regressed related style variants, so defer with muse-writer-sweep-992d185a",
     "reader": "json",
     "writer": "muse"
   }
