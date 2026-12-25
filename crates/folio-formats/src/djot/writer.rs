@@ -359,9 +359,6 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        if table.columns.is_empty() {
-            return text("|--|");
-        }
         let simple = all_rows(table)
             .flat_map(|row| &row.cells)
             .all(is_simple_cell);
@@ -374,7 +371,12 @@ impl State<'_> {
 
     fn pipe_table(&mut self, table: &Table) -> Doc {
         let notes_before = self.notes.len();
-        let head = self.pipe_rows(table, &table.head.rows);
+        // Without columns, the head is not printed.
+        let head = if table.columns.is_empty() {
+            Vec::new()
+        } else {
+            self.pipe_rows(table, &table.head.rows)
+        };
         let mut body = Vec::new();
         for part in &table.bodies {
             body.extend(self.pipe_rows(table, &part.intermediate_head));
@@ -399,6 +401,9 @@ impl State<'_> {
             })
             .collect();
         let line = |row: &Vec<String>| {
+            if row.is_empty() {
+                return text("|  |");
+            }
             let mut line = String::from("|");
             for ((cell, size), column) in row.iter().zip(&widths).zip(&table.columns) {
                 let missing = size - width(cell);
@@ -429,6 +434,7 @@ impl State<'_> {
             });
             rule.push('|');
         }
+        let no_rows = head.is_empty() && body.is_empty();
         let mut lines = Vec::new();
         for (index, row) in head.into_iter().enumerate() {
             lines.push(line(&row));
@@ -436,7 +442,9 @@ impl State<'_> {
                 lines.push(text(&rule));
             }
         }
-        if lines.is_empty() && aligned {
+        if no_rows {
+            lines.push(text("|--|"));
+        } else if lines.is_empty() && aligned {
             lines.push(text(&rule));
         }
         lines.extend(body.iter().map(line));
