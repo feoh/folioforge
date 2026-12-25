@@ -2,7 +2,8 @@
 
 use super::reader::identifier;
 use crate::layout::blocks::{
-    breaks_lines, full_rows, is_tight_list, list_markers, soft_break, stays_in_section, stringify,
+    breaks_lines, full_rows, is_tight_list, list_markers, row_sections, soft_break,
+    stays_in_section, stringify,
 };
 use crate::layout::{
     Doc, Node, after_break, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep,
@@ -359,7 +360,7 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         // A cell that the spans leave no column for is not printed.
-        let simple = sections(table).into_iter().all(|rows| {
+        let simple = row_sections(table).into_iter().all(|rows| {
             full_rows(table.columns.len(), rows)
                 .into_iter()
                 .flatten()
@@ -489,7 +490,7 @@ impl State<'_> {
         if table.head.rows.is_empty() {
             rows.push(vec![Block::BulletList(Vec::new())]);
         }
-        for section in sections(table) {
+        for section in row_sections(table) {
             for row in full_rows(count, section) {
                 let cells = row
                     .into_iter()
@@ -694,17 +695,6 @@ impl State<'_> {
             }
         }
     }
-}
-
-/// The groups of rows that spans stay within, in the order printed.
-fn sections(table: &Table) -> Vec<&[Row]> {
-    let mut sections: Vec<&[Row]> = vec![&table.head.rows];
-    for part in &table.bodies {
-        sections.push(&part.intermediate_head);
-        sections.push(&part.body_rows);
-    }
-    sections.push(&table.foot.rows);
-    sections
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
