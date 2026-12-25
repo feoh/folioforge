@@ -202,7 +202,8 @@ impl Doc {
                     self.tokens.remove(index);
                 }
                 Token::Text(text, width) => {
-                    let kept = text.trim_end();
+                    // Only line ends go: other white space is part of the text.
+                    let kept = text.trim_end_matches('\n');
                     if kept.is_empty() {
                         self.tokens.remove(index);
                     } else {
