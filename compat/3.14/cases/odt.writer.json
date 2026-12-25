@@ -1266,5 +1266,27 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "id": "odt-writer-math-lone-operators",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-math-lone-operators"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "known_gap": "A lone operator as a script, fraction part, radicand or fenced content: Pandoc completes it with {} in scripts and fractions and not under a root or accent, Folioforge the other way round or not at all. Also `\\mid \\mid` becomes a fence in Pandoc, and `, ,` keeps a space. No rule found yet."
   }
 ]

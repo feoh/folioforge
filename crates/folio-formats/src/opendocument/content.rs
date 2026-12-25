@@ -744,31 +744,6 @@ impl<'a> ContentWriter<'a> {
         Ok(vcat(parts))
     }
 
-    fn caption(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        // Pandoc separates caption blocks, but does not break between list items.
-        let mut out = Doc::default();
-        for (index, block) in blocks.iter().enumerate() {
-            if index > 0 {
-                out.push("<text:line-break />");
-            }
-            out.push(match block {
-                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
-                Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak))?,
-                Block::Header(_, _, inlines) => self.inlines(inlines)?,
-                Block::BlockQuote(blocks) | Block::Div(_, blocks) => self.caption(blocks)?,
-                Block::OrderedList(_, items) | Block::BulletList(items) => {
-                    let mut item_text = Doc::default();
-                    for item in items {
-                        item_text.push(self.caption(item)?);
-                    }
-                    item_text
-                }
-                _ => Doc::default(),
-            });
-        }
-        Ok(out)
-    }
-
     fn numbered(label: &str, sequence: &str, identifier: &str, index: usize, caption: Doc) -> Doc {
         let reference = if identifier.is_empty() {
             format!("ref{sequence}{index}")
@@ -795,7 +770,7 @@ impl<'a> ContentWriter<'a> {
             return self.styled_blocks("Figure", blocks);
         }
         let content = self.styled_blocks("FigureWithCaption", blocks)?;
-        let mut description = self.caption(&caption.long)?;
+        let mut description = self.inlines(&crate::wiki::blocks_to_inlines(&caption.long))?;
         if self.native_numbering {
             description = Self::numbered(
                 self.caption_labels.0,
