@@ -303,7 +303,7 @@
     "id": "markua-writer-sweep-22e9947c",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22e9947c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22e9947c.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
+    "known_gap": "Pandoc places a simple image Figure caption on the next line in a Markua list item; Folioforge inserts a blank line. Joining Markua figure content and caption with one line break first made 3 of 11 previously matching variants worse. Restricting the change to a single inline image with a one-block caption passed the variant check but the Markua writer sweep reported 43 regressions and 1 text loss. The separator rule depends on figure/list content shape and remains unresolved.",
     "reader": "json",
     "writer": "markua"
   },
