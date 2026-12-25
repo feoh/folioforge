@@ -9,7 +9,7 @@ use super::{
 };
 use crate::docx::{writer::pictures, xml::escape};
 use folio_core::model::{
-    Alignment, DiagnosticCode, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    Alignment, DiagnosticCode, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
 };
 
 /// Height of a caption box in points.
@@ -390,7 +390,11 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                         format!("could not convert TeX math {source}, rendering as TeX"),
                         None,
                     );
-                    self.run(&RunFormat::default(), source)
+                    let mark = match kind {
+                        MathType::InlineMath => "$",
+                        MathType::DisplayMath => "$$",
+                    };
+                    self.run(&RunFormat::default(), &format!("{mark}{source}{mark}"))
                 }
             },
         }

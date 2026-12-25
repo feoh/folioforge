@@ -768,7 +768,7 @@
     "id": "opendocument-writer-sweep-cf587c2c",
     "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-cf587c2c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-cf587c2c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Folioforge's text layout places softbreak and word-wrapping newlines differently from Pandoc in long mixed-space paragraphs. The pinned case differs at newline placement around a final '7'; variants matched 225/349, with 124 line-layout differences. Skip until the OpenDocument writer's wrapping rule is isolated without changing other writer output.",
     "reader": "json",
     "writer": "opendocument"
   },
@@ -784,7 +784,7 @@
     "id": "opendocument-writer-sweep-97a8266c",
     "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "The pinned case has multi-column and multi-row spans, and the ODF XML shape differs in whitespace around the table row; variants matched 1/256. Table-cell coverage and indentation need a broader rule before this can be safely fixed.",
     "reader": "json",
     "writer": "opendocument"
   }

@@ -252,7 +252,6 @@
     "id": "pptx-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 10 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -296,7 +295,6 @@
     "id": "pptx-writer-sweep-082648a0",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-082648a0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-082648a0.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -516,7 +514,6 @@
     "id": "pptx-writer-sweep-df8b9077",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-df8b9077.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-df8b9077.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
