@@ -531,7 +531,7 @@ impl Jats<'_> {
             &["fig-type", "orientation", "position", "specific-use"],
         ));
         // Figures without other content form a group.
-        if !body.is_empty() && body.iter().all(|block| matches!(block, Block::Figure(..))) {
+        if body.is_empty() || body.iter().all(|block| matches!(block, Block::Figure(..))) {
             self.doc.open_block("fig-group", &attributes);
             self.figure_caption(caption)?;
             self.blocks(body)?;
