@@ -286,13 +286,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-heading-whitespace"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "heading whitespace in EPUB navigation is fixed; the remaining package difference is the default stylesheet at /EPUB~1styles~1stylesheet1.css, which differs between Pandoc 3.14 and Folioforge",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -324,13 +322,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/70/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -362,13 +358,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/94/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]

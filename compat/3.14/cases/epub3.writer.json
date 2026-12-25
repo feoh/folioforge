@@ -199,13 +199,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub3-writer-heading-whitespace"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/43/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -237,13 +235,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub3-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/67/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -256,13 +252,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub3-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/91/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
