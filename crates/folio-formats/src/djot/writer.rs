@@ -850,11 +850,13 @@ fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
         parts.push(format!("#{}", attr.identifier));
     }
     parts.extend(attr.classes.iter().map(|class| format!(".{class}")));
-    parts.extend(
-        attr.key_values
-            .iter()
-            .map(|(key, value)| format!("{key}=\"{}\"", quote(value))),
-    );
+    for (key, value) in &attr.key_values {
+        match key.as_str() {
+            "class" => parts.extend(value.split_whitespace().map(|class| format!(".{class}"))),
+            "id" => parts.push(format!("#{value}")),
+            _ => parts.push(format!("{key}=\"{}\"", quote(value))),
+        }
+    }
     braced(parts, indent)
 }
 
