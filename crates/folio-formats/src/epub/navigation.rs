@@ -203,5 +203,19 @@ fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
             })
             .collect()
     }
-    strip(inlines, 0)
+    let mut result = strip(inlines, 0);
+    // Boundary whitespace is dropped only around a single non-text inline in an EPUB TOC label.
+    let first = result
+        .iter()
+        .position(|inline| !matches!(inline, Inline::Space | Inline::SoftBreak));
+    let last = result
+        .iter()
+        .rposition(|inline| !matches!(inline, Inline::Space | Inline::SoftBreak));
+    if let (Some(first), Some(last)) = (first, last)
+        && first == last
+        && !matches!(&result[first], Inline::Str(_))
+    {
+        result = vec![result[first].clone()];
+    }
+    result
 }

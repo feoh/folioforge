@@ -405,7 +405,6 @@
     "id": "epub-writer-sweep-57092cc2",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
-    "known_gap": "Pandoc's EPUB navigation output handles leading/trailing whitespace around styled heading content differently from the chapter and NCX labels; variants show mixed preservation, so trimming the rendered label loses spaces that Pandoc keeps in other neighboring shapes. One sample is not enough to infer a safe inline-boundary rule; defer this EPUB navigation gap.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -559,7 +558,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/43/0: reference \"end\", Folioforge \"text\"",
+    "known_gap": "heading whitespace in EPUB navigation is fixed; the remaining package difference is the default stylesheet at /EPUB~1styles~1stylesheet1.css, which differs between Pandoc 3.14 and Folioforge",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
