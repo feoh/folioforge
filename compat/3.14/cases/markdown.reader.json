@@ -658,10 +658,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-grid-table-long-row.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-grid-table-long-row"
     ],
-    "known_gap": "a grid table with rows longer than its border is read as a paragraph",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

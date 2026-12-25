@@ -717,7 +717,7 @@ const MAX_GRID_AREA: usize = 16 * 1024 * 1024;
 impl Grid {
     /// Trace the cell rectangles outlined by `+`, `-`, `=`, `:` and `|`.
     fn trace(lines: &[&str]) -> Option<Self> {
-        let raster: Vec<Vec<char>> = lines
+        let mut raster: Vec<Vec<char>> = lines
             .iter()
             .map(|line| {
                 let mut cells = Vec::with_capacity(line.len());
@@ -730,14 +730,37 @@ impl Grid {
                 cells
             })
             .collect();
-        let width = raster.first()?.len();
+        let width = raster.iter().map(Vec::len).max()?;
         let height = raster.len();
-        if height < 3
-            || raster.iter().any(|line| line.len() != width)
-            || width * height > MAX_GRID_AREA
-            || !is_grid_border(lines[height - 1])
-        {
+        if height < 3 || width * height > MAX_GRID_AREA || !is_grid_border(lines[height - 1]) {
             return None;
+        }
+        let has_inner_border = lines[1..height - 1].iter().any(|line| is_grid_border(line));
+        for (index, (line, source)) in raster.iter_mut().zip(lines).enumerate() {
+            if line.len() == width {
+                continue;
+            }
+            if is_grid_border(source) {
+                let edge = line.len() - 1;
+                let fill = line[..edge]
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|ch| matches!(ch, '-' | '=' | ':'))?;
+                if (index == 0 || index + 1 == height) && !has_inner_border {
+                    let extra = width - line.len();
+                    line.splice(edge..edge, std::iter::repeat(fill).take(extra));
+                } else {
+                    line.resize(width - 1, fill);
+                    line.push('+');
+                }
+            } else {
+                let closes_row = source.ends_with('|');
+                line.resize(width, ' ');
+                if closes_row {
+                    line[width - 1] = '|';
+                }
+            }
         }
         let horizontal = |ch: char| matches!(ch, '-' | '=' | ':' | '+');
         let vertical = |ch: char| matches!(ch, '|' | '+');
