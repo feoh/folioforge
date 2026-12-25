@@ -1115,9 +1115,6 @@ mod tests {
         xml.element_text("After", &[], "text");
 
         let expected = xml.render();
-        assert_eq!(
-            xml.into_doc().render(None),
-            expected.trim_end_matches('\n')
-        );
+        assert_eq!(xml.into_doc().render(None), expected.trim_end_matches('\n'));
     }
 }
