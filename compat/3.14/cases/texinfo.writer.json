@@ -1011,13 +1011,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/email-autolinks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-email-autolinks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"@url{MAILTO:USER@EXAMPLE.TEST}\", Folioforge \"@url{MAILTO:USER@@EXAMPLE.TEST}\""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-span-2x2",
@@ -1059,13 +1057,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-list-caption-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"@caption{r@*\", Folioforge \"@end float\""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-rowspan-header",

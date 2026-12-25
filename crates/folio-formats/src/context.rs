@@ -325,7 +325,7 @@ impl Renderer<'_> {
         if !attr.identifier.is_empty() {
             arguments.push(format!("reference={}", label(&attr.identifier)).into());
         }
-        let title_inlines = caption_inlines(caption);
+        let title_inlines = crate::xml_doc::blocks_to_inlines(&caption.long);
         if !title_inlines.is_empty() {
             let title = self.inlines(&title_inlines);
             arguments.push(title.inside("title={", "}"));
@@ -936,40 +936,6 @@ fn contains_code(block: &Block) -> bool {
             .any(contains_code),
         _ => false,
     }
-}
-
-fn caption_block_inlines(block: &Block) -> Vec<Inline> {
-    match block {
-        Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-        Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-        Block::BulletList(items) | Block::OrderedList(_, items) => items
-            .iter()
-            .flat_map(|item| item.iter())
-            .flat_map(caption_block_inlines)
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn caption_inlines(caption: &Caption) -> Vec<Inline> {
-    let mut joined = Vec::new();
-    for block in &caption.long {
-        let mut inlines = match block {
-            Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-            Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-            Block::BulletList(items) | Block::OrderedList(_, items) => items
-                .iter()
-                .flat_map(|item| item.iter())
-                .flat_map(caption_block_inlines)
-                .collect(),
-            _ => continue,
-        };
-        if !joined.is_empty() {
-            joined.push(Inline::LineBreak);
-        }
-        joined.append(&mut inlines);
-    }
-    joined
 }
 
 /// Column at which each cell starts, given the spans above and before it in a

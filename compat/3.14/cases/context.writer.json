@@ -791,13 +791,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-list-caption-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\startplacefigure[title={r\\\\crlf\", Folioforge \"\\\\startplacefigure[title={rs}]\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-rowspan-header",

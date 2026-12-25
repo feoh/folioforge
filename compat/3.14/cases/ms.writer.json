@@ -1010,13 +1010,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-list-caption-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \".ce 5\", Folioforge \".ce 1\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-rowspan-header",
