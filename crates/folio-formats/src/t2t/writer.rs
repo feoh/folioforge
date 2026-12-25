@@ -161,7 +161,7 @@ impl Context {
     }
 
     fn item(self, blocks: &[Block]) -> String {
-        merge_raw(blocks)
+        blocks
             .iter()
             .map(|block| self.block(block).trim_end().to_owned())
             .collect::<Vec<_>>()
