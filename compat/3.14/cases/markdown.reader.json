@@ -1359,8 +1359,7 @@
       "--citeproc",
       "--csl=csl-capitalize-abbreviation.csl",
       "--bibliography=sentence-case.json"
-    ],
-    "known_gap": "capitalize-all writes E.G. for e.g.; Pandoc writes E.g., as a single letter after a full stop without a space stays"
+    ]
   },
   {
     "id": "markdown-three-single-quotes",
