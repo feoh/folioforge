@@ -1141,7 +1141,7 @@
     "id": "html-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: the source Str contains BEL, backspace, form-feed, newline, carriage return, tab and vertical-tab control characters, and Pandoc outputs those forbidden controls into HTML. Matching its dropped space would preserve malformed markup rather than a valid HTML document.",
     "reader": "json",
     "writer": "html"
   }
