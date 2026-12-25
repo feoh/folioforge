@@ -607,27 +607,28 @@ impl Parser<'_> {
     }
 
     /// Closing marks and attributes that end a heading at the current position.
-    fn heading_end(&self, atx: bool) -> Option<Attr> {
-        let text = &self.source.text;
+    fn heading_end(&mut self, atx: bool) -> Option<Attr> {
+        let text = self.text();
         let line_end = self.line_end(self.source.pos);
         let mut at = self.source.pos;
         let mut attr = Attr::empty();
         if self.ext.mmd_header_identifiers
             && text[at..].starts_with('[')
-            && let Some(length) = text[at..line_end].find(']')
+            && !(self.ext.footnotes && text[at..].starts_with("[^"))
+            && let Some(close) = self.matching_bracket(at).filter(|close| *close < line_end)
         {
-            let after = &text[at + length + 1..line_end];
+            let after = &text[close + 1..line_end];
             if after
                 .trim_matches(' ')
                 .trim_matches(self.atx_mark())
                 .trim_matches(scan::BLANK)
                 .is_empty()
             {
-                attr.identifier = text[at + 1..at + length]
+                attr.identifier = text[at + 1..close]
                     .split_whitespace()
                     .collect::<String>()
                     .to_lowercase();
-                at += length + 1;
+                at = close + 1;
                 at += scan::spaces(&text[at..]);
             }
         }
