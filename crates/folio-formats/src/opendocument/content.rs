@@ -48,6 +48,11 @@ pub(crate) trait Objects {
         false
     }
 
+    /// Whether this writer produces a single-file Flat OpenDocument.
+    fn is_flat_document(&self) -> bool {
+        false
+    }
+
     /// The name to write for an element identifier.
     fn identifier(&self, identifier: &str) -> String {
         identifier.to_owned()
@@ -114,6 +119,44 @@ pub(crate) fn escape(text: &str) -> String {
     escaped
 }
 
+fn contains_definition_list(block: &Block) -> bool {
+    match block {
+        Block::DefinitionList(_) => true,
+        Block::BlockQuote(blocks) | Block::Div(_, blocks) => {
+            blocks.iter().any(contains_definition_list)
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().flatten().any(contains_definition_list)
+        }
+        _ => false,
+    }
+}
+
+fn caption_has_content(blocks: &[Block]) -> bool {
+    if blocks.len() > 1 {
+        return true;
+    }
+    blocks.iter().any(|block| match block {
+        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+            !inlines.is_empty()
+        }
+        Block::LineBlock(lines) => !lines.is_empty(),
+        Block::BlockQuote(blocks) | Block::Div(_, blocks) => caption_has_content(blocks),
+        Block::Figure(_, caption, blocks) => {
+            caption_has_content(&caption.long) || caption_has_content(blocks)
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().any(|item| caption_has_content(item))
+        }
+        Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
+            !term.is_empty() || definitions.iter().any(|blocks| caption_has_content(blocks))
+        }),
+        Block::Table(_) | Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {
+            true
+        }
+    })
+}
+
 /// Escape an attribute value, in which a reader turns line ends into spaces.
 pub(crate) fn escape_attribute(value: &str) -> String {
     escape(value).replace('\n', "&#10;")
@@ -135,7 +178,7 @@ fn escape_spaces(text: &str) -> String {
         let spaces = rest.len() - rest.trim_start_matches(' ').len();
         let mut hidden = spaces;
         // The first space of a run inside a line survives on its own.
-        if spaces > 0 && !escaped.is_empty() {
+        if spaces > 0 && !escaped.is_empty() && !escaped.ends_with("<text:tab />") {
             escaped.push(' ');
             hidden -= 1;
         }
@@ -248,6 +291,7 @@ enum ParagraphStyle {
 
 struct TableStyle {
     columns: Vec<Option<f64>>,
+    flat_document: bool,
 }
 
 /// Paragraph styles of a table's columns.
@@ -269,6 +313,7 @@ pub(crate) struct ContentWriter<'a> {
     quote_level: usize,
     /// Quotations in a definition are indented even if nothing surrounds it.
     in_definition: bool,
+    definition_has_nested_list: bool,
     pub(crate) direction: Option<Direction>,
     /// What figures and tables are called.
     pub(crate) caption_labels: (&'static str, &'static str),
@@ -302,6 +347,7 @@ impl<'a> ContentWriter<'a> {
             tables: Vec::new(),
             quote_level: 0,
             in_definition: false,
+            definition_has_nested_list: false,
             direction: None,
             caption_labels: ("Figure", "Table"),
             first_paragraph: false,
@@ -384,6 +430,9 @@ impl<'a> ContentWriter<'a> {
         let mut out = Doc::default();
         for block in blocks {
             out.push(self.styled_block(style, block)?);
+            if self.in_definition {
+                self.definition_has_nested_list |= contains_definition_list(block);
+            }
         }
         Ok(out)
     }
@@ -507,6 +556,7 @@ impl<'a> ContentWriter<'a> {
         if !self.objects.separates_display_math()
             || inlines.len() == 1
             || !inlines.iter().any(is_display)
+            || inlines.iter().all(is_display)
         {
             return None;
         }
@@ -584,8 +634,11 @@ impl<'a> ContentWriter<'a> {
     fn quotation_style(&mut self) -> String {
         let level = self.quote_level;
         let direction = self.direction;
-        if level <= 1 && !self.in_definition {
-            return "Quotations".into();
+        if level <= 1 && (!self.in_definition || self.definition_has_nested_list) {
+            return match self.direction {
+                Some(Direction::RightToLeft) => self.directed_style("Quotations"),
+                _ => "Quotations".into(),
+            };
         }
         let steps = level.saturating_sub(1).max(1);
         let position = self.paragraph_styles.iter().position(|style| {
@@ -678,12 +731,15 @@ impl<'a> ContentWriter<'a> {
             let content = self.inlines(term)?;
             parts.push(self.paragraph(&format!("Definition_20_Term{tight}"), content));
             let outer = std::mem::replace(&mut self.in_definition, true);
+            let outer_has_nested_list = self.definition_has_nested_list;
             for definition in definitions {
+                self.definition_has_nested_list = false;
                 let blocks =
                     self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition);
                 parts.push(blocks?);
             }
             self.in_definition = outer;
+            self.definition_has_nested_list = outer_has_nested_list;
         }
         Ok(vcat(parts))
     }
@@ -698,6 +754,17 @@ impl<'a> ContentWriter<'a> {
                 Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
                 Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak))?,
                 Block::Header(_, _, inlines) => self.inlines(inlines)?,
+                Block::BlockQuote(blocks) | Block::Div(_, blocks) => self.caption(blocks)?,
+                Block::OrderedList(_, items) | Block::BulletList(items) => {
+                    let mut item_text = Doc::default();
+                    for (index, item) in items.iter().enumerate() {
+                        if index > 0 {
+                            item_text.push("<text:line-break />");
+                        }
+                        item_text.push(self.caption(item)?);
+                    }
+                    item_text
+                }
                 _ => Doc::default(),
             });
         }
@@ -726,7 +793,7 @@ impl<'a> ContentWriter<'a> {
         caption: &Caption,
         blocks: &[Block],
     ) -> Result<Doc, FormatError> {
-        if caption.long.is_empty() {
+        if !caption_has_content(&caption.long) {
             return self.styled_blocks("Figure", blocks);
         }
         let content = self.styled_blocks("FigureWithCaption", blocks)?;
@@ -809,8 +876,23 @@ impl<'a> ContentWriter<'a> {
     fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         self.tables.push(TableStyle {
             columns: table.columns.iter().map(|column| column.width).collect(),
+            flat_document: self.objects.is_flat_document(),
         });
         let name = format!("Table{}", self.tables.len());
+        let mut column_styles = |base: &str| -> Vec<String> {
+            table
+                .columns
+                .iter()
+                .map(|column| match text_alignment(column.alignment) {
+                    Some(alignment) => self.aligned_style(base, alignment),
+                    None => base.to_owned(),
+                })
+                .collect()
+        };
+        let styles = ColumnStyles {
+            heading: column_styles("Table_20_Heading"),
+            contents: column_styles("Table_20_Contents"),
+        };
         let caption = if table.caption.long.is_empty() {
             Doc::default()
         } else {
@@ -826,20 +908,6 @@ impl<'a> ContentWriter<'a> {
                 self.captioned_tables += 1;
             }
             self.paragraph("TableCaption", content)
-        };
-        let mut column_styles = |base: &str| -> Vec<String> {
-            table
-                .columns
-                .iter()
-                .map(|column| match text_alignment(column.alignment) {
-                    Some(alignment) => self.aligned_style(base, alignment),
-                    None => base.to_owned(),
-                })
-                .collect()
-        };
-        let styles = ColumnStyles {
-            heading: column_styles("Table_20_Heading"),
-            contents: column_styles("Table_20_Contents"),
         };
         let mut parts: Vec<Doc> = (0..table.columns.len())
             .map(|index| {
@@ -896,8 +964,9 @@ impl<'a> ContentWriter<'a> {
         let wrapped = self.options.wrap != WrapMode::None;
         let mut covered = vec![0i64; width];
         let mut parts = Vec::with_capacity(rows.len());
-        for row in rows {
+        for (row_index, row) in rows.iter().enumerate() {
             let mut cells = Vec::with_capacity(row.cells.len());
+            let mut clipped_row_span = false;
             let mut column = 0;
             for (index, cell) in row.cells.iter().enumerate() {
                 while column < width && covered[column] > 0 {
@@ -914,16 +983,18 @@ impl<'a> ContentWriter<'a> {
                     .cloned()
                     .unwrap_or_else(|| "Table_20_Contents".into());
                 let style = self.cell_style(base, cell.alignment);
+                let available_columns =
+                    i64::try_from(width.saturating_sub(column)).unwrap_or(i64::MAX);
+                let column_span = cell.column_span.min(available_columns).max(1);
                 let mut spans = String::new();
-                if cell.column_span > 1 {
-                    let _ = write!(
-                        spans,
-                        " table:number-columns-spanned=\"{}\"",
-                        cell.column_span
-                    );
+                if column_span > 1 {
+                    let _ = write!(spans, " table:number-columns-spanned=\"{column_span}\"");
                 }
-                if cell.row_span > 1 {
-                    let _ = write!(spans, " table:number-rows-spanned=\"{}\"", cell.row_span);
+                let available_rows = (rows.len() - row_index) as i64;
+                let row_span = cell.row_span.min(available_rows).max(1);
+                clipped_row_span |= cell.row_span > available_rows;
+                if row_span > 1 {
+                    let _ = write!(spans, " table:number-rows-spanned=\"{row_span}\"");
                 }
                 let content = self.styled_blocks(&style, &cell.blocks)?;
                 let cell_element = element(
@@ -934,12 +1005,32 @@ impl<'a> ContentWriter<'a> {
                     content,
                 );
                 cells.push(cell_element.laid_out(wrapped));
-                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let span = usize::try_from(column_span).unwrap_or(1).max(1);
                 let end = column.saturating_add(span).min(width);
                 for rows_left in &mut covered[column.min(end)..end] {
-                    *rows_left = cell.row_span.max(1) - 1;
+                    *rows_left = row_span - 1;
                 }
                 column = end;
+            }
+            while clipped_row_span && column < width {
+                if covered[column] > 0 {
+                    covered[column] -= 1;
+                    cells.push(
+                        element("table:covered-table-cell", "", Doc::default()).laid_out(wrapped),
+                    );
+                } else {
+                    cells.push(
+                        element(
+                            "table:table-cell",
+                            &format!(
+                                " table:style-name=\"{cell_style}\" office:value-type=\"string\""
+                            ),
+                            Doc::default(),
+                        )
+                        .laid_out(wrapped),
+                    );
+                }
+                column += 1;
             }
             for rows_left in covered.iter_mut().skip(column) {
                 *rows_left = (*rows_left - 1).max(0);
@@ -1319,11 +1410,13 @@ impl<'a> ContentWriter<'a> {
 impl TableStyle {
     fn write(&self, number: usize, out: &mut String) {
         let total: f64 = self.columns.iter().flatten().sum();
-        let width = if self.columns.iter().any(Option::is_some) {
-            format!(" style:rel-width=\"{}%\"", (total * 100.0).round())
-        } else {
-            String::new()
-        };
+        let width =
+            if (total <= 1.0 || self.flat_document) && self.columns.iter().any(Option::is_some) {
+                let percentage = (total * 100.0).round_ties_even();
+                format!(" style:rel-width=\"{percentage}%\"")
+            } else {
+                String::new()
+            };
         let _ = writeln!(
             out,
             "    <style:style style:name=\"Table{number}\" style:family=\"table\">\n      <style:table-properties table:align=\"center\"{width} />\n    </style:style>"
