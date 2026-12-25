@@ -1162,13 +1162,13 @@ fn list_marker(
     if !matches!(after, None | Some(b' ' | b'\t')) {
         return None;
     }
-    // An uppercase letter or numeral with a period needs two spaces (or a tab), so
-    // initials such as `B. Smith` stay text.
+    // An uppercase letter or numeral with a period needs two spaces, a tab or the end
+    // of the line, so initials such as `B. Smith` stay text.
     if let ListKind::Ordered(
         ListNumberStyle::UpperAlpha | ListNumberStyle::UpperRoman,
         ListNumberDelimiter::Period,
     ) = kind
-        && !(after == Some(b'\t') || rest.get(width..width + 2) == Some(b"  "))
+        && !(matches!(after, None | Some(b'\t')) || rest.get(width..width + 2) == Some(b"  "))
     {
         return None;
     }
