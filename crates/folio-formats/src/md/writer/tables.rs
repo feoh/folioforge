@@ -219,6 +219,13 @@ impl Renderer<'_> {
                 }
                 let mut contents = cell.clone();
                 contents.trim_start_text_spaces();
+                // The empty node that guards literal spaces would also keep
+                // the layout spaces behind it.
+                if matches!(contents.nodes().first(), Some(crate::layout::Node::Text(text)) if text.is_empty())
+                {
+                    contents.nodes_mut().remove(0);
+                    contents.trim_start();
+                }
                 line.push(rect(
                     justify(table.columns[index].alignment),
                     widths[index],
@@ -294,20 +301,36 @@ impl Renderer<'_> {
             .collect();
         let total: usize = widths.iter().sum();
         let aligned = total <= self.options.columns;
-        if !aligned {
-            let borders = table.columns.len() + 1;
-            let available = self.options.columns.saturating_sub(borders) as f64;
-            widths = table
+        // The rule gives the relative widths as soon as a line with its bars
+        // is too long, which is before the cells stop being aligned.
+        let borders = table.columns.len() + 1;
+        let available = self.options.columns.saturating_sub(borders);
+        let relative = table
+            .columns
+            .iter()
+            .any(|column| column.width.is_some_and(|width| width > 0.0));
+        let shares = || -> Vec<usize> {
+            table
                 .columns
                 .iter()
                 .map(|column| match column.width {
                     Some(share) if self.variant == Variant::Markdown => {
-                        (share.clamp(0.0, 1.0) * available) as usize
+                        (share.clamp(0.0, 1.0) * available as f64) as usize
                     }
+                    None if relative && self.variant == Variant::Markdown => 0,
                     _ => 2,
                 })
-                .collect();
+                .collect()
+        };
+        if !aligned {
+            widths = shares();
         }
+        let ruled = if aligned && relative && total > available && self.variant == Variant::Markdown
+        {
+            shares()
+        } else {
+            widths.clone()
+        };
         let line = |cells: &[String]| {
             let mut line = String::from("|");
             for (index, cell) in cells.iter().enumerate() {
@@ -333,7 +356,7 @@ impl Renderer<'_> {
             cat![line, cr()]
         };
         let mut rule = String::from("|");
-        for (column, width) in table.columns.iter().zip(&widths) {
+        for (column, width) in table.columns.iter().zip(&ruled) {
             rule.push_str(&match column.alignment {
                 Alignment::Default => "-".repeat(width + 2),
                 Alignment::Left => format!(":{}", "-".repeat(width + 1)),
