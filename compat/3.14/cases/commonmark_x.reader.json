@@ -406,7 +406,7 @@
     "id": "commonmark-x-reader-sweep-2e2b3b99",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-2e2b3b99.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-2e2b3b99.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduced CSL given-name normalization: Pandoc drops given `J.` for author lists in references while Folioforge preserves it; given `Bo` remains in the related author case. The context-dependent initial-name rule is not implemented.",
     "reader": "commonmark_x",
     "writer": "json"
   },
