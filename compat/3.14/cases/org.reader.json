@@ -365,10 +365,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-org-cite-link.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-org-cite-link"
     ],
-    "known_gap": "an Org cite link is written once",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

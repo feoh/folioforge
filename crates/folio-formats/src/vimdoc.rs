@@ -463,7 +463,7 @@ impl Renderer {
                     .url
                     .strip_prefix("mailto:")
                     .unwrap_or(target.url.as_str());
-                if address.contains([':', '@'])
+                if (crate::layout::blocks::is_uri(&target.url) || address.contains('@'))
                     && matches!(children.as_slice(), [Inline::Str(text)] if text == address)
                 {
                     return Doc::text(address);
