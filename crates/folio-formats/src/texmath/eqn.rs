@@ -70,7 +70,7 @@ fn render(expression: &Expr, display: bool) -> String {
             _ => text.chars().map(symbol).collect(),
         },
         Expr::Space(width) => match width {
-            167 => "^".into(),
+            111 | 167 => "^".into(),
             222 | 278 => "~".into(),
             0.. => format!("fwd {}", width / 10),
             _ => format!("back {}", -width / 10),

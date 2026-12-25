@@ -943,7 +943,6 @@
     "feature_ids": ["known-gap", "ms-writer-math-spaces-and-spans"],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"@a ^ b@\", Folioforge \"@a fwd 11 b@\""
+    "expected_warnings": []
   }
 ]
