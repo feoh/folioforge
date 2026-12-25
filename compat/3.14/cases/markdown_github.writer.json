@@ -373,13 +373,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-github-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 44: reference \"|       |\", Folioforge \"|      |\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-github-writer-commonmark-x-writer-dash-after-leading-space",
@@ -389,13 +387,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-github-writer-commonmark-x-writer-dash-after-leading-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"-\", Folioforge \"\\\\-\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-github-writer-table-cells",
@@ -405,12 +401,10 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-github-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 38: reference \"|       |\", Folioforge \"|      |\""
+    "expected_warnings": []
   }
 ]

@@ -403,13 +403,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /cells/0/source/43: reference \"|       |\\n\", Folioforge \"|      |\\n\""
+    "expected_warnings": []
   },
   {
     "id": "ipynb-writer-commonmark-x-writer-dash-after-leading-space",
@@ -419,13 +417,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-commonmark-x-writer-dash-after-leading-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /cells/0/source/0: reference \"-\", Folioforge \"\\\\-\""
+    "expected_warnings": []
   },
   {
     "id": "ipynb-writer-table-cells",
@@ -435,12 +431,10 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /cells/0/source/37: reference \"|       |\\n\", Folioforge \"|      |\\n\""
+    "expected_warnings": []
   }
 ]

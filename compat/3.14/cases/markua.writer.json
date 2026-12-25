@@ -890,13 +890,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 44: reference \"|       |\", Folioforge \"|      |\""
+    "expected_warnings": []
   },
   {
     "id": "markua-writer-table-cells",
