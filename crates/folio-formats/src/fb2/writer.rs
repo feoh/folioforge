@@ -1,4 +1,5 @@
 //! FictionBook 2 output writer.
+use crate::layout::blocks::is_uri;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::xml_doc::{
     blocks_to_inlines, list_marker, quotation_marks, section_parts, sections, simple_table,
@@ -163,7 +164,9 @@ impl Fb2<'_> {
             ));
         }
         for (index, target) in self.image_targets.iter().enumerate().rev() {
-            if let Some(Some(asset)) = self.assets.get(target) {
+            if let Some(Some(asset)) = self.assets.get(target)
+                && embeds(target, asset)
+            {
                 let media_type = asset
                     .media_type
                     .as_deref()
@@ -497,8 +500,11 @@ impl Fb2<'_> {
             self.assets.insert(target.url.clone(), asset);
         }
         let alternate = alternate_text(alternate, &self.caption);
-        if !keep_missing && !self.in_note && !matches!(self.assets.get(&target.url), Some(Some(_)))
-        {
+        let embedded = matches!(
+            self.assets.get(&target.url),
+            Some(Some(asset)) if embeds(&target.url, asset)
+        );
+        if !keep_missing && !self.in_note && !embedded {
             return if kind == "imageType" {
                 element("p", vec![text(alternate)])
             } else {
@@ -592,6 +598,20 @@ fn author_element(name: &str) -> Node {
         children.push(part("email", (*address).into()));
     }
     element("author", children)
+}
+
+/// A `data:` link that is a URI as it stands is embedded only as base64 PNG or
+/// JPEG. Any other link is embedded whatever its type.
+fn embeds(url: &str, asset: &MediaAsset) -> bool {
+    if !url.starts_with("data:") || !is_uri(url) {
+        return true;
+    }
+    url.split_once(',')
+        .is_some_and(|(header, _)| header.ends_with(";base64"))
+        && matches!(
+            asset.media_type.as_deref(),
+            Some("image/jpeg" | "image/png")
+        )
 }
 
 /// The text of an image's alternate inlines. An image in a figure that has no
