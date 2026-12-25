@@ -193,7 +193,6 @@
     "id": "rtf-writer-sweep-0450427b",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-0450427b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-0450427b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -239,7 +238,6 @@
     "id": "rtf-writer-sweep-03c9cb16",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-03c9cb16.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-03c9cb16.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -270,7 +268,6 @@
     "id": "rtf-writer-sweep-bbe12a6b",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-bbe12a6b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-bbe12a6b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   }

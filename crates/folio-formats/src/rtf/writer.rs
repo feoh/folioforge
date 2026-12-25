@@ -183,7 +183,10 @@ impl Renderer<'_> {
             }
             Block::CodeBlock(_, code) => paragraph(
                 180,
-                place,
+                Place {
+                    alignment: "\\ql ",
+                    ..place
+                },
                 &format!("\\f1 \\fs{} {}", self.font_size, escape_code(code)),
             ),
             Block::RawBlock(format, text) if format == FORMAT => text.clone(),
