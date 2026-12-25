@@ -386,7 +386,12 @@ impl Renderer {
                     .enumerate()
                     .map(|(block_index, block)| {
                         let rendered = self.block(block).render(None);
-                        if self.in_note {
+                        let has_inline_note = matches!(
+                            block,
+                            Block::Plain(inlines) | Block::Para(inlines)
+                                if inlines.iter().any(|inline| matches!(inline, Inline::Note(_)))
+                        );
+                        if self.in_note || has_inline_note {
                             rendered.trim_start_matches('\n').to_owned()
                         } else if matches!(block, Block::Para(inlines) if inlines.is_empty()) {
                             rendered
