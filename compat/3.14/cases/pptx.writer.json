@@ -338,7 +338,7 @@
     "id": "pptx-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "known_gap": "The pinned image source is '/' (a directory). Pandoc exits 1 while Folioforge reports a missing resource and exits 99; no comparable PPTX is produced. This is an invalid-input/error-classification difference, not a writer-output parity case.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -360,7 +360,7 @@
     "id": "pptx-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
-    "known_gap": "a remote image that cannot be fetched: Pandoc exits 61, Folioforge has another status",
+    "known_gap": "The pinned fixture uses an unreachable remote image. Pandoc exits 61; Folioforge reports a missing resource and exits 99, so no comparable PPTX is produced. This is an error-status difference outside the writer's output shape.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -404,7 +404,6 @@
     "id": "pptx-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -492,7 +491,6 @@
     "id": "pptx-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],

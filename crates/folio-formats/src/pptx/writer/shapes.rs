@@ -540,17 +540,17 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             .iter()
             .map(|width| format!("<a:gridCol w=\"{}\" />", emu(*width)))
             .collect();
-        let head = grid.head.is_some();
-        let start = self.content.len();
-        self.content.push_str(&format!(
-            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\">{style}</a:tblPr><a:tblGrid>{columns}</a:tblGrid>",
-            transform("p:xfrm", frame),
-            u8::from(head)
-        ));
+        let has_head = grid.head.is_some() && grid.columns > 0;
         let shown_head = grid
             .head
             .as_ref()
             .filter(|row| row.iter().any(|cell| !cell.is_empty()));
+        let start = self.content.len();
+        self.content.push_str(&format!(
+            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\">{style}</a:tblPr><a:tblGrid>{columns}</a:tblGrid>",
+            transform("p:xfrm", frame),
+            u8::from(has_head)
+        ));
         for (index, row) in shown_head.into_iter().chain(&grid.rows).enumerate() {
             self.content.push_str("<a:tr h=\"0\">");
             for cell in row {
