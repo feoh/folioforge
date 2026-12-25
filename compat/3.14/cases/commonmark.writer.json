@@ -494,7 +494,7 @@
     "id": "commonmark-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduce a Str starting with newline; Pandoc removes the whole leading-newline Str, while Folioforge renders its following characters. Variants preserve this whole-Str suppression with added content and several surrounding inline/block shapes; the rule for dropping the node is not implemented.",
     "reader": "json",
     "writer": "commonmark"
   },
