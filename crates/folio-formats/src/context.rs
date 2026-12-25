@@ -1047,9 +1047,9 @@ fn image(attr: &Attr, target: &str) -> String {
     }
     .replace('\\', "/");
     let mut out = format!("{{\\externalfigure[{source}]");
-    if !attr.classes.is_empty() {
-        let classes: Vec<String> = attr.classes.iter().map(|class| label(class)).collect();
-        out.push_str(&format!("[{}]", classes.join(",")));
+    // Only the first class names a figure setup.
+    if let Some(class) = attr.classes.first() {
+        out.push_str(&format!("[{}]", label(class)));
     }
     let sizes: Vec<String> = ["width", "height"]
         .into_iter()
