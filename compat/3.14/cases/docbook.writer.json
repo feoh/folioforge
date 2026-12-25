@@ -143,7 +143,6 @@
     "id": "docbook-writer-sweep-80acc123",
     "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-80acc123.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-80acc123.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "docbook",
     "writer_options": [
