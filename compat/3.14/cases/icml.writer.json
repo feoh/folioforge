@@ -296,7 +296,6 @@
     "id": "icml-writer-sweep-335ca0bc",
     "input": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
     "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
-    "known_gap": "Rust's f64 formatting of the exact JSON column width 0.21367521367521367 yields 106.83760683760684 after multiplying by 500; Pandoc 3.14 emits 106.83760683760683. The variants probe found no changed matches (292/292 match both builds), so no general formatting correction was established.",
     "reader": "json",
     "writer": "icml"
   },
@@ -312,7 +311,6 @@
     "id": "icml-writer-sweep-f4ebc798",
     "input": "tests/compat/docx/reader/list-continuations.expected.json",
     "json_document": "tests/compat/docx/reader/list-continuations.expected.json",
-    "known_gap": "Rust's shortest f64 spelling emits 106.951871657754 where Pandoc 3.14 emits 106.95187165775401 for the exact derived ICML column width. Variants match 357/357 against both builds; no general correction was established.",
     "reader": "json",
     "writer": "icml"
   },
@@ -328,7 +326,6 @@
     "id": "icml-writer-sweep-dbfe8569",
     "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
-    "known_gap": "Same ICML floating column-width mismatch as icml-writer-sweep-335ca0bc: Rust emits 106.83760683760684 while Pandoc 3.14 emits 106.83760683760683. Fixed-precision formatting was tested but made 330/331 variants worse and was reverted.",
     "reader": "json",
     "writer": "icml"
   },
@@ -344,7 +341,6 @@
     "id": "icml-writer-sweep-bbb01b62",
     "input": "tests/compat/docx/reader/extensions-empty-paragraphs-on.expected.json",
     "json_document": "tests/compat/docx/reader/extensions-empty-paragraphs-on.expected.json",
-    "known_gap": "Same ICML floating column-width mismatch as icml-writer-sweep-335ca0bc: Pandoc emits 106.83760683760683 and Folioforge emits 106.83760683760684. Fixed-precision formatting worsened 330/331 variants and was reverted.",
     "reader": "json",
     "writer": "icml"
   },
@@ -360,7 +356,6 @@
     "id": "icml-writer-sweep-7ce63db8",
     "input": "tests/compat/docx/reader/extensions-east-asian-line-breaks-on.expected.json",
     "json_document": "tests/compat/docx/reader/extensions-east-asian-line-breaks-on.expected.json",
-    "known_gap": "Same ICML floating column-width mismatch as icml-writer-sweep-335ca0bc: Pandoc emits 106.83760683760683 and Folioforge emits 106.83760683760684. Fixed-precision formatting worsened 330/331 variants and was reverted.",
     "reader": "json",
     "writer": "icml"
   },
@@ -456,7 +451,6 @@
     "id": "icml-writer-sweep-b3fcb333",
     "input": "tests/compat/docx/reader/table-structure.expected.json",
     "json_document": "tests/compat/docx/reader/table-structure.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml"
   },
@@ -472,7 +466,6 @@
     "id": "icml-writer-sweep-1ad812a2",
     "input": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_phpextra.json",
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_phpextra.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml"
   },
@@ -552,7 +545,6 @@
     "id": "icml-writer-sweep-13194c2c",
     "input": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml"
   },
@@ -568,7 +560,6 @@
     "id": "icml-writer-sweep-74990b0e",
     "input": "tests/compat/docx/reader/extensions-citations-on.expected.json",
     "json_document": "tests/compat/docx/reader/extensions-citations-on.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml"
   }
