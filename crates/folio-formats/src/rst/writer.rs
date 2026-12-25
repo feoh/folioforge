@@ -72,9 +72,7 @@ impl Writer for RstWriter {
         parts.push(state.image_definitions());
         if let Some(variables) = &mut variables {
             variables.define("titleblock", title);
-            if state.has_math {
-                variables.define("math", true);
-            }
+            variables.define("math", state.has_math);
             if state.raw_tex {
                 variables.define("rawtex", true);
             }
