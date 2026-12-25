@@ -765,14 +765,18 @@ fn code_block(attr: &Attr, code: &str) -> Doc {
         whole.push(format!("#+name: {}", attr.identifier));
         whole.push(cr());
     }
-    let language = attr
-        .classes
-        .first()
-        .filter(|class| !matches!(class.as_str(), "example" | "code"));
+    let language = match attr.classes.first().map(String::as_str) {
+        None | Some("example") => None,
+        Some("code") => attr
+            .classes
+            .get(1)
+            .map(|language| format!("jupyter-{}", org_language(language))),
+        Some(language) => Some(org_language(language).to_owned()),
+    };
     let (open, close) = match language {
         None => ("#+begin_example".to_owned(), "#+end_example"),
         Some(language) => {
-            let mut line = format!("#+begin_src {}", org_language(language));
+            let mut line = format!("#+begin_src {language}");
             if attr.classes.iter().any(|class| class == "numberLines") {
                 line.push_str(" -n");
                 if let Some((_, start)) = attr.key_values.iter().find(|(key, _)| key == "startFrom")

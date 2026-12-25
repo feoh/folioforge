@@ -225,7 +225,6 @@
     "id": "org-writer-sweep-de42cbeb",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-de42cbeb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-de42cbeb.json",
-    "known_gap": "a standalone title Div is omitted, but rendering title Div paragraphs also regresses 13 other Org writer fixtures; defer until title-wrapper context can be preserved",
     "reader": "json",
     "writer": "org"
   },
@@ -241,7 +240,6 @@
     "id": "org-writer-sweep-6af390b0",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-6af390b0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-6af390b0.json",
-    "known_gap": "same standalone title Div loss as org-writer-sweep-de42cbeb; rendering title Divs regresses other Org writer fixtures, so defer with that cause",
     "reader": "json",
     "writer": "org"
   },
@@ -700,6 +698,18 @@
     "id": "org-writer-title-div-contexts",
     "input": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "code-class-language"],
+    "id": "org-writer-code-class-language",
+    "input": "crates/folio-formats/tests/compat/org/writer/code-class-language.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/code-class-language.json",
     "reader": "json",
     "writer": "org"
   }
