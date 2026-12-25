@@ -1288,13 +1288,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/text-with-line-end-after-space.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-text-with-line-end-after-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/12/1: reference \"a \\n    b \\n    c\", Folioforge \"a \\nb \\nc\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

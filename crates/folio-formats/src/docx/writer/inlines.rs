@@ -34,7 +34,7 @@ impl DocumentWriter<'_> {
         let mut rest = content;
         while !rest.is_empty() {
             if let Some((text, used)) = leading_text(rest) {
-                output.push_str(&self.text(&text, run));
+                output.push_str(&self.text(&indent_lines(&text), run));
                 rest = &rest[used..];
             } else {
                 self.inline(&rest[0], run, &mut output);
@@ -55,7 +55,7 @@ impl DocumentWriter<'_> {
             format
         };
         match inline {
-            Inline::Str(text) => output.push_str(&self.text(text, run)),
+            Inline::Str(text) => output.push_str(&self.text(&indent_lines(text), run)),
             // `--wrap=preserve` does not change what a package shows.
             Inline::Space | Inline::SoftBreak => output.push_str(&self.text(" ", run)),
             Inline::LineBreak => output.push_str("<w:r><w:br /></w:r>"),
