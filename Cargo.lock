@@ -233,6 +233,7 @@ dependencies = [
  "base64",
  "folio-core",
  "folio-formats",
+ "serde",
  "serde_json",
  "serde_yaml",
  "sha1",

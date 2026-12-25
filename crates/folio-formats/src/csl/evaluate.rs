@@ -661,7 +661,8 @@ impl<'a> Evaluator<'a> {
             if let Some(found) = found {
                 return found;
             }
-            if !short {
+            // The full form would repeat what a substitution has shown.
+            if !short || self.substituted.contains(&name) {
                 return Node::Empty;
             }
         }

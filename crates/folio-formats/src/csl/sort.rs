@@ -145,15 +145,12 @@ fn whole_names(variable: &str) -> Names {
 /// A date as digits that sort in time order, years before the common era
 /// first.
 pub(super) fn sortable_date(date: &Date, precision: usize) -> String {
+    // A date given as text has no time, but it is there: it comes first.
+    if date.literal.is_some() {
+        return "0".to_owned();
+    }
     if date.parts.is_empty() {
-        let Some(literal) = &date.literal else {
-            return String::new();
-        };
-        let year = literal
-            .split(|character: char| !character.is_ascii_digit())
-            .find(|part| part.len() == 4)
-            .and_then(|part| part.parse::<i64>().ok());
-        return year.map_or_else(|| literal.clone(), |year| format!("{:06}", year + 100_000));
+        return String::new();
     }
     date.parts
         .iter()

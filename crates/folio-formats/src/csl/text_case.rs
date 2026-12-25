@@ -183,18 +183,6 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
         output.push(first);
         *state = match first {
             '’' | '\'' if *state == State::InWord => State::AfterApostrophe,
-            '.' if case == TextCase::Sentence => {
-                let word = text[..position]
-                    .rsplit(|character: char| !character.is_alphabetic())
-                    .find(|word| !word.is_empty());
-                if word.is_some_and(|word| word.chars().next().is_some_and(char::is_uppercase)) {
-                    State::AfterStop
-                } else {
-                    State::Middle
-                }
-            }
-            '?' | '!' if case == TextCase::Sentence => State::Middle,
-            ':' if case == TextCase::Sentence => State::AfterStop,
             '.' | '?' | '!' | ':' => State::AfterStop,
             _ if first.is_whitespace() => {
                 space(state);
@@ -215,8 +203,9 @@ fn changes_all(case: TextCase) -> bool {
 
 fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
     let letter = word.chars().nth(1).is_none();
-    // A single letter that ends a text does not start a sentence.
-    let stays = last && letter;
+    // A single letter that ends a text does not start a sentence, and in
+    // sentence case no last word does.
+    let stays = last && (letter || case == TextCase::Sentence);
     let starts = state == State::Start || (state == State::SentenceStart && !stays);
     let digits = case != TextCase::Title && !word.chars().all(char::is_alphabetic);
     match case {

@@ -578,9 +578,13 @@ impl<'a> Processor<'a> {
             .as_deref()
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
+        // Without any date nothing stands between the items.
         let no_dates = by_year
-            && pieces.iter().all(|piece| piece.year.is_empty())
-            && pieces.iter().all(|piece| self.year_suffix(piece).is_none());
+            && pieces.iter().all(|piece| {
+                piece.year.is_empty()
+                    && self.year_suffix(piece).is_none()
+                    && !self.has_text_date(piece)
+            });
         let groups = grouped(pieces);
         let mut previous_size = 0;
         for mut group in groups {
@@ -641,6 +645,14 @@ impl<'a> Processor<'a> {
         self.entries[piece.item.entry?].disambiguation.year_suffix
     }
 
+    /// Whether the date of the item is a text, which has no year.
+    fn has_text_date(&self, piece: &Piece<'_>) -> bool {
+        piece.item.entry.is_some_and(|entry| {
+            let date = self.entries[entry].item.date("issued");
+            date.is_some_and(|date| date.literal.is_some())
+        })
+    }
+
     /// Neighbours from the same year, when the style collapses year suffixes,
     /// and single items otherwise.
     fn suffix_runs(&self, group: &[Piece<'_>]) -> Vec<Range<usize>> {
@@ -654,7 +666,8 @@ impl<'a> Processor<'a> {
                 Some(run)
                     if collapse
                         && !group[run.start].is_name()
-                        && group[run.start].year == piece.year =>
+                        && group[run.start].year == piece.year
+                        && !self.has_text_date(piece) =>
                 {
                     run.end = index + 1;
                 }
@@ -823,7 +836,8 @@ impl<'a> Processor<'a> {
             let inlines = if options.second_field_align {
                 aligned(nodes, format, budget)
             } else {
-                let mut inlines = Node::Join(format.delimiter.clone(), nodes).render(budget);
+                // Pandoc has no use for a delimiter here.
+                let mut inlines = Node::Join(String::new(), nodes).render(budget);
                 finish_displayed(&mut inlines, format, parts == 1, budget)
             };
             let mut inlines = output::mark_quotations(trimmed(inlines), self.locales, budget);
@@ -901,7 +915,7 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
     append(&mut margin, first.render(budget));
     let left = output::last_character(&margin);
     append(&mut margin, vec![Inline::Space]);
-    let mut body = Node::Join(format.delimiter.clone(), rest)
+    let mut body = Node::Join(String::new(), rest)
         .formatted(
             &Format {
                 prefix: String::new(),

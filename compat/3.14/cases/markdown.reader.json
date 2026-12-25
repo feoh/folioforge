@@ -1292,5 +1292,86 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "markdown",
     "writer": "json"
+  },
+  {
+    "id": "citeproc-text-dates-in-file",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-text-dates-in-file.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-text-dates-in-file.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-text-dates-in-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-text-dates.csl",
+      "--bibliography=text-dates.json"
+    ]
+  },
+  {
+    "id": "citeproc-yaml-references",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-yaml-references.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-yaml-references.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-yaml-references"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-text-dates.csl",
+      "--bibliography=references.yaml"
+    ]
+  },
+  {
+    "id": "citeproc-sentence-case-last-word",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-sentence-case-last-word.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-sentence-case-last-word.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-sentence-case-last-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-sentence-case.csl",
+      "--bibliography=sentence-case.json"
+    ]
+  },
+  {
+    "id": "citeproc-capitalize-all-abbreviation",
+    "reader": "markdown",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-capitalize-all-abbreviation.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-capitalize-all-abbreviation.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "citeproc",
+      "citeproc-capitalize-all-abbreviation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--citeproc",
+      "--csl=csl-capitalize-abbreviation.csl",
+      "--bibliography=sentence-case.json"
+    ],
+    "known_gap": "capitalize-all writes E.G. for e.g.; Pandoc writes E.g., as a single letter after a full stop without a space stays"
   }
 ]

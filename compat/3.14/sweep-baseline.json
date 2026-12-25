@@ -1543,7 +1543,6 @@
     "crates/folio-formats/tests/compat/docbook/reader/probe-table.expected.json",
     "crates/folio-formats/tests/compat/haddock/reader/headers-tables.expected.json",
     "crates/folio-formats/tests/compat/haddock/reader/ordinary.expected.json",
-    "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.expected.json",
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-display-math-in-formatting.json",
     "crates/folio-formats/tests/compat/known-gaps/latex-writer-code-trailing-blank-lines.json",
     "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json",

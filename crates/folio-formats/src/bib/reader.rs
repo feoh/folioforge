@@ -34,10 +34,10 @@ impl Reader for BibtexReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        read_bytes(source, Profile::Bibtex)
+        read_bytes(source, Profile::Bibtex, options)
     }
 }
 
@@ -45,10 +45,10 @@ impl Reader for BiblatexReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        read_bytes(source, Profile::Biblatex)
+        read_bytes(source, Profile::Biblatex, options)
     }
 }
 
@@ -59,11 +59,19 @@ fn format_name(profile: Profile) -> &'static str {
     }
 }
 
-fn read_bytes(source: &[u8], profile: Profile) -> Result<Document, FormatError> {
+fn read_bytes(
+    source: &[u8],
+    profile: Profile,
+    options: &FormatOptions,
+) -> Result<Document, FormatError> {
     let source = std::str::from_utf8(source).map_err(|error| {
         FormatError::new(format_name(profile), format!("input is not UTF-8: {error}"))
     })?;
-    read(source, profile)
+    let mut document = read(source, profile)?;
+    if !options.bibliography {
+        crate::csl::flatten_literals(&mut document);
+    }
+    Ok(document)
 }
 
 /// Parse a bibliography into a document whose metadata holds `references`.

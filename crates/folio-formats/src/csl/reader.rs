@@ -30,7 +30,10 @@ impl Reader for CslJsonReader {
     ) -> Result<Document, FormatError> {
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new(FORMAT, format!("input is not UTF-8: {error}")))?;
-        let mut document = read(source)?;
+        let mut document = read_references(source)?;
+        if !options.bibliography {
+            date::flatten_literals(&mut document);
+        }
         let east_asian_line_breaks =
             Extensions::of_reader("csljson", options)?.has("east_asian_line_breaks");
         if east_asian_line_breaks {
@@ -44,6 +47,12 @@ impl Reader for CslJsonReader {
 
 /// Parse CSL JSON into a document whose metadata holds `references`.
 pub fn read(source: &str) -> Result<Document, FormatError> {
+    let mut document = read_references(source)?;
+    date::flatten_literals(&mut document);
+    Ok(document)
+}
+
+fn read_references(source: &str) -> Result<Document, FormatError> {
     let references = references(&normalize_source(source))
         .map_err(|message| FormatError::new(FORMAT, message))?;
     Ok(super::references_document(references))
@@ -340,9 +349,7 @@ fn variable(
 ) -> Result<Option<MetaValue>, String> {
     let kind = variable_kind(lowercase_name);
     match (kind, value) {
-        (Some(VariableKind::Date), value) => {
-            Ok(Some(MetaValue::String(date::parse(value, path)?.render())))
-        }
+        (Some(VariableKind::Date), value) => Ok(Some(date::parse(value, path)?.metadata())),
         (Some(VariableKind::Names), value) => names(value, path).map(Some),
         (Some(VariableKind::Plain), Json::String(text)) => {
             Ok(Some(MetaValue::String(text.clone())))
@@ -560,7 +567,7 @@ impl<'a> NoteFields<'a> {
                             .push(note_name(value));
                         continue;
                     }
-                    Some(VariableKind::Date) => MetaValue::String(date::parse_raw(value).render()),
+                    Some(VariableKind::Date) => date::parse_raw(value).metadata(),
                     Some(VariableKind::Plain) => MetaValue::String(value.to_owned()),
                     _ => rich_text(value, path, style)?,
                 },

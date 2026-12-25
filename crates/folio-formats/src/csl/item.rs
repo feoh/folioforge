@@ -254,7 +254,7 @@ impl Date {
             }
         };
         let season = number(fields, "season");
-        let parts: Vec<Vec<i64>> = match fields.get("date-parts") {
+        let parts = match fields.get("date-parts") {
             Some(MetaValue::List(ranges)) => ranges
                 .iter()
                 .filter_map(|range| match range {
@@ -277,21 +277,11 @@ impl Date {
                 .into_iter()
                 .collect(),
         };
-        let literal = fields.get("literal").map(plain);
-        if parts.is_empty()
-            && let Some(literal) = &literal
-            && literal.contains('/')
-            && let Some(date) = edtf(literal)
-        {
-            let mut date = Date::from(date);
-            date.literal = Some(literal.clone());
-            return date;
-        }
         Self {
             parts,
             circa: fields.get("circa").is_some_and(is_true),
             season,
-            literal,
+            literal: fields.get("literal").map(plain),
         }
     }
 

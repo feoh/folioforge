@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" default-locale="en-US">
+<info><title>t</title><id>t</id><updated>2020-01-01T00:00:00Z</updated></info>
+<citation collapse="year"><layout prefix="(" suffix=")" delimiter="; "><text variable="title"/></layout></citation>
+<bibliography><layout><text variable="title" text-case="capitalize-all"/></layout></bibliography>
+</style>
