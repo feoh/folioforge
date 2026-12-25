@@ -1139,6 +1139,7 @@ fn media_type(url: &str) -> (&'static str, &'static str) {
         "gif" => ("image", "gif"),
         "svg" | "svgz" => ("image", "svg+xml"),
         "tif" | "tiff" => ("image", "tiff"),
+        "tga" => ("image", "x-tga"),
         "bmp" => ("image", "x-ms-bmp"),
         "webp" => ("image", "webp"),
         "ico" => ("image", "vnd.microsoft.icon"),
