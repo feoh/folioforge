@@ -524,6 +524,9 @@ impl Renderer<'_> {
             && shape::is_uri(&target.url)
             && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address);
         if self.variant == Variant::Plain {
+            if is_automatic {
+                return Ok(text(address));
+            }
             let contents = self.inlines(label)?;
             if !(shape::is_uri(&target.url) && shown == Some(address)) {
                 self.list_target(&contents, target, attr);
