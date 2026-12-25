@@ -393,7 +393,6 @@
     "id": "opml-writer-sweep-6a6dd52f-2",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   }
