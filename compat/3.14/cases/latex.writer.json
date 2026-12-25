@@ -942,7 +942,6 @@
     "id": "latex-writer-sweep-c145d8cd",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-c145d8cd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-c145d8cd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "latex"
   },
@@ -1320,12 +1319,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 18: reference \"\\\\caption{item\\\\\\\\\", Folioforge \"\\\\caption{item}\\\\tabularnewline\""
+    "expected_warnings": []
   }
 ]
