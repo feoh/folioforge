@@ -109,7 +109,8 @@ impl State<'_> {
     fn note_definitions(&mut self) -> Doc {
         let position = std::mem::replace(&mut self.note_position, BlockPosition::Document);
         let mut definitions = Vec::new();
-        while self.written_notes < self.notes.len() {
+        let count = self.notes.len();
+        while self.written_notes < count {
             let note = std::mem::take(&mut self.notes[self.written_notes]);
             self.written_notes += 1;
             let index = self.written_notes;
