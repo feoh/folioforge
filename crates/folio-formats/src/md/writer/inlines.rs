@@ -454,7 +454,12 @@ impl Renderer<'_> {
         if first.mode == CitationMode::AuthorInText {
             let key = citation_key(first);
             let mut parts = Vec::new();
-            let suffix = self.inlines(shape::trim_inlines(&first.suffix))?;
+            let suffix_end = first
+                .suffix
+                .iter()
+                .rposition(|inline| !matches!(inline, Inline::Space | Inline::SoftBreak))
+                .map_or(0, |index| index + 1);
+            let suffix = self.inlines(&first.suffix[..suffix_end])?;
             if !suffix.is_empty() {
                 parts.push(suffix);
             }
