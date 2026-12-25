@@ -51,7 +51,6 @@ const BLOCK_TAGS: &[&str] = &[
     "ol",
     "output",
     "p",
-    "para",
     "pre",
     "script",
     "section",
@@ -243,40 +242,22 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
             continue;
         }
         at = skip_space(text, equals + 1);
-        let escaped_quote = if text[at..].starts_with("\\\"") {
-            Some('"')
-        } else if text[at..].starts_with("\\'") {
-            Some('\'')
-        } else {
-            None
-        };
-        let value = if let Some(quote) = escaped_quote {
-            let start = at + 2;
-            let closing = if quote == '"' { "\\\"" } else { "\\'" };
-            let length = text[start..].find(closing)?;
-            let value = &text[start..start + length];
-            at = start + length + 2;
+        let quote = text[at..].chars().next()?;
+        let value = if matches!(quote, '"' | '\'') {
+            let length = text[at + 1..].find(quote)?;
+            let value = &text[at + 1..at + 1 + length];
+            at += length + 2;
             value
         } else {
-            let quote = text[at..].chars().next()?;
-            if matches!(quote, '"' | '\'') {
-                let length = text[at + 1..].find(quote)?;
-                let value = &text[at + 1..at + 1 + length];
-                at += length + 2;
-                value
-            } else {
-                let length = text[at..]
-                    .find(|ch: char| {
-                        is_space(ch) || matches!(ch, '"' | '\'' | '=' | '<' | '>' | '`')
-                    })
-                    .unwrap_or(text.len() - at);
-                if length == 0 {
-                    return None;
-                }
-                let value = &text[at..at + length];
-                at += length;
-                value
+            let length = text[at..]
+                .find(|ch: char| is_space(ch) || matches!(ch, '"' | '\'' | '=' | '<' | '>' | '`'))
+                .unwrap_or(text.len() - at);
+            if length == 0 {
+                return None;
             }
+            let value = &text[at..at + length];
+            at += length;
+            value
         };
         attributes.push((key, decode_references(value)));
     }
