@@ -209,6 +209,51 @@ impl Runner<'_> {
         (status == "diff").then(|| detail.unwrap_or_default())
     }
 
+    /// Words of the document that Pandoc writes and Folioforge does not. A
+    /// difference in markup may wait; text that is gone may not.
+    pub(super) fn lost_words(&self, reader: &str, writer: &str, input: &Path) -> Vec<String> {
+        if reader != "json" {
+            return Vec::new();
+        }
+        let (args, _) = self.arguments(reader, writer);
+        let config = self.config;
+        let reference = run_reference(&config.pandoc, self.home, &[], &args, Some(input), &[]);
+        let candidate = run_candidate(&config.folioforge, self.home, &[], &args, input, &[]);
+        let (Ok(reference), Ok(candidate)) = (reference, candidate) else {
+            return Vec::new();
+        };
+        if !reference.status.success() || !candidate.status.success() {
+            return Vec::new();
+        }
+        let label = format!(
+            "lost-{:p}-{}",
+            self,
+            self.next.fetch_add(1, Ordering::Relaxed)
+        );
+        let text = |bytes: &[u8], side: &str| {
+            if matrix_fixtures::comparison_for(writer) != "zip" {
+                return Some(String::from_utf8_lossy(bytes).into_owned());
+            }
+            let label = format!("{label}-{side}");
+            let parts = super::normalize_structural("zip", bytes, self.scratch, &label);
+            let _ = fs::remove_file(self.scratch.0.join(format!("{label}.zip")));
+            parts.ok().map(|parts| parts.to_string())
+        };
+        let (Some(reference), Some(candidate)) = (
+            text(&reference.stdout, "reference"),
+            text(&candidate.stdout, "Folioforge"),
+        ) else {
+            return Vec::new();
+        };
+        let document = fs::read(input).unwrap_or_default();
+        let mut words = BTreeSet::new();
+        collect_words(
+            &serde_json::from_slice(&document).unwrap_or_default(),
+            &mut words,
+        );
+        missing_words(&words, &reference, &candidate)
+    }
+
     /// Whether TEXT, as a file beside the media of its fixture, shows a
     /// difference of the same kind as DETAIL.
     fn still(&self, job: &Job, directory: &Path, text: &[u8], detail: &str) -> bool {
@@ -232,6 +277,40 @@ fn kind_of(detail: &str) -> &str {
     } else {
         "output"
     }
+}
+
+fn split_words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+}
+
+/// The words of every `Str` and code text in a document.
+fn collect_words(value: &Value, words: &mut BTreeSet<String>) {
+    match value {
+        Value::Array(items) => items.iter().for_each(|item| collect_words(item, words)),
+        Value::Object(fields) => {
+            let text = match value["t"].as_str() {
+                Some("Str") => value["c"].as_str(),
+                Some("Code" | "CodeBlock") => value["c"][1].as_str(),
+                _ => None,
+            };
+            words.extend(split_words(text.unwrap_or_default()).map(str::to_owned));
+            fields
+                .values()
+                .for_each(|field| collect_words(field, words));
+        }
+        _ => {}
+    }
+}
+
+fn missing_words(words: &BTreeSet<String>, reference: &str, candidate: &str) -> Vec<String> {
+    let reference = split_words(reference).collect::<BTreeSet<_>>();
+    let candidate = split_words(candidate).collect::<BTreeSet<_>>();
+    words
+        .iter()
+        .filter(|word| reference.contains(word.as_str()) && !candidate.contains(word.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// One way to make a document smaller.
@@ -823,6 +902,7 @@ fn report_regressions(
     cases: &[Case],
     work: &[Job],
     differing: &[(usize, (&Job, String))],
+    lost: &[Vec<String>],
     update: bool,
 ) -> Result<(), String> {
     let name = |path: &Path| {
@@ -849,6 +929,19 @@ fn report_regressions(
         let input = name(&job.input);
         details.insert((route.clone(), input.clone()), detail);
         routes.entry(route).or_default().insert(input);
+    }
+    let mut losses = 0;
+    for ((_, (job, _)), words) in differing.iter().zip(lost) {
+        if !words.is_empty() {
+            losses += 1;
+            let shown = words.iter().take(8).collect::<Vec<_>>();
+            println!(
+                "TEXT LOST {}>{} {} {shown:?}",
+                job.reader,
+                job.writer,
+                name(&job.input)
+            );
+        }
     }
     let mut baseline = read_baseline(root)?;
     let (mut regressions, mut matching) = (0, 0);
@@ -878,7 +971,7 @@ fn report_regressions(
             .map_err(|error| format!("cannot write {BASELINE}: {error}"))?;
     }
     println!(
-        "CHECK {} conversions: {regressions} matched Pandoc before and differ now, {matching} differed before and match now",
+        "CHECK {} conversions: {regressions} matched Pandoc before and differ now, {matching} differed before and match now, {losses} lose text",
         work.len()
     );
     if regressions == 0 {
@@ -1007,7 +1100,10 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         println!("Both programs failed on {both_failed} conversions, which compare nothing");
     }
     if check {
-        return report_regressions(&root, &cases, &work, &differing, update);
+        let lost = in_parallel(&differing, jobs, |(_, (job, _))| {
+            runner.lost_words(&job.reader, &job.writer, &job.input)
+        });
+        return report_regressions(&root, &cases, &work, &differing, &lost, update);
     }
     eprintln!("Shrinking {} differing documents...", differing.len());
     let shrunk = in_parallel(&differing, jobs, |(number, (job, detail))| {
@@ -1111,7 +1207,9 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{compare_with_baseline, shape, shrink_document, shrink_text};
+    use super::{
+        collect_words, compare_with_baseline, missing_words, shape, shrink_document, shrink_text,
+    };
     use serde_json::{Value, json};
 
     fn document(blocks: Value) -> Value {
@@ -1146,6 +1244,21 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let rows: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(rows, json!([{"id": "a"}, {"id": "b"}]));
+    }
+
+    #[test]
+    fn only_text_that_the_reference_keeps_can_be_lost() {
+        let mut words = std::collections::BTreeSet::new();
+        let blocks = json!([{"t": "Para", "c": [
+            {"t": "Str", "c": "tide-table"}, {"t": "Code", "c": [["", [], []], "quay"]}, {"t": "Str", "c": "gone"},
+        ]}]);
+        collect_words(&blocks, &mut words);
+        assert_eq!(words.len(), 4);
+        assert_eq!(
+            missing_words(&words, "*tide* table quay", "table `quay`"),
+            ["tide"]
+        );
+        assert!(missing_words(&words, "tide", "tide table").is_empty());
     }
 
     #[test]
