@@ -532,26 +532,7 @@ impl<'a> Parser<'a> {
         let start = self.index;
         self.position.loose = true;
         let mut inlines = Inlines::default();
-        while self.error.is_none() {
-            if !inlines.is_empty()
-                && (matches!(self.peek(), Some(Tag::Comment(_)))
-                    || matches!(
-                        self.peek(),
-                        Some(Tag::Open(open))
-                            if matches!(open.name.as_str(), "pandoc" | "meta" | "blocks" | "para")
-                    )
-                    || matches!(
-                        self.peek(),
-                        Some(Tag::Close(name))
-                            if matches!(name.as_str(), "pandoc" | "meta" | "blocks" | "para")
-                    ))
-            {
-                break;
-            }
-            if !self.inline(&mut inlines) {
-                break;
-            }
-        }
+        while self.error.is_none() && self.inline(&mut inlines) {}
         if self.index == start {
             if self.has_extension("raw_html")
                 && let Some(tag) = self.peek()
