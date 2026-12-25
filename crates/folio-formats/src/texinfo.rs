@@ -383,11 +383,19 @@ impl Renderer {
                 let first_node = self.next_node;
                 let sample: String = blocks
                     .iter()
-                    .map(|block| {
+                    .enumerate()
+                    .map(|(block_index, block)| {
                         let rendered = self.block(block).render(None);
-                        let preserves_block_spacing = self.in_note
-                            || (blocks.len() > 1 && matches!(block, Block::CodeBlock(..)));
-                        if preserves_block_spacing {
+                        if self.in_note {
+                            rendered.trim_start_matches('\n').to_owned()
+                        } else if matches!(block, Block::BulletList(_)) {
+                            format!(
+                                "{}\n",
+                                rendered.trim_start_matches('\n').trim_end_matches('\n')
+                            )
+                        } else if block_index + 1 < blocks.len()
+                            && matches!(block, Block::CodeBlock(..))
+                        {
                             rendered.trim_start_matches('\n').to_owned()
                         } else {
                             rendered.trim_start_matches('\n').replace("\n\n", "\n")

@@ -775,7 +775,6 @@
     "id": "texinfo-writer-sweep-8fd60c3d",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-8fd60c3d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-8fd60c3d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -839,7 +838,6 @@
     "id": "texinfo-writer-sweep-1a438f6c",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-1a438f6c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-1a438f6c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -934,7 +932,6 @@
     "id": "texinfo-writer-sweep-bd7fbf56",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-bd7fbf56.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-bd7fbf56.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
