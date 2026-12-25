@@ -345,7 +345,6 @@
     "id": "org-writer-sweep-7e236b2b",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-7e236b2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-7e236b2b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -456,7 +455,6 @@
     "id": "org-writer-sweep-d62cd383",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-d62cd383.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-d62cd383.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },

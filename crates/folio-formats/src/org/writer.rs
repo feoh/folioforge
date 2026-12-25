@@ -706,10 +706,29 @@ fn drawer(attr: &Attr) -> Doc {
 }
 
 fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {
-    if blocks.is_empty() || ends_in_line(blocks) {
+    if blocks.is_empty() || ends_in_line(blocks) || ends_in_definition_list(blocks) {
         cat![contents.chomp(), cr()]
     } else {
         cat![contents, blankline()]
+    }
+}
+
+fn ends_in_definition_list(blocks: &[Block]) -> bool {
+    matches!(blocks.first(), Some(Block::Plain(_) | Block::Para(_)))
+        && ends_in_plain_definition_list(blocks)
+}
+
+fn ends_in_plain_definition_list(blocks: &[Block]) -> bool {
+    match blocks.last() {
+        Some(Block::DefinitionList(items)) => items.last().is_some_and(|(_, definitions)| {
+            definitions
+                .last()
+                .is_some_and(|definition| matches!(definition.last(), Some(Block::Plain(_))))
+        }),
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => items
+            .last()
+            .is_some_and(|item| ends_in_plain_definition_list(item)),
+        _ => false,
     }
 }
 
