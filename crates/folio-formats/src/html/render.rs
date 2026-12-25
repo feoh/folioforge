@@ -313,6 +313,7 @@ impl<'a> Renderer<'a> {
         match format.as_str() {
             "html5" => self.html5,
             "html" | "html4" | "slidy" | "s5" | "slideous" | "dzslides" | "revealjs" => true,
+            "epub" => self.format == "epub2" || self.format == "epub3",
             _ => false,
         }
     }
@@ -486,11 +487,22 @@ impl<'a> Renderer<'a> {
 
     fn section(&mut self, section: &Section<'_>, out: &mut Markup) {
         let level = format!("level{}", section.heading.level);
-        let kinds: &[&str] = match (section.flat, self.html5) {
-            (true, _) => &[],
-            (false, true) => &[&level],
-            (false, false) => &["section", &level],
-        };
+        let has_role = section
+            .heading
+            .attr
+            .key_values
+            .iter()
+            .any(|(name, _)| name == "role");
+        let kinds: &[&str] =
+            if self.slides.is_some() && section.heading.level > self.slide_level && has_role {
+                &[]
+            } else {
+                match (section.flat, self.html5) {
+                    (true, _) => &[],
+                    (false, true) => &[&level],
+                    (false, false) => &["section", &level],
+                }
+            };
         let attributes = self.section_attributes(section, kinds);
         let tag = self.section_tag();
         out.open(tag, &attributes);
@@ -941,9 +953,6 @@ impl<'a> Renderer<'a> {
         }
         let mut escaped = String::with_capacity(url.len());
         for character in url.chars() {
-            if character.is_ascii_control() {
-                continue;
-            }
             if character.is_ascii_graphic()
                 && !matches!(
                     character,
@@ -1063,7 +1072,10 @@ impl<'a> Renderer<'a> {
             (!style.is_empty())
                 .then_some(("style", style.as_str()))
                 .into_iter()
-                .chain(borrow_pairs(attr)),
+                .chain(
+                    borrow_pairs(attr)
+                        .filter(|(name, _)| !self.omits_directives() || *name != "wrapper"),
+                ),
             self.html5,
         ));
         if tags.is_empty() {

@@ -190,7 +190,6 @@
     "id": "chunkedhtml-writer-sweep-dd7933e6",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-dd7933e6.json",
-    "known_gap": "Inline code inside a LineBlock wraps at different soft line breaks in both chunkedhtml and html; this is shared HTML rendering, not chunk packaging. Defer to the HTML writer cause.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -252,7 +251,6 @@
     "id": "chunkedhtml-writer-sweep-0036bbd7",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0036bbd7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0036bbd7.json",
-    "known_gap": "Pandoc wraps long inline text and code at different soft line breaks in both chunkedhtml and html. This is shared HTML formatting, not chunk packaging; the wrapper variant is recorded by chunkedhtml-writer-sweep-dd7933e6.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -284,7 +282,6 @@
     "id": "chunkedhtml-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-d97973a4.json",
-    "known_gap": "A newline in MetaList author content is flattened to a space by both chunkedhtml and standalone html. Pandoc retains a raw newline in the attribute; this is shared HTML metadata rendering, not chunk packaging.", 
     "reader": "json",
     "writer": "chunkedhtml"
   },

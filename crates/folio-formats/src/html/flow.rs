@@ -90,6 +90,8 @@ pub(crate) struct FlowBuilder {
     counters: Option<Vec<i64>>,
     /// Added to every level so that the shallowest numbered heading is level 1.
     level_shift: i64,
+    /// Slide writers preserve roles on deep headings with section wrappers.
+    headers_with_roles_as_sections: bool,
     depth: usize,
 }
 
@@ -99,8 +101,14 @@ impl FlowBuilder {
             section_level,
             counters: None,
             level_shift: 0,
+            headers_with_roles_as_sections: false,
             depth: 0,
         }
+    }
+
+    pub fn headers_with_roles_as_sections(mut self) -> Self {
+        self.headers_with_roles_as_sections = true;
+        self
     }
 
     pub fn number_from(mut self, offset: &[i64], shallowest: Option<i64>) -> Self {
@@ -139,7 +147,14 @@ impl FlowBuilder {
                 }
             };
             close_from(heading.level, &mut open, &mut root);
-            if heading.level > self.section_level {
+            let has_role = heading
+                .attr
+                .key_values
+                .iter()
+                .any(|(name, _)| name == "role");
+            if heading.level > self.section_level
+                && !(self.headers_with_roles_as_sections && has_role)
+            {
                 current(&mut open, &mut root).push(Flow::Heading(heading));
                 continue;
             }

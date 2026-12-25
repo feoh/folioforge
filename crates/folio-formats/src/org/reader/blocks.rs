@@ -1055,9 +1055,17 @@ impl State {
                 .min()
                 .unwrap_or(0);
             let mut body = vec![text];
+            let mut in_latex_environment = false;
             // A star needs a space before it to stay a list marker.
             body.extend(rest.iter().map(|line| {
-                let text = line.get(indent..).unwrap_or("");
+                let strip = if in_latex_environment { 1 } else { indent };
+                let text = line.get(strip..).unwrap_or("");
+                let trimmed = line.trim_start();
+                if trimmed.starts_with("\\end{") {
+                    in_latex_environment = false;
+                } else if trimmed.starts_with("\\begin{") {
+                    in_latex_environment = true;
+                }
                 match indent.checked_sub(1) {
                     Some(before) if heading(text).is_some() => &line[before..],
                     _ => text,

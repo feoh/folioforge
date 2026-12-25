@@ -716,7 +716,6 @@
     "id": "markdown-writer-sweep-c23c385b",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-c23c385b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-c23c385b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -859,5 +858,48 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
+  },
+  {
+    "id": "markdown-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-markdown-script-spaces",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-script-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-markdown-script-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-markdown-script-line-break",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-script-line-break.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-line-break.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-markdown-script-line-break"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a line break that ends a superscript or subscript: Pandoc closes the mark first and breaks the line after it"
   }
 ]

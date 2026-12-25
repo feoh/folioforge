@@ -332,7 +332,6 @@
     "id": "rst-writer-sweep-6238c63d",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-6238c63d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-6238c63d.json",
-    "known_gap": "found by xtask sweep in 13 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -603,7 +602,6 @@
     "id": "rst-writer-sweep-0622d609",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-0622d609.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-0622d609.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -798,6 +796,18 @@
     "writer": "rst"
   },
   {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["rst-writer", "mailto-links", "email", "uri"],
+    "id": "rst-writer-mailto-links",
+    "input": "crates/folio-formats/tests/compat/rst/writer/mailto-links.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/mailto-links.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
     "id": "rst-writer-jira-standalone-line-ends",
     "reader": "json",
     "writer": "rst",
@@ -828,5 +838,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"+-----------------------+\", Folioforge \"+----------------------+\""
+  },
+  {
+    "id": "rst-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \".. table:: head\", Folioforge \".. table:: .. rubric:: head\""
   }
 ]

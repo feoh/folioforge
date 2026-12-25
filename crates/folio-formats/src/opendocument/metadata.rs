@@ -155,6 +155,7 @@ pub(super) fn office_meta(document: &Document) -> String {
         .join("; "),
         author => plain_list(author).join("; "),
     };
+    let authors = authors.replace('\n', "\n    ");
     let mut lines = vec![
         format!("<meta:generator>{GENERATOR}</meta:generator>"),
         format!("<dc:title>{}</dc:title>", escape(&without_bool("title"))),

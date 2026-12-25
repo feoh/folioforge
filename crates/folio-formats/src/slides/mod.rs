@@ -100,12 +100,13 @@ pub(crate) fn slide_flows<'a>(
     document: &'a Document,
     slide_level: i64,
     untitled: &'a Attr,
-    mut builder: FlowBuilder,
+    builder: FlowBuilder,
 ) -> Result<Vec<Flow<'a>>, String> {
     let untitled = Source::UntitledHeading {
         level: slide_level,
         attr: untitled,
     };
+    let mut builder = builder.headers_with_roles_as_sections();
     let mut sources = Vec::with_capacity(document.blocks.len() + 1);
     if !starts_slide(document, slide_level) {
         sources.push(untitled);

@@ -1426,5 +1426,37 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
+  },
+  {
+    "id": "vimdoc-writer-mailto-links",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/rst/writer/mailto-links.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/mailto-links.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-mailto-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"long.address+tag@example.org\", Folioforge \"mailto:long.address+tag@example.org long.address+tag@example.org\""
+  },
+  {
+    "id": "vimdoc-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "vimdoc-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 4: reference \"    head\", Folioforge \"    h ~\""
   }
 ]

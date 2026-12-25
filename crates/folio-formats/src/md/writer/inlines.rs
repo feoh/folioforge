@@ -108,6 +108,7 @@ impl Renderer<'_> {
         let plain = self.variant == Variant::Plain;
         Ok(match inline {
             Inline::Str(source) => self.string(source),
+            Inline::Space | Inline::SoftBreak if self.escape_spaces => text("\\ "),
             Inline::Space => space(),
             Inline::SoftBreak => {
                 if self.options.wrap == WrapMode::Preserve {
@@ -290,16 +291,16 @@ impl Renderer<'_> {
         tag: &str,
         inner: &[Inline],
     ) -> Result<Doc, FormatError> {
-        let mut contents = self.inlines(inner)?;
+        // These marks may not enclose an unescaped space.
+        let escapes = self.variant == Variant::Markdown;
+        let outer = std::mem::replace(&mut self.escape_spaces, escapes);
+        let contents = self.inlines(inner);
+        self.escape_spaces = outer;
+        let contents = contents?;
         if contents.is_empty() {
             return Ok(contents);
         }
         let native = self.variant == Variant::Markua || self.on(extension);
-        // These marks may not enclose an unescaped space.
-        if self.variant == Variant::Markdown {
-            contents = contents.nowrap();
-            contents.replace_in_text(" ", "\\ ");
-        }
         Ok(if native {
             cat![mark, contents, mark]
         } else if self.on("raw_html") {

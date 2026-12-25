@@ -680,5 +680,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\begin{figure}\", Folioforge \"\\\\begin{center}\""
+  },
+  {
+    "id": "beamer-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 18: reference \"\\\\caption{item\\\\\\\\\", Folioforge \"\\\\caption{item}\\\\tabularnewline\""
   }
 ]
