@@ -1475,7 +1475,8 @@ impl Parser<'_> {
             return false;
         }
         if (self.ext.markdown_in_html_blocks || self.ext.markdown_attribute)
-            && (!tag.is_inline() || self.closes_html_block(start))
+            && ((!tag.is_inline() && tag.kind != TagKind::Declaration)
+                || self.closes_html_block(start))
         {
             return false;
         }
