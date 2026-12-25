@@ -195,20 +195,24 @@ impl State {
         }
         self.markers
             .push(if attributes.is_some() { '#' } else { '*' });
-        self.start = attributes
-            .map(|attributes| attributes.start)
-            .filter(|start| *start > 1);
+        let inherited_start = self.start.take();
+        self.start = match attributes {
+            Some(attributes) => (attributes.start > 1).then_some(attributes.start),
+            None => inherited_start,
+        };
         let lines: Vec<String> = items
             .iter()
             .map(|item| {
+                let contents = self.blocks(item);
                 let start = self
                     .start
                     .take()
                     .map_or_else(String::new, |start| start.to_string());
                 let marker = format!("{}{start} ", self.markers);
-                format!("{marker}{}", self.blocks(item))
+                format!("{marker}{contents}")
             })
             .collect();
+        self.start = None;
         self.markers.pop();
         let end = if self.markers.is_empty() { "\n" } else { "" };
         lines.join("\n") + end
