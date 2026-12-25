@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[1,["",[],[]],[{"t":"Str","c":"a "},{"t":"SoftBreak"}]]},{"t":"Para","c":[{"t":"Str","c":"ordinary text after heading"}]},{"t":"Header","c":[1,["",[],[]],[{"t":"Strong","c":[{"t":"Str","c":"s"}]},{"t":"SoftBreak"}]]},{"t":"Para","c":[{"t":"Str","c":"more ordinary text after heading"}]}]}

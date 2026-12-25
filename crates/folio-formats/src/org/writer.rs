@@ -225,10 +225,8 @@ impl State<'_> {
             }
         }
         let mut title_inlines = title.as_slice();
-        while let [rest @ .., last] = title_inlines
-            && matches!(last, Inline::Space | Inline::SoftBreak)
-        {
-            title_inlines = rest;
+        while matches!(title_inlines.last(), Some(Inline::Space)) {
+            title_inlines = &title_inlines[..title_inlines.len() - 1];
         }
         let mut heading = self.inlines(title_inlines);
         if !tags.is_empty() {

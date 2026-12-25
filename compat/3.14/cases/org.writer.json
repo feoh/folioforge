@@ -735,5 +735,17 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-ordered-items.json",
     "reader": "json",
     "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "heading-whitespace"],
+    "id": "org-writer-heading-whitespace",
+    "input": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
+    "reader": "json",
+    "writer": "org"
   }
 ]
