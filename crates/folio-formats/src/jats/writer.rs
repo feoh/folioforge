@@ -399,7 +399,10 @@ impl Jats<'_> {
             return Ok(());
         };
         let mut attributes = id_attribute(self.identifier_prefix, section);
-        attributes.extend(known_attributes(attr, &["sec-type", "specific-use"]));
+        // The heading's attributes come before the division's, and win.
+        for name in ["sec-type", "specific-use"] {
+            attributes.extend(known_attributes(section, &[name]).into_iter().next());
+        }
         self.doc.open_block("sec", &attributes);
         if self.number_sections
             && let Some(number) = crate::passes::section_number(attr)
@@ -1167,6 +1170,56 @@ fn media_type(url: &str) -> (&'static str, &'static str) {
         "flac" => ("audio", "x-flac"),
         "aac" => ("audio", "x-aac"),
         "wav" => ("audio", "x-wav"),
+        "pnm" => ("image", "x-portable-anymap"),
+        "apng" => ("image", "apng"),
+        "jng" => ("image", "x-jng"),
+        "djvu" | "djv" => ("image", "vnd.djvu"),
+        "cdr" => ("image", "x-coreldraw"),
+        "rgb" => ("image", "x-rgb"),
+        "xwd" => ("image", "x-xwindowdump"),
+        "fig" => ("application", "x-xfig"),
+        "dwg" => ("image", "vnd.dwg"),
+        "dxf" => ("image", "vnd.dxf"),
+        "css" => ("text", "css"),
+        "js" => ("text", "javascript"),
+        "json" => ("application", "json"),
+        "xml" => ("application", "xml"),
+        "csv" => ("text", "csv"),
+        "md" => ("text", "markdown"),
+        "doc" => ("application", "msword"),
+        "docx" => (
+            "application",
+            "vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        "odt" => ("application", "vnd.oasis.opendocument.text"),
+        "epub" => ("application", "epub+zip"),
+        "rtf" => ("application", "rtf"),
+        "swf" => ("application", "x-shockwave-flash"),
+        "tar" => ("application", "x-tar"),
+        "bz2" => ("application", "x-bzip"),
+        "xz" => ("application", "x-xz"),
+        "7z" => ("application", "x-7z-compressed"),
+        "mid" | "midi" => ("audio", "midi"),
+        "wma" => ("audio", "x-ms-wma"),
+        "wmv" => ("video", "x-ms-wmv"),
+        "3gp" => ("video", "3gpp"),
+        "ts" => ("text", "texmacs"),
+        "qt" => ("video", "quicktime"),
+        "aif" | "aiff" => ("audio", "x-aiff"),
+        "au" => ("audio", "basic"),
+        "mka" => ("audio", "x-matroska"),
+        "weba" => ("audio", "webm"),
+        "jfif" => ("image", "jpeg"),
+        "ief" => ("image", "ief"),
+        "ktx" => ("image", "ktx"),
+        "btif" => ("image", "prs.btif"),
+        "cgm" => ("image", "cgm"),
+        "g3" => ("image", "g3fax"),
+        "jpm" => ("video", "jpm"),
+        "art" => ("image", "x-jg"),
+        "pat" => ("image", "x-coreldrawpattern"),
+        "cdt" => ("image", "x-coreldrawtemplate"),
+        "cpt" => ("image", "x-corelphotopaint"),
         _ => ("image", ""),
     }
 }

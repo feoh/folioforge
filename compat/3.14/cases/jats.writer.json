@@ -343,5 +343,19 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-b41ca391-2.json",
     "reader": "json",
     "writer": "jats"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "jats-writer-section-like-div"
+    ],
+    "id": "jats-writer-section-like-div",
+    "input": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
+    "reader": "json",
+    "writer": "jats"
   }
 ]

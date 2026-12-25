@@ -179,5 +179,19 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/tei-writer-sweep-55edf978.json",
     "reader": "json",
     "writer": "tei"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "tei-writer-section-like-div"
+    ],
+    "id": "tei-writer-section-like-div",
+    "input": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
+    "reader": "json",
+    "writer": "tei"
   }
 ]

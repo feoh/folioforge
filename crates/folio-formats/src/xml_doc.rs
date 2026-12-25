@@ -726,6 +726,10 @@ pub(crate) fn section_parts(block: &Block) -> Option<SectionParts<'_>> {
     let Block::Div(section, children) = block else {
         return None;
     };
+    // A division that only happens to start with a heading is not one.
+    if section.classes.first().is_none_or(|class| class != "section") {
+        return None;
+    }
     let (Block::Header(level, attr, title), content) = children.split_first()? else {
         return None;
     };
