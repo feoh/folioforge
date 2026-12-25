@@ -379,7 +379,7 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
-        let head_rows = table.head.rows.get(..1).unwrap_or_default();
+        let head_rows = table.head.rows.as_slice();
         let mut head = self.rows(table, head_rows);
         if head_rows
             .iter()
@@ -388,7 +388,7 @@ impl State<'_> {
         {
             head.clear();
         }
-        let mut body = self.rows(table, table.head.rows.get(1..).unwrap_or_default());
+        let mut body = Vec::new();
         for part in &table.bodies {
             body.extend(self.rows(table, &part.intermediate_head));
             body.extend(self.rows(table, &part.body_rows));
@@ -414,14 +414,17 @@ impl State<'_> {
             line.push(fill(" |"));
             line
         };
-        let mut lines: Vec<Doc> = head.iter().map(row_line).collect();
-        if !head.is_empty() {
-            let rule = widths
-                .iter()
-                .map(|size| "-".repeat(size + 2))
-                .collect::<Vec<_>>()
-                .join("+");
-            lines.push(text(&format!("|{rule}|")));
+        let rule = widths
+            .iter()
+            .map(|size| "-".repeat(size + 2))
+            .collect::<Vec<_>>()
+            .join("+");
+        let mut lines = Vec::new();
+        for (index, row) in head.iter().enumerate() {
+            lines.push(row_line(row));
+            if index == 0 {
+                lines.push(text(&format!("|{rule}|")));
+            }
         }
         lines.extend(body.iter().map(row_line));
         let mut whole = vcat(lines);
