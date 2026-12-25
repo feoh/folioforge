@@ -244,7 +244,6 @@
     "id": "slideous-writer-sweep-cc44b5a4",
     "input": "crates/folio-formats/tests/compat/sweep/slideous-writer-sweep-cc44b5a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/slideous-writer-sweep-cc44b5a4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "slideous"
   }

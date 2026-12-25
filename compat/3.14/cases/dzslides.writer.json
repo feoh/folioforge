@@ -229,7 +229,6 @@
     "id": "dzslides-writer-sweep-cc44b5a4",
     "input": "crates/folio-formats/tests/compat/sweep/dzslides-writer-sweep-cc44b5a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/dzslides-writer-sweep-cc44b5a4.json",
-    "known_gap": "Pandoc wraps attributed headers in a section even when ordinary headers remain unwrapped; this appears in standalone HTML as well as dzslides. Variants retain 92 differences out of 279, all involving the section/header boundary. The shared flow builder currently has no rule for Pandoc's conditional section wrapper; defer rather than keying behavior to this sample's class/role combination.",
     "reader": "json",
     "writer": "dzslides"
   }

@@ -487,11 +487,22 @@ impl<'a> Renderer<'a> {
 
     fn section(&mut self, section: &Section<'_>, out: &mut Markup) {
         let level = format!("level{}", section.heading.level);
-        let kinds: &[&str] = match (section.flat, self.html5) {
-            (true, _) => &[],
-            (false, true) => &[&level],
-            (false, false) => &["section", &level],
-        };
+        let has_role = section
+            .heading
+            .attr
+            .key_values
+            .iter()
+            .any(|(name, _)| name == "role");
+        let kinds: &[&str] =
+            if self.slides.is_some() && section.heading.level > self.slide_level && has_role {
+                &[]
+            } else {
+                match (section.flat, self.html5) {
+                    (true, _) => &[],
+                    (false, true) => &[&level],
+                    (false, false) => &["section", &level],
+                }
+            };
         let attributes = self.section_attributes(section, kinds);
         let tag = self.section_tag();
         out.open(tag, &attributes);
