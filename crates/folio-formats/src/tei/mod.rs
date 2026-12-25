@@ -182,8 +182,15 @@ impl Tei<'_> {
                 }
                 self.doc.close_block("list");
             }
-            Block::Figure(_, caption, content) => {
-                self.blocks(content)?;
+            Block::Figure(attr, caption, content) => {
+                // TEI attaches a figure id to an uncaptioned, single-paragraph figure.
+                if caption.long.is_empty()
+                    && let [Block::Para(inlines)] = content.as_slice()
+                {
+                    self.paragraph(&attr.identifier, inlines);
+                } else {
+                    self.blocks(content)?;
+                }
                 self.blocks(&caption.long)?;
             }
             Block::Table(table) => self.table(table)?,
