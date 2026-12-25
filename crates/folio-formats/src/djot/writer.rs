@@ -335,19 +335,12 @@ impl State<'_> {
             && (self.outermost || attr.classes.iter().any(|class| class == "section"))
             && !attr.classes.iter().any(|class| class == "cell")
         {
-            let mut section = header.clone();
-            if !attr.identifier.is_empty() {
-                section.identifier.clone_from(&attr.identifier);
-            }
-            let classes = attr.classes.iter().filter(|class| *class != "section");
-            section.classes.extend(classes.cloned());
-            let mut key_values = attr.key_values.clone();
-            for pair in &header.key_values {
-                if !key_values.iter().any(|(key, _)| *key == pair.0) {
-                    key_values.push(pair.clone());
-                }
-            }
-            section.key_values = key_values;
+            let section = heading_attributes(
+                header,
+                &attr.identifier,
+                attr.classes.iter().filter(|class| *class != "section"),
+                &attr.key_values,
+            );
             if !self.outermost {
                 self.look_at_title(title);
             }
@@ -375,7 +368,13 @@ impl State<'_> {
                 own.identifier.clear();
                 attr.identifier = generated;
             }
-            return cat![heading_attributes(&own, added), self.block(&block)];
+            let merged = heading_attributes(
+                &own,
+                &added.identifier,
+                added.classes.iter(),
+                &added.key_values,
+            );
+            return cat![block_attributes(&merged), self.block(&block)];
         }
         let own = match &mut block {
             Block::CodeBlock(attr, _) | Block::Figure(attr, ..) => {
@@ -849,22 +848,35 @@ fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
     braced(parts, indent)
 }
 
-/// The attribute line of a heading inside a wrapper: the wrapper's identifier
-/// wins, but the heading's own value for any other name does.
-fn heading_attributes(own: &Attr, added: &Attr) -> Doc {
-    let mut attr = own.clone();
-    if !added.identifier.is_empty() {
-        attr.identifier.clone_from(&added.identifier);
+/// The attributes of a heading that takes some from the div around it. The
+/// div's identifier wins, but the heading's own value for any other name does.
+/// Each class and name is kept once.
+fn heading_attributes<'a>(
+    own: &'a Attr,
+    identifier: &str,
+    classes: impl Iterator<Item = &'a String>,
+    key_values: &[(String, String)],
+) -> Attr {
+    let mut attr = Attr {
+        identifier: if identifier.is_empty() {
+            own.identifier.clone()
+        } else {
+            identifier.to_owned()
+        },
+        ..Attr::empty()
+    };
+    for class in own.classes.iter().chain(classes) {
+        if !attr.classes.contains(class) {
+            attr.classes.push(class.clone());
+        }
     }
-    attr.classes.extend(added.classes.iter().cloned());
-    attr.key_values.clone_from(&added.key_values);
-    for (key, value) in &own.key_values {
+    for (key, value) in key_values.iter().chain(&own.key_values) {
         match attr.key_values.iter_mut().find(|(other, _)| other == key) {
             Some(pair) => pair.1.clone_from(value),
             None => attr.key_values.push((key.clone(), value.clone())),
         }
     }
-    block_attributes(&attr)
+    attr
 }
 
 /// The names of a block's attributes, each with what it prints.
