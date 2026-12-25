@@ -371,13 +371,27 @@ impl State<'_> {
     }
 
     fn item(&mut self, marker: &str, blocks: &[Block]) -> Doc {
+        let starts_plain_and_ends_with_plain_definition = match (blocks.first(), blocks.last()) {
+            (Some(Block::Plain(_)), Some(Block::DefinitionList(items))) => items
+                .last()
+                .and_then(|(_, definitions)| definitions.last())
+                .is_some_and(|definition| definition_ends_with_plain(definition)),
+
+            _ => false,
+        };
         let mut contents = self.blocks(blocks, false);
+        if starts_plain_and_ends_with_plain_definition {
+            contents = contents.chomp();
+        }
         if matches!(blocks.first(), Some(Block::BlockQuote(_))) {
             contents = cat!["..", blankline(), contents];
         }
         cat![
             hang(marker.len(), marker, contents),
-            if blocks.is_empty() || ends_with_plain(blocks) {
+            if blocks.is_empty()
+                || ends_with_plain(blocks)
+                || starts_plain_and_ends_with_plain_definition
+            {
                 cr()
             } else {
                 blankline()
@@ -847,6 +861,16 @@ fn zero_width_characters(inlines: &[Inline]) -> usize {
             _ => children(inline).map_or(0, |children| zero_width_characters(children)),
         })
         .sum()
+}
+
+fn definition_ends_with_plain(blocks: &[Block]) -> bool {
+    match blocks.last() {
+        Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => items
+            .last()
+            .is_some_and(|item| definition_ends_with_plain(item)),
+        _ => false,
+    }
 }
 
 fn items_of(block: &Block) -> &[Vec<Block>] {
