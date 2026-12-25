@@ -458,7 +458,11 @@ impl Renderer<'_> {
                     format!("could not fetch resource {}: {reason}", target.url),
                     None,
                 );
-                let _ = write!(output, "{{\\cf1 [image: {}]\\cf0}}", escape(&target.url));
+                let _ = write!(
+                    output,
+                    "{{\\cf1 [image: {}]\\cf0}}",
+                    escape_fallback_text(&target.url)
+                );
                 return;
             }
         };
@@ -637,6 +641,21 @@ fn escape(text: &str) -> String {
                     let _ = write!(output, "\\u{unit}{fallback}");
                 }
             }
+        }
+    }
+    output
+}
+
+fn escape_fallback_text(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' | '{' | '}' => {
+                output.push('\\');
+                output.push(character);
+            }
+            '\t' => output.push_str("\\tab "),
+            _ => output.push(character),
         }
     }
     output
