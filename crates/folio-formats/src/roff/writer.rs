@@ -61,6 +61,7 @@ pub(crate) struct Roff<'a> {
     /// Ms notes waiting for the end of the current word.
     pending_notes: Vec<Vec<Block>>,
     heading_number: usize,
+    heading_bold: bool,
     error: Option<FormatError>,
     features: Features,
 }
@@ -96,6 +97,7 @@ impl<'a> Roff<'a> {
             end_note_count: 0,
             pending_notes: Vec::new(),
             heading_number: 0,
+            heading_bold: false,
             error: None,
             features: Features::default(),
         }
@@ -307,7 +309,9 @@ impl<'a> Roff<'a> {
         let request = if is_numbered { ".NH" } else { ".SH" };
         let outer = self.font;
         self.font.bold = true;
+        self.heading_bold = true;
         let content = self.line(&crate::layout::blocks::one_line(title));
+        self.heading_bold = false;
         self.font = outer;
         let mut heading = Doc::from(format!("{request} {level}")).above(content);
         if self.has_pdf_links() {
@@ -815,6 +819,9 @@ impl<'a> Roff<'a> {
             Inline::LineBreak => Doc::cr().then(".br").then(Doc::cr()),
             Inline::Emph(children) | Inline::Underline(children) => {
                 self.styled(children, |font| font.italic = !font.italic)
+            }
+            Inline::Strong(children) if self.heading_bold => {
+                self.styled(children, |font| font.bold = true)
             }
             Inline::Strong(children) => self.styled(children, |font| font.bold = !font.bold),
             Inline::Strikeout(children) => {
