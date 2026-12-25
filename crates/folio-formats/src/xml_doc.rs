@@ -212,6 +212,7 @@ impl XmlDoc {
         type Close = fn(Doc) -> Node;
         let mut closed: Vec<(Close, Doc)> = Vec::new();
         let mut current = Doc::default();
+        let mut flush_depth: usize = 0;
         let mut tokens = self.tokens;
         let mut rest = self.text.as_str();
         while tokens.last() == Some(&Token::FreshLine) {
@@ -230,6 +231,9 @@ impl XmlDoc {
                 }
                 Token::Space => current.push(Node::Space),
                 Token::FreshLine => current.push(Node::Cr),
+                Token::Newline if flush_depth > 0 => {
+                    current.push(Node::Lines("\n".into()));
+                }
                 Token::Newline => current.push(Node::NewLine),
                 Token::Indent => {
                     // A break beside nested content belongs to the text around
@@ -242,8 +246,22 @@ impl XmlDoc {
                         std::mem::take(&mut current),
                     ));
                 }
-                Token::FlushStart => closed.push((Node::Flush, std::mem::take(&mut current))),
-                Token::Dedent | Token::FlushEnd => {
+                Token::FlushStart => {
+                    flush_depth += 1;
+                    closed.push((Node::Flush, std::mem::take(&mut current)));
+                }
+                Token::Dedent => {
+                    if let Some((close, outer)) = closed.pop() {
+                        let inner = std::mem::replace(&mut current, outer);
+                        let ends_line = inner.nodes().last() == Some(&Node::Cr);
+                        current.push(close(inner));
+                        if ends_line {
+                            current.push(Node::Cr);
+                        }
+                    }
+                }
+                Token::FlushEnd => {
+                    flush_depth = flush_depth.saturating_sub(1);
                     if let Some((close, outer)) = closed.pop() {
                         let inner = std::mem::replace(&mut current, outer);
                         let ends_line = inner.nodes().last() == Some(&Node::Cr);
@@ -1077,12 +1095,29 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::short_decimal;
+    use super::{XmlDoc, short_decimal};
 
     #[test]
     fn short_decimal_formats_non_finite_values_like_pandoc() {
         assert_eq!(short_decimal(f64::INFINITY), "Infinity");
         assert_eq!(short_decimal(f64::NEG_INFINITY), "-Infinity");
         assert_eq!(short_decimal(f64::NAN), "NaN");
+    }
+
+    #[test]
+    fn layout_render_keeps_verbatim_line_ends_before_following_markup() {
+        let options = crate::registry::FormatOptions::default();
+        let mut xml = XmlDoc::new(&options);
+        xml.open("Content", &[]);
+        xml.verbatim("1\n\n\n");
+        xml.close("Content");
+        xml.fresh_line();
+        xml.element_text("After", &[], "text");
+
+        let expected = xml.render();
+        assert_eq!(
+            xml.into_doc().render(None),
+            expected.trim_end_matches('\n')
+        );
     }
 }

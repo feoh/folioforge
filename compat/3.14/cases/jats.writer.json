@@ -422,7 +422,6 @@
     "id": "jats-writer-sweep-a051ba9e",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats",
     "writer_options": [
