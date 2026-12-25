@@ -1235,10 +1235,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-empty-brackets"
     ],
-    "known_gap": "empty brackets after an author-in-text citation stay",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

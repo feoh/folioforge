@@ -1270,7 +1270,9 @@ impl Parser<'_> {
             let bare = body.trim_start_matches(scan::BLANK);
             let (suffix, rest) = split_first_citation(body);
             let has_link = self.find_known_link(body);
-            if !has_link && !bare.is_empty() {
+            if !has_link && bare.is_empty() {
+                self.source.pos = close + 1;
+            } else if !has_link {
                 let saved = self.checkpoint();
                 let more = self.citation_list(body).or_else(|| {
                     self.restore(saved);
