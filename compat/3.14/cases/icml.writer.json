@@ -328,7 +328,7 @@
     "id": "icml-writer-sweep-dbfe8569",
     "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Same ICML floating column-width mismatch as icml-writer-sweep-335ca0bc: Rust emits 106.83760683760684 while Pandoc 3.14 emits 106.83760683760683. Fixed-precision formatting was tested but made 330/331 variants worse and was reverted.",
     "reader": "json",
     "writer": "icml"
   },
