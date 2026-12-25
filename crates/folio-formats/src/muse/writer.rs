@@ -338,11 +338,27 @@ impl State<'_> {
         // Pandoc lays simple cells out once to measure them and once to
         // print them, which numbers their notes twice.
         if simple && (self.outside_lists || self.written_notes > 0) {
-            for body in &table.bodies {
-                for row in &body.body_rows {
-                    for cell in &row.cells {
+            let mut occupied = vec![0; table.columns.len()];
+            for (index, row) in all_rows(table).enumerate() {
+                let mut column = 0;
+                let mut source = row.cells.iter();
+                while column < occupied.len() {
+                    if occupied[column] > 0 {
+                        occupied[column] -= 1;
+                        column += 1;
+                        continue;
+                    }
+                    let Some(cell) = source.next() else { break };
+                    if index >= table.head.rows.len() {
                         self.blocks(&cell.blocks);
                     }
+                    let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                    let row_span = usize::try_from(cell.row_span).unwrap_or(1).max(1);
+                    let end = column.saturating_add(span).min(occupied.len());
+                    if row_span > 1 {
+                        occupied[column..end].fill(row_span - 1);
+                    }
+                    column = end;
                 }
             }
         }
@@ -674,7 +690,7 @@ impl State<'_> {
         if let [Inline::Str(label)] = inner
             && escape_uri(label) == target.url
         {
-            return text(&format!("[[{prefix}{}]]", escape_uri(label)));
+            return text(&format!("[[{prefix}{}]]", label.replace(']', "%5D")));
         }
         let outer = std::mem::replace(&mut self.inside_link, true);
         self.tags = false;
