@@ -825,10 +825,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/org-writer-template-math-field.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "org-writer-template-math-field"
     ],
-    "known_gap": "math is false in Pandoc templates without math",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

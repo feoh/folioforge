@@ -53,10 +53,8 @@ impl Writer for OrgWriter {
         }
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();
-        if let Some(variables) = &mut variables
-            && state.has_math
-        {
-            variables.define("math", true);
+        if let Some(variables) = &mut variables {
+            variables.define("math", state.has_math);
         }
         let output = template::finish("org", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
