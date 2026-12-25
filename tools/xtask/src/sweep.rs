@@ -118,7 +118,7 @@ struct Job {
     input: PathBuf,
 }
 
-struct Runner<'a> {
+pub(super) struct Runner<'a> {
     config: &'a Config,
     home: &'a Path,
     scratch: &'a Scratch,
@@ -128,6 +128,27 @@ struct Runner<'a> {
     next: AtomicU64,
     unanswered: AtomicU64,
     both_failed: AtomicU64,
+}
+
+impl<'a> Runner<'a> {
+    pub(super) fn new(
+        config: &'a Config,
+        home: &'a Path,
+        scratch: &'a Scratch,
+        standalone: bool,
+    ) -> Self {
+        super::PROCESS_SECONDS.store(SECONDS, Ordering::Relaxed);
+        Self {
+            config,
+            home,
+            scratch,
+            standalone,
+            extra: None,
+            next: AtomicU64::new(0),
+            unanswered: AtomicU64::new(0),
+            both_failed: AtomicU64::new(0),
+        }
+    }
 }
 
 impl Runner<'_> {
@@ -148,7 +169,7 @@ impl Runner<'_> {
     }
 
     /// How the programs differ on INPUT, or `None` when they agree.
-    fn difference(&self, reader: &str, writer: &str, input: &Path) -> Option<String> {
+    pub(super) fn difference(&self, reader: &str, writer: &str, input: &Path) -> Option<String> {
         let (args, exceptions) = self.arguments(reader, writer);
         let config = self.config;
         let reference = match run_reference(&config.pandoc, self.home, &[], &args, Some(input), &[])
@@ -164,7 +185,11 @@ impl Runner<'_> {
             Ok(output) => output,
             Err(error) => return Some(error),
         };
-        let label = format!("sweep-{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let label = format!(
+            "sweep-{:p}-{}",
+            self,
+            self.next.fetch_add(1, Ordering::Relaxed)
+        );
         let kind = matrix_fixtures::comparison_for(writer);
         let (status, detail, _) = matrix_fixtures::judge(
             kind,
@@ -931,17 +956,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let home = scratch.0.join("home");
     verify_config(&config, &home)?;
     let cases = parse_cases()?;
-    super::PROCESS_SECONDS.store(SECONDS, Ordering::Relaxed);
-    let mut runner = Runner {
-        config: &config,
-        home: &home,
-        scratch: &scratch,
-        standalone,
-        extra: None,
-        next: AtomicU64::new(0),
-        unanswered: AtomicU64::new(0),
-        both_failed: AtomicU64::new(0),
-    };
+    let mut runner = Runner::new(&config, &home, &scratch, standalone);
     if let Some(report) = pin_report {
         return pin(&root, &mut runner, &cases, &report);
     }

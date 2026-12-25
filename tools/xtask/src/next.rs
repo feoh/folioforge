@@ -660,7 +660,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .map_err(|error| format!("invalid reference inventory: {error}"))?;
     print!("{}", describe(&root, &config, &cases, &manifest, gap)?);
     println!(
-        "Before you commit: xtask sweep --check --writers NAME (or --readers NAME) must report no regression.\nTwo failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
+        "Before you commit: xtask variants CASE must match on nearly all variants, and xtask sweep --check --writers NAME (or --readers NAME) must report no regression.\nTwo failed attempts: record what you learned in the case's known_gap, then rerun with --skip {}.",
         quote(&gap.label)
     );
     println!(

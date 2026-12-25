@@ -5,6 +5,7 @@
 ```sh
 cargo run -q --locked --offline -p xtask -- next              # open gaps per task
 cargo run -q --locked --offline -p xtask -- next --task SLUG  # one gap: reproduction and check
+cargo run -q --locked --offline -p xtask -- variants CASE                        # does a fix hold for similar documents?
 cargo run -q --locked --offline -p xtask -- sweep --check --writers A,B          # did a change break something?
 cargo run -q --locked --offline -p xtask -- sweep --writers A,B --report R.json  # differences no case holds
 cargo run -q --locked --offline -p xtask -- sweep --pin R.json                   # make them cases
