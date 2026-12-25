@@ -957,7 +957,7 @@ impl Renderer<'_> {
             return Ok(cat![blanklines(4 - level), contents, blanklines(3 - level)]);
         }
         if contents.is_empty() {
-            return Ok(contents);
+            return Ok(blankline());
         }
         if self.on("literate_haskell") {
             self.warn_of_literate_heading(level, &contents);
