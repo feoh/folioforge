@@ -32,18 +32,7 @@ impl Renderer<'_> {
     }
 
     fn table_with_caption(&mut self, table: &Table) -> Result<Doc, FormatError> {
-        let mut caption_inlines = Vec::new();
-        for block in &table.caption.long {
-            let mut inlines = match block {
-                Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                Block::CodeBlock(attr, code) => vec![Inline::Code(attr.clone(), code.clone())],
-                _ => continue,
-            };
-            if !caption_inlines.is_empty() {
-                caption_inlines.push(Inline::LineBreak);
-            }
-            caption_inlines.append(&mut inlines);
-        }
+        let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
         // An HTML table has the notes of its caption, which are listed below too.
         let mut caption = self.inlines(&caption_inlines)?;
         if !is_empty_attr(&table.attr) && !caption.is_empty() {
