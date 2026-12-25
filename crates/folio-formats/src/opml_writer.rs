@@ -56,6 +56,16 @@ fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("opml", message)
 }
 
+fn shift_div_headings(blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Header(level, _, _) => *level = level.saturating_add(1),
+            Block::Div(_, nested) => shift_div_headings(nested),
+            _ => {}
+        }
+    }
+}
+
 struct Outlines<'a> {
     output: String,
     options: &'a FormatOptions,
@@ -76,13 +86,29 @@ impl FragmentWriter for Outlines<'_> {
 
 impl Outlines<'_> {
     fn markdown(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
+        self.render_markdown(blocks)
+    }
+
+    fn note_markdown(
+        &mut self,
+        blocks: &[Block],
+        shift_headings: bool,
+    ) -> Result<String, FormatError> {
+        let mut blocks = blocks.to_vec();
+        if shift_headings {
+            shift_div_headings(&mut blocks);
+        }
+        self.render_markdown(&blocks)
+    }
+
+    fn render_markdown(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
         crate::md::writer::fragment("markdown", blocks, self.options, self.context)
     }
 
     /// One outline item. Its note holds the blocks before its first
     /// subsection; blocks that belong to no section are left out.
     fn section(&mut self, block: &Block, depth: usize) -> Result<(), FormatError> {
-        let Some((_, _, _, title, content)) = section_parts(block) else {
+        let Some((_, level, _, title, content)) = section_parts(block) else {
             return Ok(());
         };
         let end = content
@@ -101,7 +127,8 @@ impl Outlines<'_> {
                 Some((Block::Div(attr, _), before)) if attr.identifier == "refs" => before,
                 _ => text,
             };
-            let note = self.markdown(text)?;
+            // A zero-level outline title shifts headings in its note by one Markdown level.
+            let note = self.note_markdown(text, level == 0)?;
             attribute(note.trim_end(), &mut self.output);
         }
         self.output.push_str("\">\n");

@@ -182,8 +182,15 @@ impl Tei<'_> {
                 }
                 self.doc.close_block("list");
             }
-            Block::Figure(_, caption, content) => {
-                self.blocks(content)?;
+            Block::Figure(attr, caption, content) => {
+                // TEI attaches a figure id to an uncaptioned, single-paragraph figure.
+                if caption.long.is_empty()
+                    && let [Block::Para(inlines)] = content.as_slice()
+                {
+                    self.paragraph(&attr.identifier, inlines);
+                } else {
+                    self.blocks(content)?;
+                }
                 self.blocks(&caption.long)?;
             }
             Block::Table(table) => self.table(table)?,
@@ -252,7 +259,9 @@ impl Tei<'_> {
     fn table(&mut self, table: &Table) -> Result<(), FormatError> {
         let rows = simple_table(table).map_err(error)?;
         self.doc.open_block("table", &[]);
-        if let Some(header) = &rows.header {
+        if let Some(header) = &rows.header
+            && !header.is_empty()
+        {
             self.row(&[attribute("role", "label")], header)?;
         }
         for row in &rows.rows {
@@ -349,7 +358,12 @@ impl Tei<'_> {
                 self.doc.text(address);
             } else {
                 self.inlines(label);
-                self.doc.space();
+                if !label
+                    .iter()
+                    .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty()))
+                {
+                    self.doc.space();
+                }
                 self.doc.text(&format!("({address})"));
             }
             return;

@@ -23,27 +23,6 @@ fn has_spans(table: &Table) -> bool {
         .any(|cell| cell.row_span > 1 || cell.column_span > 1)
 }
 
-fn append_caption_inlines(blocks: &[Block], inlines: &mut Vec<Inline>) {
-    for block in blocks {
-        let content = match block {
-            Block::Plain(content) | Block::Para(content) => content.clone(),
-            Block::CodeBlock(attr, code) => vec![Inline::Code(attr.clone(), code.clone())],
-            Block::Div(_, inner) => {
-                append_caption_inlines(inner, inlines);
-                continue;
-            }
-            _ => continue,
-        };
-        if content.is_empty() {
-            continue;
-        }
-        if !inlines.is_empty() {
-            inlines.push(Inline::LineBreak);
-        }
-        inlines.extend(content);
-    }
-}
-
 impl Renderer<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let outer = std::mem::replace(&mut self.in_list, false);
@@ -53,8 +32,7 @@ impl Renderer<'_> {
     }
 
     fn table_with_caption(&mut self, table: &Table) -> Result<Doc, FormatError> {
-        let mut caption_inlines = Vec::new();
-        append_caption_inlines(&table.caption.long, &mut caption_inlines);
+        let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
         // An HTML table has the notes of its caption, which are listed below too.
         let mut caption = self.inlines(&caption_inlines)?;
         if !is_empty_attr(&table.attr) && !caption.is_empty() {
@@ -96,7 +74,8 @@ impl Renderer<'_> {
             && table.foot.rows.is_empty()
             && shape::all_rows(table)
                 .flat_map(|row| &row.cells)
-                .all(|cell| matches!(cell.blocks.as_slice(), [] | [Block::Plain(_)]));
+                .flat_map(|cell| &cell.blocks)
+                .all(|block| matches!(block, Block::Plain(_)));
         if flat && shape::body_rows(table).next().is_some() && plain(self, "multiline_tables") {
             let body = self.dashed_table(table, headed, true)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
@@ -128,10 +107,13 @@ impl Renderer<'_> {
                 if leading == 0 || self.variant == Variant::Plain {
                     self.blocks(&cell.blocks)?
                 } else {
-                    cat![
-                        text(&" ".repeat(leading)),
-                        self.inlines(&inlines[leading..])?
-                    ]
+                    // One node for each space, which a dashed table drops again.
+                    let mut contents = Doc::default();
+                    for _ in 0..leading {
+                        contents.push(text(" "));
+                    }
+                    contents.push(self.inlines(&inlines[leading..])?);
+                    contents
                 }
             }
             _ => self.blocks(&cell.blocks)?,
@@ -203,7 +185,16 @@ impl Renderer<'_> {
                 if !multiline || is_unsized {
                     return full;
                 }
-                let least = cells().map(Doc::min_offset).max().unwrap_or(0) + 2;
+                let least = cells()
+                    .map(|cell| {
+                        // Leading spaces cancel out in pairs here.
+                        let mut contents = cell.clone();
+                        let spaces = contents.trim_start_text_spaces();
+                        contents.min_offset() + spaces % 2
+                    })
+                    .max()
+                    .unwrap_or(0)
+                    + 2;
                 let share = table.columns[column].width.unwrap_or(0.0).clamp(0.0, 1e4);
                 let share = (share * available as f64).floor() as usize;
                 if unwrapped {
@@ -213,16 +204,19 @@ impl Renderer<'_> {
                 }
             })
             .collect();
+        // Simple tables use leading cell spaces for sizing, then render them as padding.
         let line = |cells: &[Doc]| {
             let mut line = Doc::default();
             for (index, cell) in cells.iter().enumerate() {
                 if index > 0 {
                     line.push(fill(" "));
                 }
+                let mut contents = cell.clone();
+                contents.trim_start_text_spaces();
                 line.push(rect(
                     justify(table.columns[index].alignment),
                     widths[index],
-                    cell,
+                    &contents,
                 ));
             }
             cat![line, cr()]

@@ -25,39 +25,6 @@ fn code_span(code: &str) -> String {
     format!("{ticks}{gap}{code}{gap}{ticks}")
 }
 
-fn escape_script_spaces(markdown: &str) -> String {
-    let bytes = markdown.as_bytes();
-    let mut output = String::with_capacity(markdown.len());
-    let mut index = 0;
-    let mut code_ticks = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'`' {
-            let start = index;
-            while bytes.get(index) == Some(&b'`') {
-                index += 1;
-            }
-            let count = index - start;
-            if code_ticks == 0 {
-                code_ticks = count;
-            } else if code_ticks == count {
-                code_ticks = 0;
-            }
-            output.push_str(&markdown[start..index]);
-        } else if bytes[index] == b' ' && code_ticks == 0 {
-            output.push_str("\\ ");
-            index += 1;
-        } else {
-            let ch = markdown[index..]
-                .chars()
-                .next()
-                .expect("index is in bounds");
-            output.push(ch);
-            index += ch.len_utf8();
-        }
-    }
-    output
-}
-
 /// Text that could start a list or quote if a line break came before it.
 /// `unescaped` is for writers that print `*` and `>` as they are.
 fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
@@ -141,6 +108,7 @@ impl Renderer<'_> {
         let plain = self.variant == Variant::Plain;
         Ok(match inline {
             Inline::Str(source) => self.string(source),
+            Inline::Space | Inline::SoftBreak if self.escape_spaces => text("\\ "),
             Inline::Space => space(),
             Inline::SoftBreak => {
                 if self.options.wrap == WrapMode::Preserve {
@@ -290,7 +258,10 @@ impl Renderer<'_> {
     fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
         let has_inner = !inner.is_empty();
         let (before, inner, after) = shape::split_edge_spaces(inner);
-        let contents = self.inlines(inner)?;
+        let outer = std::mem::replace(&mut self.in_delimited, true);
+        let contents = self.inlines(inner);
+        self.in_delimited = outer;
+        let contents = contents?;
         if contents.is_empty() {
             return Ok(if has_inner {
                 cat![open, close]
@@ -323,15 +294,16 @@ impl Renderer<'_> {
         tag: &str,
         inner: &[Inline],
     ) -> Result<Doc, FormatError> {
-        let mut contents = self.inlines(inner)?;
+        // These marks may not enclose an unescaped space.
+        let escapes = self.variant == Variant::Markdown;
+        let outer = std::mem::replace(&mut self.escape_spaces, escapes);
+        let contents = self.inlines(inner);
+        self.escape_spaces = outer;
+        let contents = contents?;
         if contents.is_empty() {
             return Ok(contents);
         }
         let native = self.variant == Variant::Markua || self.on(extension);
-        // These marks may not enclose an unescaped space.
-        if self.variant == Variant::Markdown {
-            contents = text(&escape_script_spaces(&contents.nowrap().render(None)));
-        }
         Ok(if native {
             cat![mark, contents, mark]
         } else if self.on("raw_html") {
@@ -382,13 +354,21 @@ impl Renderer<'_> {
         if self.on("tex_math_gfm") {
             return Ok(if display {
                 cat![
-                    cr(),
+                    if self.in_delimited {
+                        Doc::default()
+                    } else {
+                        cr()
+                    },
                     "``` math",
                     cr(),
                     text(source.trim_matches('\n')),
                     cr(),
                     "```",
-                    cr()
+                    if self.in_delimited {
+                        Doc::default()
+                    } else {
+                        cr()
+                    }
                 ]
             } else {
                 text(&format!("$`{}`$", source.trim()))
@@ -475,7 +455,12 @@ impl Renderer<'_> {
         if first.mode == CitationMode::AuthorInText {
             let key = citation_key(first);
             let mut parts = Vec::new();
-            let suffix = self.inlines(shape::trim_inlines(&first.suffix))?;
+            let suffix_end = first
+                .suffix
+                .iter()
+                .rposition(|inline| !matches!(inline, Inline::Space | Inline::SoftBreak))
+                .map_or(0, |index| index + 1);
+            let suffix = self.inlines(&first.suffix[..suffix_end])?;
             if !suffix.is_empty() {
                 parts.push(suffix);
             }
@@ -706,9 +691,11 @@ impl Renderer<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
-        if self.variant == Variant::Plain && attr.classes.iter().any(|class| class == "csl-block") {
+        let csl_block = attr.classes.iter().any(|class| class == "csl-block");
+        if self.variant == Variant::Plain && csl_block {
             return Ok(cat![cr(), self.inlines(inner)?]);
         }
+        let break_before = self.variant == Variant::Markdown && csl_block;
         if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
         {
@@ -748,16 +735,27 @@ impl Renderer<'_> {
             } else {
                 escape::breakable_attributes(attr, &self.options.identifier_prefix)
             };
-            return Ok(cat!["[", contents, "]", attributes]);
+            return Ok(cat![
+                if break_before { cr() } else { Doc::default() },
+                "[",
+                contents,
+                "]",
+                attributes
+            ]);
         }
         if self.on("raw_html") || self.on("native_spans") {
             return Ok(cat![
+                if break_before { cr() } else { Doc::default() },
                 html::open_tag_doc("span", attr, false),
                 contents,
                 "</span>"
             ]);
         }
-        Ok(contents)
+        Ok(if break_before {
+            cat![cr(), contents]
+        } else {
+            contents
+        })
     }
 }
 
