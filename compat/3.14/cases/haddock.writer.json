@@ -198,7 +198,6 @@
     "id": "haddock-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "haddock"
   },
@@ -214,7 +213,6 @@
     "id": "haddock-writer-sweep-dd2019dc",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-dd2019dc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-dd2019dc.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "haddock"
   },
@@ -245,7 +243,7 @@
     "id": "haddock-writer-sweep-7e236b2b",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "nested-list spacing depends on whether the enclosing list is loose: suppressing the item's trailing blank line fixes this case but breaks 11 of 113 variants; skip until Haddock list item and list separators can share the outer tightness rule",
     "reader": "json",
     "writer": "haddock"
   },
@@ -261,7 +259,7 @@
     "id": "haddock-writer-sweep-da256944",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "a blank line before a code block in a definition list matches this case, but broad and code-block-specific spacing changes regress 6 prior Haddock matches in sweep; defer until definition nesting can preserve block content",
     "reader": "json",
     "writer": "haddock"
   },
@@ -277,7 +275,8 @@
     "id": "haddock-writer-sweep-de7f2443",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "nested Haddock lists add a redundant blank line before the next outer item; removing it globally breaks tight-list variants, and passing outer tightness through the item printer did not improve the variant match rate; skip pending tighter list semantics",
+
     "reader": "json",
     "writer": "haddock"
   },
@@ -293,7 +292,8 @@
     "id": "haddock-writer-sweep-d62cd383",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "nested definition-list items add a blank line before the next outer list item; passing outer tightness and suppressing the item break failed to improve the variant baseline, so defer alongside the related Haddock nested-list separator cases",
+
     "reader": "json",
     "writer": "haddock"
   },
@@ -341,7 +341,6 @@
     "id": "haddock-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "haddock"
   }

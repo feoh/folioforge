@@ -109,7 +109,8 @@ impl State<'_> {
     fn note_definitions(&mut self) -> Doc {
         let position = std::mem::replace(&mut self.note_position, BlockPosition::Document);
         let mut definitions = Vec::new();
-        while self.written_notes < self.notes.len() {
+        let count = self.notes.len();
+        while self.written_notes < count {
             let note = std::mem::take(&mut self.notes[self.written_notes]);
             self.written_notes += 1;
             let index = self.written_notes;
@@ -125,7 +126,9 @@ impl State<'_> {
         let mut whole = Doc::default();
         for (index, block) in blocks.iter().enumerate() {
             let previous = index.checked_sub(1).map(|index| &blocks[index]);
-            if previous.is_some_and(|previous| would_merge(previous, block)) {
+            if previous.is_some_and(|previous| {
+                would_merge(previous, block) || ordered_lists_differ(previous, block)
+            }) {
                 whole.push(blanklines(2));
             }
             // Notes stay out of the middle of lists and tables.
@@ -212,7 +215,7 @@ impl State<'_> {
                 blankline(),
                 "<quote>",
                 cr(),
-                self.nested_blocks(blocks, true).chomp(),
+                self.nested_blocks(blocks, self.outside_lists).chomp(),
                 cr(),
                 "</quote>",
                 blankline(),
@@ -271,6 +274,9 @@ impl State<'_> {
     }
 
     fn item(&mut self, marker: &str, blocks: &[Block]) -> Doc {
+        if blocks.is_empty() && marker.trim_end().ends_with('.') {
+            return text(marker.trim_end());
+        }
         let contents = self.list_blocks(blocks);
         hang(marker.len(), marker, contents)
     }
@@ -312,6 +318,9 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
+        if table.columns.is_empty() && !table.head.rows.is_empty() {
+            return cat!["|  |", blankline()];
+        }
         let simple = table.columns.len() > 1
             && table.columns.iter().all(|column| column.width.is_none())
             && all_rows(table).flat_map(|row| &row.cells).all(|cell| {
@@ -322,16 +331,18 @@ impl State<'_> {
                 }
             });
         let caption = if simple {
-            self.blocks(&table.caption.long).chomp()
+            self.table_caption(&table.caption.long)
         } else {
             Doc::default()
         };
         // Pandoc lays simple cells out once to measure them and once to
         // print them, which numbers their notes twice.
-        if simple && self.outside_lists {
-            for row in all_rows(table) {
-                for cell in &row.cells {
-                    self.blocks(&cell.blocks);
+        if simple && (self.outside_lists || self.written_notes > 0) {
+            for body in &table.bodies {
+                for row in &body.body_rows {
+                    for cell in &row.cells {
+                        self.blocks(&cell.blocks);
+                    }
                 }
             }
         }
@@ -357,6 +368,27 @@ impl State<'_> {
         cat![contents, caption, end]
     }
 
+    fn table_caption(&mut self, blocks: &[Block]) -> Doc {
+        let paragraphs = blocks
+            .iter()
+            .map(|block| match block {
+                Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>();
+        let Some(paragraphs) = paragraphs else {
+            return self.blocks(blocks).chomp();
+        };
+        let mut caption = Doc::default();
+        for (index, inlines) in paragraphs.iter().enumerate() {
+            if index > 0 {
+                caption.push(cat!["<br>", cr()]);
+            }
+            caption.push(self.inlines(inlines));
+        }
+        caption.chomp()
+    }
+
     fn simple_table(&mut self, table: &Table) -> Doc {
         let has_head = table
             .head
@@ -365,14 +397,20 @@ impl State<'_> {
             .flat_map(|row| &row.cells)
             .any(|cell| !cell.blocks.is_empty());
         let skipped = if has_head { 0 } else { table.head.rows.len() };
-        let rows: Vec<Vec<String>> = all_rows(table)
-            .skip(skipped)
-            .map(|row| self.simple_row(row, table.columns.len()))
+        let source_rows: Vec<&Row> = all_rows(table).skip(skipped).collect();
+        let mut occupied = vec![0; table.columns.len()];
+        let rows: Vec<Vec<String>> = source_rows
+            .iter()
+            .map(|row| self.simple_row(row, &mut occupied))
             .collect();
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 rows.iter()
-                    .map(|row| width(&row[column]))
+                    .zip(&source_rows)
+                    .map(|(row, source)| {
+                        width(&row[column])
+                            + usize::from(source.cells.get(column).is_some_and(space_cell))
+                    })
                     .max()
                     .unwrap_or(0)
             })
@@ -399,15 +437,27 @@ impl State<'_> {
         vcat(lines)
     }
 
-    fn simple_row(&mut self, row: &Row, count: usize) -> Vec<String> {
+    fn simple_row(&mut self, row: &Row, occupied: &mut [usize]) -> Vec<String> {
         let outer = std::mem::replace(&mut self.top_level, false);
-        let mut cells = Vec::new();
-        for cell in &row.cells {
-            cells.push(self.list_blocks(&cell.blocks).render(None));
-            let span = usize::try_from(cell.column_span).unwrap_or(1);
-            cells.extend((1..span.min(count)).map(|_| String::new()));
+        let mut cells = vec![String::new(); occupied.len()];
+        let mut column = 0;
+        let mut source = row.cells.iter();
+        while column < occupied.len() {
+            if occupied[column] > 0 {
+                occupied[column] -= 1;
+                column += 1;
+                continue;
+            }
+            let Some(cell) = source.next() else { break };
+            cells[column] = self.list_blocks(&cell.blocks).render(None);
+            let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+            let row_span = usize::try_from(cell.row_span).unwrap_or(1).max(1);
+            let end = column.saturating_add(span).min(occupied.len());
+            if row_span > 1 {
+                occupied[column..end].fill(row_span - 1);
+            }
+            column = end;
         }
-        cells.resize(count, String::new());
         self.top_level = outer;
         cells
     }
@@ -443,7 +493,11 @@ impl State<'_> {
         match inline {
             Inline::Cite(_, inner) => self.prepare_all(inner, out),
             Inline::Math(kind, source) => match crate::texmath::tex_to_inlines(source) {
-                Ok(inlines) => out.extend(inlines),
+                Ok(inlines) => {
+                    for inline in inlines {
+                        prepare_math_inline(inline, out);
+                    }
+                }
                 Err(_) => {
                     let mark = if *kind == MathType::DisplayMath {
                         "$$"
@@ -499,10 +553,25 @@ impl State<'_> {
 
     /// Emphasis marks work only around words, not inside them.
     fn marked(&mut self, mark: &str, tag: &str, inner: &[Inline]) -> Doc {
-        let edge = |inline: Option<&Inline>| {
-            inline.is_none_or(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        let starts_at_edge = |inline: Option<&Inline>| {
+            inline.is_none_or(|inline| match inline {
+                Inline::Space | Inline::SoftBreak => true,
+                Inline::Str(text) => {
+                    text.is_empty() || text.chars().next().is_some_and(haskell_is_space)
+                }
+                _ => false,
+            })
         };
-        if self.tags || edge(inner.first()) || edge(inner.last()) {
+        let ends_at_edge = |inline: Option<&Inline>| {
+            inline.is_none_or(|inline| match inline {
+                Inline::Space | Inline::SoftBreak => true,
+                Inline::Str(text) => {
+                    text.is_empty() || text.chars().next_back().is_some_and(haskell_is_space)
+                }
+                _ => false,
+            })
+        };
+        if self.tags || starts_at_edge(inner.first()) || ends_at_edge(inner.last()) {
             self.tagged(&format!("<{tag}>"), inner, &format!("</{tag}>"))
         } else {
             self.tagged(mark, inner, mark)
@@ -597,16 +666,16 @@ impl State<'_> {
 
     fn link(&mut self, inner: &[Inline], target: &Target) -> Doc {
         let address = target.url.replace(']', "%5D");
-        if let [Inline::Str(label)] = inner
-            && escape_uri(label) == target.url
-        {
-            return text(&format!("[[{}]]", escape_uri(label)));
-        }
         let prefix = if is_image_name(&target.url) {
             "URL:"
         } else {
             ""
         };
+        if let [Inline::Str(label)] = inner
+            && escape_uri(label) == target.url
+        {
+            return text(&format!("[[{prefix}{}]]", escape_uri(label)));
+        }
         let outer = std::mem::replace(&mut self.inside_link, true);
         self.tags = false;
         let label = self.nested_inlines(inner);
@@ -615,16 +684,17 @@ impl State<'_> {
     }
 
     fn image(&mut self, attr: &Attr, alt: &[Inline], target: &Target) -> Doc {
-        let title = if target.title.is_empty() {
+        let image_title = target.title.strip_prefix("fig:").unwrap_or(&target.title);
+        let label = if image_title.is_empty() {
             let outer = std::mem::replace(&mut self.inside_link, true);
             let label = self.nested_inlines(trim_inlines(alt));
             self.inside_link = outer;
             label
         } else {
-            text(&if needs_verbatim(&target.title, true) {
-                format!("<verbatim>{}</verbatim>", target.title)
+            text(&if needs_verbatim(image_title, true) {
+                format!("<verbatim>{image_title}</verbatim>")
             } else {
-                target.title.clone()
+                image_title.to_owned()
             })
         };
         let size = attr
@@ -637,11 +707,62 @@ impl State<'_> {
             .unwrap_or_default();
         let address = target.url.replace(']', "%5D");
         let mut whole = text(&format!("[[{address}{size}]"));
-        if !title.is_empty() {
-            whole.push(cat!["[", title, "]"]);
+        if !image_title.is_empty() || !alt.is_empty() {
+            whole.push(cat!["[", label, "]"]);
         }
         whole.push("]");
         whole
+    }
+}
+
+fn muse_list_style(style: ListNumberStyle) -> ListNumberStyle {
+    match style {
+        ListNumberStyle::DefaultStyle => ListNumberStyle::Decimal,
+        style => style,
+    }
+}
+
+/// Keep trailing mathematical punctuation outside Muse emphasis marks.
+fn prepare_math_inline(inline: Inline, out: &mut Vec<Inline>) {
+    let Inline::Emph(inner) = &inline else {
+        out.push(inline);
+        return;
+    };
+    let [Inline::Str(source)] = inner.as_slice() else {
+        out.push(inline);
+        return;
+    };
+    let split = source
+        .char_indices()
+        .rev()
+        .find(|(_, ch)| {
+            is_alpha_num(*ch)
+                || unicode_width::UnicodeWidthChar::width(*ch).is_some_and(|width| width == 0)
+        })
+        .map_or(0, |(index, ch)| index + ch.len_utf8());
+    if split == source.len() {
+        out.push(inline);
+    } else {
+        if split > 0 {
+            out.push(Inline::Emph(vec![Inline::Str(source[..split].to_owned())]));
+        }
+        out.push(Inline::Str(source[split..].to_owned()));
+    }
+}
+
+fn space_cell(cell: &folio_core::model::Cell) -> bool {
+    matches!(cell.blocks.as_slice(), [Block::Plain(inlines) | Block::Para(inlines)]
+        if inlines.contains(&Inline::Space)
+            && inlines.iter().all(|inline| matches!(inline, Inline::Space | Inline::SoftBreak)))
+}
+
+fn ordered_lists_differ(previous: &Block, block: &Block) -> bool {
+    match (previous, block) {
+        (Block::OrderedList(first, _), Block::OrderedList(second, _)) => {
+            first.style != second.style
+                && muse_list_style(first.style) == muse_list_style(second.style)
+        }
+        _ => false,
     }
 }
 
@@ -681,7 +802,7 @@ fn merge(inlines: Vec<Inline>) -> Vec<Inline> {
             | (Some(Inline::SmallCaps(first)), Inline::SmallCaps(second)) => first.extend(second),
             (Some(Inline::Code(_, first)), Inline::Code(_, second)) => first.push_str(&second),
             (Some(Inline::RawInline(format, first)), Inline::RawInline(other, second))
-                if *format == other =>
+                if format.eq_ignore_ascii_case(&other) =>
             {
                 first.push_str(&second);
             }
@@ -702,8 +823,15 @@ fn starts_word(inline: &Inline) -> bool {
 
 fn ends_in_word(inline: &Inline) -> bool {
     match inline {
-        Inline::Str(text) => text.chars().next_back().is_some_and(is_alpha_num),
-        Inline::Emph(_) | Inline::Strong(_) | Inline::Underline(_) | Inline::SmallCaps(_) => true,
+        Inline::Str(text) => {
+            !needs_verbatim(text, false) && text.chars().next_back().is_some_and(is_alpha_num)
+        }
+        Inline::Strong(inner) => inner.last().is_none_or(|last| match last {
+            Inline::Space | Inline::SoftBreak => false,
+            Inline::Str(text) => !text.chars().next_back().is_some_and(haskell_is_space),
+            _ => true,
+        }),
+        Inline::Emph(_) | Inline::Underline(_) | Inline::SmallCaps(_) => true,
         _ => false,
     }
 }

@@ -837,6 +837,7 @@ impl<'a> Parser<'a> {
             return Some(Inlines::one(Inline::Str(format!("\\{name}"))));
         }
         end += usize::from(is_starred);
+        let mut has_argument = false;
         loop {
             let spaces = self.chars[end..]
                 .iter()
@@ -850,6 +851,20 @@ impl<'a> Parser<'a> {
                 break;
             };
             end = argument + 1;
+            has_argument = true;
+        }
+        if !has_argument {
+            end += self.chars[end..]
+                .iter()
+                .take_while(|ch| {
+                    !is_space(**ch)
+                        && !ch.is_ascii_punctuation()
+                        && !matches!(
+                            **ch,
+                            '。' | '、' | '，' | '！' | '？' | '：' | '；' | '」' | '』' | '】'
+                        )
+                })
+                .count();
         }
         let source = self.slice(self.place.at, end);
         self.place.at = end;
