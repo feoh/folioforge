@@ -135,7 +135,7 @@ fn escape_spaces(text: &str) -> String {
         let spaces = rest.len() - rest.trim_start_matches(' ').len();
         let mut hidden = spaces;
         // The first space of a run inside a line survives on its own.
-        if spaces > 0 && !escaped.is_empty() {
+        if spaces > 0 && !escaped.is_empty() && !escaped.ends_with("<text:tab />") {
             escaped.push(' ');
             hidden -= 1;
         }
@@ -698,6 +698,16 @@ impl<'a> ContentWriter<'a> {
                 Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
                 Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak))?,
                 Block::Header(_, _, inlines) => self.inlines(inlines)?,
+                Block::OrderedList(_, items) | Block::BulletList(items) => {
+                    let mut item_text = Doc::default();
+                    for (index, item) in items.iter().enumerate() {
+                        if index > 0 {
+                            item_text.push("<text:line-break />");
+                        }
+                        item_text.push(self.caption(item)?);
+                    }
+                    item_text
+                }
                 _ => Doc::default(),
             });
         }
