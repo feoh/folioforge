@@ -341,12 +341,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-line-break.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-mmd-writer-markdown-script-line-break"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"x^a  ^\", Folioforge \"x^a  \""
+    "expected_warnings": []
   }
 ]

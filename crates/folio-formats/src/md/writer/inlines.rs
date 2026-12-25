@@ -2,7 +2,7 @@
 use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
 use crate::layout::references::continues_reference;
-use crate::layout::{Doc, blocks as shape, cat, cr, space, text};
+use crate::layout::{Doc, Node, blocks as shape, cat, cr, space, text};
 use crate::plain::{subscript, superscript};
 use crate::registry::{FormatError, MathMethod};
 use crate::writer::{WrapMode, sanitize_terminal_text};
@@ -160,7 +160,7 @@ impl Renderer<'_> {
                     if contents.is_empty() {
                         contents
                     } else {
-                        cat!["[", contents, "]{.underline}"]
+                        enclosed("[", contents, "]{.underline}")
                     }
                 } else if !markua && self.on("native_spans") {
                     self.tagged("<span class=\"underline\">", inner, "</span>")?
@@ -254,28 +254,17 @@ impl Renderer<'_> {
         self.inlines(&capitals)
     }
 
-    /// Markup around contents; spaces at the edges move outside it.
+    /// Markup around contents; spaces and line breaks at the edges move outside it.
     fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
-        let has_inner = !inner.is_empty();
-        let (before, inner, after) = shape::split_edge_spaces(inner);
         let outer = std::mem::replace(&mut self.in_delimited, true);
         let contents = self.inlines(inner);
         self.in_delimited = outer;
         let contents = contents?;
-        if contents.is_empty() {
-            return Ok(if has_inner {
-                cat![open, close]
-            } else {
-                contents
-            });
-        }
-        Ok(cat![
-            if before { space() } else { Doc::default() },
-            open,
-            contents,
-            close,
-            if after { space() } else { Doc::default() },
-        ])
+        Ok(if inner.is_empty() {
+            contents
+        } else {
+            enclosed(open, contents, close)
+        })
     }
 
     fn tagged(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
@@ -305,7 +294,7 @@ impl Renderer<'_> {
         }
         let native = self.variant == Variant::Markua || self.on(extension);
         Ok(if native {
-            cat![mark, contents, mark]
+            enclosed(mark, contents, mark)
         } else if self.on("raw_html") {
             cat![format!("<{tag}>"), contents, format!("</{tag}>")]
         } else {
@@ -757,6 +746,27 @@ impl Renderer<'_> {
             contents
         })
     }
+}
+
+/// Contents between two marks. Spaces and breaks at the edges of the laid-out
+/// contents stay outside the marks.
+fn enclosed(open: &str, mut contents: Doc, close: &str) -> Doc {
+    let breaks = |node: &Node| {
+        matches!(
+            node,
+            Node::Space | Node::Cr | Node::NewLine | Node::Blank(_)
+        )
+    };
+    let nodes = contents.nodes_mut();
+    let start = nodes.iter().take_while(|node| breaks(node)).count();
+    let before: Vec<Node> = nodes.drain(..start).collect();
+    let end = nodes.len() - nodes.iter().rev().take_while(|node| breaks(node)).count();
+    let after = nodes.split_off(end);
+    let mut out = Doc::default();
+    before.into_iter().for_each(|node| out.push(node));
+    out.push(cat![open, contents, close]);
+    after.into_iter().for_each(|node| out.push(node));
+    out
 }
 
 fn capitalize(inlines: &mut Vec<Inline>) {
