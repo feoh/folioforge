@@ -234,6 +234,15 @@ fn known_gaps(
     Ok(open)
 }
 
+/// Whether one of the `--skip` values names a gap. `ansi-*` names every gap
+/// that starts with `ansi-`.
+fn is_skipped(skipped: &[String], label: &str) -> bool {
+    skipped.iter().any(|skip| match skip.strip_suffix('*') {
+        Some(start) => label.starts_with(start),
+        None => skip == label,
+    })
+}
+
 /// Whether the text of a known gap says that it is to stay.
 fn is_deliberate(known_gap: &str) -> bool {
     known_gap.starts_with("deliberate: ")
@@ -604,7 +613,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let recorded = task.as_ref().is_some_and(|task| {
         known
             .iter()
-            .any(|gap| &gap.owner == task && !skipped.contains(&gap.label))
+            .any(|gap| &gap.owner == task && !is_skipped(&skipped, &gap.label))
     });
     let cases = parse_cases()?;
     let all = if recorded {
@@ -636,13 +645,16 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         return Ok(());
     }
     for label in &skipped {
-        if !own.iter().any(|gap| &gap.label == label) {
+        if !own
+            .iter()
+            .any(|gap| is_skipped(std::slice::from_ref(label), &gap.label))
+        {
             eprintln!("--skip {label}: not an open gap of this task");
         }
     }
     let open = own
         .iter()
-        .filter(|gap| !skipped.contains(&gap.label))
+        .filter(|gap| !is_skipped(&skipped, &gap.label))
         .collect::<Vec<_>>();
     let Some(gap) = open.first() else {
         println!(
@@ -674,6 +686,14 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
 mod tests {
     use super::{check_command, gaps, quote, without_known_gap};
     use serde_json::json;
+
+    #[test]
+    fn a_star_skips_a_group_of_gaps() {
+        let skipped = ["ansi-*".to_owned(), "man-writer-a".to_owned()];
+        assert!(super::is_skipped(&skipped, "ansi-writer-b"));
+        assert!(super::is_skipped(&skipped, "man-writer-a"));
+        assert!(!super::is_skipped(&skipped, "man-writer-ab"));
+    }
 
     #[test]
     fn a_closed_gap_loses_its_mark_and_nothing_else() {
