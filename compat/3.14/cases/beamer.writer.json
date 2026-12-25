@@ -648,5 +648,37 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "beamer"
+  },
+  {
+    "id": "beamer-writer-markdown-three-single-quotes.expected",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-markdown-three-single-quotes.expected"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"x '\\\\,`'b'\\\\,'\\\\,' y\", Folioforge \"x '`'b''\\\\,' y\""
+  },
+  {
+    "id": "beamer-writer-zimwiki-header-cell-text",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-zimwiki-header-cell-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\begin{figure}\", Folioforge \"\\\\begin{center}\""
   }
 ]

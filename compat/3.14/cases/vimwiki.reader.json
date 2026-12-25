@@ -208,5 +208,89 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "vimwiki-reader-extension-defaults",
+    "reader": "vimwiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki-reader-extension-defaults.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "vimwiki-reader-extension-defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimwiki-reader-extension-ascii-identifiers",
+    "reader": "vimwiki+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki-reader-extension-ascii-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "vimwiki-reader-extension-ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimwiki-reader-extension-no-auto-identifiers",
+    "reader": "vimwiki-auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki-reader-extension-no-auto-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "vimwiki-reader-extension-no-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimwiki-reader-extension-east-asian-line-breaks",
+    "reader": "vimwiki+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki-reader-extension-east-asian-line-breaks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "vimwiki-reader-extension-east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimwiki-reader-extension-gfm-auto-identifiers",
+    "reader": "vimwiki+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki-reader-extension-gfm-auto-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "vimwiki-reader-extension-gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimwiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers",
+    "reader": "vimwiki+gfm_auto_identifiers+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/vimwiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "vimwiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -209,5 +209,33 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/bbcode-writer-sweep-55edf978.json",
     "reader": "json",
     "writer": "bbcode"
+  },
+  {
+    "id": "bbcode-writer-extension-defaults",
+    "reader": "json",
+    "writer": "bbcode",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "bbcode-writer-extension-defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bbcode-writer-extension-east-asian-line-breaks",
+    "reader": "json",
+    "writer": "bbcode+east_asian_line_breaks",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "bbcode-writer-extension-east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

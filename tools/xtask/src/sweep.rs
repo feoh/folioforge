@@ -724,6 +724,10 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
         .collect::<Vec<_>>();
     groups.sort_by_key(|group| std::cmp::Reverse(group["members"].as_array().map_or(0, Vec::len)));
     let held = pinned_shapes(cases);
+    let taken = cases
+        .iter()
+        .map(|case| case.id.clone())
+        .collect::<BTreeSet<_>>();
     let in_report = groups
         .iter()
         .map(|group| {
@@ -776,7 +780,15 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             "{:x}",
             Sha256::digest(format!("{signature}{}", runner.standalone))
         );
-        let id = format!("{}-{direction}-sweep-{digest:.8}", name.replace('_', "-"));
+        let base = format!("{}-{direction}-sweep-{digest:.8}", name.replace('_', "-"));
+        // A closed case may have had the same shape. Its files stay.
+        let id = (1..)
+            .map(|count| match count {
+                1 => base.clone(),
+                count => format!("{base}-{count}"),
+            })
+            .find(|id| !taken.contains(id))
+            .expect("there is always another number");
         let mut input = directory.join(&id).with_extension(
             source
                 .extension()

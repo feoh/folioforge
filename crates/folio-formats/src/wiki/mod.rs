@@ -48,18 +48,6 @@ fn stringify_into(inlines: &[Inline], soft_break: &str, out: &mut String) {
     }
 }
 
-/// Visible text of all inlines in `blocks`; code and raw blocks are dropped.
-pub(crate) fn stringify_blocks(blocks: &[Block]) -> String {
-    let mut out = String::new();
-    for block in blocks {
-        if !matches!(block, Block::CodeBlock(_, _) | Block::RawBlock(_, _)) {
-            let separated = blocks_to_inlines(std::slice::from_ref(block));
-            stringify_into(&separated, " ", &mut out);
-        }
-    }
-    out
-}
-
 pub(crate) fn curly_quotes(kind: QuoteType) -> (char, char) {
     match kind {
         QuoteType::SingleQuote => ('\u{2018}', '\u{2019}'),

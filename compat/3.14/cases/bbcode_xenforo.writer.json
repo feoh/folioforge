@@ -181,5 +181,33 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/bbcode-xenforo-writer-sweep-9450aa87.json",
     "reader": "json",
     "writer": "bbcode_xenforo"
+  },
+  {
+    "id": "bbcode-xenforo-writer-extension-defaults",
+    "reader": "json",
+    "writer": "bbcode_xenforo",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "bbcode-xenforo-writer-extension-defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bbcode-xenforo-writer-extension-east-asian-line-breaks",
+    "reader": "json",
+    "writer": "bbcode_xenforo+east_asian_line_breaks",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "bbcode-xenforo-writer-extension-east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

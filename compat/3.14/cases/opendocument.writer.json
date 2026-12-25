@@ -787,5 +787,19 @@
     "known_gap": "The pinned case has multi-column and multi-row spans, and the ODF XML shape differs in whitespace around the table row; variants matched 1/256. Table-cell coverage and indentation need a broader rule before this can be safely fixed.",
     "reader": "json",
     "writer": "opendocument"
+  },
+  {
+    "id": "opendocument-writer-math-operator-characters",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "opendocument-writer-math-operator-characters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

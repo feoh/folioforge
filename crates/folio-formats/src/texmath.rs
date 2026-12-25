@@ -3,6 +3,7 @@
 //!
 //! Every converter returns an error for input it cannot represent, so callers
 //! can fall back to showing the TeX source.
+mod classes;
 mod eqn;
 mod inlines;
 mod mathml;
@@ -12,6 +13,7 @@ mod starmath;
 mod symbols;
 mod tex;
 mod tex_writer;
+mod text_commands;
 pub(crate) mod typst;
 mod typst_names;
 mod typst_reader;
