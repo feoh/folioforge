@@ -1089,7 +1089,6 @@
     "id": "docx-writer-sweep-24719a78",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-24719a78.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-24719a78.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1111,7 +1110,6 @@
     "id": "docx-writer-sweep-59cc0afd",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59cc0afd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59cc0afd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1133,7 +1131,6 @@
     "id": "docx-writer-sweep-e9102321",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-e9102321.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-e9102321.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1155,7 +1152,6 @@
     "id": "docx-writer-sweep-48abe6b5",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-48abe6b5.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-48abe6b5.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

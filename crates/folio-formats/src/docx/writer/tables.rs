@@ -112,10 +112,11 @@ impl DocumentWriter<'_> {
         self.left_table = false;
         let mut section = |writer: &mut Self, rows: &[Row], is_head: bool| {
             let mut covered = vec![Covered::default(); alignments.len()];
-            for row in rows {
+            for (index, row) in rows.iter().enumerate() {
                 xml.push_str(&writer.table_row(
                     row,
                     is_head,
+                    rows.len() - index,
                     &alignments,
                     &mut covered,
                     &cell_format,
@@ -141,6 +142,7 @@ impl DocumentWriter<'_> {
         &mut self,
         row: &Row,
         is_head: bool,
+        remaining_rows: usize,
         alignments: &[Alignment],
         covered: &mut [Covered],
         format: &BlockFormat,
@@ -164,14 +166,23 @@ impl DocumentWriter<'_> {
                 column = end;
                 continue;
             }
-            let Some(cell) = cells.next() else { break };
+            let Some(cell) = cells.next() else {
+                let style = escape(&self.paragraph_style("Compact"));
+                xml.push_str(&format!(
+                    "<w:tc><w:tcPr /><w:p><w:pPr><w:pStyle w:val=\"{style}\" /></w:pPr></w:p></w:tc>"
+                ));
+                column += 1;
+                continue;
+            };
             let end = (column + cell.column_span.max(1) as usize).min(covered.len());
             let span = (end - column) as i64;
+            // Pandoc does not merge cells beyond the current table section.
+            let row_span = cell.row_span.max(1).min(remaining_rows as i64);
             let mut properties = String::new();
             if span > 1 {
                 properties.push_str(&format!("<w:gridSpan w:val=\"{span}\" />"));
             }
-            if cell.row_span > 1 {
+            if row_span > 1 {
                 properties.push_str("<w:vMerge w:val=\"restart\" />");
             }
             let alignment = match cell.alignment {
@@ -198,7 +209,7 @@ impl DocumentWriter<'_> {
             ));
             for (index, position) in covered[column..end].iter_mut().enumerate() {
                 *position = Covered {
-                    rows: cell.row_span.max(1) - 1,
+                    rows: row_span - 1,
                     span: if index == 0 { span } else { 0 },
                 };
             }
