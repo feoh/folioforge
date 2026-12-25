@@ -349,7 +349,7 @@ impl State<'_> {
         }
         cat![
             hang(marker.len(), marker, contents),
-            if ends_with_plain(blocks) {
+            if blocks.is_empty() || ends_with_plain(blocks) {
                 cr()
             } else {
                 blankline()
