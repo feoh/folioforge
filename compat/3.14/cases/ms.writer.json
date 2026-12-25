@@ -879,7 +879,6 @@
     "id": "ms-writer-sweep-13194c2c",
     "input": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
