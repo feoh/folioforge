@@ -166,15 +166,18 @@ fn read(
     }
 }
 
-fn bibliography_format(path: &Path) -> Result<&'static str, String> {
+fn bibliography_format(path: &Path) -> Result<&'static str, Failure> {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("bib" | "biblatex") => Ok("biblatex"),
         Some("bibtex") => Ok("bibtex"),
         Some("json" | "yaml" | "yml") => Ok("csljson"),
         Some("ris") => Ok("ris"),
-        _ => Err(format!(
-            "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
-            path.display()
+        _ => Err(Failure::new(
+            4,
+            format!(
+                "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
+                path.display()
+            ),
         )),
     }
 }

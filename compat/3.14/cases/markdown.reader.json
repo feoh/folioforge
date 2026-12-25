@@ -1081,10 +1081,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-unknown-bibliography-type"
     ],
-    "known_gap": "the exit status is 1 instead of 4",
     "expected_exit": 4,
     "expected_errors": [],
     "expected_warnings": [],
