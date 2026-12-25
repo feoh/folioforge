@@ -952,5 +952,17 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "reader": "json",
     "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["djot-writer", "email-autolinks"],
+    "id": "djot-writer-email-autolinks",
+    "input": "crates/folio-formats/tests/compat/djot/writer/email-autolinks.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/email-autolinks.json",
+    "reader": "json",
+    "writer": "djot"
   }
 ]

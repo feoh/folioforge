@@ -634,8 +634,10 @@ impl State<'_> {
                     };
                     if let Some(address) = autolink {
                         let mut attr = attr.clone();
-                        attr.classes
-                            .retain(|class| class != "uri" && class != "email");
+                        attr.classes.retain(|class| {
+                            class != "uri"
+                                && !(class == "email" && target.url.starts_with("mailto:"))
+                        });
                         let title = (!target.title.is_empty()).then_some(target.title.as_str());
                         return cat![format!("<{address}>"), attributes(&attr, title)];
                     }
