@@ -158,8 +158,6 @@ pub(crate) fn escape_uri(text: &str) -> String {
     out
 }
 
-/// Schemes Pandoc accepts for bare and embedded URIs.
-
 /// More than any scheme has.
 const LONGEST_SCHEME: usize = 64;
 
