@@ -529,14 +529,20 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
         })
         .collect();
     let lines = |cells: &[Doc], suffix: &str| -> Vec<String> {
-        let columns: Vec<Vec<String>> = cells
+        // A row that is short of cells still fills every column.
+        let columns: Vec<Vec<String>> = widths
             .iter()
-            .zip(&widths)
-            .map(|(cell, width)| {
-                cell.render(has_widths.then_some(*width))
-                    .split('\n')
-                    .map(str::to_owned)
-                    .collect()
+            .enumerate()
+            .map(|(index, width)| {
+                cells.get(index).map_or_else(
+                    || vec![String::new()],
+                    |cell| {
+                        cell.render(has_widths.then_some(*width))
+                            .split('\n')
+                            .map(str::to_owned)
+                            .collect()
+                    },
+                )
             })
             .collect();
         let height = columns.iter().map(Vec::len).max().unwrap_or(0);
