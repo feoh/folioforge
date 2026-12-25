@@ -731,7 +731,6 @@
     "id": "ms-writer-sweep-9b2a71bb",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-9b2a71bb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-9b2a71bb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -762,7 +761,6 @@
     "id": "ms-writer-sweep-a2b49439",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-a2b49439.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-a2b49439.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },

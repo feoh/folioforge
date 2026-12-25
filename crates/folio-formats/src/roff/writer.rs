@@ -575,7 +575,7 @@ impl<'a> Roff<'a> {
         } else {
             term.to_vec()
         };
-        let label = self.line(&term);
+        let label = self.line(&term).nowrap();
         self.font.bold = !self.font.bold;
         let label = start.then(label).then(self.font.request());
         let mut result = label.inside(".IP \"", "\" 3");
