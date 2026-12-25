@@ -259,6 +259,14 @@ impl Renderer<'_> {
 
     fn pipe_table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let (head, rows) = self.head_and_body(table)?;
+        // A column also makes room for spaces at the end of a cell, which the
+        // rendered text no longer has.
+        let offsets: Vec<usize> = (0..table.columns.len())
+            .map(|column| {
+                let cells = std::iter::once(&head).chain(&rows);
+                cells.map(|row| row[column].offset()).max().unwrap_or(0)
+            })
+            .collect();
         let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
             cells
                 .into_iter()
@@ -274,6 +282,7 @@ impl Renderer<'_> {
                     .map(|row| crate::layout::width(&row[column]))
                     .max()
                     .unwrap_or(0)
+                    .max(offsets[column])
                     .max(3)
             })
             .collect();

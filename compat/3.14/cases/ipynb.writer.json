@@ -316,7 +316,6 @@
     "id": "ipynb-writer-sweep-ab21830a",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-ab21830a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-ab21830a.json",
-    "known_gap": "Pandoc leaves one more trailing space in the final pipe-table column than the Markdown renderer; 89 of 115 variants differ because the renderer's width calculation does not reproduce Pandoc's cell padding. No general fix identified on this attempt.",
     "reader": "json",
     "writer": "ipynb"
   },
