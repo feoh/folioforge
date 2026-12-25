@@ -959,13 +959,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-script-line-break.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-script-line-break"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a line break that opens a superscript without Unicode forms: Pandoc drops it inside ^( ), Folioforge keeps it"
+    "expected_warnings": []
   },
   {
     "id": "plain-writer-final-table-without-columns",

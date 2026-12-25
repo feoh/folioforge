@@ -419,6 +419,11 @@ impl Renderer<'_> {
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
+        let script_starts_with_break = matches!(
+            inlines[leading..].get(1),
+            Some(Inline::Superscript(inner) | Inline::Subscript(inner))
+                if matches!(inner.first(), Some(Inline::Space | Inline::SoftBreak | Inline::LineBreak))
+        );
         if let Some(length) = marker {
             let split_marker = matches!(
                 inlines[leading..].first(),
@@ -428,8 +433,10 @@ impl Renderer<'_> {
                 return Ok(contents);
             }
             if self.variant == Variant::Markua {
-                escape::drop_text(&mut contents, length);
-                contents.trim_start();
+                if !script_starts_with_break {
+                    escape::drop_text(&mut contents, length);
+                    contents.trim_start();
+                }
             } else {
                 let escaped = escape::escape_marker(&first_line[..length]);
                 escape::drop_text(&mut contents, length);
