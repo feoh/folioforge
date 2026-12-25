@@ -843,7 +843,8 @@ fn attributes(attr: &Attr, title: Option<&str>) -> Doc {
 fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
     let quote = |value: &str| escape(value, Surroundings::default(), false);
     let mut parts = Vec::new();
-    if let Some(title) = title {
+    // A title among the attributes wins over the target's.
+    if let Some(title) = title.filter(|_| attr.key_values.iter().all(|(key, _)| key != "title")) {
         parts.push(format!("title=\"{}\"", quote(title)));
     }
     if !attr.identifier.is_empty() {
