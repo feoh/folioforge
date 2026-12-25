@@ -364,7 +364,7 @@ impl State<'_> {
                 }
                 cat![blankline(), vcat(contents), blankline()]
             }
-            Block::Div(attr, blocks) => self.div(attr, blocks),
+            Block::Div(attr, blocks) => self.div(attr, blocks, true),
             Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
             Block::Table(table) => self.table(table),
         }
@@ -455,7 +455,7 @@ impl State<'_> {
         cat![head, blankline(), nest(3, text(code)), blankline()]
     }
 
-    fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
+    fn div(&mut self, attr: &Attr, blocks: &[Block], quote_comment: bool) -> Doc {
         if attr.identifier.is_empty() && attr.classes == ["title"] {
             return Doc::default();
         }
@@ -474,7 +474,7 @@ impl State<'_> {
             }
         };
         let mut contents = self.blocks(blocks, false);
-        if matches!(blocks.first(), Some(Block::BlockQuote(_))) {
+        if quote_comment && matches!(blocks.first(), Some(Block::BlockQuote(_))) {
             contents = cat!["..", blankline(), contents];
         }
         let mut whole = cat![blankline(), head, cr()];
@@ -517,7 +517,7 @@ impl State<'_> {
             classes,
             ..attr.clone()
         };
-        self.div(&attr, content)
+        self.div(&attr, content, false)
     }
 
     fn table(&mut self, table: &Table) -> Doc {

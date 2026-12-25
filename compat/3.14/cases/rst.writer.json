@@ -530,7 +530,6 @@
     "id": "rst-writer-sweep-7278b7cb",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7278b7cb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7278b7cb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
