@@ -404,9 +404,11 @@ impl Renderer {
         let head = header_rows
             .next()
             .filter(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()))
-            .map_or_else(Vec::new, |row| self.row(row));
-        let mut body: Vec<Vec<Doc>> = header_rows.map(|row| self.row(row)).collect();
-        body.extend(rows.iter().map(|row| self.row(row)));
+            .map_or_else(Vec::new, |row| self.row(row, table.columns.len()));
+        let mut body: Vec<Vec<Doc>> = header_rows
+            .map(|row| self.row(row, table.columns.len()))
+            .collect();
+        body.extend(rows.iter().map(|row| self.row(row, table.columns.len())));
         let content = simple_table(self.columns, table, &head, &body);
         Doc::blank()
             .then(content.above_blank(caption).nest(4))
@@ -439,9 +441,11 @@ impl Renderer {
         caption
     }
 
-    fn row(&mut self, row: &Row) -> Vec<Doc> {
+    fn row(&mut self, row: &Row, columns: usize) -> Vec<Doc> {
         row.cells
             .iter()
+            // A table without columns for them drops the other cells.
+            .take(columns)
             .map(|cell| self.blocks(&cell.blocks).chomp())
             .collect()
     }
