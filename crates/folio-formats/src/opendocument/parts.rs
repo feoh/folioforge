@@ -292,6 +292,10 @@ impl Objects for PackagedObjects<'_> {
         true
     }
 
+    fn is_flat_document(&self) -> bool {
+        self.embed
+    }
+
     /// Editors only accept names that begin with a letter.
     fn identifier(&self, identifier: &str) -> String {
         if identifier.is_empty() || identifier.starts_with(char::is_alphabetic) {
@@ -304,6 +308,9 @@ impl Objects for PackagedObjects<'_> {
     /// Addresses inside a package are relative to the package itself, so ones
     /// relative to its directory need to leave it first.
     fn link_target(&self, url: &str) -> String {
+        if url.starts_with(':') {
+            return url.to_owned();
+        }
         if let Some(fragment) = url.strip_prefix('#') {
             return format!("#{}", self.identifier(fragment));
         }

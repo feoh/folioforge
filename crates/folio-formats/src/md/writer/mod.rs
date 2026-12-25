@@ -210,6 +210,8 @@ struct Renderer<'a> {
     depth: usize,
     image_depth: usize,
     in_list: bool,
+    /// Inside a superscript or subscript, where a space needs a backslash.
+    escape_spaces: bool,
     in_inline_math: bool,
 }
 
@@ -240,6 +242,7 @@ impl<'a> Renderer<'a> {
             depth: 0,
             image_depth: 0,
             in_list: false,
+            escape_spaces: false,
             in_inline_math: false,
         }
     }
