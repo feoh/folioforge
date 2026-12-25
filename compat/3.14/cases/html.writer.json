@@ -1044,9 +1044,67 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "latex-base-header-level-3", "reader": "json", "writer": "latex", "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "writer_options": ["--base-header-level=3"], "compare_as": "text", "feature_ids": ["html-writer", "base-header-level", "deprecated-option-warning"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Deprecated: --base-header-level"]},
-  {"id": "html-base-header-level-1", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "writer_options": ["--base-header-level=1"], "compare_as": "html", "feature_ids": ["html-writer", "base-header-level", "deprecated-option-warning"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Deprecated: --base-header-level"]},
-  {"id": "html-writer-extension-literate-haskell-unhighlighted", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/options/extension-effects.json", "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json", "writer_spec": "html+literate_haskell", "writer_options": ["--syntax-highlighting=none"], "compare_as": "html", "feature_ids": ["html-writer", "literate-haskell"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "latex-base-header-level-3",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "writer_options": [
+      "--base-header-level=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "base-header-level",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --base-header-level"
+    ]
+  },
+  {
+    "id": "html-base-header-level-1",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "writer_options": [
+      "--base-header-level=1"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "base-header-level",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --base-header-level"
+    ]
+  },
+  {
+    "id": "html-writer-extension-literate-haskell-unhighlighted",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "html+literate_haskell",
+    "writer_options": [
+      "--syntax-highlighting=none"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "literate-haskell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "html-writer-theme-file",
     "reader": "json",
@@ -1210,5 +1268,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "html-writer-table-rows",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "html-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /20/1: reference \"tbody\", Folioforge \"thead\""
+  },
+  {
+    "id": "html-writer-table-cells",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "html-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /35/1: reference \"tbody\", Folioforge \"thead\""
   }
 ]

@@ -207,9 +207,14 @@ impl Renderer<'_> {
         match ch {
             '<' | '>' | '*' | '`' | '[' | ']' => true,
             '\\' => self.on("raw_tex") || !word(next),
+            // With the space required, only what a space or the end follows
+            // can open a heading.
             '#' => {
                 previous.is_none()
-                    && (next.is_none_or(|ch| ch == '#') || !self.on("space_in_atx_header"))
+                    && (!self.on("space_in_atx_header") || {
+                        let tail = after.trim_start_matches('#');
+                        tail.is_empty() || tail.starts_with([' ', '\t'])
+                    })
             }
             '_' => {
                 !(word(previous) && word(next))

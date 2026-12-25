@@ -671,7 +671,6 @@
     "id": "muse-writer-sweep-1eed748e",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-1eed748e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-1eed748e.json",
-    "known_gap": "a leading-space guard in a proportional grid-table cell makes the first rule one character narrower than Pandoc; changing the table width budget had no effect, so defer",
     "reader": "json",
     "writer": "muse"
   },
@@ -687,7 +686,6 @@
     "id": "muse-writer-sweep-0ce8926d",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-0ce8926d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-0ce8926d.json",
-    "known_gap": "same proportional-grid guard-cell one-character width mismatch as muse-writer-sweep-1eed748e; no change to table width budget affected it, so defer with that cause",
     "reader": "json",
     "writer": "muse"
   },
@@ -978,5 +976,20 @@
     "json_document": "crates/folio-formats/tests/compat/twiki/reader/links.expected.json",
     "reader": "json",
     "writer": "muse"
+  },
+  {
+    "id": "muse-writer-table-cells",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "muse-writer",
+      "table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

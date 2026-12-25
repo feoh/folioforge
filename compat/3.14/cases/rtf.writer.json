@@ -148,7 +148,6 @@
     "id": "rtf-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 13 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -164,7 +163,6 @@
     "id": "rtf-writer-sweep-6238c63d",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-6238c63d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-6238c63d.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -180,7 +178,6 @@
     "id": "rtf-writer-sweep-9450aa87",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-9450aa87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-9450aa87.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -196,7 +193,6 @@
     "id": "rtf-writer-sweep-0450427b",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-0450427b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-0450427b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -212,7 +208,6 @@
     "id": "rtf-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -243,7 +238,6 @@
     "id": "rtf-writer-sweep-03c9cb16",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-03c9cb16.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-03c9cb16.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -274,7 +268,53 @@
     "id": "rtf-writer-sweep-bbe12a6b",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-bbe12a6b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-bbe12a6b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "rtf"
+  },
+  {
+    "id": "rtf-writer-table-rows",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 46: reference \"{\\\\pard \\\\ql \\\\f0 \\\\fs24 \\\\sa180 \\\\li0 \\\\fi0 \\\\par}\", Folioforge \"{\""
+  },
+  {
+    "id": "rtf-writer-table-cells",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 42: reference \"{\\\\pard \\\\ql \\\\f0 \\\\fs24 \\\\sa180 \\\\li0 \\\\fi0 C\\\\par}\", Folioforge \"{\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rtf-writer-jpeg-two-densities"
+    ],
+    "id": "rtf-writer-jpeg-two-densities",
+    "input": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
+    "known_gap": "With one given dimension Pandoc takes the aspect ratio from the pixels; the RTF writer takes it from the two densities (see pixel_aspect_ratio in docx/writer/pictures.rs).",
     "reader": "json",
     "writer": "rtf"
   }

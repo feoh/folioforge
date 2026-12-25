@@ -1,4 +1,5 @@
 //! FictionBook 2 output writer.
+use crate::layout::blocks::is_uri;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::xml_doc::{
     blocks_to_inlines, list_marker, quotation_marks, section_parts, sections, simple_table,
@@ -163,7 +164,9 @@ impl Fb2<'_> {
             ));
         }
         for (index, target) in self.image_targets.iter().enumerate().rev() {
-            if let Some(Some(asset)) = self.assets.get(target) {
+            if let Some(Some(asset)) = self.assets.get(target)
+                && embeds(target, asset)
+            {
                 let media_type = asset
                     .media_type
                     .as_deref()
@@ -496,13 +499,12 @@ impl Fb2<'_> {
             };
             self.assets.insert(target.url.clone(), asset);
         }
-        let alternate = if alternate.is_empty() {
-            self.caption.clone()
-        } else {
-            plain(alternate)
-        };
-        if !keep_missing && !self.in_note && !matches!(self.assets.get(&target.url), Some(Some(_)))
-        {
+        let alternate = alternate_text(alternate, &self.caption);
+        let embedded = matches!(
+            self.assets.get(&target.url),
+            Some(Some(asset)) if embeds(&target.url, asset)
+        );
+        if !keep_missing && !self.in_note && !embedded {
             return if kind == "imageType" {
                 element("p", vec![text(alternate)])
             } else {
@@ -598,8 +600,36 @@ fn author_element(name: &str) -> Node {
     element("author", children)
 }
 
+/// A `data:` link that is a URI as it stands is embedded only as base64 PNG or
+/// JPEG. Any other link is embedded whatever its type.
+fn embeds(url: &str, asset: &MediaAsset) -> bool {
+    if !url.starts_with("data:") || !is_uri(url) {
+        return true;
+    }
+    url.split_once(',')
+        .is_some_and(|(header, _)| header.ends_with(";base64"))
+        && matches!(
+            asset.media_type.as_deref(),
+            Some("image/jpeg" | "image/png")
+        )
+}
+
+/// The text of an image's alternate inlines. An image in a figure that has no
+/// inlines of its own is described by the caption.
+fn alternate_text(alternate: &[Inline], caption: &str) -> String {
+    if alternate.is_empty() {
+        caption.to_owned()
+    } else {
+        plain_with_captions(alternate, caption)
+    }
+}
+
 /// Text of inlines for attributes and names. Links keep their address.
 fn plain(inlines: &[Inline]) -> String {
+    plain_with_captions(inlines, "")
+}
+
+fn plain_with_captions(inlines: &[Inline], caption: &str) -> String {
     let mut output = String::new();
     for inline in inlines {
         match inline {
@@ -617,10 +647,14 @@ fn plain(inlines: &[Inline]) -> String {
             | Inline::SmallCaps(children)
             | Inline::Quoted(_, children)
             | Inline::Cite(_, children)
-            | Inline::Span(_, children)
-            | Inline::Image(_, children, _) => output.push_str(&plain(children)),
+            | Inline::Span(_, children) => {
+                output.push_str(&plain_with_captions(children, caption));
+            }
+            Inline::Image(_, children, _) => {
+                output.push_str(&alternate_text(children, caption));
+            }
             Inline::Link(_, children, target) => {
-                output.push_str(&plain(children));
+                output.push_str(&plain_with_captions(children, caption));
                 output.push_str(&format!(" <{}>", target.url));
             }
             Inline::Note(_) | Inline::RawInline(..) => {}

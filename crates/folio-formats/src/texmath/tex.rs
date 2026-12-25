@@ -326,12 +326,13 @@ impl Parser {
             let finished = match self.peek() {
                 None => true,
                 // `\substack` ends with the brace that closes its argument.
-                Some('}') => matches!(end, End::Brace | End::Cell),
+                // A `\left` group also ends at whatever ends the group around it.
+                Some('}') => matches!(end, End::Brace | End::Cell | End::Right),
                 Some('$') => end == End::Dollar,
-                Some('&') => end == End::Cell,
+                Some('&') => matches!(end, End::Cell | End::Right),
                 _ => match command.as_deref() {
                     Some("right") => end == End::Right,
-                    Some("\\" | "end" | "cr") => end == End::Cell,
+                    Some("\\" | "end" | "cr") => matches!(end, End::Cell | End::Right),
                     _ => false,
                 },
             };
@@ -1053,10 +1054,12 @@ impl Parser {
     fn delimited(&mut self) -> Parsed<Expr> {
         let open = self.fence()?;
         let content = self.sequence(End::Right)?;
-        if !self.eat_command("right") {
-            return Err("\\left without \\right".into());
-        }
-        let close = self.fence()?;
+        // Without `\right` the group is closed by nothing.
+        let close = if self.eat_command("right") {
+            self.fence()?
+        } else {
+            String::new()
+        };
         Ok(Expr::Delimited(open, content, close))
     }
 

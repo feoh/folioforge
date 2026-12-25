@@ -1227,7 +1227,6 @@ fn contains_table(block: &Block) -> bool {
     }
 }
 
-/// Caption text as inlines, with paragraphs separated by line breaks.
 /// The words of `text` with one space between them, as Haskell's `words` parts
 /// them: no-break spaces and line separators belong to a word.
 fn words(text: &str) -> String {
@@ -1238,7 +1237,6 @@ fn words(text: &str) -> String {
     .collect::<Vec<_>>()
     .join(" ")
 }
-
 fn children_of(inline: &Inline) -> Option<&Vec<Inline>> {
     match inline {
         Inline::Emph(children)

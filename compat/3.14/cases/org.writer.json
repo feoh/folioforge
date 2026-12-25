@@ -669,7 +669,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "titled-list"],
+    "feature_ids": [
+      "org-writer",
+      "titled-list"
+    ],
     "id": "org-writer-titled-list",
     "input": "crates/folio-formats/tests/compat/asciidoc/reader/titled-list.expected.json",
     "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/titled-list.expected.json",
@@ -681,7 +684,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "title-div-contexts"],
+    "feature_ids": [
+      "org-writer",
+      "title-div-contexts"
+    ],
     "id": "org-writer-title-div-contexts",
     "input": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/title-divs.json",
@@ -693,7 +699,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "code-class-language"],
+    "feature_ids": [
+      "org-writer",
+      "code-class-language"
+    ],
     "id": "org-writer-code-class-language",
     "input": "crates/folio-formats/tests/compat/org/writer/code-class-language.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/code-class-language.json",
@@ -705,7 +714,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "rowspan-header"],
+    "feature_ids": [
+      "org-writer",
+      "rowspan-header"
+    ],
     "id": "org-writer-rowspan-header",
     "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
@@ -717,7 +729,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "empty-ordered-items"],
+    "feature_ids": [
+      "org-writer",
+      "empty-ordered-items"
+    ],
     "id": "org-writer-empty-ordered-items",
     "input": "crates/folio-formats/tests/compat/org/writer/empty-ordered-items.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-ordered-items.json",
@@ -729,7 +744,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "heading-whitespace"],
+    "feature_ids": [
+      "org-writer",
+      "heading-whitespace"
+    ],
     "id": "org-writer-heading-whitespace",
     "input": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
@@ -741,7 +759,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "notebook-results-followed-by-text"],
+    "feature_ids": [
+      "org-writer",
+      "notebook-results-followed-by-text"
+    ],
     "id": "org-writer-notebook-results-followed-by-text",
     "input": "crates/folio-formats/tests/compat/org/writer/notebook-results-followed-by-text.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/notebook-results-followed-by-text.json",
@@ -753,7 +774,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "list-caption-followed-by-text"],
+    "feature_ids": [
+      "org-writer",
+      "list-caption-followed-by-text"
+    ],
     "id": "org-writer-list-caption-followed-by-text",
     "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
@@ -765,7 +789,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "tag-span-heading-followed-by-text"],
+    "feature_ids": [
+      "org-writer",
+      "tag-span-heading-followed-by-text"
+    ],
     "id": "org-writer-tag-span-heading-followed-by-text",
     "input": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
@@ -777,7 +804,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "ordered-list-zero-followed-by-text"],
+    "feature_ids": [
+      "org-writer",
+      "ordered-list-zero-followed-by-text"
+    ],
     "id": "org-writer-ordered-list-zero-followed-by-text",
     "input": "crates/folio-formats/tests/compat/org/writer/ordered-list-zero-followed-by-text.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/ordered-list-zero-followed-by-text.json",
@@ -803,7 +833,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["org-writer", "empty-first-header-row"],
+    "feature_ids": [
+      "org-writer",
+      "empty-first-header-row"
+    ],
     "id": "org-writer-empty-first-header-row",
     "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
@@ -825,5 +858,53 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 19: reference \"\", Folioforge \"#+caption: \""
+  },
+  {
+    "id": "org-writer-table-rows",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "org-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 6: reference \"|  |\", Folioforge \"||\""
+  },
+  {
+    "id": "org-writer-commonmark-x-writer-dash-after-leading-space",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "org-writer-commonmark-x-writer-dash-after-leading-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \" -\", Folioforge \"-\""
+  },
+  {
+    "id": "org-writer-table-cells",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "org-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 8: reference \"#+caption: C\", Folioforge \"||\""
   }
 ]

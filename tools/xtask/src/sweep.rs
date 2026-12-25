@@ -923,20 +923,21 @@ fn relative_css(input: &Path, root: &Path, path: &str) -> String {
 
 /// Names every document that a change made different, without shrinking it.
 /// UPDATE removes those that match now from the baseline; it never adds any.
-/// Whether the document is on the release line. Without one to ask, it counts
-/// as such.
+/// Whether the release line has the document as it is here. Without a release
+/// line to ask, it counts as such.
 fn on_release_line(root: &Path, input: &str) -> bool {
     const LINE: &str = "origin/task/bootstrap-rust-workspace";
-    let has = |object: &str| {
+    let git = |arguments: &[&str]| {
         std::process::Command::new("git")
             .arg("-C")
             .arg(root)
-            .args(["cat-file", "-e", object])
+            .args(arguments)
             .stderr(std::process::Stdio::null())
             .status()
             .is_ok_and(|status| status.success())
     };
-    !has(LINE) || has(&format!("{LINE}:{input}"))
+    let has = |object: &str| git(&["cat-file", "-e", object]);
+    !has(LINE) || has(&format!("{LINE}:{input}")) && git(&["diff", "--quiet", LINE, "--", input])
 }
 
 fn report_regressions(
@@ -1013,7 +1014,7 @@ fn report_regressions(
                 let note = if on_release_line(root, &input) {
                     ""
                 } else {
-                    "\n  NEW DOCUMENT: not on the release line, so your change may not be the cause. Fix this writer or record a case with known_gap."
+                    "\n  NEW DOCUMENT: not on the release line in this form, so your change may not be the cause. Fix this writer or record a case with known_gap."
                 };
                 println!("REGRESSION {route} {input}\n  {detail}{note}");
             }

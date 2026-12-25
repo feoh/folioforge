@@ -58,6 +58,17 @@ pub fn all_rows(table: &Table) -> impl Iterator<Item = &Row> {
         .chain(&table.foot.rows)
 }
 
+/// The groups of rows that spans stay within, in the order printed.
+pub fn row_sections(table: &Table) -> Vec<&[Row]> {
+    let mut sections: Vec<&[Row]> = vec![&table.head.rows];
+    for part in &table.bodies {
+        sections.push(&part.intermediate_head);
+        sections.push(&part.body_rows);
+    }
+    sections.push(&table.foot.rows);
+    sections
+}
+
 /// The rows as a full grid, with `None` where a span covers a slot.
 pub fn full_rows<'a>(
     count: usize,

@@ -904,13 +904,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"  head\", Folioforge \"  \\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mHEAD\\u{1b}[0m\""
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-list-caption-followed-by-text",
@@ -975,5 +973,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[47m\\u{1b}[24m\\u{1b}[29m a \\u{1b}[0m then\", Folioforge \"\\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[47m\\u{1b}[24m\\u{1b}[29m a  \\u{1b}[0m then\""
+  },
+  {
+    "id": "ansi-writer-trailing-spaces",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer-trailing-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

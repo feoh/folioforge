@@ -272,11 +272,12 @@ impl Parser<'_> {
     fn single_quoted(&mut self, out: &mut Vec<Inline>) -> bool {
         let start = self.source.pos;
         let next = self.peek();
+        // A quotation can start with an apostrophe only before a letter or digit.
+        let second = self.rest().strip_prefix('\'');
         if self.quote == QuoteContext::Single
             || self.source.last_word == start - 1
-            || next.is_none_or(|ch| {
-                scan::is_space(ch) || ch == '\'' && !self.rest()[1..].starts_with(is_word)
-            })
+            || next.is_none_or(scan::is_space)
+            || second.is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
             || self
                 .source
                 .failed
@@ -1268,14 +1269,21 @@ impl Parser<'_> {
         let mut fallback = vec![Inline::Str(format!("@{}", citations[0].id))];
         self.source.pos = end;
         if let Some(close) = bracket {
+            // The text as written follows the key when the bracket belongs to it.
+            let gap = if text[end..open].contains('\n') {
+                Inline::SoftBreak
+            } else {
+                Inline::Space
+            };
             let body = &text[open + 1..close];
             let bare = body.trim_start_matches(scan::BLANK);
             let (suffix, rest) = split_first_citation(body);
             let has_link = self.find_known_link(body);
             if !has_link && bare.is_empty() {
+                sequence::push(&mut fallback, gap);
+                let shown = self.citation_text(&text[open..=close]);
+                sequence::extend(&mut fallback, shown);
                 self.source.pos = close + 1;
-                sequence::push(&mut fallback, Inline::Space);
-                sequence::extend(&mut fallback, self.citation_text(&text[open..=close]));
             } else if !has_link {
                 let saved = self.checkpoint();
                 let more = self.citation_list(body).or_else(|| {
@@ -1293,7 +1301,7 @@ impl Parser<'_> {
                 match more {
                     Some(more) => {
                         citations.extend(more);
-                        sequence::push(&mut fallback, Inline::Space);
+                        sequence::push(&mut fallback, gap);
                         let shown = self.citation_text(&text[open..=close]);
                         sequence::extend(&mut fallback, shown);
                         self.source.pos = close + 1;

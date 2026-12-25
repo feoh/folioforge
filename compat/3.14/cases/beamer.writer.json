@@ -613,7 +613,7 @@
     "id": "beamer-writer-sweep-b8cce3a2",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
-    "known_gap": "wrapper-identifier case: the Div has an id and a class and wraps one Header with its own id. Pandoc emits separate targets for wrapper and heading; do not generalize this to ordinary sections, where the wrapper-id priority rule differs.", 
+    "known_gap": "wrapper-identifier case: the Div has an id and a class and wraps one Header with its own id. Pandoc emits separate targets for wrapper and heading; do not generalize this to ordinary sections, where the wrapper-id priority rule differs.",
     "reader": "json",
     "writer": "beamer"
   },
@@ -749,5 +749,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 4: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
+  },
+  {
+    "id": "beamer-writer-table-rows",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"\\\\begin{longtable}[]{@{}ll@{}}\", Folioforge \"\\\\begin{longtable}[]{@{}\""
+  },
+  {
+    "id": "beamer-writer-table-cells",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 14: reference \"\\\\begin{longtable}[]{@{}ll@{}}\", Folioforge \"\\\\begin{longtable}[]{@{}\""
   }
 ]

@@ -3,7 +3,7 @@ use super::blocks::is_empty_attr;
 use super::{Renderer, Variant, escape, html};
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
-    Doc, Justify, blankline, blocks as shape, cat, cr, fill, nest, rect, space, text,
+    Doc, Justify, Node, blankline, blocks as shape, cat, cr, fill, nest, rect, space, text,
 };
 use crate::registry::FormatError;
 use crate::writer::WrapMode;
@@ -53,6 +53,15 @@ impl Renderer<'_> {
             .iter()
             .any(|column| column.width.is_some_and(|width| width > 0.0));
         let spans = has_spans(table);
+        let flat = !spans
+            && table.foot.rows.is_empty()
+            && shape::all_rows(table)
+                .flat_map(|row| &row.cells)
+                .all(|cell| {
+                    cell.blocks
+                        .iter()
+                        .all(|block| matches!(block, Block::Plain(_)))
+                });
         let simple = shape::has_simple_cells(table) && !spans;
         let headed = table
             .head
@@ -62,6 +71,11 @@ impl Renderer<'_> {
         let markua = self.variant == Variant::Markua;
         let plain = |renderer: &Self, extension: &str| !markua && renderer.on(extension);
         if simple && !relative && plain(self, "simple_tables") && table.foot.rows.is_empty() {
+            // A table without columns writes nothing, but the blank line before it stays.
+            if table.columns.is_empty() {
+                let empty = Doc::from(Node::Lines(String::new()));
+                return Ok(cat![empty, nest(2, caption), blankline()]);
+            }
             let body = self.dashed_table(table, headed, false)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
         }
@@ -70,12 +84,6 @@ impl Renderer<'_> {
         if simple && !relative && !has_grid_foot && (markua || self.on("pipe_tables")) {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
-        let flat = !spans
-            && table.foot.rows.is_empty()
-            && shape::all_rows(table)
-                .flat_map(|row| &row.cells)
-                .flat_map(|cell| &cell.blocks)
-                .all(|block| matches!(block, Block::Plain(_)));
         if flat && shape::body_rows(table).next().is_some() && plain(self, "multiline_tables") {
             let body = self.dashed_table(table, headed, true)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);

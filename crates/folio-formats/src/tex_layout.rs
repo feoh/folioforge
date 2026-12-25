@@ -6,7 +6,12 @@
 //! blank lines without knowing its neighbours. The tree is stored as a flat
 //! token list, so rendering never recurses however deep the input nests.
 
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+fn is_noncharacter(character: char) -> bool {
+    let codepoint = character as u32;
+    (0xfdd0..=0xfdef).contains(&codepoint) || codepoint & 0xfffe == 0xfffe
+}
 
 #[derive(Clone, Debug, PartialEq)]
 enum Token {
@@ -62,6 +67,26 @@ impl Doc {
             if !line.is_empty() {
                 doc.tokens
                     .push(Token::Text(line.to_owned(), UnicodeWidthStr::width(line)));
+            }
+        }
+        doc
+    }
+
+    /// Literal text that treats Unicode noncharacters as zero-width.
+    pub fn text_with_noncharacters_zero_width(text: &str) -> Self {
+        let mut doc = Self::empty();
+        for (index, line) in text.split('\n').enumerate() {
+            if index > 0 {
+                doc.tokens.push(Token::NewLine);
+            }
+            if !line.is_empty() {
+                let noncharacter_width = line
+                    .chars()
+                    .filter(|character| is_noncharacter(*character))
+                    .map(|character| UnicodeWidthChar::width(character).unwrap_or_default())
+                    .sum::<usize>();
+                let width = UnicodeWidthStr::width(line).saturating_sub(noncharacter_width);
+                doc.tokens.push(Token::Text(line.to_owned(), width));
             }
         }
         doc

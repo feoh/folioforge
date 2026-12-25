@@ -2,7 +2,7 @@
 use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
 use crate::layout::references::continues_reference;
-use crate::layout::{Doc, blocks as shape, cat, cr, space, text};
+use crate::layout::{Doc, Node, blocks as shape, cat, cr, space, text};
 use crate::plain::{subscript, superscript};
 use crate::registry::{FormatError, MathMethod};
 use crate::writer::{WrapMode, sanitize_terminal_text};
@@ -47,7 +47,30 @@ impl Renderer<'_> {
         self.depth += 1;
         let unescaped = matches!(self.variant, Variant::Markua | Variant::Plain);
         let mut out = Doc::default();
+        let paragraph = self.lead_depth == Some(self.depth);
+        let mut dropped_marker = false;
         for (index, inline) in inlines.iter().enumerate() {
+            if std::mem::take(&mut dropped_marker) && matches!(inline, Inline::Space) {
+                continue;
+            }
+            if paragraph
+                && let Inline::Str(source) = inline
+                && index > 0
+                && matches!(inlines[index - 1], Inline::LineBreak)
+            {
+                if escape::ordered_marker_length(source) == Some(source.len()) {
+                    if self.variant == Variant::Markua {
+                        dropped_marker = true;
+                    } else {
+                        out.push(escape::escape_marker(source));
+                    }
+                    continue;
+                }
+                // Where the text is escaped already, it does not start a block.
+                if self.starts_block(&self.string(source).render(None)) {
+                    out.push("\\");
+                }
+            }
             let next = inlines.get(index + 1);
             // A preserved line break stays where the source has it.
             let kept_break =
@@ -156,12 +179,7 @@ impl Renderer<'_> {
             Inline::Strong(inner) => self.delimited("**", inner, "**")?,
             Inline::Underline(inner) => {
                 if self.on("bracketed_spans") {
-                    let contents = self.inlines(inner)?;
-                    if contents.is_empty() {
-                        contents
-                    } else {
-                        cat!["[", contents, "]{.underline}"]
-                    }
+                    self.delimited("[", inner, "]{.underline}")?
                 } else if !markua && self.on("native_spans") {
                     self.tagged("<span class=\"underline\">", inner, "</span>")?
                 } else if !markua && self.on("raw_html") {
@@ -254,27 +272,33 @@ impl Renderer<'_> {
         self.inlines(&capitals)
     }
 
-    /// Markup around contents; spaces at the edges move outside it.
+    /// Markup around contents; spaces and line ends at the edges move outside it.
     fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
-        let has_inner = !inner.is_empty();
-        let (before, inner, after) = shape::split_edge_spaces(inner);
+        if inner.is_empty() {
+            return Ok(Doc::default());
+        }
         let outer = std::mem::replace(&mut self.in_delimited, true);
         let contents = self.inlines(inner);
         self.in_delimited = outer;
-        let contents = contents?;
-        if contents.is_empty() {
-            return Ok(if has_inner {
-                cat![open, close]
-            } else {
-                contents
-            });
-        }
+        let mut contents = contents?;
+        let is_end = |node: &Node| matches!(node, Node::Space | Node::Cr | Node::NewLine);
+        let nodes = contents.nodes_mut();
+        let first = nodes.iter().position(|node| !is_end(node));
+        let first = first.unwrap_or(nodes.len());
+        let last = nodes.iter().rposition(|node| !is_end(node));
+        let trailing = nodes.split_off(last.map_or(first, |last| last + 1));
+        let leading: Vec<Node> = nodes.drain(..first).collect();
+        let outside = |nodes: Vec<Node>| {
+            let mut doc = Doc::default();
+            nodes.into_iter().for_each(|node| doc.push(node));
+            doc
+        };
         Ok(cat![
-            if before { space() } else { Doc::default() },
+            outside(leading),
             open,
             contents,
             close,
-            if after { space() } else { Doc::default() },
+            outside(trailing),
         ])
     }
 
@@ -297,16 +321,18 @@ impl Renderer<'_> {
         // These marks may not enclose an unescaped space.
         let escapes = self.variant == Variant::Markdown;
         let outer = std::mem::replace(&mut self.escape_spaces, escapes);
-        let contents = self.inlines(inner);
+        let native = self.variant == Variant::Markua || self.on(extension);
+        let contents = if native {
+            self.delimited(mark, inner, mark)
+        } else {
+            self.inlines(inner)
+        };
         self.escape_spaces = outer;
         let contents = contents?;
-        if contents.is_empty() {
+        if native || contents.is_empty() {
             return Ok(contents);
         }
-        let native = self.variant == Variant::Markua || self.on(extension);
-        Ok(if native {
-            cat![mark, contents, mark]
-        } else if self.on("raw_html") {
+        Ok(if self.on("raw_html") {
             cat![format!("<{tag}>"), contents, format!("</{tag}>")]
         } else {
             let shifted = if tag == "sup" { superscript } else { subscript };
@@ -393,6 +419,19 @@ impl Renderer<'_> {
             }
         }
         match crate::texmath::tex_to_inlines(source) {
+            Ok(inlines)
+                if self.variant == Variant::Plain
+                    && (source.trim_end().ends_with('\\')
+                        && source.chars().last().is_some_and(char::is_whitespace)
+                        || !inlines.is_empty()
+                            && inlines.iter().all(|inline| match inline {
+                                Inline::Space | Inline::SoftBreak => true,
+                                Inline::Str(text) => text.chars().all(char::is_whitespace),
+                                _ => false,
+                            })) =>
+            {
+                Ok(text(&format!("${}$", source.trim())))
+            }
             Ok(inlines) => {
                 let outer = std::mem::replace(&mut self.in_inline_math, !display);
                 let contents = self.inlines(&inlines);
@@ -528,6 +567,9 @@ impl Renderer<'_> {
             && shape::is_uri(&target.url)
             && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address);
         if self.variant == Variant::Plain {
+            if is_automatic {
+                return Ok(text(address));
+            }
             let contents = self.inlines(label)?;
             if !(shape::is_uri(&target.url) && shown == Some(address)) {
                 self.list_target(&contents, target, attr);

@@ -25,9 +25,18 @@
     "writer": "commonmark",
     "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
     "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "writer_options": ["--wrap=none"],
+    "writer_options": [
+      "--wrap=none"
+    ],
     "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "nested-emphasis", "safe-link", "ambiguous-leading-marker", "raw-html", "pipe-prose"],
+    "feature_ids": [
+      "commonmark-writer",
+      "nested-emphasis",
+      "safe-link",
+      "ambiguous-leading-marker",
+      "raw-html",
+      "pipe-prose"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -40,8 +49,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "commonmark-writer",
-        "references-and-notes"
+      "commonmark-writer",
+      "references-and-notes"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -55,8 +64,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "commonmark-writer",
-        "containers"
+      "commonmark-writer",
+      "containers"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -70,8 +79,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "commonmark-writer",
-        "inlines"
+      "commonmark-writer",
+      "inlines"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -85,8 +94,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "commonmark-writer",
-        "headings-html-links"
+      "commonmark-writer",
+      "headings-html-links"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -100,8 +109,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
     "compare_as": "text",
     "feature_ids": [
-        "commonmark-writer",
-        "alerts"
+      "commonmark-writer",
+      "alerts"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -508,7 +517,6 @@
     "id": "commonmark-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
-    "known_gap": "Two attempts reproduced a missing closing emphasis delimiter when a Strong span ends in LineBreak. Variants show the delimiter is lost across nested emphasis and surrounding inline shapes, indicating layout discards content following the hard-break node.",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -543,5 +551,53 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
+  },
+  {
+    "id": "commonmark-writer-table-rows",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 16: reference \"<tbody>\", Folioforge \"<thead>\""
+  },
+  {
+    "id": "commonmark-writer-commonmark-x-writer-dash-after-leading-space",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-commonmark-x-writer-dash-after-leading-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"-\", Folioforge \"\\\\-\""
+  },
+  {
+    "id": "commonmark-writer-table-cells",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 26: reference \"<tbody>\", Folioforge \"<thead>\""
   }
 ]

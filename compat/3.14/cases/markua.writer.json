@@ -25,9 +25,16 @@
     "writer": "markua",
     "input": "crates/folio-formats/tests/compat/html/reader/markua-asides.json",
     "json_document": "crates/folio-formats/tests/compat/html/reader/markua-asides.json",
-    "writer_options": ["--columns=32"],
+    "writer_options": [
+      "--columns=32"
+    ],
     "compare_as": "text",
-    "feature_ids": ["aside", "blurb", "nested-blocks", "wrap-auto"],
+    "feature_ids": [
+      "aside",
+      "blurb",
+      "nested-blocks",
+      "wrap-auto"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -39,8 +46,20 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/independent-probe.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/independent-probe.json",
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "figure-attribute-loss", "figure-caption", "image-alt", "code-attributes", "nested-list", "literal-markup", "raw-html-loss"],
-    "reference_loss_text": ["unsupported HTML", "wide"],
+    "feature_ids": [
+      "markua-writer",
+      "figure-attribute-loss",
+      "figure-caption",
+      "image-alt",
+      "code-attributes",
+      "nested-list",
+      "literal-markup",
+      "raw-html-loss"
+    ],
+    "reference_loss_text": [
+      "unsupported HTML",
+      "wide"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -52,7 +71,10 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "minimal-document"],
+    "feature_ids": [
+      "markua-writer",
+      "minimal-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -64,7 +86,10 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "empty-document"],
+    "feature_ids": [
+      "markua-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -76,7 +101,11 @@
     "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
     "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "table-alignment", "column-layout"],
+    "feature_ids": [
+      "markua-writer",
+      "table-alignment",
+      "column-layout"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -88,7 +117,11 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "wrap-default", "hard-line-break"],
+    "feature_ids": [
+      "markua-writer",
+      "wrap-default",
+      "hard-line-break"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -99,9 +132,16 @@
     "writer": "markua",
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
-    "writer_options": ["--wrap=auto", "--columns=36"],
+    "writer_options": [
+      "--wrap=auto",
+      "--columns=36"
+    ],
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "wrap-auto", "columns"],
+    "feature_ids": [
+      "markua-writer",
+      "wrap-auto",
+      "columns"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -112,9 +152,16 @@
     "writer": "markua",
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
-    "writer_options": ["--wrap=none", "--columns=36"],
+    "writer_options": [
+      "--wrap=none",
+      "--columns=36"
+    ],
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "wrap-none", "hard-line-break"],
+    "feature_ids": [
+      "markua-writer",
+      "wrap-none",
+      "hard-line-break"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -125,9 +172,16 @@
     "writer": "markua",
     "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
-    "writer_options": ["--wrap=preserve", "--columns=36"],
+    "writer_options": [
+      "--wrap=preserve",
+      "--columns=36"
+    ],
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "wrap-preserve", "soft-line-break"],
+    "feature_ids": [
+      "markua-writer",
+      "wrap-preserve",
+      "soft-line-break"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -139,7 +193,11 @@
     "input": "crates/folio-formats/tests/compat/markua/writer/notes.json",
     "json_document": "crates/folio-formats/tests/compat/markua/writer/notes.json",
     "compare_as": "text",
-    "feature_ids": ["markua-writer", "footnote-reference", "footnote-definition"],
+    "feature_ids": [
+      "markua-writer",
+      "footnote-reference",
+      "footnote-definition"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -152,8 +210,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "markua-writer",
-        "containers"
+      "markua-writer",
+      "containers"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -167,8 +225,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "markua-writer",
-        "tables"
+      "markua-writer",
+      "tables"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -182,8 +240,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "markua-writer",
-        "inlines"
+      "markua-writer",
+      "inlines"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -197,8 +255,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
     "compare_as": "text",
     "feature_ids": [
-        "markua-writer",
-        "alerts"
+      "markua-writer",
+      "alerts"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -397,7 +455,6 @@
     "id": "markua-writer-sweep-4d00f8dd",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-4d00f8dd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-4d00f8dd.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -631,7 +688,6 @@
     "id": "markua-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-6678b260.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -863,13 +919,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-line-break.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-markdown-script-line-break"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"x^a^\", Folioforge \"x^a\""
+    "expected_warnings": []
   },
   {
     "id": "markua-writer-missing-image-alt-formatting",
@@ -879,12 +933,58 @@
     "json_document": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-missing-image-alt-formatting"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-table-rows",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 16: reference \"before\", Folioforge \"before*\""
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"|     |     |\", Folioforge \"[TABLE]\""
+  },
+  {
+    "id": "markua-writer-trailing-spaces",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-trailing-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 44: reference \"|       |\", Folioforge \"|      |\""
+  },
+  {
+    "id": "markua-writer-table-cells",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"| x   | x   |\", Folioforge \"|     | x   |\""
   }
 ]
