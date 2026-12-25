@@ -11,6 +11,7 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::expand_spans;
 use crate::template;
 use crate::wiki::blocks_to_inlines;
+use base64::Engine as _;
 use folio_core::model::{
     Alignment, Attr, Block, DiagnosticCode, Document, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, MathType, QuoteType, Row, Table, Target,
@@ -182,7 +183,10 @@ impl Renderer<'_> {
             }
             Block::CodeBlock(_, code) => paragraph(
                 180,
-                place,
+                Place {
+                    alignment: "\\ql ",
+                    ..place
+                },
                 &format!("\\f1 \\fs{} {}", self.font_size, escape_code(code)),
             ),
             Block::RawBlock(format, text) if format == FORMAT => text.clone(),
@@ -399,7 +403,7 @@ impl Renderer<'_> {
                 let _ = write!(
                     output,
                     "{{\\field{{\\*\\fldinst{{HYPERLINK \"{}\"}}}}{{\\fldrslt{{\\ul\n{}\n}}}}}}\n",
-                    escape(&target.url),
+                    escape_link_target(&target.url),
                     self.inlines(label)
                 );
             }
@@ -439,17 +443,18 @@ impl Renderer<'_> {
     }
 
     fn image(&mut self, attributes: &Attr, target: &Target, output: &mut String) {
-        let picture = self.image_bytes(&target.url).and_then(|bytes| {
-            let kind = if bytes.starts_with(b"\x89PNG") {
-                "\\pngblip"
-            } else if bytes.starts_with(&[0xff, 0xd8]) {
-                "\\jpegblip"
-            } else {
-                return Err("image is not a jpeg or png".to_owned());
-            };
-            let size = ImageSize::read(&bytes);
-            Ok((bytes, kind, size))
-        });
+        let picture = self
+            .image_bytes(&target.url)
+            .and_then(|(bytes, declared_kind)| {
+                let kind = match declared_kind {
+                    Some(kind) => kind,
+                    None if bytes.starts_with(b"\x89PNG") => "\\pngblip",
+                    None if bytes.starts_with(&[0xff, 0xd8]) => "\\jpegblip",
+                    None => return Err("image is not a jpeg or png".to_owned()),
+                };
+                let size = ImageSize::read(&bytes);
+                Ok((bytes, kind, size))
+            });
         let (bytes, kind, size) = match picture {
             Ok(picture) => picture,
             Err(reason) => {
@@ -458,7 +463,11 @@ impl Renderer<'_> {
                     format!("could not fetch resource {}: {reason}", target.url),
                     None,
                 );
-                let _ = write!(output, "{{\\cf1 [image: {}]\\cf0}}", escape(&target.url));
+                let _ = write!(
+                    output,
+                    "{{\\cf1 [image: {}]\\cf0}}",
+                    escape_fallback_text(&target.url)
+                );
                 return;
             }
         };
@@ -481,7 +490,10 @@ impl Renderer<'_> {
         output.push('}');
     }
 
-    fn image_bytes(&mut self, url: &str) -> Result<Vec<u8>, String> {
+    fn image_bytes(&mut self, url: &str) -> Result<(Vec<u8>, Option<&'static str>), String> {
+        if let Some((bytes, kind)) = decode_image_data_uri(url)? {
+            return Ok((bytes, Some(kind)));
+        }
         let embedded = self
             .document
             .media_references
@@ -489,10 +501,10 @@ impl Renderer<'_> {
             .find(|reference| reference.logical_path == url)
             .and_then(|reference| self.document.media.get(&reference.digest));
         if let Some(asset) = embedded {
-            return Ok(asset.bytes.to_vec());
+            return Ok((asset.bytes.to_vec(), None));
         }
         match self.context.resolve(url) {
-            Ok(ResolvedResource::Embedded { asset, .. }) => Ok(asset.bytes.to_vec()),
+            Ok(ResolvedResource::Embedded { asset, .. }) => Ok((asset.bytes.to_vec(), None)),
             Ok(ResolvedResource::Remote(_)) => Err("remote resources are not fetched".to_owned()),
             Err(error) => Err(error.to_string()),
         }
@@ -616,6 +628,31 @@ fn list_tables(lists: &[NumberedList]) -> String {
     )
 }
 
+fn decode_image_data_uri(url: &str) -> Result<Option<(Vec<u8>, &'static str)>, String> {
+    let Some(uri) = url.strip_prefix("data:") else {
+        return Ok(None);
+    };
+    let Some((metadata, payload)) = uri.split_once(',') else {
+        return Err("malformed data URI".to_owned());
+    };
+    let mut fields = metadata.split(';');
+    let mime = fields.next().unwrap_or_default();
+    let kind = if mime.eq_ignore_ascii_case("image/png") {
+        "\\pngblip"
+    } else if mime.eq_ignore_ascii_case("image/jpeg") {
+        "\\jpegblip"
+    } else {
+        return Ok(None);
+    };
+    if !fields.any(|field| field.eq_ignore_ascii_case("base64")) {
+        return Ok(None);
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|error| format!("invalid image data URI: {error}"))?;
+    Ok(Some((bytes, kind)))
+}
+
 fn escape(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     for character in text.chars() {
@@ -640,6 +677,25 @@ fn escape(text: &str) -> String {
         }
     }
     output
+}
+
+fn escape_fallback_text(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' | '{' | '}' => {
+                output.push('\\');
+                output.push(character);
+            }
+            '\t' => output.push_str("\\tab "),
+            _ => output.push(character),
+        }
+    }
+    output
+}
+
+fn escape_link_target(text: &str) -> String {
+    escape(text.trim_end_matches('\n')).replace('\n', "\\line\n")
 }
 
 /// Code keeps its lines, apart from an empty one at the end.

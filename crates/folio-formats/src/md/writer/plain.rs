@@ -18,6 +18,30 @@ fn extensions(options: &FormatOptions) -> Result<MarkdownOptions, FormatError> {
         .map_err(|failure| FormatError::new(WRITER.format, failure.to_string()))
 }
 
+fn trailing_code_line_breaks(blocks: &[Block]) -> usize {
+    let trailing_code = match blocks.last() {
+        Some(Block::CodeBlock(_, code)) => Some(code),
+        Some(Block::BlockQuote(inner) | Block::Div(_, inner)) => {
+            return trailing_code_line_breaks(inner);
+        }
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+            return items
+                .last()
+                .map_or(0, |item| trailing_code_line_breaks(item));
+        }
+        Some(Block::DefinitionList(items)) => {
+            return items
+                .last()
+                .and_then(|(_, definitions)| definitions.last())
+                .map_or(0, |definition| trailing_code_line_breaks(definition));
+        }
+        _ => None,
+    };
+    trailing_code.map_or(0, |code| {
+        (code.len() - code.trim_end_matches('\n').len()).saturating_sub(2)
+    })
+}
+
 /// A document as plain text.
 pub(crate) fn render(
     document: &Document,
@@ -61,7 +85,14 @@ pub(crate) fn render(
             _ => body.trim_start_blanks(),
         };
     }
-    template::finish(WRITER.format, options, variables, body)
+    let trailing_code_lines = if variables.is_none() {
+        trailing_code_line_breaks(blocks)
+    } else {
+        0
+    };
+    let mut output = template::finish(WRITER.format, options, variables, body)?;
+    output.push_str(&"\n".repeat(trailing_code_lines));
+    Ok(output)
 }
 
 /// The title, the authors and the date on lines of their own.

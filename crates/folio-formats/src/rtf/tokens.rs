@@ -118,7 +118,7 @@ fn control(text: &str, start: usize) -> Result<Option<(Token<'_>, usize)>, Forma
         };
         (Some(value), digits_end)
     } else {
-        (None, word_end)
+        (None, word_end + usize::from(negative))
     };
     if bytes.get(end) == Some(&b' ') {
         end += 1;

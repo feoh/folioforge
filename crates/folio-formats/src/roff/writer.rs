@@ -530,6 +530,7 @@ impl<'a> Roff<'a> {
     }
 
     fn definition(&mut self, term: &[Inline], definitions: &[Vec<Block>]) -> Doc {
+        let first_paragraph = self.first_paragraph;
         if self.is_man() {
             let term = self.line(term);
             let blocks: Vec<Block> = definitions.iter().flatten().cloned().collect();
@@ -549,7 +550,19 @@ impl<'a> Roff<'a> {
         }
         self.font.bold = !self.font.bold;
         let start = self.font.request();
-        let label = self.line(term);
+        let term: Vec<Inline> = if term.contains(&Inline::LineBreak) {
+            term.iter()
+                .map(|inline| match inline {
+                    Inline::Space | Inline::SoftBreak | Inline::LineBreak => {
+                        Inline::Str(" ".to_owned())
+                    }
+                    inline => inline.clone(),
+                })
+                .collect()
+        } else {
+            term.to_vec()
+        };
+        let label = self.line(&term).nowrap();
         self.font.bold = !self.font.bold;
         let label = start.then(label).then(self.font.request());
         let mut result = label.inside(".IP \"", "\" 3");
@@ -563,7 +576,7 @@ impl<'a> Roff<'a> {
                 };
                 result = result.above(first);
             }
-            self.first_paragraph = true;
+            self.first_paragraph = first_paragraph;
             let rest = self.blocks(rest);
             result = result.above(".RS 3").above(rest).above(".RE");
         }
@@ -575,15 +588,8 @@ impl<'a> Roff<'a> {
             && let [Block::Plain(inlines)] = content
             && let [Inline::Image(attr, _, target)] = inlines.as_slice()
         {
-            let caption: Vec<Inline> = caption
-                .long
-                .iter()
-                .flat_map(|block| match block {
-                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                    _ => Vec::new(),
-                })
-                .collect();
-            let caption = self.line(&caption);
+            self.first_paragraph = true;
+            let caption = self.blocks(&caption.long);
             let height = caption.render(None).split('\n').count();
             self.first_paragraph = true;
             return self
@@ -631,21 +637,7 @@ impl<'a> Roff<'a> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption: Vec<Inline> = {
-            let mut joined = Vec::new();
-            for block in &table.caption.long {
-                let mut inlines = match block {
-                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                    Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-                    _ => continue,
-                };
-                if !joined.is_empty() {
-                    joined.push(Inline::LineBreak);
-                }
-                joined.append(&mut inlines);
-            }
-            joined
-        };
+        let caption = crate::wiki::blocks_to_inlines(&table.caption.long);
         let caption = self.line(&caption);
         let has_widths = table.columns.iter().any(|column| column.width.is_some());
         let widths: Vec<Option<String>> = table
@@ -986,11 +978,7 @@ impl<'a> Roff<'a> {
                     .above(".EN")
                     .then(Doc::cr()),
                 Ok(formula) => Doc::text(&format!("@{formula}@")),
-                Err(_) if is_display => Doc::cr()
-                    .then(".RS 3")
-                    .above(fallback("$$"))
-                    .above(".RE")
-                    .then(Doc::cr()),
+                Err(_) if is_display => Doc::cr().then(".RS 3").above(fallback("$$")).above(".RE"),
                 Err(_) => fallback("$"),
             };
         }
@@ -1136,12 +1124,12 @@ fn points(attr: &Attr) -> String {
     let mut out = String::new();
     let width = attribute(attr, "width");
     let height = attribute(attr, "height");
-    let value = |length: &str| -> u64 {
+    let value = |length: &str| -> Option<u64> {
         let split = length
             .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
             .unwrap_or(length.len());
         let (number, unit) = length.split_at(split);
-        let number: f64 = number.parse().unwrap_or(0.0);
+        let number: f64 = number.parse().ok()?;
         let scale = match unit.trim() {
             "" | "px" => 0.75,
             "in" | "inch" => 72.0,
@@ -1153,12 +1141,12 @@ fn points(attr: &Attr) -> String {
             _ => 0.0,
         };
         // Saturates for absurd sizes.
-        (number * scale) as u64
+        Some((number * scale) as u64)
     };
-    if let Some(width) = width {
-        out.push_str(&format!(" \"{}p\"", value(width)));
-        if let Some(height) = height {
-            out.push_str(&format!(" \"{}p\"", value(height)));
+    if let Some(width) = width.and_then(value) {
+        out.push_str(&format!(" \"{width}p\""));
+        if let Some(height) = height.and_then(value) {
+            out.push_str(&format!(" \"{height}p\""));
         }
     }
     out

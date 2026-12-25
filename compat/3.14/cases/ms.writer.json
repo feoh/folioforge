@@ -608,13 +608,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-b3fd1969"
     ],
     "id": "ms-writer-sweep-b3fd1969",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b3fd1969.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b3fd1969.json",
-    "known_gap": "the expected center count depends on figure caption structure, but the hand-generated variants show 73 additional figure shape differences and a caption-line adjustment did not improve the total; avoid changing the shared figure renderer until that rule is isolated",
     "reader": "json",
     "writer": "ms"
   },
@@ -673,7 +671,6 @@
     "id": "ms-writer-sweep-e45e1bd8",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-e45e1bd8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-e45e1bd8.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -689,7 +686,6 @@
     "id": "ms-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -705,7 +701,6 @@
     "id": "ms-writer-sweep-c54f1d27",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-c54f1d27.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-c54f1d27.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -736,7 +731,6 @@
     "id": "ms-writer-sweep-9b2a71bb",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-9b2a71bb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-9b2a71bb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -752,7 +746,6 @@
     "id": "ms-writer-sweep-c1263a2a",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-c1263a2a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-c1263a2a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -768,7 +761,6 @@
     "id": "ms-writer-sweep-a2b49439",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-a2b49439.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-a2b49439.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -778,13 +770,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-e92e9f9d"
     ],
     "id": "ms-writer-sweep-e92e9f9d",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-e92e9f9d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-e92e9f9d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -800,7 +790,6 @@
     "id": "ms-writer-sweep-da99a28e",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-da99a28e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-da99a28e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -830,7 +819,6 @@
     "id": "ms-writer-sweep-418a514e",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-418a514e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-418a514e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -876,7 +864,6 @@
     "id": "ms-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
@@ -951,8 +938,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"@a ^ b@\", Folioforge \"@a fwd 11 b@\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-markdown-caption-blocks",
@@ -962,13 +948,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"head\", Folioforge \".na\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-span-2x2",
@@ -1010,13 +994,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-list-caption-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \".ce 5\", Folioforge \".ce 1\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-rowspan-header",
@@ -1033,5 +1015,20 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 15: reference \"T}\", Folioforge \"T}\\tT{\""
+  },
+  {
+    "id": "ms-writer-div-table-caption-content",
+    "reader": "json",
+    "writer": "ms",
+    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "table-caption",
+      "nested-caption-div"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

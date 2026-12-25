@@ -252,7 +252,6 @@
     "id": "rtf-reader-sweep-5fb3ea4a",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-reader-sweep-5fb3ea4a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-reader-sweep-5fb3ea4a.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "rtf",
     "writer": "json"
   }
