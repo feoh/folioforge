@@ -1232,5 +1232,30 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-metadata-body-includes",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/metadata-body-includes.json",
+    "json_document": "tests/compat/docx/writer/metadata-body-includes.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer",
+      "template-metadata",
+      "include-before",
+      "include-after"
+    ],
+    "known_gap": "deliberate: Pandoc injects included metadata runs directly into w:body instead of valid paragraphs. Folioforge preserves the included text inside WordprocessingML paragraphs rather than copying that invalid package structure.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

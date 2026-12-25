@@ -507,6 +507,20 @@ const BASE_RELATIONSHIPS: [(&str, &str); 8] = [
     ("comments", "comments.xml"),
 ];
 
+pub(crate) fn include_blocks(value: &MetaValue) -> Vec<Block> {
+    match value {
+        MetaValue::Blocks(blocks) => blocks.clone(),
+        MetaValue::List(values) => values.iter().flat_map(include_blocks).collect(),
+        MetaValue::Inlines(content) if !content.is_empty() => vec![Block::Para(content.clone())],
+        MetaValue::String(text) if !text.is_empty() => {
+            vec![Block::Para(vec![Inline::Str(text.clone())])]
+        }
+        MetaValue::Bool(_) | MetaValue::Inlines(_) | MetaValue::Map(_) | MetaValue::String(_) => {
+            vec![]
+        }
+    }
+}
+
 pub(crate) fn metadata_inlines(value: &MetaValue) -> Vec<Inline> {
     match value {
         MetaValue::Inlines(content) => content.clone(),
@@ -772,6 +786,10 @@ impl DocumentWriter<'_> {
             None => vec![],
         };
         let mut elements = Vec::new();
+        if let Some(value) = self.metadata("include-before") {
+            let blocks = include_blocks(value);
+            elements.append(&mut self.blocks(&blocks, &format, &run));
+        }
         if !summary.is_empty() {
             let title = self.metadata("abstract-title").map_or_else(
                 || terms::abstract_title(&run.language.clone().unwrap_or_default()).to_owned(),
@@ -793,6 +811,10 @@ impl DocumentWriter<'_> {
         elements.append(&mut self.contents_lists(&run));
         let document = self.document;
         elements.append(&mut self.blocks(&document.blocks, &format, &run));
+        if let Some(value) = self.metadata("include-after") {
+            let blocks = include_blocks(value);
+            elements.append(&mut self.blocks(&blocks, &format, &run));
+        }
         self.metadata_links(&run);
         if elements.is_empty() {
             elements.push(String::new());
