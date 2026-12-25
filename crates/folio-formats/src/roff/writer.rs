@@ -872,7 +872,10 @@ impl<'a> Roff<'a> {
             Inline::Link(_, children, target) => self.link(children, &target.url),
             Inline::Image(_, alt, target) if self.is_man() => {
                 let default = [Inline::Str("image".into())];
-                let alt = if alt.is_empty() || matches!(alt.as_slice(), [Inline::Str(text)] if text.is_empty()) {
+                let alt = if alt.is_empty()
+                    || matches!(alt.as_slice(), [Inline::Str(text)] if text.is_empty())
+                    || matches!(alt.as_slice(), [Inline::Str(text)] if text == &target.url)
+                {
                     &default
                 } else {
                     alt.as_slice()
