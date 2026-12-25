@@ -341,7 +341,11 @@ impl Context {
         } else {
             target.title.clone()
         };
-        let separator = if label.is_empty() { "" } else { "|" };
+        let separator = if alt.is_empty() && target.title.is_empty() {
+            ""
+        } else {
+            "|"
+        };
         format!("[{}{size}{separator}{label}]", target.url)
     }
 }
