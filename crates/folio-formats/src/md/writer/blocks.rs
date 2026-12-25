@@ -367,6 +367,12 @@ impl Renderer<'_> {
                     }
                     _ => 0,
                 };
+                let opens_plain_blank = self.variant == Variant::Plain
+                    && matches!(
+                        inner.first(),
+                        Some(Block::CodeBlock(_, code))
+                            if code.starts_with('\n') && !code.trim_matches('\n').is_empty()
+                    );
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
                 let contents = if leading_code_breaks > 0 {
@@ -376,6 +382,8 @@ impl Renderer<'_> {
                     }
                     quoted.push(contents);
                     quoted
+                } else if opens_plain_blank {
+                    cat![Node::Text(String::new()), contents]
                 } else if opens_blank {
                     cat![Node::Text(String::new()), contents]
                 } else {
