@@ -1266,11 +1266,20 @@ impl Parser<'_> {
         let mut fallback = vec![Inline::Str(format!("@{}", citations[0].id))];
         self.source.pos = end;
         if let Some(close) = bracket {
+            // The text as written follows the key when the bracket belongs to it.
+            let gap = if text[end..open].contains('\n') {
+                Inline::SoftBreak
+            } else {
+                Inline::Space
+            };
             let body = &text[open + 1..close];
             let bare = body.trim_start_matches(scan::BLANK);
             let (suffix, rest) = split_first_citation(body);
             let has_link = self.find_known_link(body);
             if !has_link && bare.is_empty() {
+                sequence::push(&mut fallback, gap);
+                let shown = self.citation_text(&text[open..=close]);
+                sequence::extend(&mut fallback, shown);
                 self.source.pos = close + 1;
             } else if !has_link {
                 let saved = self.checkpoint();
@@ -1289,7 +1298,7 @@ impl Parser<'_> {
                 match more {
                     Some(more) => {
                         citations.extend(more);
-                        sequence::push(&mut fallback, Inline::Space);
+                        sequence::push(&mut fallback, gap);
                         let shown = self.citation_text(&text[open..=close]);
                         sequence::extend(&mut fallback, shown);
                         self.source.pos = close + 1;
