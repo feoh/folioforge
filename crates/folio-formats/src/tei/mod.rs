@@ -356,7 +356,12 @@ impl Tei<'_> {
                 self.doc.text(address);
             } else {
                 self.inlines(label);
-                self.doc.space();
+                if !label
+                    .iter()
+                    .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty()))
+                {
+                    self.doc.space();
+                }
                 self.doc.text(&format!("({address})"));
             }
             return;
