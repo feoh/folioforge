@@ -272,9 +272,12 @@ impl Parser<'_> {
     fn single_quoted(&mut self, out: &mut Vec<Inline>) -> bool {
         let start = self.source.pos;
         let next = self.peek();
+        // A quotation can start with an apostrophe only before a letter or digit.
+        let second = self.rest().strip_prefix('\'');
         if self.quote == QuoteContext::Single
             || self.source.last_word == start - 1
-            || next.is_none_or(|ch| scan::is_space(ch) || ch == '\'')
+            || next.is_none_or(scan::is_space)
+            || second.is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
             || self
                 .source
                 .failed

@@ -1351,7 +1351,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "three single quotes before a word: Pandoc closes, opens and closes; Folioforge closes twice and opens"
+    "expected_warnings": []
   }
 ]
