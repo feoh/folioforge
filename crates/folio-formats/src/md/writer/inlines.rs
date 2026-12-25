@@ -47,7 +47,30 @@ impl Renderer<'_> {
         self.depth += 1;
         let unescaped = matches!(self.variant, Variant::Markua | Variant::Plain);
         let mut out = Doc::default();
+        let paragraph = self.lead_depth == Some(self.depth);
+        let mut dropped_marker = false;
         for (index, inline) in inlines.iter().enumerate() {
+            if std::mem::take(&mut dropped_marker) && matches!(inline, Inline::Space) {
+                continue;
+            }
+            if paragraph
+                && let Inline::Str(source) = inline
+                && index > 0
+                && matches!(inlines[index - 1], Inline::LineBreak)
+            {
+                if escape::ordered_marker_length(source) == Some(source.len()) {
+                    if self.variant == Variant::Markua {
+                        dropped_marker = true;
+                    } else {
+                        out.push(escape::escape_marker(source));
+                    }
+                    continue;
+                }
+                // Where the text is escaped already, it does not start a block.
+                if self.starts_block(&self.string(source).render(None)) {
+                    out.push("\\");
+                }
+            }
             let next = inlines.get(index + 1);
             // A preserved line break stays where the source has it.
             let kept_break =
