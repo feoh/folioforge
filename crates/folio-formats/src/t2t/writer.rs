@@ -188,13 +188,7 @@ impl Context {
     fn table(self, table: &Table) -> String {
         let mut out = String::new();
         if !table.caption.long.is_empty() {
-            let caption: Vec<String> = table
-                .caption
-                .long
-                .iter()
-                .map(|block| self.inlines_of(block))
-                .collect();
-            out.push_str(&caption.join("\\\\\n"));
+            out.push_str(&self.inlines(&crate::wiki::blocks_to_inlines(&table.caption.long)));
             out.push('\n');
         }
         let bare_head = table
@@ -246,13 +240,6 @@ impl Context {
             );
         }
         result
-    }
-
-    fn inlines_of(self, block: &Block) -> String {
-        match block {
-            Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
-            other => self.block(other).trim_end().to_owned(),
-        }
     }
 
     /// The blocks of a cell on one line, with the line breaks written out.

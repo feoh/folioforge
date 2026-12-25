@@ -83,8 +83,6 @@ pub(super) struct Locale {
 pub(super) struct Locales {
     pub(super) language: String,
     chain: Vec<Locale>,
-    /// English words accepted as locator aliases, not rendered as terms.
-    english: Locale,
     /// Where the locales of the style end in the chain.
     styled: usize,
 }
@@ -265,18 +263,7 @@ impl Locales {
                     .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
             })
             .ok_or("the English locale is missing")?;
-        let locale = bundled(source)?;
-        let english = if file.eq_ignore_ascii_case(&"en-US") {
-            locale.clone()
-        } else {
-            let source = BUNDLED
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("en-US"))
-                .map(|(_, source)| *source)
-                .ok_or("the English locale is missing")?;
-            bundled(source)?
-        };
-        chain.push(locale);
+        chain.push(bundled(source)?);
         // An unknown language gets everything from English.
         let known = own > 0 || *file != "en-US";
         let language = if known { language } else { "en-US" };
@@ -284,7 +271,6 @@ impl Locales {
             language: language.to_owned(),
             styled: own,
             chain,
-            english,
         })
     }
 
@@ -416,53 +402,25 @@ impl Locales {
 
     /// Locator labels with the words that name them, for reading locators. The
     /// terms of the style do not count.
-    pub(super) fn is_afrikaans(&self) -> bool {
-        base(&self.language).eq_ignore_ascii_case("af")
-    }
-
     pub(super) fn locator_words(&self) -> Vec<(String, &'static str)> {
         let mut words = Vec::new();
-        for label in super::locator::LABELS {
+        let mut add = |label: &'static str| {
             for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
                 if let Some(term) = Self::find_term(&self.chain[self.styled..], label, form) {
                     for word in [&term.single, &term.multiple] {
-                        if !word.is_empty() {
-                            words.push((word.to_lowercase(), *label));
-                        }
+                        words.push((word.to_lowercase(), label));
                     }
                 }
             }
+        };
+        for label in super::locator::LABELS {
+            add(label);
         }
-        if self.is_afrikaans() {
-            for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
-                let key = ("page".to_owned(), form);
-                if let Some(term) = self.english.terms.get(&key).and_then(|terms| terms.last()) {
-                    if !term.single.is_empty() {
-                        words.push((term.single.to_lowercase(), "page"));
-                    }
-                    if form != TermForm::Long && !term.multiple.is_empty() {
-                        words.push((term.multiple.to_lowercase(), "page"));
-                    }
-                }
-            }
+        // Of all languages, only Afrikaans also takes its words for a first page.
+        if base(&self.language).eq_ignore_ascii_case("af") {
+            add("page-first");
         }
         words
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Locales, TermForm};
-
-    #[test]
-    fn locator_aliases_include_english_without_changing_locale_output() {
-        let locales = Locales::select(&[], "af").unwrap();
-        let words = locales.locator_words();
-        assert!(words.contains(&("p.".to_owned(), "page")));
-        assert!(words.contains(&("pp.".to_owned(), "page")));
-        assert!(words.contains(&("page".to_owned(), "page")));
-        assert!(!words.contains(&("pages".to_owned(), "page")));
-        assert_eq!(locales.text("page", TermForm::Short, false), Some("bl."));
     }
 }
 

@@ -623,6 +623,7 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
+      "known-gap",
       "citeproc-year-with-leading-zero"
     ],
     "known_gap": "plain YAML 0999 is normalized to number 999, then flattened to MetaInlines text before citeproc; Folioforge's CSL date parser reads that text as 999 AD, while Pandoc treats the numeric date as invalid and prints n.d. Quoted '0999' is text and Pandoc prints 999 AD, so the number-versus-text distinction must survive the metadata-to-CSL boundary.",
@@ -1117,7 +1118,8 @@
     "writer_options": [
       "--citeproc",
       "--csl=csl-added-names-same-family.csl"
-    ]
+    ],
+    "known_gap": "names that differ only in the given name do not count as different when names are added. Comparing family sequences everywhere (1d0ff354) closed this case but broke given.chicago.html, which is Pandoc output: there Pandoc adds names although the families are the same. The rule has to satisfy both"
   },
   {
     "id": "citeproc-et-al-min-alone",

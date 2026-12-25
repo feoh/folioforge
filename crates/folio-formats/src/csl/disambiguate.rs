@@ -52,35 +52,11 @@ struct Rendering {
     lists: Vec<usize>,
 }
 
-#[derive(Eq, Ord, PartialEq, PartialOrd)]
-enum ClassKey {
-    Text(Rc<str>),
-    FamilySequences(Vec<Vec<usize>>),
-}
-
 impl Rendering {
     fn place(&self, position: usize) -> Place {
         let list = self.lists.partition_point(|start| *start <= position);
         let start = list.checked_sub(1).map_or(0, |list| self.lists[list]);
         (list, position - start)
-    }
-
-    fn family_sequences(&self) -> Vec<Vec<usize>> {
-        self.lists
-            .iter()
-            .enumerate()
-            .map(|(list, start)| {
-                let end = self
-                    .lists
-                    .get(list + 1)
-                    .copied()
-                    .unwrap_or(self.people.len());
-                self.people[*start..end]
-                    .iter()
-                    .map(|person| person.short)
-                    .collect()
-            })
-            .collect()
     }
 }
 
@@ -266,17 +242,13 @@ impl Disambiguator<'_, '_> {
 
     /// Groups of uses that look the same, without those that show nothing.
     fn classes(&mut self, uses: &[Use]) -> Result<Vec<Vec<Use>>, String> {
-        let mut classes: BTreeMap<ClassKey, Vec<Use>> = BTreeMap::new();
+        let mut classes: BTreeMap<Rc<str>, Vec<Use>> = BTreeMap::new();
         for used in uses {
             let rendering = self.rendering(*used)?;
-            if rendering.text.is_empty() {
-                continue;
+            if !rendering.text.is_empty() {
+                let class = classes.entry(Rc::clone(&rendering.text)).or_default();
+                class.push(*used);
             }
-            let key = match rendering.compared {
-                Compared::Text => ClassKey::Text(Rc::clone(&rendering.text)),
-                Compared::Names => ClassKey::FamilySequences(rendering.family_sequences()),
-            };
-            classes.entry(key).or_default().push(*used);
         }
         Ok(classes.into_values().collect())
     }
