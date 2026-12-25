@@ -657,7 +657,7 @@
     "id": "man-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "known_gap": "Pandoc omits a Note embedded in metadata (author here), but the writer appends a NOTES section containing the note body. Variants retain the mismatch. `man.rs` deliberately preserves notes from metadata_context, so the rule for notes in template-visible metadata versus unused metadata remains unresolved; a blanket clear could drop visible content.",
     "reader": "json",
     "writer": "man"
   },
