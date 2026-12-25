@@ -360,16 +360,17 @@ impl Renderer {
     fn table(&mut self, table: &Table, caption: &Caption) -> Doc {
         // Spans end with their section of the table.
         let columns = table.columns.len();
-        let head = expand_spans(&table.head.rows, columns);
-        let has_head = head
-            .iter()
-            .any(|cells| cells.iter().any(|blocks| !blocks.is_empty()));
-        let mut rows = if has_head { head } else { Vec::new() };
+        let mut head = expand_spans(&table.head.rows, columns);
+        let has_header = head
+            .first()
+            .is_some_and(|cells| cells.iter().any(|blocks| !blocks.is_empty()));
+        head.retain(|cells| cells.iter().any(|blocks| !blocks.is_empty()));
+        let mut rows = head;
         rows.extend(expand_after_head(table));
         let mut body = Doc::empty();
         let mut widest = vec![String::new(); table.columns.len()];
         for (index, cells) in rows.iter().enumerate() {
-            let is_head = has_head && index == 0;
+            let is_head = has_header && index == 0;
             body = body.above(if is_head { "@headitem " } else { "@item " });
             let mut row = Doc::empty();
             for (column, blocks) in cells.iter().enumerate() {

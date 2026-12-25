@@ -1040,13 +1040,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-empty-first-header-row"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"@item \", Folioforge \"@headitem \""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-list-caption-followed-by-text",
