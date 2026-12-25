@@ -207,7 +207,8 @@ fn apply(marked: &str, changes: &[Change]) -> String {
     let mut out = String::with_capacity(marked.len());
     let mut stack = vec![Style::default()];
     let mut current = Style::default();
-    let mut in_prefix = false;
+    // Prefixes inside a table cell can end up within an outer prefix's marks.
+    let mut prefix_depth = 0usize;
     let mut characters = marked.chars();
     while let Some(ch) = characters.next() {
         match ch {
@@ -231,15 +232,15 @@ fn apply(marked: &str, changes: &[Change]) -> String {
                     out.push(raw);
                 }
             }
-            '\u{5}' => in_prefix = true,
-            '\u{6}' => in_prefix = false,
+            '\u{5}' => prefix_depth += 1,
+            '\u{6}' => prefix_depth = prefix_depth.saturating_sub(1),
             '\n' => {
                 switch(&mut current, &Style::default(), &mut out);
                 out.push('\n');
             }
             _ => {
                 let plain = Style::default();
-                let wanted = if in_prefix {
+                let wanted = if prefix_depth > 0 {
                     &plain
                 } else {
                     stack.last().unwrap_or(&plain)
