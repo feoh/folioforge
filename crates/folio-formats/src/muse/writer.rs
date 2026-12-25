@@ -535,10 +535,25 @@ impl State<'_> {
 
     /// Emphasis marks work only around words, not inside them.
     fn marked(&mut self, mark: &str, tag: &str, inner: &[Inline]) -> Doc {
-        let edge = |inline: Option<&Inline>| {
-            inline.is_none_or(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        let starts_at_edge = |inline: Option<&Inline>| {
+            inline.is_none_or(|inline| match inline {
+                Inline::Space | Inline::SoftBreak => true,
+                Inline::Str(text) => {
+                    text.is_empty() || text.chars().next().is_some_and(haskell_is_space)
+                }
+                _ => false,
+            })
         };
-        if self.tags || edge(inner.first()) || edge(inner.last()) {
+        let ends_at_edge = |inline: Option<&Inline>| {
+            inline.is_none_or(|inline| match inline {
+                Inline::Space | Inline::SoftBreak => true,
+                Inline::Str(text) => {
+                    text.is_empty() || text.chars().next_back().is_some_and(haskell_is_space)
+                }
+                _ => false,
+            })
+        };
+        if self.tags || starts_at_edge(inner.first()) || ends_at_edge(inner.last()) {
             self.tagged(&format!("<{tag}>"), inner, &format!("</{tag}>"))
         } else {
             self.tagged(mark, inner, mark)
