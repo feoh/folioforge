@@ -978,13 +978,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 12: reference \"T}\", Folioforge \"T}\\tT{\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-empty-first-header-row",
@@ -1024,13 +1022,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 15: reference \"T}\", Folioforge \"T}\\tT{\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-div-table-caption-content",

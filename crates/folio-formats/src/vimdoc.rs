@@ -384,14 +384,13 @@ impl Renderer {
         if !is_simple {
             // The table is not written, but its cells are laid out for their
             // notes. A cell that the spans leave no column for is dropped.
-            let columns = table.columns.len();
-            let head: Vec<Row> = table.head.rows.clone();
-            let body: Vec<Row> = rows.iter().map(|row| (*row).clone()).collect();
-            for part in [head, body] {
-                for cells in crate::roff::writer::expand_spans(&part, columns) {
-                    for blocks in cells.into_iter().take(columns) {
-                        self.blocks(blocks);
-                    }
+            let head = crate::roff::writer::expand_spans(&table.head.rows, table.columns.len());
+            for cells in head
+                .into_iter()
+                .chain(crate::roff::writer::expand_after_head(table))
+            {
+                for blocks in cells {
+                    self.blocks(blocks);
                 }
             }
             return Doc::from("[TABLE]")

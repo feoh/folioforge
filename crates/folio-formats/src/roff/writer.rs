@@ -667,13 +667,6 @@ impl<'a> Roff<'a> {
             .collect();
         let ruled = !self.is_man() && has_widths;
         let mut content = Doc::from(format!("{}.", spec.join(" ")));
-        let body: Vec<Row> = table
-            .bodies
-            .iter()
-            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
-            .chain(&table.foot.rows)
-            .cloned()
-            .collect();
         let head_widths = vec![None; widths.len()];
         let mut head = expand_spans(&table.head.rows, table.columns.len());
         head.retain(|row| row.iter().any(|cell| !cell.is_empty()));
@@ -684,7 +677,7 @@ impl<'a> Roff<'a> {
                 .above("_")
                 .above(self.rows(&rest, if ruled { &widths } else { &head_widths }));
         }
-        let body = expand_spans(&body, table.columns.len());
+        let body = expand_after_head(table);
         content = content.above(self.rows(&body, if ruled { &widths } else { &head_widths }));
         self.first_paragraph = true;
         let start = Doc::from(".PP").above(caption);
@@ -1192,7 +1185,19 @@ fn small_caps(escaped: &str) -> String {
     out
 }
 
-/// Rows with an entry for every column; covered positions are empty.
+/// The rows below the head as [`expand_spans`] lays them out. A span ends with
+/// its group of rows: a body's own heading, its other rows, or the foot.
+pub(crate) fn expand_after_head(table: &Table) -> Vec<Vec<&[Block]>> {
+    table
+        .bodies
+        .iter()
+        .flat_map(|body| [&body.intermediate_head, &body.body_rows])
+        .chain([&table.foot.rows])
+        .flat_map(|rows| expand_spans(rows, table.columns.len()))
+        .collect()
+}
+
+/// Rows with exactly one entry per column; covered positions are empty.
 pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
     let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
     let mut result = Vec::new();
@@ -1213,9 +1218,9 @@ pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
             cells.push(&cell.blocks);
             cells.extend(std::iter::repeat_n(&[][..], span - 1));
         }
-        while cells.len() < columns {
-            cells.push(&[]);
-        }
+        // A cell that the spans leave no column for is dropped, as Pandoc's
+        // simple table drops it.
+        cells.resize(columns, &[]);
         covered.retain(|_, rows| {
             *rows -= 1;
             *rows > 0
