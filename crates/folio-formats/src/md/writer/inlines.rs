@@ -257,10 +257,20 @@ impl Renderer<'_> {
     fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
         let has_inner = !inner.is_empty();
         let (before, inner, after) = shape::split_edge_spaces(inner);
+        let trailing_line_break =
+            self.variant == Variant::Markdown && matches!(inner.last(), Some(Inline::LineBreak));
+        let inner = if trailing_line_break {
+            &inner[..inner.len() - 1]
+        } else {
+            inner
+        };
         let outer = std::mem::replace(&mut self.in_delimited, true);
         let contents = self.inlines(inner);
         self.in_delimited = outer;
-        let contents = contents?;
+        let mut contents = contents?;
+        if trailing_line_break {
+            contents.push("\\");
+        }
         if contents.is_empty() {
             return Ok(if has_inner {
                 cat![open, close]
@@ -274,6 +284,11 @@ impl Renderer<'_> {
             contents,
             close,
             if after { space() } else { Doc::default() },
+            if trailing_line_break {
+                cr()
+            } else {
+                Doc::default()
+            },
         ])
     }
 
