@@ -33,27 +33,6 @@ pub(super) fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// Whether a symbol over or under a base spans it, as arrows do.
-fn is_horizontal(symbol: &str) -> bool {
-    matches!(
-        symbol,
-        "→" | "←"
-            | "↔"
-            | "⇒"
-            | "⇐"
-            | "⇔"
-            | "↦"
-            | "↪"
-            | "↩"
-            | "⇀"
-            | "↼"
-            | "⇌"
-            | "⇆"
-            | "↠"
-            | "_"
-    )
-}
-
 fn variant(style: Style) -> &'static str {
     match style {
         Style::Normal => "normal",
@@ -449,7 +428,7 @@ impl Writer {
             // be taken for an accent.
             match script.as_ref() {
                 Expr::Symbol(_, text) if tag.starts_with("mo") || tag.starts_with("mu") => {
-                    let accent = is_horizontal(text);
+                    let accent = super::classes::is_spanning(text);
                     out.push_str(&format!("<mo accent=\"{accent}\">{}</mo>", escape(text)))
                 }
                 script => self.single(script, style, out),

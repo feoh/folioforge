@@ -1,9 +1,11 @@
 //! Parser for the math subset of TeX.
 use super::{
     Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES, Strike,
-    Style,
+    Style, classes,
     symbols::{CHARACTERS, COMMANDS, Meaning},
+    text_commands,
 };
+use crate::tiki::identifiers::is_letter;
 
 type Parsed<T> = Result<T, String>;
 
@@ -608,7 +610,9 @@ impl Parser {
                     let (_, text, meaning) = CHARACTERS[index];
                     return Ok(Some(nucleus(text, meaning)));
                 }
-                if character.is_alphabetic() {
+                if let Some(class) = classes::class(character) {
+                    Expr::Symbol(class, character.to_string())
+                } else if is_letter(character) {
                     Expr::Identifier(character.to_string())
                 } else {
                     let text = character.to_string();
@@ -829,7 +833,8 @@ impl Parser {
             "xcancel" => Expr::Struck(Strike::Cross, self.boxed_argument()?),
             "ensuremath" => self.argument()?,
             "medspace" => Expr::Symbol(Class::Ordinary, "\u{205f}".into()),
-            "hspace" | "mspace" => Expr::Space(self.length()?),
+            "hspace" => Expr::Space(self.length()?),
+            "mspace" => Expr::Space(self.math_units()?),
             "not" => self.negation()?,
             "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" | "nonumber"
             | "allowbreak" => return Ok(None),
@@ -930,18 +935,25 @@ impl Parser {
             .trim()
             .parse()
             .map_err(|_| "invalid TeX length".to_owned())?;
+        // Pandoc knows these units only.
         let per_unit = match unit {
             "em" => 1000.0,
-            "mu" => 1000.0 / 18.0,
-            "ex" => 430.0,
-            "pt" => 100.0,
-            "pc" => 1200.0,
-            "in" => 7227.0,
-            "cm" => 2845.0,
-            "mm" => 284.5,
+            "pt" => 1000.0 / 12.0,
+            "in" => 6000.0,
+            "cm" => 50_000.0 / 21.0,
             _ => return Err("unsupported TeX length unit".into()),
         };
         Ok((number * per_unit).round().clamp(-1e6, 1e6) as i32)
+    }
+
+    /// The argument of `\\mspace`: a whole number of math units.
+    fn math_units(&mut self) -> Parsed<i32> {
+        let text = self.raw_text()?;
+        text.strip_suffix("mu")
+            .filter(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<f64>().ok())
+            .map(|units| (units * 1000.0 / 18.0).round().min(1e6) as i32)
+            .ok_or_else(|| "unsupported TeX math space".to_owned())
     }
 
     fn negation(&mut self) -> Parsed<Expr> {
@@ -1201,9 +1213,42 @@ impl Parser {
                 '\\' => match source.get(index) {
                     Some(escaped @ ('_' | '&' | '%' | '$' | '#' | '{' | '}' | ' ')) => {
                         text.push(*escaped);
+                        index = after_space(&source, index + 1);
+                    }
+                    Some(mark @ (',' | ';' | ':' | '>' | '!')) => {
+                        if !text.is_empty() {
+                            parts.push(Expr::Text(style, std::mem::take(&mut text)));
+                        }
+                        parts.push(Expr::Space(match mark {
+                            ',' => 167,
+                            ';' => 278,
+                            '!' => -167,
+                            _ => 222,
+                        }));
                         index += 1;
                     }
-                    _ => return Err("unsupported command in TeX text".into()),
+                    _ => {
+                        let letters = source[index..]
+                            .iter()
+                            .take_while(|character| character.is_ascii_alphabetic())
+                            .count();
+                        let end = index + letters.max(1);
+                        let name: String = source[index..end.min(source.len())].iter().collect();
+                        index = after_space(&source, end.min(source.len()));
+                        if let Some(letter) = text_commands::letter(&name) {
+                            text.push_str(letter);
+                        } else if text_commands::is_accent(&name) {
+                            let (base, length) = match &source[index..] {
+                                ['{', base, '}', ..] => (*base, 3),
+                                [base, ..] if !matches!(base, '{' | '\\') => (*base, 1),
+                                _ => return Err("unsupported accent in TeX text".into()),
+                            };
+                            text.push_str(&text_commands::accented(&name, base));
+                            index += length;
+                        } else {
+                            return Err("unsupported command in TeX text".into());
+                        }
+                    }
                 },
                 '-' if follows("--") => {
                     text.push('—');
@@ -1238,6 +1283,15 @@ impl Parser {
         }
         Ok(Expr::from_sequence(parts))
     }
+}
+
+/// The place after any space at `index`.
+fn after_space(source: &[char], index: usize) -> usize {
+    let spaces = source[index..]
+        .iter()
+        .take_while(|character| character.is_whitespace())
+        .count();
+    index + spaces
 }
 
 fn array(rows: Vec<Vec<Vec<Expr>>>, columns: Vec<ColumnAlignment>, aligned: bool) -> Expr {
