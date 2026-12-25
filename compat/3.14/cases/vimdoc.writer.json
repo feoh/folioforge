@@ -452,10 +452,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-heading-leading-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-heading-leading-space"
     ],
-    "known_gap": "a space that starts a heading is written",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -1499,12 +1497,10 @@
     "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-combining-heading-width"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\u{301}                                                                         \", Folioforge \" \\u{301}                                                                        \""
+    "expected_warnings": []
   }
 ]

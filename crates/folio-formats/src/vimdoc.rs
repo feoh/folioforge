@@ -266,7 +266,10 @@ impl Renderer {
         } else {
             self.inlines(title)
         };
-        let title = title.nowrap();
+        // Pandoc lays the title out by itself, without wrapping: a space that
+        // would start a line goes, and a last break ends the line only once.
+        let title = crate::layout::Doc::from(title).render(None);
+        let title = title.as_str();
         let tag = if attr.identifier.is_empty() {
             String::new()
         } else {
@@ -278,10 +281,10 @@ impl Renderer {
             _ => Doc::empty(),
         };
         let gap = (self.columns + HIDDEN_MARKS)
-            .saturating_sub(title.render(None).chars().count() + tag.chars().count())
+            .saturating_sub(title.chars().count() + tag.chars().count())
             .max(1);
         Doc::blank()
-            .then(rule.above(title.then(format!("{}{tag}", " ".repeat(gap)))))
+            .then(rule.above(Doc::text(title).then(format!("{}{tag}", " ".repeat(gap)))))
             .then(Doc::blank())
     }
 
