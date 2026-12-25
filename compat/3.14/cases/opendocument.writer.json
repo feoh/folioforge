@@ -865,5 +865,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /2/1: reference \"\\ń\", Folioforge \" ́\""
+  },
+  {
+    "id": "opendocument-writer-table-rows",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /22/1: reference \"\\n  \", Folioforge \"\\n    \""
+  },
+  {
+    "id": "opendocument-writer-table-cells",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /72/1: reference \"\\n  \", Folioforge \"\\n    \""
   }
 ]

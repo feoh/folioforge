@@ -200,5 +200,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /4/0: reference \"end\", Folioforge \"text\""
+  },
+  {
+    "id": "jats-archiving-writer-table-rows",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "jats-archiving-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /41/1: reference \"tbody\", Folioforge \"thead\""
+  },
+  {
+    "id": "jats-archiving-writer-table-cells",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "jats-archiving-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /73/1: reference \"tbody\", Folioforge \"thead\""
   }
 ]
