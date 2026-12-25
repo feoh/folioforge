@@ -575,15 +575,8 @@ impl<'a> Roff<'a> {
             && let [Block::Plain(inlines)] = content
             && let [Inline::Image(attr, _, target)] = inlines.as_slice()
         {
-            let caption: Vec<Inline> = caption
-                .long
-                .iter()
-                .flat_map(|block| match block {
-                    Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                    _ => Vec::new(),
-                })
-                .collect();
-            let caption = self.line(&caption);
+            self.first_paragraph = true;
+            let caption = self.blocks(&caption.long);
             let height = caption.render(None).split('\n').count();
             self.first_paragraph = true;
             return self

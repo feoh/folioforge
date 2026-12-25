@@ -608,13 +608,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-b3fd1969"
     ],
     "id": "ms-writer-sweep-b3fd1969",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b3fd1969.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b3fd1969.json",
-    "known_gap": "the expected center count depends on figure caption structure, but the hand-generated variants show 73 additional figure shape differences and a caption-line adjustment did not improve the total; avoid changing the shared figure renderer until that rule is isolated",
     "reader": "json",
     "writer": "ms"
   },
@@ -778,13 +776,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "ms-writer-sweep-e92e9f9d"
     ],
     "id": "ms-writer-sweep-e92e9f9d",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-e92e9f9d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-e92e9f9d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ms"
   },
