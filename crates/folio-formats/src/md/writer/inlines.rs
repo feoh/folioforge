@@ -25,6 +25,39 @@ fn code_span(code: &str) -> String {
     format!("{ticks}{gap}{code}{gap}{ticks}")
 }
 
+fn escape_script_spaces(markdown: &str) -> String {
+    let bytes = markdown.as_bytes();
+    let mut output = String::with_capacity(markdown.len());
+    let mut index = 0;
+    let mut code_ticks = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'`' {
+            let start = index;
+            while bytes.get(index) == Some(&b'`') {
+                index += 1;
+            }
+            let count = index - start;
+            if code_ticks == 0 {
+                code_ticks = count;
+            } else if code_ticks == count {
+                code_ticks = 0;
+            }
+            output.push_str(&markdown[start..index]);
+        } else if bytes[index] == b' ' && code_ticks == 0 {
+            output.push_str("\\ ");
+            index += 1;
+        } else {
+            let ch = markdown[index..]
+                .chars()
+                .next()
+                .expect("index is in bounds");
+            output.push(ch);
+            index += ch.len_utf8();
+        }
+    }
+    output
+}
+
 /// Text that could start a list or quote if a line break came before it.
 /// `unescaped` is for writers that print `*` and `>` as they are.
 fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
@@ -297,8 +330,7 @@ impl Renderer<'_> {
         let native = self.variant == Variant::Markua || self.on(extension);
         // These marks may not enclose an unescaped space.
         if self.variant == Variant::Markdown {
-            contents = contents.nowrap();
-            contents.replace_in_text(" ", "\\ ");
+            contents = text(&escape_script_spaces(&contents.nowrap().render(None)));
         }
         Ok(if native {
             cat![mark, contents, mark]

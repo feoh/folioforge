@@ -23,6 +23,27 @@ fn has_spans(table: &Table) -> bool {
         .any(|cell| cell.row_span > 1 || cell.column_span > 1)
 }
 
+fn append_caption_inlines(blocks: &[Block], inlines: &mut Vec<Inline>) {
+    for block in blocks {
+        let content = match block {
+            Block::Plain(content) | Block::Para(content) => content.clone(),
+            Block::CodeBlock(attr, code) => vec![Inline::Code(attr.clone(), code.clone())],
+            Block::Div(_, inner) => {
+                append_caption_inlines(inner, inlines);
+                continue;
+            }
+            _ => continue,
+        };
+        if content.is_empty() {
+            continue;
+        }
+        if !inlines.is_empty() {
+            inlines.push(Inline::LineBreak);
+        }
+        inlines.extend(content);
+    }
+}
+
 impl Renderer<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let outer = std::mem::replace(&mut self.in_list, false);
@@ -33,17 +54,7 @@ impl Renderer<'_> {
 
     fn table_with_caption(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let mut caption_inlines = Vec::new();
-        for block in &table.caption.long {
-            let mut inlines = match block {
-                Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-                Block::CodeBlock(attr, code) => vec![Inline::Code(attr.clone(), code.clone())],
-                _ => continue,
-            };
-            if !caption_inlines.is_empty() {
-                caption_inlines.push(Inline::LineBreak);
-            }
-            caption_inlines.append(&mut inlines);
-        }
+        append_caption_inlines(&table.caption.long, &mut caption_inlines);
         // An HTML table has the notes of its caption, which are listed below too.
         let mut caption = self.inlines(&caption_inlines)?;
         if !is_empty_attr(&table.attr) && !caption.is_empty() {
