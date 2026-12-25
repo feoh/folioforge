@@ -47,7 +47,8 @@ impl Initials<'_> {
             let Some(first) = characters.next() else {
                 continue;
             };
-            let single = characters.next().is_none();
+            let second = characters.next();
+            let single = second.is_none();
             if index > 0 {
                 // Only capitals are kept after a hyphen.
                 if !first.is_uppercase() {
@@ -62,7 +63,16 @@ impl Initials<'_> {
             }
             let caseless = |c: char| c.is_alphabetic() && !c.is_lowercase() && !c.is_uppercase();
             if first.is_uppercase() {
-                self.marked(first.encode_utf8(&mut [0; 4]));
+                let mut initial = first.to_string();
+                let rest = characters.as_str();
+                if let Some(second) = second
+                    && second.is_uppercase()
+                    && !rest.is_empty()
+                    && rest.chars().all(char::is_lowercase)
+                {
+                    initial.extend(second.to_lowercase());
+                }
+                self.marked(&initial);
             } else if is_whole_word(part) || (compound && single && first.is_alphabetic()) {
                 self.word(part);
             } else if part.chars().all(caseless) {
@@ -143,6 +153,14 @@ mod tests {
             ("U.K. Mary", ". ", "U. K. M."),
             ("ibn Ty", ".", "ibn T."),
             ("Émile Ph.", ". ", "É. Ph."),
+            ("GLee", ". ", "Gl."),
+            ("GNg", "-", "Gn-"),
+            ("GMcKay", ". ", "G."),
+            ("ABc", ". ", "Ab."),
+            ("ÉMile", ". ", "Ém."),
+            ("GL", ". ", "G."),
+            ("ABCD", ". ", "A."),
+            ("Chloe", ". ", "C."),
             ("John D’Arcy", ". ", "J. D."),
             ("J.-L. M.L. Ph. Ab.Cd. iv X", "", "J-LMLPhAbCd iv X"),
             ("JM", ".", "J."),

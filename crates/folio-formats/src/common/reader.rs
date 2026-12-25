@@ -191,9 +191,22 @@ fn meta_value(value: yaml::Value, extensions: &Extensions) -> Result<MetaValue, 
         yaml::Value::Mapping(entries) => MetaValue::Map(
             entries
                 .into_iter()
-                .map(|(key, value)| Ok((key, meta_value(value, extensions)?)))
+                .map(|(key, value)| {
+                    let value = if yaml::is_date_variable(&key) {
+                        match value {
+                            yaml::Value::Number(number) => {
+                                yaml::numeric_date(&number).unwrap_or(yaml::Value::Number(number))
+                            }
+                            value => value,
+                        }
+                    } else {
+                        value
+                    };
+                    Ok((key, meta_value(value, extensions)?))
+                })
                 .collect::<Result<BTreeMap<_, _>, String>>()?,
         ),
+        yaml::Value::Number(number) => MetaValue::Inlines(vec![Inline::Str(number)]),
         yaml::Value::Text(text) => {
             let blocks = parse_document_blocks(text.trim_start_matches(' '), extensions, None)?;
             if text.trim_end_matches([' ', '\t']).ends_with('\n') {
