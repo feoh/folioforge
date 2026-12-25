@@ -270,7 +270,17 @@ impl Renderer<'_> {
         let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
             cells
                 .into_iter()
-                .map(|cell| cell.render(None).replace('\n', " "))
+                .map(|cell| {
+                    let trailing_spaces = cell
+                        .nodes()
+                        .iter()
+                        .rev()
+                        .take_while(|node| **node == Node::Space)
+                        .count();
+                    let mut rendered = cell.render(None).replace('\n', " ");
+                    rendered.push_str(&" ".repeat(trailing_spaces));
+                    rendered
+                })
                 .collect()
         };
         let head = escape_bars(head);
