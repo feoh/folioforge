@@ -12,7 +12,7 @@ Follow these steps in order. They hold for every model and every subagent.
 
 Limits that stop a loop:
 
-- **Two failed attempts at one gap:** write what you learned in its `known_gap` text, commit that, and rerun `next` with `--skip GAP`.
+- **Two failed attempts at one gap:** write what you learned in its `known_gap` text, commit that, and rerun `next` with `--skip GAP`. `--skip 'ansi-*'` skips every gap whose name starts so: when three gaps of one format in a row resist, skip the format and come back to it last.
 - **A question about one gap:** do not stop to ask. Treat it as a failed attempt, record it, skip it and go on.
 - **Comparing output:** use `cmp` or `od -c` on files. `$(...)` drops line ends.
 - **A failed `edit`:** read the lines again before the next try. Never send the same `oldText` twice.
