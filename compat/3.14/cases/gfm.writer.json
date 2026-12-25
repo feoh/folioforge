@@ -315,7 +315,6 @@
     "id": "gfm-writer-sweep-df0772af",
     "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-df0772af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-df0772af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "gfm"
   },
