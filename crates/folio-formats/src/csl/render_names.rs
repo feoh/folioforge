@@ -553,7 +553,11 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        let short = options.form == Some(NameForm::Short) && level.is_none();
+        // A style that cannot add given names tells references apart by
+        // family names, however much of a name it shows.
+        let families_only =
+            self.comparing == Some(Compared::Names) && !self.style.citation_options.add_given_name;
+        let short = (families_only || options.form == Some(NameForm::Short)) && level.is_none();
         if !self.sorts_variable && text(&name.family).is_empty() {
             // Particles and suffixes only show with a family name.
             return match name.given.as_deref() {
