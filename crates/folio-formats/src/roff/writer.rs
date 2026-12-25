@@ -300,8 +300,8 @@ impl<'a> Roff<'a> {
     fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
         self.first_paragraph = true;
         if self.is_man() {
-            let request = if level <= 1 { ".SH " } else { ".SS " };
-            return Doc::from(request).then(self.line(title).nowrap());
+            let request = if level == 1 { ".SH " } else { ".SS " };
+            return Doc::from(request).then(self.inlines(title).nowrap());
         }
         let is_numbered = self.options.number_sections && !has_class(attr, "unnumbered");
         let request = if is_numbered { ".NH" } else { ".SH" };
