@@ -381,17 +381,16 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
-        let mut head = self.rows(table, &table.head.rows);
-        if table
-            .head
-            .rows
+        let head_rows = table.head.rows.get(..1).unwrap_or_default();
+        let mut head = self.rows(table, head_rows);
+        if head_rows
             .iter()
             .flat_map(|row| &row.cells)
             .all(|cell| cell.blocks.is_empty())
         {
             head.clear();
         }
-        let mut body = Vec::new();
+        let mut body = self.rows(table, table.head.rows.get(1..).unwrap_or_default());
         for part in &table.bodies {
             body.extend(self.rows(table, &part.intermediate_head));
             body.extend(self.rows(table, &part.body_rows));
