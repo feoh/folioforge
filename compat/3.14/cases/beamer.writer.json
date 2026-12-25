@@ -770,5 +770,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 14: reference \"\\\\begin{longtable}[]{@{}ll@{}}\", Folioforge \"\\\\begin{longtable}[]{@{}\""
+  },
+  {
+    "id": "beamer-writer-list-tightness-nested-followed",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/list-tightness-nested-followed.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/list-tightness-nested-followed.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-list-tightness-nested-followed"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1205,18 +1205,14 @@ fn is_only_code(inline: &Inline) -> bool {
     }
 }
 
-/// Whether the items of this shape are set without extra space: they start
-/// with plain text, or with a list that does.
+/// Whether an item can use tight spacing in the TeX list environment.
 fn is_tight(item: &[Block]) -> bool {
-    match item.first() {
-        None | Some(Block::Plain(_)) => true,
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+    match item {
+        [] | [Block::Plain(_), ..] => true,
+        [Block::BulletList(items)] | [Block::OrderedList(_, items)] => {
             items.iter().all(|item| is_tight(item))
         }
-        Some(Block::DefinitionList(items)) => items
-            .iter()
-            .all(|(_, definitions)| definitions.iter().all(|blocks| is_tight(blocks))),
-        Some(_) => false,
+        _ => false,
     }
 }
 
