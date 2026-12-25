@@ -460,7 +460,6 @@
     "id": "rst-writer-sweep-3d52803b",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-3d52803b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-3d52803b.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -799,5 +798,37 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
+  },
+  {
+    "id": "rst-writer-jira-standalone-line-ends",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/jira-standalone-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/jira-standalone-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-jira-standalone-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"\", Folioforge end of output"
+  },
+  {
+    "id": "rst-writer-zimwiki-header-cell-text",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-zimwiki-header-cell-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"+-----------------------+\", Folioforge \"+----------------------+\""
   }
 ]

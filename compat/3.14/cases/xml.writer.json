@@ -384,5 +384,21 @@
     "json_document": "tests/compat/docx/reader/extensions-citations-on.expected.json",
     "reader": "json",
     "writer": "xml"
+  },
+  {
+    "id": "xml-writer-text-with-line-end-after-space",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/known-gaps/text-with-line-end-after-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/text-with-line-end-after-space.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "xml-writer-text-with-line-end-after-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1/1: reference \"a\", Folioforge \"a \\nb \\n\""
   }
 ]

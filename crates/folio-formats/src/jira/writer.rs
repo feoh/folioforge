@@ -53,7 +53,10 @@ impl Writer for JiraWriter {
             } else {
                 prefixed("", cr())
             };
-            output = template::finish_text("jira", options, Some(variables), &output, ending)?;
+            // The line ends of the text stay as they are.
+            let mut content = text(&output);
+            content.push(ending);
+            output = template::fill("jira", options, variables, content)?;
         } else if !converter.notes.is_empty() || !output.ends_with('\n') {
             output.push('\n');
         }

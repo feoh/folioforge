@@ -638,7 +638,11 @@ pub(crate) fn load_metadata_file(
     convert().map_err(|message| Failure::new(64, message))
 }
 
-fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<MetaValue, String> {
+pub(crate) fn metadata_file_value(
+    value: &Value,
+    source: &Path,
+    depth: usize,
+) -> Result<MetaValue, String> {
     if depth > MAX_DEPTH {
         return Err(format!(
             "metadata file nesting exceeds {MAX_DEPTH} levels in {}",

@@ -145,8 +145,12 @@ fn whole_names(variable: &str) -> Names {
 /// A date as digits that sort in time order, years before the common era
 /// first.
 pub(super) fn sortable_date(date: &Date, precision: usize) -> String {
+    // A date given as text has no time, but it is there: it comes first.
+    if date.literal.is_some() {
+        return "0".to_owned();
+    }
     if date.parts.is_empty() {
-        return date.literal.clone().unwrap_or_default();
+        return String::new();
     }
     date.parts
         .iter()

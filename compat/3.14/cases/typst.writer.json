@@ -850,5 +850,49 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
+  },
+  {
+    "id": "typst-writer-math-text-commands",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "typst-writer-math-text-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-math-operator-characters",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "typst-writer-math-operator-characters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-math-spaces-and-spans",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-math-spaces-and-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"$a zws b$\", Folioforge \"$a #h(0.000em) b$\""
   }
 ]

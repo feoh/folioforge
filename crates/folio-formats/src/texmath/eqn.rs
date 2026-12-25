@@ -207,7 +207,8 @@ fn array(content: &Array, display: bool) -> String {
 }
 
 fn quoted(text: &str) -> String {
-    format!("\"{}\"", text.replace('"', ""))
+    let text = text.replace('\\', "\\[rs]").replace('"', "\\\"");
+    format!("\"{text}\"")
 }
 
 fn symbol(ch: char) -> String {

@@ -544,7 +544,7 @@ impl<'a> Evaluator<'a> {
     }
 
     fn variable(&mut self, name: &str, short: bool, format: &Format) -> Node {
-        if self.substituted.contains(name) {
+        if !short && self.substituted.contains(name) {
             self.count(false);
             return Node::Empty;
         }
@@ -661,7 +661,8 @@ impl<'a> Evaluator<'a> {
             if let Some(found) = found {
                 return found;
             }
-            if !short {
+            // The full form would repeat what a substitution has shown.
+            if !short || self.substituted.contains(&name) {
                 return Node::Empty;
             }
         }

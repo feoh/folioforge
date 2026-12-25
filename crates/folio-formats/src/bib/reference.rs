@@ -444,7 +444,7 @@ impl<'a> Entry<'a> {
             ("original-date", original_date),
             ("accessed", accessed),
         ] {
-            self.set(name, date.map(|date| MetaValue::String(date.render())));
+            self.set(name, date.map(|date| date.metadata()));
         }
     }
 
