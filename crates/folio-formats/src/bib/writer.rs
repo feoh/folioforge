@@ -318,11 +318,8 @@ impl Entry<'_> {
         let source = engine.inlines(inlines).render(None);
         engine.finish()?;
         let mut content = Doc::empty();
-        for (index, word) in source
-            .split([' ', '\n'])
-            .filter(|word| !word.is_empty())
-            .enumerate()
-        {
+        // Any space may end a line. No-break spaces are written as commands.
+        for (index, word) in source.split_whitespace().enumerate() {
             if index > 0 {
                 content.push(Doc::space());
             }
