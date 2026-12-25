@@ -282,7 +282,6 @@
     "id": "commonmark-x-writer-sweep-a16de0cd",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-a16de0cd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-a16de0cd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark_x"
   },
@@ -313,7 +312,6 @@
     "id": "commonmark-x-writer-sweep-c7e5bc36",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-c7e5bc36.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-c7e5bc36.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark_x"
   },

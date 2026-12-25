@@ -58,7 +58,7 @@ fn div_count(blocks: &[Block], budget: usize) -> usize {
         .iter()
         .map(|block| match block {
             Block::Div(_, inner) => 1 + of(inner),
-            Block::BlockQuote(inner) => of(inner),
+            Block::BlockQuote(_) => 0,
             Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_) => 0,
             Block::Figure(_, _, content) => of(content),
             _ => 0,
@@ -840,7 +840,7 @@ impl Renderer<'_> {
         let contents = self.inlines(inlines)?.nowrap();
         let setext = level < 3 && self.options.markup.setext_headings;
         let plain = attr.classes.is_empty() && attr.key_values.is_empty();
-        let implied = plain && automatic && !keeps_breaks;
+        let implied = plain && automatic;
         let suffix = if self.variant == Variant::Markua && setext {
             escape::markua_attributes(attr, &self.options.identifier_prefix)
         } else if is_empty_attr(attr) || implied || self.variant == Variant::Markua {
