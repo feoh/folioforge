@@ -2,8 +2,8 @@
 use super::blocks::is_empty_attr;
 use super::{Renderer, Variant, escape, html};
 use crate::layout::grid::{GridOptions, grid_table};
-use crate::layout::{Node, 
-    Doc, Justify, blankline, blocks as shape, cat, cr, fill, nest, rect, space, text,
+use crate::layout::{
+    Doc, Justify, Node, blankline, blocks as shape, cat, cr, fill, nest, rect, space, text,
 };
 use crate::registry::FormatError;
 use crate::writer::WrapMode;
