@@ -778,11 +778,17 @@ impl Renderer<'_> {
                     [.., Inline::Space | Inline::SoftBreak, Inline::RawInline(format, raw)]
                         if self.raw_inline(format, raw).is_empty()
                 );
+            // A preserved line end is not a space.
+            let preserve = self.options.wrap == crate::writer::WrapMode::Preserve;
             let blanks = term
                 .iter()
-                .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                .skip_while(|inline| preserve && matches!(inline, Inline::SoftBreak))
+                .take_while(|inline| {
+                    matches!(inline, Inline::Space)
+                        || !preserve && matches!(inline, Inline::SoftBreak)
+                })
                 .count();
-            let label = if trailing_space_before_dropped_raw {
+            let mut label = if trailing_space_before_dropped_raw {
                 let mut label = self.inlines(&term[..term.len() - 2])?;
                 label.push(crate::layout::text(" "));
                 label
@@ -796,6 +802,7 @@ impl Renderer<'_> {
                 self.lead(term)?
             };
             if native {
+                label.keep_trailing_spaces();
                 let tight = matches!(
                     definitions.first().and_then(|blocks| blocks.first()),
                     Some(Block::Plain(_))
