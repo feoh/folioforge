@@ -365,7 +365,7 @@ impl State<'_> {
     }
 
     fn pipe_table(&mut self, table: &Table) -> Doc {
-        let mut head = self.pipe_rows(table, &table.head.rows);
+        let head = self.pipe_rows(table, &table.head.rows);
         let mut body = Vec::new();
         for part in &table.bodies {
             body.extend(self.pipe_rows(table, &part.intermediate_head));
@@ -402,18 +402,24 @@ impl State<'_> {
             .columns
             .iter()
             .any(|column| column.alignment != Alignment::Default);
-        let mut lines: Vec<Doc> = head.drain(..).map(|row| line(&row)).collect();
-        if !lines.is_empty() || aligned {
-            let mut rule = String::from("|");
-            for (column, size) in table.columns.iter().zip(&widths) {
-                rule.push_str(&match column.alignment {
-                    Alignment::Left => format!(":{}", "-".repeat(size + 1)),
-                    Alignment::Right => format!("{}:", "-".repeat(size + 1)),
-                    Alignment::Center => format!(":{}:", "-".repeat(*size)),
-                    Alignment::Default => "-".repeat(*size),
-                });
-                rule.push('|');
+        let mut rule = String::from("|");
+        for (column, size) in table.columns.iter().zip(&widths) {
+            rule.push_str(&match column.alignment {
+                Alignment::Left => format!(":{}", "-".repeat(size + 1)),
+                Alignment::Right => format!("{}:", "-".repeat(size + 1)),
+                Alignment::Center => format!(":{}:", "-".repeat(*size)),
+                Alignment::Default => "-".repeat(*size),
+            });
+            rule.push('|');
+        }
+        let mut lines = Vec::new();
+        for (index, row) in head.into_iter().enumerate() {
+            lines.push(line(&row));
+            if index == 0 {
+                lines.push(text(&rule));
             }
+        }
+        if lines.is_empty() && aligned {
             lines.push(text(&rule));
         }
         lines.extend(body.iter().map(line));
