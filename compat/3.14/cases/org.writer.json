@@ -360,7 +360,6 @@
     "id": "org-writer-sweep-0f2f4c3c",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-0f2f4c3c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-0f2f4c3c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -742,6 +741,18 @@
     "id": "org-writer-heading-whitespace",
     "input": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "notebook-results-followed-by-text"],
+    "id": "org-writer-notebook-results-followed-by-text",
+    "input": "crates/folio-formats/tests/compat/org/writer/notebook-results-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/notebook-results-followed-by-text.json",
     "reader": "json",
     "writer": "org"
   }

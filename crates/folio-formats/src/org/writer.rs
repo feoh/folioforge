@@ -353,7 +353,6 @@ impl State<'_> {
                     "#+RESULTS:",
                     cr(),
                     prefixed(": ", text(lines)),
-                    blankline(),
                 ])
             }
             _ => None,
