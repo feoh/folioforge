@@ -59,7 +59,8 @@ impl Writer for VimdocWriter {
                 template::fill("vimdoc", &wrapped, variables, body)?
             }
             None => {
-                let body = body.render(wrap_columns(&wrapped));
+                // The shared layout drops a break that follows a blank line.
+                let body = crate::layout::Doc::from(body).render(wrap_columns(&wrapped));
                 template::finish_text("vimdoc", options, None, &body, Default::default())?
             }
         };
@@ -444,7 +445,9 @@ impl Renderer {
                 WrapMode::Preserve => Doc::cr(),
                 WrapMode::Auto | WrapMode::None => Doc::space(),
             },
-            Inline::LineBreak => Doc::cr(),
+            // Every break is a line end of its own, so that two leave an
+            // empty line.
+            Inline::LineBreak => Doc::text("\n"),
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)

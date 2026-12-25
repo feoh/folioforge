@@ -489,10 +489,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-code-trailing-blank-lines.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-code-trailing-blank-lines"
     ],
-    "known_gap": "one blank line too many after a code block that ends in blank lines",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -654,7 +652,6 @@
     "id": "vimdoc-writer-sweep-f404cebe",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-f404cebe.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-f404cebe.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -954,7 +951,6 @@
     "id": "vimdoc-writer-sweep-cfef9dc7",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-cfef9dc7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-cfef9dc7.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
