@@ -1263,7 +1263,6 @@
     "id": "markdown-reader-sweep-51a1b244",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-51a1b244.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-51a1b244.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "markdown",
     "writer": "json"
   },

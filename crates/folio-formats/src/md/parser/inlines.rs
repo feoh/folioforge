@@ -1274,6 +1274,8 @@ impl Parser<'_> {
             let has_link = self.find_known_link(body);
             if !has_link && bare.is_empty() {
                 self.source.pos = close + 1;
+                sequence::push(&mut fallback, Inline::Space);
+                sequence::extend(&mut fallback, self.citation_text(&text[open..=close]));
             } else if !has_link {
                 let saved = self.checkpoint();
                 let more = self.citation_list(body).or_else(|| {
