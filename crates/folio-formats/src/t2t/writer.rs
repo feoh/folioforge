@@ -85,7 +85,7 @@ impl Context {
                 format!("{}{close}", lines.join(self.line_break()))
             }
             Block::RawBlock(format, source) => {
-                if format == "html" {
+                if format.eq_ignore_ascii_case("html") {
                     format!("\"\"\"\n{source}\n\"\"\"\n")
                 } else {
                     String::new()
@@ -290,7 +290,7 @@ impl Context {
             Inline::Math(MathType::InlineMath, source) => format!("${source}$"),
             Inline::Math(MathType::DisplayMath, source) => format!("$${source}$$"),
             Inline::RawInline(format, source) => {
-                if format == "html" {
+                if format.eq_ignore_ascii_case("html") {
                     format!("\"\"{source}\"\"")
                 } else {
                     String::new()

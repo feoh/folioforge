@@ -199,7 +199,6 @@
     "id": "t2t-writer-sweep-3cb0222c",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-3cb0222c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-3cb0222c.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -295,7 +294,6 @@
     "id": "t2t-writer-sweep-03354e57",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-03354e57.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-03354e57.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
