@@ -310,7 +310,17 @@ impl<'a> Roff<'a> {
         let outer = self.font;
         self.font.bold = true;
         self.heading_bold = true;
-        let content = self.line(&crate::layout::blocks::one_line(title));
+        let title: Vec<Inline> = title
+            .iter()
+            .map(|inline| {
+                if *inline == Inline::LineBreak {
+                    Inline::Space
+                } else {
+                    inline.clone()
+                }
+            })
+            .collect();
+        let content = self.line(&crate::layout::blocks::one_line(&title));
         self.heading_bold = false;
         self.font = outer;
         let mut heading = Doc::from(format!("{request} {level}")).above(content);
@@ -320,7 +330,7 @@ impl<'a> Roff<'a> {
                 .above(format!(
                     ".pdfhref O {} \"{}\"",
                     self.heading_number,
-                    self.escape(&crate::passes::plain_text(title))
+                    self.escape(&crate::passes::plain_text(&title))
                 ))
                 .above(self.anchor(&attr.identifier));
         }
