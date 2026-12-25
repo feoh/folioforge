@@ -641,7 +641,7 @@
     "id": "man-writer-sweep-971ffb62",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-971ffb62.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-971ffb62.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "known_gap": "Pandoc drops the abstract metadata when it is a Note; this writer emits an end-notes section containing the note body even with the default template. The difference repeats across many variants, but changing the current rule that metadata notes are written could affect notes in displayed metadata fields, so the cause needs narrower investigation.",
     "reader": "json",
     "writer": "man"
   },
