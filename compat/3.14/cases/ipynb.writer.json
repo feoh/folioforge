@@ -242,7 +242,6 @@
     "id": "ipynb-writer-sweep-3d52803b",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-3d52803b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-3d52803b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); Markdown fragment serialization removes the Space after a combining-mark Str; 27 of 48 variants differ and comparison against the pre-work binary shows the same mismatch, so no general fix was attempted",
     "reader": "json",
     "writer": "ipynb"
   },
