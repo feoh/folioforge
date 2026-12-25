@@ -35,9 +35,7 @@ impl HtmlTag {
     pub fn is_inline(&self) -> bool {
         match self.kind {
             TagKind::Comment => true,
-            TagKind::Open | TagKind::Close => {
-                !self.name.starts_with('?') && !BLOCK_TAGS.contains(&self.name.as_str())
-            }
+            TagKind::Open | TagKind::Close => !BLOCK_TAGS.contains(&self.name.as_str()),
         }
     }
 }
