@@ -12,7 +12,7 @@ pub(super) fn yaml_block(metadata: &TemplateContext) -> Doc {
 
 fn yaml_fields(fields: &BTreeMap<String, TemplateValue>) -> Doc {
     vcat(sorted(fields).into_iter().filter_map(|(name, value)| {
-        let marker = format!("{}:", yaml_scalar(text(name)).render(None));
+        let marker = format!("{}:", yaml_key_scalar(text(name)).render(None));
         Some(match value {
             TemplateValue::Null => return None,
             TemplateValue::List(values) if values.is_empty() => return None,
@@ -54,10 +54,21 @@ fn yaml_scalar(doc: Doc) -> Doc {
     if !needs_quotes(&source) {
         return doc;
     }
-    let mut quoted = doc;
-    quoted.replace_in_text("\\", "\\\\");
-    quoted.replace_in_text("\"", "\\\"");
-    cat!["\"", quoted, "\""]
+    quoted_scalar(doc)
+}
+
+fn yaml_key_scalar(doc: Doc) -> Doc {
+    let source = doc.render(None);
+    if !needs_key_quotes(&source) {
+        return doc;
+    }
+    quoted_scalar(doc)
+}
+
+fn quoted_scalar(mut doc: Doc) -> Doc {
+    doc.replace_in_text("\\", "\\\\");
+    doc.replace_in_text("\"", "\\\"");
+    cat!["\"", doc, "\""]
 }
 
 fn is_break(node: &Node) -> bool {
@@ -69,7 +80,20 @@ fn is_break(node: &Node) -> bool {
     }
 }
 
-/// Whether a YAML reader would take the plain text for something else.
+/// Whether a YAML mapping key would terminate or change the mapping.
+fn needs_key_quotes(source: &str) -> bool {
+    source.trim() != source
+        || source.contains(['\n', '\r'])
+        || source.starts_with([
+            '{', '}', '[', ']', ',', '&', '*', '!', '%', '@', '`', '|', '>', '?', '"', '\'', '-',
+            '#',
+        ])
+        || source.ends_with(':')
+        || source.contains(": ")
+        || source.contains(" #")
+}
+
+/// Whether a YAML value's plain text would resolve to something else.
 fn needs_quotes(source: &str) -> bool {
     const WORDS: [&str; 26] = [
         "true", "True", "TRUE", "false", "False", "FALSE", "yes", "Yes", "YES", "no", "No", "NO",
