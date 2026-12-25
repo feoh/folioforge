@@ -358,9 +358,25 @@ impl Renderer<'_> {
                     return Ok(cat![mark, blankline()]);
                 }
                 // The break that opens such a block is kept.
+                let leading_code_breaks = match inner.first() {
+                    Some(Block::CodeBlock(attr, code))
+                        if matches!(self.variant, Variant::Markdown | Variant::CommonMark)
+                            && self.indents_code(attr) =>
+                    {
+                        code.bytes().take_while(|byte| *byte == b'\n').count()
+                    }
+                    _ => 0,
+                };
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
-                let contents = if opens_blank {
+                let contents = if leading_code_breaks > 0 {
+                    let mut quoted = Doc::from(Node::Text(String::new()));
+                    for _ in 0..leading_code_breaks {
+                        quoted.push(Node::NewLine);
+                    }
+                    quoted.push(contents);
+                    quoted
+                } else if opens_blank {
                     cat![Node::Text(String::new()), contents]
                 } else {
                     open_container(contents, inner)

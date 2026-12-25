@@ -409,5 +409,29 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-mmd-writer-blockquote-code-leading-blank",
+    "reader": "json",
+    "writer": "markdown_mmd",
+    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-mmd-writer", "blockquote-code-leading-blank"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-mmd-writer-blockquote-code-two-leading-blanks",
+    "reader": "json",
+    "writer": "markdown_mmd",
+    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-mmd-writer", "blockquote-code-two-leading-blanks"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
