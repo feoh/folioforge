@@ -529,14 +529,7 @@ impl State<'_> {
     }
 
     fn table_caption(&mut self, blocks: &[Block]) -> Doc {
-        let contents: Vec<Doc> = blocks
-            .iter()
-            .map(|block| match block {
-                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
-                _ => self.block(block, false),
-            })
-            .collect();
-        vcat(contents).chomp()
+        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
     }
 
     fn list_table(&mut self, table: &Table, caption: Doc) -> Doc {
