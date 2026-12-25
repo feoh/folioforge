@@ -233,9 +233,10 @@ impl DocumentWriter<'_> {
                 .insert(folded(style), style.to_owned());
             format.style = Some(self.character_style(style));
         }
+        // Pandoc marks RTL runs but does not emit an explicit LTR run override.
         match attribute(attr, "dir") {
             Some("rtl") => format.right_to_left = Some(true),
-            Some("ltr") => format.right_to_left = Some(false),
+            Some("ltr") => format.right_to_left = None,
             _ => {}
         }
         if let Some(language) = attribute(attr, "lang") {

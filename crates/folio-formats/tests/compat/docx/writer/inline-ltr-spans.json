@@ -1,0 +1,52 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Str", "c": "before"},
+        {"t": "Span", "c": [["", [], [["dir", "ltr"]]], [{"t": "Str", "c": "plain LTR"}]]},
+        {"t": "Str", "c": " ordinary after"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Span", "c": [["", [], [["dir", "rtl"]]], [{"t": "Str", "c": "RTL"}]]},
+        {"t": "Span", "c": [["", [], [["dir", "ltr"]]], [{"t": "Str", "c": "nested LTR"}]]},
+        {"t": "Str", "c": " ordinary after"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Emph", "c": [{"t": "Span", "c": [["", [], [["dir", "ltr"]]], [{"t": "Str", "c": "emphasized LTR"}]]}]},
+        {"t": "Str", "c": " ordinary after"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Link", "c": [["", [], []], [{"t": "Span", "c": [["", [], [["dir", "ltr"]]], [{"t": "Str", "c": "linked LTR"}]]}], ["https://example.org", ""]]},
+        {"t": "Str", "c": " ordinary after"}
+      ]
+    },
+    {
+      "t": "Div",
+      "c": [
+        ["", [], [["dir", "rtl"]]],
+        [
+          {
+            "t": "Para",
+            "c": [
+              {"t": "Span", "c": [["", [], [["dir", "ltr"]]], [{"t": "Str", "c": "LTR in RTL block"}]]},
+              {"t": "Str", "c": " ordinary after"}
+            ]
+          }
+        ]
+      ]
+    },
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary document after"}]}
+  ]
+}

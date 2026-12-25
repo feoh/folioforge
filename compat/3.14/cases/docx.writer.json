@@ -900,7 +900,6 @@
     "id": "docx-writer-sweep-11500489",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-11500489.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-11500489.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1308,6 +1307,29 @@
     "compare_as": "zip",
     "feature_ids": [
       "docx-writer-math-spaces-and-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-inline-ltr-spans",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/inline-ltr-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/inline-ltr-spans.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "run-direction",
+      "inline-direction",
+      "ltr-overrides"
     ],
     "expected_exit": 0,
     "expected_errors": [],
