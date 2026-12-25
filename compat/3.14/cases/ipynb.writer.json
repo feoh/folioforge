@@ -226,7 +226,7 @@
     "id": "ipynb-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-01ad103e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "found by xtask sweep in 1 fixture(s); markdown fragment wrapping after a Str containing line ends and controls still splits its following text. Setting ipynb fragment wrapping to none made 4 variants WORSE, so that generalization was reverted; layout width accounting remains unresolved",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -242,7 +242,6 @@
     "id": "ipynb-writer-sweep-3d52803b",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-3d52803b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-3d52803b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -258,7 +257,7 @@
     "id": "ipynb-writer-sweep-75950f0a",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-75950f0a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-75950f0a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "found by xtask sweep in 1 fixture(s); an inline csl-block span is emitted without the paragraph-ending newline Pandoc uses in ipynb. Variants leave the same 9 matches with 0 regressions; no general fix found after checking Markdown span handling",
     "reader": "json",
     "writer": "ipynb"
   },
@@ -274,7 +273,7 @@
     "id": "ipynb-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6678b260.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "found by xtask sweep in 1 fixture(s); a LineBreak nested inside Strong is rendered as an actual newline between delimiters instead of Pandoc's two spaces; 21 of 26 variants differ, and no general fix was identified after checking inline rendering",
     "reader": "json",
     "writer": "ipynb"
   },

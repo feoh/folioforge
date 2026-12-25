@@ -203,8 +203,9 @@ fn changes_all(case: TextCase) -> bool {
 
 fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
     let letter = word.chars().nth(1).is_none();
-    // A single letter that ends a text does not start a sentence.
-    let stays = last && letter;
+    // A single letter that ends a text does not start a sentence, and in
+    // sentence case no last word does.
+    let stays = last && (letter || case == TextCase::Sentence);
     let starts = state == State::Start || (state == State::SentenceStart && !stays);
     let digits = case != TextCase::Title && !word.chars().all(char::is_alphabetic);
     match case {

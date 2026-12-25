@@ -220,5 +220,117 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-defaults",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-ascii-identifiers",
+    "reader": "json",
+    "writer": "dokuwiki+ascii_identifiers",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-auto-identifiers",
+    "reader": "json",
+    "writer": "dokuwiki+auto_identifiers",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-east-asian-line-breaks",
+    "reader": "json",
+    "writer": "dokuwiki+east_asian_line_breaks",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-gfm-auto-identifiers",
+    "reader": "json",
+    "writer": "dokuwiki+gfm_auto_identifiers",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-raw-html",
+    "reader": "json",
+    "writer": "dokuwiki+raw_html",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-raw-html"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-no-smart",
+    "reader": "json",
+    "writer": "dokuwiki-smart",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-no-smart"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-extension-tex-math-dollars",
+    "reader": "json",
+    "writer": "dokuwiki+tex_math_dollars",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-extension-tex-math-dollars"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

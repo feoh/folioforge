@@ -228,7 +228,6 @@
     "id": "rtf-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },
@@ -260,7 +259,6 @@
     "id": "rtf-writer-sweep-13194c2c",
     "input": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/reader/wikitable-rows.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
   },

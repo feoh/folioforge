@@ -312,7 +312,6 @@
   "compare_as": "text",
   "feature_ids": ["citation-abbreviations"],
   "expected_exit": 24,
-  "candidate_exit": 1,
   "expected_errors": ["abbreviations file harbour-abbreviations-malformed.json"],
   "expected_warnings": []
  },
@@ -326,7 +325,6 @@
   "compare_as": "text",
   "feature_ids": ["citation-abbreviations"],
   "expected_exit": 24,
-  "candidate_exit": 1,
   "expected_errors": ["abbreviations file harbour-abbreviations-malformed.json"],
   "expected_warnings": []
  }

@@ -6,7 +6,14 @@
     "input": "crates/folio-formats/tests/compat/zimwiki/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/zimwiki/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": ["zimwiki-writer", "heading-markers", "links", "lists", "verbatim-block", "inline-formatting"],
+    "feature_ids": [
+      "zimwiki-writer",
+      "heading-markers",
+      "links",
+      "lists",
+      "verbatim-block",
+      "inline-formatting"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +25,10 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["zimwiki-writer", "empty-document"],
+    "feature_ids": [
+      "zimwiki-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,8 +40,15 @@
     "input": "crates/folio-formats/tests/compat/zimwiki/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/zimwiki/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": ["zimwiki-writer", "raw-html", "checkbox-html-loss"],
-    "reference_loss_text": ["checkbox", "discard"],
+    "feature_ids": [
+      "zimwiki-writer",
+      "raw-html",
+      "checkbox-html-loss"
+    ],
+    "reference_loss_text": [
+      "checkbox",
+      "discard"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -43,7 +60,14 @@
     "input": "crates/folio-formats/tests/compat/zimwiki/writer/edges.json",
     "json_document": "crates/folio-formats/tests/compat/zimwiki/writer/edges.json",
     "compare_as": "text",
-    "feature_ids": ["zimwiki-writer", "links", "inline-verbatim", "raw-zimwiki", "checkbox-syntax", "adjacent-markup"],
+    "feature_ids": [
+      "zimwiki-writer",
+      "links",
+      "inline-verbatim",
+      "raw-zimwiki",
+      "checkbox-syntax",
+      "adjacent-markup"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -55,7 +79,11 @@
     "input": "crates/folio-formats/tests/compat/zimwiki/writer/nested-lists.json",
     "json_document": "crates/folio-formats/tests/compat/zimwiki/writer/nested-lists.json",
     "compare_as": "text",
-    "feature_ids": ["zimwiki-writer", "nested-list", "empty-list-item"],
+    "feature_ids": [
+      "zimwiki-writer",
+      "nested-list",
+      "empty-list-item"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -67,7 +95,10 @@
     "input": "crates/folio-formats/tests/compat/zimwiki/writer/notes.json",
     "json_document": "crates/folio-formats/tests/compat/zimwiki/writer/notes.json",
     "compare_as": "text",
-    "feature_ids": ["zimwiki-writer", "inline-note-markup"],
+    "feature_ids": [
+      "zimwiki-writer",
+      "inline-note-markup"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -268,13 +299,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/wiki-cell-code-nested-list.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "zimwiki-writer-cell-code-nested-list"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a space joins a nested list to text before it in a table cell; changing block joins to the table's escaped line break fixes this shape but regresses ZimWiki tables and edge cases, so the table-cell nested-list rule remains unresolved"
+    "expected_warnings": []
   },
   {
     "id": "zimwiki-writer-raw-list-tags-blank-line",
@@ -317,8 +346,49 @@
     "id": "zimwiki-writer-sweep-e3e7f79f",
     "input": "crates/folio-formats/tests/compat/sweep/zimwiki-writer-sweep-e3e7f79f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/zimwiki-writer-sweep-e3e7f79f.json",
-    "known_gap": "nested list contents in a ZimWiki table header gain a space; this is the same unresolved stringify_blocks separator shape as zimwiki-writer-cell-code-nested-list",
     "reader": "json",
     "writer": "zimwiki"
+  },
+  {
+    "id": "zimwiki-writer-header-cell-text",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer-header-cell-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-extension-defaults",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer-extension-defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "zimwiki-writer-extension-east-asian-line-breaks",
+    "reader": "json",
+    "writer": "zimwiki+east_asian_line_breaks",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/markdown-source.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "zimwiki-writer-extension-east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

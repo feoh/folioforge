@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const FIXTURE_ROOTS: [&str; 2] = ["crates/folio-formats/tests/compat", "tests/compat"];
@@ -126,7 +127,8 @@ pub(super) struct Runner<'a> {
     /// Extra argument for both programs.
     extra: Option<&'static str>,
     next: AtomicU64,
-    unanswered: AtomicU64,
+    /// Route and document of the conversions that Pandoc did not finish.
+    unanswered: Mutex<Vec<(String, PathBuf)>>,
     both_failed: AtomicU64,
 }
 
@@ -145,7 +147,7 @@ impl<'a> Runner<'a> {
             standalone,
             extra: None,
             next: AtomicU64::new(0),
-            unanswered: AtomicU64::new(0),
+            unanswered: Mutex::default(),
             both_failed: AtomicU64::new(0),
         }
     }
@@ -177,7 +179,8 @@ impl Runner<'_> {
             Ok(output) => output,
             // Without an answer from Pandoc there is nothing to match.
             Err(_) => {
-                self.unanswered.fetch_add(1, Ordering::Relaxed);
+                let job = (format!("{reader}>{writer}"), input.to_owned());
+                self.unanswered.lock().expect("no panic holds it").push(job);
                 return None;
             }
         };
@@ -721,6 +724,10 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
         .collect::<Vec<_>>();
     groups.sort_by_key(|group| std::cmp::Reverse(group["members"].as_array().map_or(0, Vec::len)));
     let held = pinned_shapes(cases);
+    let taken = cases
+        .iter()
+        .map(|case| case.id.clone())
+        .collect::<BTreeSet<_>>();
     let in_report = groups
         .iter()
         .map(|group| {
@@ -773,7 +780,15 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             "{:x}",
             Sha256::digest(format!("{signature}{}", runner.standalone))
         );
-        let id = format!("{}-{direction}-sweep-{digest:.8}", name.replace('_', "-"));
+        let base = format!("{}-{direction}-sweep-{digest:.8}", name.replace('_', "-"));
+        // A closed case may have had the same shape. Its files stay.
+        let id = (1..)
+            .map(|count| match count {
+                1 => base.clone(),
+                count => format!("{base}-{count}"),
+            })
+            .find(|id| !taken.contains(id))
+            .expect("there is always another number");
         let mut input = directory.join(&id).with_extension(
             source
                 .extension()
@@ -903,6 +918,7 @@ fn report_regressions(
     work: &[Job],
     differing: &[(usize, (&Job, String))],
     lost: &[Vec<String>],
+    unanswered: &[(String, PathBuf)],
     update: bool,
 ) -> Result<(), String> {
     let name = |path: &Path| {
@@ -944,6 +960,16 @@ fn report_regressions(
         }
     }
     let mut baseline = read_baseline(root)?;
+    // What Pandoc did not answer this time has not been shown to match.
+    for (route, input) in unanswered {
+        let input = name(input);
+        if baseline
+            .get(route)
+            .is_some_and(|before| before.contains(&input))
+        {
+            routes.entry(route.clone()).or_default().insert(input);
+        }
+    }
     let (mut regressions, mut matching) = (0, 0);
     for (route, now) in &routes {
         let (new, fixed) = compare_with_baseline(baseline.get(route), now);
@@ -1091,9 +1117,12 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .filter_map(|(job, detail)| Some((job, detail?)))
         .enumerate()
         .collect::<Vec<_>>();
-    let unanswered = runner.unanswered.load(Ordering::Relaxed);
-    if unanswered > 0 {
-        println!("Pandoc gave no answer within {SECONDS} s for {unanswered} conversions");
+    let unanswered = runner.unanswered.lock().expect("no panic holds it").clone();
+    if !unanswered.is_empty() {
+        println!(
+            "Pandoc gave no answer within {SECONDS} s for {} conversions",
+            unanswered.len()
+        );
     }
     let both_failed = runner.both_failed.load(Ordering::Relaxed);
     if both_failed > 0 {
@@ -1103,7 +1132,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         let lost = in_parallel(&differing, jobs, |(_, (job, _))| {
             runner.lost_words(&job.reader, &job.writer, &job.input)
         });
-        return report_regressions(&root, &cases, &work, &differing, &lost, update);
+        return report_regressions(&root, &cases, &work, &differing, &lost, &unanswered, update);
     }
     eprintln!("Shrinking {} differing documents...", differing.len());
     let shrunk = in_parallel(&differing, jobs, |(number, (job, detail))| {
