@@ -354,7 +354,7 @@ impl Icml<'_> {
         match inline {
             Inline::Str(text) => self.characters(styles, identifier, text),
             Inline::Space | Inline::SoftBreak => self.characters(styles, identifier, " "),
-            Inline::LineBreak => self.characters(styles, identifier, "\u{2028}"),
+            Inline::LineBreak => self.line_break(styles, identifier),
             Inline::Emph(children) => nested("Italic", children),
             Inline::Underline(children) => nested("Underline", children),
             Inline::Strong(children) => nested("Bold", children),
@@ -428,9 +428,17 @@ impl Icml<'_> {
     }
 
     fn characters(&mut self, styles: &Styles, identifier: &str, text: &str) {
+        self.character_content(styles, identifier, &crate::xml_doc::escape(text));
+    }
+
+    fn line_break(&mut self, styles: &Styles, identifier: &str) {
+        self.character_content(styles, identifier, "&#x2028;");
+    }
+
+    fn character_content(&mut self, styles: &Styles, identifier: &str, content: &str) {
         let attributes = self.character_attributes(styles);
         self.doc.open_block("CharacterStyleRange", &attributes);
-        if text.is_empty() {
+        if content.is_empty() {
             self.doc.close_block("CharacterStyleRange");
             return;
         }
@@ -452,8 +460,7 @@ impl Icml<'_> {
             self.doc.fresh_line();
         }
         self.doc.open("Content", &[]);
-        self.doc
-            .verbatim(&crate::xml_doc::escape(text).replace('\u{2028}', "&#x2028;"));
+        self.doc.verbatim(content);
         self.doc.close("Content");
         self.doc.close_block("CharacterStyleRange");
     }
