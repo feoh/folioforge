@@ -427,7 +427,7 @@
     "id": "epub-writer-sweep-790a0cf6",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-790a0cf6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-790a0cf6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Pandoc and Folioforge differ on trailing LineBreaks in EPUB navigation labels: variants vary between start/text/end nodes and label text. Dropping all trailing LineBreaks worsened 4 variants and left 58 differing; a general boundary rule is unresolved.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
