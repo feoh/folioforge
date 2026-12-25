@@ -630,7 +630,6 @@
     "id": "icml-writer-sweep-84e39fc1",
     "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-84e39fc1.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-84e39fc1.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml",
     "writer_options": [
@@ -649,7 +648,6 @@
     "id": "icml-writer-sweep-d2196676",
     "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-d2196676.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-d2196676.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml",
     "writer_options": [
@@ -706,7 +704,6 @@
     "id": "icml-writer-sweep-e5c2be2f",
     "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-e5c2be2f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-e5c2be2f.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml",
     "writer_options": [
