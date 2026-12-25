@@ -1039,10 +1039,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/defaults-file-ipynb-output.expected.json",
     "compare_as": "html",
     "feature_ids": [
-      "known-gap",
       "defaults-file-ipynb-output"
     ],
-    "known_gap": "Pandoc accepts no value of this key",
     "expected_exit": 64,
     "expected_errors": [],
     "expected_warnings": [],
