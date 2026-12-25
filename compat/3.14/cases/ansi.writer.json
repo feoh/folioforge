@@ -904,12 +904,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"  head\", Folioforge \"  \\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mHEAD\\u{1b}[0m\""
+    "expected_warnings": []
   }
 ]
