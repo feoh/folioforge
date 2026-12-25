@@ -4,7 +4,7 @@
 //! written as HTML, inside which paragraphs need tags too.
 
 use crate::extensions::Extensions;
-use crate::layout::blocks::{all_rows, body_rows, full_rows};
+use crate::layout::blocks::{all_rows, body_rows, full_rows, row_sections};
 use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -246,11 +246,12 @@ impl State {
             .rows
             .first()
             .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
-        let head_rows = full_rows(table.columns.len(), table.head.rows.iter());
-        let data_rows = full_rows(
-            table.columns.len(),
-            body_rows(table).chain(&table.foot.rows),
-        );
+        let sections = row_sections(table);
+        let head_rows = full_rows(table.columns.len(), sections[0].iter());
+        let data_rows: Vec<_> = sections[1..]
+            .iter()
+            .flat_map(|section| full_rows(table.columns.len(), section.iter()))
+            .collect();
         let simple = table.caption.long.is_empty()
             && table.columns.iter().all(|column| column.width.is_none());
         if simple {
