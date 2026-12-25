@@ -630,7 +630,7 @@
       "known-gap",
       "citeproc-year-with-leading-zero"
     ],
-    "known_gap": "the YAML reader keeps leading zeros of numbers",
+    "known_gap": "plain YAML 0999 is treated by Pandoc as number 999, which its citeproc date parser rejects as a year; serde_yaml classifies it as text, and changing date parsing alone cannot distinguish plain numeric from quoted text (which Pandoc formats as 999 AD), so the change was reverted rather than losing quoted-date behavior",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
