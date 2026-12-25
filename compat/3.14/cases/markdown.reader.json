@@ -692,10 +692,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/typst-writer-encoded-anchor.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-encoded-anchor"
     ],
-    "known_gap": "an encoded link target is not decoded",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -708,10 +706,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/texinfo-writer-code-with-backtick.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-code-with-backtick"
     ],
-    "known_gap": "code alone in a paragraph is an example block in Pandoc",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -724,10 +720,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-definition-raw-html.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-definition-raw-html"
     ],
-    "known_gap": "the space at the end of a term is removed",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -740,10 +734,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-wide-heading-tag.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-wide-heading-tag"
     ],
-    "known_gap": "the indentation of a contents line that is too wide is lost",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1029,10 +1021,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/typst-writer-data-uri-image.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-data-uri-image"
     ],
-    "known_gap": "Pandoc writes the bytes of the image",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

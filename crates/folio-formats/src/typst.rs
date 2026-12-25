@@ -699,8 +699,14 @@ impl Renderer {
 
     fn link(&self, children: &[Inline], target: &str) -> Doc {
         let destination = match target.strip_prefix('#') {
-            Some(identifier) if is_plain_label(identifier) => format!("<{identifier}>"),
-            Some(identifier) => format!("label({})", string(identifier)),
+            Some(identifier) => {
+                let identifier = crate::latex::escape::percent_decode(identifier);
+                if is_plain_label(&identifier) {
+                    format!("<{identifier}>")
+                } else {
+                    format!("label({})", string(&identifier))
+                }
+            }
             None => string(target),
         };
         let open = format!("#link({destination})");
@@ -877,13 +883,34 @@ fn label(identifier: &str) -> Doc {
     }
 }
 
-fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
+fn typst_image_source(target: &str) -> String {
+    if let Some((metadata, encoded)) = target
+        .strip_prefix("data:")
+        .and_then(|data| data.split_once(','))
+        && metadata
+            .split(';')
+            .any(|parameter| parameter.eq_ignore_ascii_case("base64"))
+        && let Ok(bytes) =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
+    {
+        let bytes = bytes
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        return format!("bytes(({bytes}))");
+    }
     let target = if target.contains(':') {
         target.to_owned()
     } else {
         crate::latex::escape::percent_decode(target)
     };
-    let mut arguments = vec![string(&target)];
+    string(&target)
+}
+
+fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
+    let source = typst_image_source(target);
+    let mut arguments = vec![source];
     for name in ["height", "width"] {
         let value = attr
             .key_values

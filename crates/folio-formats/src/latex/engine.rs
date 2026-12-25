@@ -958,6 +958,7 @@ impl<'a> Engine<'a> {
             }
             Inline::Image(attr, alt, target) => {
                 self.features.insert(Feature::Graphics);
+                let has_alt = attribute(attr, "alt").is_some() || !alt.is_empty();
                 let alt = match attribute(attr, "alt") {
                     Some(alt) => breakable(alt, self.text, self.options.markup.ascii),
                     None => breakable(
@@ -966,7 +967,7 @@ impl<'a> Engine<'a> {
                         self.options.markup.ascii,
                     ),
                 };
-                image(attr, alt, &target.url)
+                image(attr, alt, &target.url, has_alt)
             }
             Inline::Note(content) => self.note(content),
             Inline::Span(attr, children) => self.span(attr, children),
@@ -1477,7 +1478,7 @@ fn cancels(math: &str) -> bool {
         .any(|command| math.contains(command))
 }
 
-fn image(attr: &Attr, alt: Doc, target: &str) -> Doc {
+fn image(attr: &Attr, alt: Doc, target: &str, has_alt: bool) -> Doc {
     let width = attribute(attr, "width").and_then(|value| dimension(value, "linewidth"));
     let height = attribute(attr, "height").and_then(|value| dimension(value, "textheight"));
     let bounded = width.is_none() && height.is_none();
@@ -1509,8 +1510,12 @@ fn image(attr: &Attr, alt: Doc, target: &str) -> Doc {
             options.push(format!("{name}={value}").into());
         }
     }
-    if !alt.is_empty() && !is_svg {
-        options.push(alt.inside("alt={", "}"));
+    if has_alt && !is_svg {
+        options.push(if alt.is_empty() {
+            "alt={}".into()
+        } else {
+            alt.inside("alt={", "}")
+        });
     }
     let name = if is_svg {
         "\\includesvg"

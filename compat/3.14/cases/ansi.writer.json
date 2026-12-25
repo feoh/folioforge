@@ -590,8 +590,7 @@
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a0225231.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a0225231.json",
     "reader": "json",
-    "writer": "ansi",
-    "known_gap": "Pandoc ends the line of a numbered item in two nested lists before the closing escapes; Folioforge writes them on the line"
+    "writer": "ansi"
   },
   {
     "compare_as": "text",
