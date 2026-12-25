@@ -154,13 +154,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "jats-publishing-writer-space-only-image-alt"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /4/0: reference \"end\", Folioforge \"text\""
+    "expected_warnings": []
   },
   {
     "id": "jats-publishing-writer-table-rows",

@@ -122,13 +122,17 @@ fn single(expression: &Expr, style: Option<Style>, out: &mut Vec<Inline>) -> Res
         Expr::Space(thousandths) => push_text(out, &space(*thousandths)),
         Expr::Group(children) => sequence(children, style, out)?,
         Expr::Delimited(open, content, close) => {
-            symbol(open, style, out);
+            if !open.is_empty() {
+                symbol(open, style, out);
+            }
             if let [only] = content.as_slice() {
                 single(only, style, out)?;
             } else {
                 sequence(content, style, out)?;
             }
-            symbol(close, style, out);
+            if !close.is_empty() {
+                symbol(close, style, out);
+            }
         }
         Expr::Script { base, sub, sup } => scripts(base, sub, sup, style, out)?,
         Expr::Stacked {

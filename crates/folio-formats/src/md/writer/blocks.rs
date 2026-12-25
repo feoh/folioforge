@@ -298,12 +298,22 @@ impl Renderer<'_> {
                     if !self.fences_raw(format) && self.variant != Variant::Markua)
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
-                out.push(blankline());
+                // A line end rather than a blank line: it does not absorb the
+                // empty lines that code can start with.
+                out.push(Node::NewLine);
             }
             if let Some(next) = next
                 && self.needs_separator(block, next)
             {
-                out.push(cat![self.separator(), blankline()]);
+                // The separator is a raw block of its own, which CommonMark
+                // ends with a blank line.
+                out.push(self.separator());
+                if self.variant == Variant::CommonMark {
+                    out.push(blankline());
+                } else {
+                    out.push(Node::NewLine);
+                    out.push(Node::NewLine);
+                }
             }
         }
         self.depth -= 1;
@@ -505,7 +515,8 @@ impl Renderer<'_> {
             return cat![nest(4, text(&sanitize_terminal_text(code))), blankline()];
         }
         if self.indents_code(attr) {
-            let code = code.trim_matches('\n');
+            // A blank line before the block absorbs its leading empty lines.
+            let code = code.trim_end_matches('\n');
             let mut out = Doc::default();
             for (index, line) in code.split('\n').enumerate() {
                 if index > 0 {
@@ -773,11 +784,17 @@ impl Renderer<'_> {
                     [.., Inline::Space | Inline::SoftBreak, Inline::RawInline(format, raw)]
                         if self.raw_inline(format, raw).is_empty()
                 );
+            // A preserved line end is not a space.
+            let preserve = self.options.wrap == crate::writer::WrapMode::Preserve;
             let blanks = term
                 .iter()
-                .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                .skip_while(|inline| preserve && matches!(inline, Inline::SoftBreak))
+                .take_while(|inline| {
+                    matches!(inline, Inline::Space)
+                        || !preserve && matches!(inline, Inline::SoftBreak)
+                })
                 .count();
-            let label = if trailing_space_before_dropped_raw {
+            let mut label = if trailing_space_before_dropped_raw {
                 let mut label = self.inlines(&term[..term.len() - 2])?;
                 label.push(crate::layout::text(" "));
                 label
@@ -791,6 +808,7 @@ impl Renderer<'_> {
                 self.lead(term)?
             };
             if native {
+                label.keep_trailing_spaces();
                 let tight = matches!(
                     definitions.first().and_then(|blocks| blocks.first()),
                     Some(Block::Plain(_))

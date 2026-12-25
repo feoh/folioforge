@@ -302,18 +302,7 @@ impl<'a> Renderer<'a> {
             .chomp()
             .trim_start_blanks()
             .render(crate::layout::blocks::wrap_columns(self.options));
-        // Indented code that opens the document keeps its first empty lines.
-        let empty_lines = match blocks.first() {
-            Some(Block::CodeBlock(attr, code))
-                if self.variant != Variant::Plain
-                    && self.indents_code(attr)
-                    && !code.trim_matches('\n').is_empty() =>
-            {
-                code.len() - code.trim_start_matches('\n').len()
-            }
-            _ => 0,
-        };
-        Ok("\n".repeat(empty_lines) + &body)
+        Ok(body)
     }
 
     fn blocks_and_notes(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {

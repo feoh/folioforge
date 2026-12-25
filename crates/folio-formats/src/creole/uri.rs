@@ -389,7 +389,7 @@ fn is_word_char(c: char) -> bool {
 }
 
 /// Unicode space separators plus ASCII control whitespace and no-break space.
-pub(super) fn is_haskell_space(c: char) -> bool {
+pub(crate) fn is_haskell_space(c: char) -> bool {
     matches!(
         c,
         ' ' | '\t'..='\r' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'

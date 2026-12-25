@@ -297,6 +297,20 @@ impl Doc {
             .is_some_and(|node| matches!(node, Node::Cr | Node::NewLine | Node::Blank(_)))
     }
 
+    /// Make the layout spaces at the end literal, so that they are written.
+    pub fn keep_trailing_spaces(&mut self) {
+        let trailing = self
+            .0
+            .iter()
+            .rev()
+            .take_while(|node| **node == Node::Space)
+            .count();
+        if trailing > 0 {
+            self.0.truncate(self.0.len() - trailing);
+            self.0.push(Node::Text(" ".repeat(trailing)));
+        }
+    }
+
     /// Drop leading layout spaces.
     pub fn trim_start(&mut self) {
         let leading = self
