@@ -801,5 +801,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "opendocument-writer",
+      "figure-captions",
+      "table-captions",
+      "caption-list-items",
+      "caption-empty-rule",
+      "caption-block-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -151,9 +151,8 @@ fn caption_has_content(blocks: &[Block]) -> bool {
         Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
             !term.is_empty() || definitions.iter().any(|blocks| caption_has_content(blocks))
         }),
-        Block::Table(_) | Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {
-            true
-        }
+        Block::Table(_) | Block::CodeBlock(..) | Block::RawBlock(..) => true,
+        Block::HorizontalRule => false,
     })
 }
 
@@ -745,6 +744,7 @@ impl<'a> ContentWriter<'a> {
     }
 
     fn caption(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        // Pandoc separates caption blocks, but does not break between list items.
         let mut out = Doc::default();
         for (index, block) in blocks.iter().enumerate() {
             if index > 0 {
@@ -757,10 +757,7 @@ impl<'a> ContentWriter<'a> {
                 Block::BlockQuote(blocks) | Block::Div(_, blocks) => self.caption(blocks)?,
                 Block::OrderedList(_, items) | Block::BulletList(items) => {
                     let mut item_text = Doc::default();
-                    for (index, item) in items.iter().enumerate() {
-                        if index > 0 {
-                            item_text.push("<text:line-break />");
-                        }
+                    for item in items {
                         item_text.push(self.caption(item)?);
                     }
                     item_text
