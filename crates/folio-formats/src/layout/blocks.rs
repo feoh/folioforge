@@ -461,6 +461,8 @@ pub fn split_edge_spaces(inner: &[Inline]) -> (bool, &[Inline], bool) {
 /// The text of a leading task-list box, as `(done, rest)`.
 pub fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
     match inlines {
+        [Inline::Str(mark)] if mark == "☐" => Some((false, &[])),
+        [Inline::Str(mark)] if mark == "☒" => Some((true, &[])),
         [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☐" => Some((false, rest)),
         [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☒" => Some((true, rest)),
         _ => None,
