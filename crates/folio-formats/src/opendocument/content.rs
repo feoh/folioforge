@@ -119,6 +119,19 @@ pub(crate) fn escape(text: &str) -> String {
     escaped
 }
 
+fn contains_definition_list(block: &Block) -> bool {
+    match block {
+        Block::DefinitionList(_) => true,
+        Block::BlockQuote(blocks) | Block::Div(_, blocks) => {
+            blocks.iter().any(contains_definition_list)
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().flatten().any(contains_definition_list)
+        }
+        _ => false,
+    }
+}
+
 fn caption_has_content(blocks: &[Block]) -> bool {
     if blocks.len() > 1 {
         return true;
@@ -300,6 +313,7 @@ pub(crate) struct ContentWriter<'a> {
     quote_level: usize,
     /// Quotations in a definition are indented even if nothing surrounds it.
     in_definition: bool,
+    definition_has_nested_list: bool,
     pub(crate) direction: Option<Direction>,
     /// What figures and tables are called.
     pub(crate) caption_labels: (&'static str, &'static str),
@@ -333,6 +347,7 @@ impl<'a> ContentWriter<'a> {
             tables: Vec::new(),
             quote_level: 0,
             in_definition: false,
+            definition_has_nested_list: false,
             direction: None,
             caption_labels: ("Figure", "Table"),
             first_paragraph: false,
@@ -415,6 +430,9 @@ impl<'a> ContentWriter<'a> {
         let mut out = Doc::default();
         for block in blocks {
             out.push(self.styled_block(style, block)?);
+            if self.in_definition {
+                self.definition_has_nested_list |= contains_definition_list(block);
+            }
         }
         Ok(out)
     }
@@ -616,7 +634,7 @@ impl<'a> ContentWriter<'a> {
     fn quotation_style(&mut self) -> String {
         let level = self.quote_level;
         let direction = self.direction;
-        if level <= 1 && !self.in_definition {
+        if level <= 1 && (!self.in_definition || self.definition_has_nested_list) {
             return match self.direction {
                 Some(Direction::RightToLeft) => self.directed_style("Quotations"),
                 _ => "Quotations".into(),
@@ -713,12 +731,15 @@ impl<'a> ContentWriter<'a> {
             let content = self.inlines(term)?;
             parts.push(self.paragraph(&format!("Definition_20_Term{tight}"), content));
             let outer = std::mem::replace(&mut self.in_definition, true);
+            let outer_has_nested_list = self.definition_has_nested_list;
             for definition in definitions {
+                self.definition_has_nested_list = false;
                 let blocks =
                     self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition);
                 parts.push(blocks?);
             }
             self.in_definition = outer;
+            self.definition_has_nested_list = outer_has_nested_list;
         }
         Ok(vcat(parts))
     }
@@ -967,10 +988,7 @@ impl<'a> ContentWriter<'a> {
                 let column_span = cell.column_span.min(available_columns).max(1);
                 let mut spans = String::new();
                 if column_span > 1 {
-                    let _ = write!(
-                        spans,
-                        " table:number-columns-spanned=\"{column_span}\""
-                    );
+                    let _ = write!(spans, " table:number-columns-spanned=\"{column_span}\"");
                 }
                 let available_rows = (rows.len() - row_index) as i64;
                 let row_span = cell.row_span.min(available_rows).max(1);
