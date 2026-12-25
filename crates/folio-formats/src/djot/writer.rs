@@ -6,7 +6,7 @@ use crate::layout::blocks::{
     stringify,
 };
 use crate::layout::{
-    Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
+    Doc, after_break, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -173,8 +173,7 @@ impl State<'_> {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                let inlines = trim_trailing_spaces(inlines);
-                cat![self.inlines(&inlines), blankline()]
+                cat![self.inlines(inlines), blankline()]
             }
             Block::LineBlock(lines) => {
                 let mut contents = Doc::default();
@@ -206,22 +205,7 @@ impl State<'_> {
                 if self.outermost {
                     self.look_at_title(inlines);
                 }
-                let title = trim_trailing_spaces(inlines);
-                let trailing_spaces = title
-                    .iter()
-                    .rev()
-                    .take_while(|inline| matches!(inline, Inline::Space))
-                    .count();
-                let contents = if *level > 0 && trailing_spaces > 1 {
-                    cat![
-                        self.sequence(&title[..title.len() - trailing_spaces]),
-                        text(&" ".repeat(trailing_spaces)),
-                    ]
-                } else if *level > 0 {
-                    self.sequence(&title)
-                } else {
-                    self.inlines(&title)
-                };
+                let contents = self.inlines(inlines);
                 if self.outermost && !attr.identifier.is_empty() {
                     self.headings
                         .entry(stringify(inlines))
@@ -528,20 +512,15 @@ impl State<'_> {
         ]
     }
 
+    /// Adjacent text and spaces are one string, as they are one node in
+    /// Djot. A hard break takes the spaces off the inline right before it.
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
-        if matches!(inlines.first(), Some(Inline::Space | Inline::SoftBreak)) {
-            whole.push("{}");
-        }
-        whole.push(self.sequence(inlines));
-        whole
-    }
-
-    fn sequence(&mut self, inlines: &[Inline]) -> Doc {
-        let mut whole = Doc::default();
+        let mut run = String::new();
         for (index, inline) in inlines.iter().enumerate() {
             let before = index.checked_sub(1).map(|index| &inlines[index]);
             let after = inlines.get(index + 1);
+            let breaks = matches!(after, Some(Inline::LineBreak));
             match inline {
                 Inline::Str(source) => {
                     let mut around = Surroundings {
@@ -558,22 +537,22 @@ impl State<'_> {
                         }
                         around.following.push_str(next);
                     }
-                    whole.push(breakable(&escape(source, around, true)));
+                    let source = if breaks {
+                        source.trim_end_matches([' ', '\t'])
+                    } else {
+                        source
+                    };
+                    run.push_str(&escape(source, around, true));
                 }
-                Inline::Space | Inline::SoftBreak => {
-                    let hard = *inline == Inline::Space;
-                    if hard && matches!(before, Some(Inline::LineBreak)) {
-                        whole.push("{}");
-                    }
-                    if matches!(after, Some(Inline::Space)) {
-                        whole.push(" ");
-                    } else if !(hard && matches!(after, Some(Inline::LineBreak))) {
-                        whole.push(self.inline(inline));
-                    }
+                Inline::Space if breaks => {}
+                Inline::Space => run.push(' '),
+                _ => {
+                    whole.push(breakable(&std::mem::take(&mut run)));
+                    whole.push(self.inline(inline));
                 }
-                _ => whole.push(self.inline(inline)),
             }
         }
+        whole.push(breakable(&run));
         whole
     }
 
@@ -582,17 +561,22 @@ impl State<'_> {
     fn styled(&mut self, mark: &'static str, inner: &[Inline]) -> Doc {
         let nested = self.open_marks.contains(&mark);
         self.open_marks.push(mark);
-        let contents = self.sequence(inner);
+        let contents = self.inlines(inner);
         self.open_marks.pop();
-        let blank = |inline: Option<&Inline>| {
-            inline.is_none_or(|inline| {
-                matches!(
-                    inline,
-                    Inline::Space | Inline::SoftBreak | Inline::LineBreak
-                )
-            })
+        // A space at either end of the contents, or a break at its end.
+        let blank = |ch: char| ch == ' ' || ch == '\t';
+        let printed = |inline: &&Inline| !matches!(inline, Inline::Str(text) if text.is_empty());
+        let opens_blank = match inner.iter().find(printed) {
+            Some(Inline::Space) => true,
+            Some(Inline::Str(text)) => text.starts_with(blank),
+            _ => false,
         };
-        if nested || blank(inner.first()) || blank(inner.last()) {
+        let closes_blank = match inner.iter().rfind(printed) {
+            Some(Inline::Space | Inline::SoftBreak | Inline::LineBreak) => true,
+            Some(Inline::Str(text)) => text.ends_with(blank),
+            _ => false,
+        };
+        if nested || inner.is_empty() || opens_blank || closes_blank {
             cat![format!("{{{mark}"), contents, format!("{mark}}}")]
         } else {
             cat![mark, contents, mark]
@@ -600,12 +584,12 @@ impl State<'_> {
     }
 
     fn enclosed(&mut self, open: &str, inner: &[Inline], close: &str) -> Doc {
-        cat![open, self.sequence(inner), close]
+        cat![open, self.inlines(inner), close]
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Doc {
         if let Some(attr) = without_wrapper_marker(attr) {
-            let contents = self.sequence(inner);
+            let contents = self.inlines(inner);
             return if attr == Attr::empty() {
                 contents
             } else {
@@ -635,7 +619,7 @@ impl State<'_> {
             Inline::SmallCaps(inner) => self.span(&class_attr("smallcaps"), inner),
             Inline::Quoted(QuoteType::SingleQuote, inner) => self.styled("'", inner),
             Inline::Quoted(QuoteType::DoubleQuote, inner) => self.styled("\"", inner),
-            Inline::Cite(_, inner) => self.sequence(inner),
+            Inline::Cite(_, inner) => self.inlines(inner),
             Inline::Code(attr, code) => {
                 cat![verbatim(code), attributes(attr, None)]
             }
@@ -700,25 +684,6 @@ impl State<'_> {
             }
         }
     }
-}
-
-fn trim_trailing_spaces(inlines: &[Inline]) -> Vec<Inline> {
-    let mut inlines = inlines.to_vec();
-    let mut index = inlines.len();
-    while index > 0 && matches!(inlines[index - 1], Inline::SoftBreak) {
-        index -= 1;
-    }
-    if let Some(Inline::Str(text)) = index
-        .checked_sub(1)
-        .and_then(|index| inlines.get_mut(index))
-    {
-        let length = text.trim_end_matches(' ').len();
-        text.truncate(length);
-        if text.is_empty() {
-            inlines.remove(index - 1);
-        }
-    }
-    inlines
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
@@ -845,16 +810,24 @@ fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
 }
 
 /// Text whose single spaces may become line breaks.
+/// The first space after a word may break the line; any further one is kept.
+/// Text that starts with a space gets `{}` at the start of a line, which
+/// counts as a word.
 fn breakable(source: &str) -> Doc {
     let mut whole = Doc::default();
-    let mut words = source.split(' ').peekable();
-    while let Some(word) = words.next() {
-        whole.push(word);
-        match words.peek() {
-            Some(&"") => whole.push(" "),
-            Some(_) => whole.push(space()),
-            None => {}
+    let starts_blank = source.starts_with(' ');
+    if starts_blank {
+        whole.push(after_break("{}"));
+    }
+    let mut word_before = starts_blank;
+    for (index, word) in source.split(' ').enumerate() {
+        if index > 0 && word_before {
+            whole.push(space());
+        } else if index > 0 {
+            whole.push(" ");
         }
+        word_before = !word.is_empty() || (index == 0 && starts_blank);
+        whole.push(word);
     }
     whole
 }

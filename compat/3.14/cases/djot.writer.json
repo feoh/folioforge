@@ -530,7 +530,6 @@
     "id": "djot-writer-sweep-74b58612",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-74b58612.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-74b58612.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
@@ -546,7 +545,6 @@
     "id": "djot-writer-sweep-e5e6086d",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-e5e6086d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-e5e6086d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
@@ -593,7 +591,6 @@
     "id": "djot-writer-sweep-a6fd4d2f",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-a6fd4d2f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-a6fd4d2f.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
@@ -609,7 +606,6 @@
     "id": "djot-writer-sweep-480570fb",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-480570fb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-480570fb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
@@ -718,7 +714,6 @@
     "id": "djot-writer-sweep-6f36908a",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-6f36908a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-6f36908a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
