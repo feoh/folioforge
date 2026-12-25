@@ -273,6 +273,19 @@ impl Renderer {
     }
 
     fn heading(&mut self, level: i64, title: &[Inline]) -> Doc {
+        if level == 0 {
+            let has_title = !title.is_empty();
+            let title = self.inlines(title);
+            let node = Doc::from("@node Top");
+            return if !has_title {
+                node.above("@top Top")
+            } else {
+                node.above(Doc::from("@top ").then(title))
+            };
+        }
+        if level > DEEPEST_NODE && title.is_empty() {
+            return empty_example();
+        }
         if !(1..=DEEPEST_NODE).contains(&level) {
             return self.inlines(title);
         }
@@ -566,12 +579,103 @@ fn raw(format: &str, text: &str) -> Doc {
     }
 }
 
+fn block_inlines(block: &Block) -> Vec<&[Inline]> {
+    match block {
+        Block::Plain(content) | Block::Para(content) | Block::Header(_, _, content) => {
+            vec![content]
+        }
+        Block::LineBlock(lines) => lines.iter().map(Vec::as_slice).collect(),
+        Block::DefinitionList(items) => items.iter().map(|(term, _)| term.as_slice()).collect(),
+        Block::Table(table) => table.caption.short.iter().map(Vec::as_slice).collect(),
+        Block::Figure(_, caption, _) => caption.short.iter().map(Vec::as_slice).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn collect_inline_headings<'a>(inlines: &'a [Inline], out: &mut Vec<(&'a Attr, &'a [Inline])>) {
+    for inline in inlines {
+        match inline {
+            Inline::Emph(content)
+            | Inline::Underline(content)
+            | Inline::Strong(content)
+            | Inline::Strikeout(content)
+            | Inline::Superscript(content)
+            | Inline::Subscript(content)
+            | Inline::SmallCaps(content)
+            | Inline::Quoted(_, content)
+            | Inline::Link(_, content, _)
+            | Inline::Image(_, content, _)
+            | Inline::Span(_, content) => collect_inline_headings(content, out),
+            Inline::Cite(citations, content) => {
+                for citation in citations {
+                    collect_inline_headings(&citation.prefix, out);
+                    collect_inline_headings(&citation.suffix, out);
+                }
+                collect_inline_headings(content, out);
+            }
+            Inline::Note(blocks) => collect_headings(blocks, out),
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
+}
+
+fn inline_heading_count(inlines: &[Inline]) -> usize {
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Emph(content)
+            | Inline::Underline(content)
+            | Inline::Strong(content)
+            | Inline::Strikeout(content)
+            | Inline::Superscript(content)
+            | Inline::Subscript(content)
+            | Inline::SmallCaps(content)
+            | Inline::Quoted(_, content)
+            | Inline::Link(_, content, _)
+            | Inline::Image(_, content, _)
+            | Inline::Span(_, content) => inline_heading_count(content),
+            Inline::Cite(citations, content) => {
+                citations
+                    .iter()
+                    .map(|citation| {
+                        inline_heading_count(&citation.prefix)
+                            + inline_heading_count(&citation.suffix)
+                    })
+                    .sum::<usize>()
+                    + inline_heading_count(content)
+            }
+            Inline::Note(blocks) => blocks.iter().map(count_nodes).sum(),
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => 0,
+        })
+        .sum()
+}
+
 fn collect_headings<'a>(blocks: &'a [Block], out: &mut Vec<(&'a Attr, &'a [Inline])>) {
     for block in blocks {
         if let Block::Header(level, attr, title) = block
             && (1..=DEEPEST_NODE).contains(level)
         {
             out.push((attr, title));
+        }
+        for inlines in block_inlines(block) {
+            collect_inline_headings(inlines, out);
+        }
+        match block {
+            Block::Table(table) => collect_headings(&table.caption.long, out),
+            Block::Figure(_, caption, _) => collect_headings(&caption.long, out),
+            _ => {}
         }
         for children in child_blocks(block) {
             collect_headings(children, out);
@@ -581,7 +685,18 @@ fn collect_headings<'a>(blocks: &'a [Block], out: &mut Vec<(&'a Attr, &'a [Inlin
 
 fn count_nodes(block: &Block) -> usize {
     let own = matches!(block, Block::Header(level, _, _) if (1..=DEEPEST_NODE).contains(level));
+    let inline_nodes = block_inlines(block)
+        .into_iter()
+        .map(inline_heading_count)
+        .sum::<usize>();
+    let caption_nodes = match block {
+        Block::Table(table) => table.caption.long.iter().map(count_nodes).sum(),
+        Block::Figure(_, caption, _) => caption.long.iter().map(count_nodes).sum(),
+        _ => 0,
+    };
     usize::from(own)
+        + inline_nodes
+        + caption_nodes
         + child_blocks(block)
             .into_iter()
             .flatten()
