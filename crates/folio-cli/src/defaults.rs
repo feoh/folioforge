@@ -208,7 +208,6 @@ const STRINGS: &[&str] = &[
     "from",
     "highlight-style",
     "id-prefix",
-    "ipynb-output",
     "markdown-headings",
     "pdf-engine",
     "reference-location",

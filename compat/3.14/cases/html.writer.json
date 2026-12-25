@@ -1058,7 +1058,7 @@
       "known-gap",
       "html-writer-theme-file"
     ],
-    "known_gap": "a KDE theme file is refused",
+    "known_gap": "Two attempts confirmed that treating the .theme path as missing/default does not close the case: theme.json.theme exists and contains only a Keyword style, so Pandoc emits code span.kw CSS with #204060. Built-in default styling emits the full Pygments token palette instead; loading KDE theme JSON is needed.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1094,7 +1094,7 @@
     "id": "html-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-19a2e604.json",
-    "known_gap": "an image whose label is there but has no text gets alt=\"\" in Pandoc; Folioforge leaves alt out",
+    "known_gap": "Two attempts showed that an empty alternative string is not uniformly serialized as alt=\"\": the sweep case with src p gets it, while existing images such as empty.png and extensionless reach-chart omit it. Always emitting alt=\"\" regressed many writers; restricting it to extensionless URLs still regressed those cases. The image alt rule needs more context than an empty label or URL extension.",
     "reader": "json",
     "writer": "html"
   },
@@ -1125,7 +1125,7 @@
     "id": "html-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc emits an invalid HTML attribute name containing whitespace (`data-a b=\"1\"`). Keeping the HTML name filter avoids malformed markup; the dropped attribute value is the text-loss finding.",
     "reader": "json",
     "writer": "html"
   },
@@ -1141,7 +1141,7 @@
     "id": "html-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: the source Str contains BEL, backspace, form-feed, newline, carriage return, tab and vertical-tab control characters, and Pandoc outputs those forbidden controls into HTML. Matching its dropped space would preserve malformed markup rather than a valid HTML document.",
     "reader": "json",
     "writer": "html"
   },
