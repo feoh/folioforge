@@ -36,8 +36,43 @@ pub(crate) fn metadata_block(source: &str) -> Option<(&str, usize)> {
     None
 }
 
+/// Normalize plain, block-mapping decimal integers the same way Pandoc does.
+fn normalize_plain_decimal_integers(source: &str) -> String {
+    source
+        .split_inclusive('\n')
+        .map(|line| {
+            let Some(colon) = line.find(':') else {
+                return line.to_owned();
+            };
+            let tail = &line[colon + 1..];
+            let whitespace = tail.len() - tail.trim_start().len();
+            let value = &tail[whitespace..];
+            let digits = value.bytes().take_while(u8::is_ascii_digit).count();
+            if digits < 2 || !value.starts_with('0') {
+                return line.to_owned();
+            }
+            let suffix = &value[digits..];
+            if !suffix.is_empty()
+                && !suffix.starts_with('#')
+                && !suffix.starts_with([' ', '\t', '\r', '\n'])
+            {
+                return line.to_owned();
+            }
+            let significant = value[..digits].trim_start_matches('0');
+            let normalized = if significant.is_empty() {
+                "0"
+            } else {
+                significant
+            };
+            format!("{}{normalized}{suffix}", &line[..colon + 1 + whitespace])
+        })
+        .collect()
+}
+
 /// Parse a metadata mapping. `None` means valid YAML that is not a mapping.
 pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, String> {
+    let normalized = normalize_plain_decimal_integers(source);
+    let source = normalized.as_str();
     // The parser limits how many nodes aliases repeat, not how much text. What
     // it cannot read here, it reports below.
     if source.contains('*')
@@ -168,6 +203,12 @@ fn convert(value: serde_yaml::Value) -> Result<Value, String> {
 
 /// Whole numbers print without a fraction.
 fn number_text(number: &serde_yaml::Number) -> String {
+    if let Some(value) = number.as_i64() {
+        return value.to_string();
+    }
+    if let Some(value) = number.as_u64() {
+        return value.to_string();
+    }
     match number.as_f64() {
         Some(value) if number.is_f64() && value.fract() == 0.0 && value.abs() < 1e15 => {
             format!("{value:.0}")
@@ -227,8 +268,20 @@ pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, mapping};
+    use super::{Value, mapping, normalize_plain_decimal_integers};
     use crate::repetition::CopyBudget;
+
+    #[test]
+    fn plain_decimal_metadata_numbers_drop_leading_zeroes_without_touching_quotes() {
+        let source = "plain: 0999\nquoted: \"0999\"\nzero: 000\n";
+        assert_eq!(
+            normalize_plain_decimal_integers(source),
+            "plain: 999\nquoted: \"0999\"\nzero: 0\n"
+        );
+        let mapped = mapping(source).unwrap().unwrap();
+        assert_eq!(mapped["plain"], Value::Text("999".into()));
+        assert_eq!(mapped["quoted"], Value::Text("0999".into()));
+    }
 
     #[test]
     fn text_that_aliases_repeat_is_charged_before_it_is_copied() {
