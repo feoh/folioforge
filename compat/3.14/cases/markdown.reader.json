@@ -724,10 +724,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-definition-raw-html.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-definition-raw-html"
     ],
-    "known_gap": "the space at the end of a term is removed",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

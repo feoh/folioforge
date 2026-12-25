@@ -756,14 +756,24 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
-            let label = if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
+            let plain = self.variant == Variant::Plain;
+            let trailing_space_before_dropped_raw = plain
+                && matches!(
+                    term.as_slice(),
+                    [.., Inline::Space | Inline::SoftBreak, Inline::RawInline(format, raw)]
+                        if self.raw_inline(format, raw).is_empty()
+                );
+            let label = if trailing_space_before_dropped_raw {
+                let mut label = self.inlines(&term[..term.len() - 2])?;
+                label.push(crate::layout::text(" "));
+                label
+            } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
             {
                 self.inlines(term)?
             } else {
                 self.lead(term)?
             };
             if native {
-                let plain = self.variant == Variant::Plain;
                 let tight = matches!(
                     definitions.first().and_then(|blocks| blocks.first()),
                     Some(Block::Plain(_))
