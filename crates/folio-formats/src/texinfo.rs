@@ -437,7 +437,11 @@ impl Renderer {
                 .collect();
             format!("@multitable @columnfractions {fractions}")
         } else {
-            let samples: String = widest.iter().map(|text| format!("{{{text}}} ")).collect();
+            let samples: String = if widest.iter().all(String::is_empty) && rows.is_empty() {
+                String::new()
+            } else {
+                widest.iter().map(|text| format!("{{{text}}} ")).collect()
+            };
             format!("@multitable {samples}")
         };
         let content = Doc::text(&spec).above(body).above("@end multitable");
