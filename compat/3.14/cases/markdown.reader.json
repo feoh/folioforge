@@ -1141,7 +1141,7 @@
       "known-gap",
       "citeproc-added-names-same-family"
     ],
-    "known_gap": "names are added that differ only in the given name",
+    "known_gap": "disambiguate-add-names expands et-al-truncated references even when their family-name sequences are identical and only given names differ; three hand-written variants reproduced this, while a variant with different family names already distinguishes. No safe bounded fix identified",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
