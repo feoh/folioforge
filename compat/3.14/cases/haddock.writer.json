@@ -292,7 +292,8 @@
     "id": "haddock-writer-sweep-d62cd383",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "nested definition-list items add a blank line before the next outer list item; passing outer tightness and suppressing the item break failed to improve the variant baseline, so defer alongside the related Haddock nested-list separator cases",
+
     "reader": "json",
     "writer": "haddock"
   },
