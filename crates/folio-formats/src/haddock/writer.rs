@@ -173,10 +173,12 @@ impl State<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
         for (index, inline) in inlines.iter().enumerate() {
-            let before = index.checked_sub(1).and_then(|index| match &inlines[index] {
-                Inline::Str(text) => text.chars().last(),
-                _ => None,
-            });
+            let before = index
+                .checked_sub(1)
+                .and_then(|index| match &inlines[index] {
+                    Inline::Str(text) => text.chars().last(),
+                    _ => None,
+                });
             let after = inlines.get(index + 1).and_then(|inline| match inline {
                 Inline::Str(text) => text.chars().next(),
                 _ => None,

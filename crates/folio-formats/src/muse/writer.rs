@@ -479,7 +479,7 @@ impl State<'_> {
                     for inline in inlines {
                         prepare_math_inline(inline, out);
                     }
-                },
+                }
                 Err(_) => {
                     let mark = if *kind == MathType::DisplayMath {
                         "$$"
@@ -726,7 +726,8 @@ fn space_cell(cell: &folio_core::model::Cell) -> bool {
 fn ordered_lists_differ(previous: &Block, block: &Block) -> bool {
     match (previous, block) {
         (Block::OrderedList(first, _), Block::OrderedList(second, _)) => {
-            first.style != second.style && muse_list_style(first.style) == muse_list_style(second.style)
+            first.style != second.style
+                && muse_list_style(first.style) == muse_list_style(second.style)
         }
         _ => false,
     }
