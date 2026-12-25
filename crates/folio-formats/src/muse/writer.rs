@@ -378,9 +378,10 @@ impl State<'_> {
             .any(|cell| !cell.blocks.is_empty());
         let skipped = if has_head { 0 } else { table.head.rows.len() };
         let source_rows: Vec<&Row> = all_rows(table).skip(skipped).collect();
+        let mut occupied = vec![0; table.columns.len()];
         let rows: Vec<Vec<String>> = source_rows
             .iter()
-            .map(|row| self.simple_row(row, table.columns.len()))
+            .map(|row| self.simple_row(row, &mut occupied))
             .collect();
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
@@ -416,15 +417,27 @@ impl State<'_> {
         vcat(lines)
     }
 
-    fn simple_row(&mut self, row: &Row, count: usize) -> Vec<String> {
+    fn simple_row(&mut self, row: &Row, occupied: &mut [usize]) -> Vec<String> {
         let outer = std::mem::replace(&mut self.top_level, false);
-        let mut cells = Vec::new();
-        for cell in &row.cells {
-            cells.push(self.list_blocks(&cell.blocks).render(None));
-            let span = usize::try_from(cell.column_span).unwrap_or(1);
-            cells.extend((1..span.min(count)).map(|_| String::new()));
+        let mut cells = vec![String::new(); occupied.len()];
+        let mut column = 0;
+        let mut source = row.cells.iter();
+        while column < occupied.len() {
+            if occupied[column] > 0 {
+                occupied[column] -= 1;
+                column += 1;
+                continue;
+            }
+            let Some(cell) = source.next() else { break };
+            cells[column] = self.list_blocks(&cell.blocks).render(None);
+            let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+            let row_span = usize::try_from(cell.row_span).unwrap_or(1).max(1);
+            let end = column.saturating_add(span).min(occupied.len());
+            if row_span > 1 {
+                occupied[column..end].fill(row_span - 1);
+            }
+            column = end;
         }
-        cells.resize(count, String::new());
         self.top_level = outer;
         cells
     }
