@@ -385,7 +385,11 @@ impl Renderer {
                     .iter()
                     .map(|block| {
                         let rendered = self.block(block).render(None);
-                        rendered.trim_start_matches('\n').replace("\n\n", "\n")
+                        if self.in_note {
+                            rendered.trim_start_matches('\n').to_owned()
+                        } else {
+                            rendered.trim_start_matches('\n').replace("\n\n", "\n")
+                        }
                     })
                     .collect();
                 self.next_node = first_node;
