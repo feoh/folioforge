@@ -269,18 +269,23 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let results = in_parallel(&jobs, threads, |(index, (writer, document))| {
         let input = directory.join(format!("{index}.json"));
         fs::write(&input, document.to_string()).map_err(|error| error.to_string())?;
-        let Some(detail) = runner.difference("json", writer, &input) else {
-            return Ok(None);
-        };
-        let is_worse = earlier
+        let matched_before = earlier
             .as_ref()
             .is_some_and(|earlier| earlier.difference("json", writer, &input).is_none());
-        Ok::<_, String>(Some((is_worse, detail)))
+        Ok::<_, String>((matched_before, runner.difference("json", writer, &input)))
     });
     let mut differing = Vec::new();
+    let mut before_count = 0;
     for ((_, (writer, document)), result) in jobs.iter().zip(results) {
-        if let Some((is_worse, detail)) = result? {
-            differing.push((is_worse, document["blocks"].to_string(), *writer, detail));
+        let (matched_before, detail) = result?;
+        before_count += usize::from(matched_before);
+        if let Some(detail) = detail {
+            differing.push((
+                matched_before,
+                document["blocks"].to_string(),
+                *writer,
+                detail,
+            ));
         }
     }
     // What became worse comes first, and small documents before large ones.
@@ -300,15 +305,13 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         jobs.len(),
         differing.len(),
         if earlier.is_some() {
-            format!(", {worse} of them matched before your change")
+            format!("; {before_count} matched before your change, {worse} of them differ now")
         } else {
             String::new()
         }
     );
-    if differing.len() * 5 > jobs.len() {
-        println!(
-            "Many neighbours still differ: the fix fits this document, not the rule. Read the differences above and find what they share."
-        );
+    if earlier.is_some() && worse == 0 && jobs.len() - differing.len() > before_count {
+        println!("BETTER, and nothing got worse: commit it.");
     }
     if worse > 0 {
         return Err(format!("{worse} variants got worse"));
