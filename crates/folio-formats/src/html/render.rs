@@ -313,6 +313,7 @@ impl<'a> Renderer<'a> {
         match format.as_str() {
             "html5" => self.html5,
             "html" | "html4" | "slidy" | "s5" | "slideous" | "dzslides" | "revealjs" => true,
+            "epub" => self.format == "epub2" || self.format == "epub3",
             _ => false,
         }
     }
