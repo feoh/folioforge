@@ -904,7 +904,7 @@
     "id": "plain-writer-sweep-3a991a92",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3a991a92.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3a991a92.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "A final empty table after a caption should leave one extra trailing newline in plain output. An unconditional empty-table blankline regressed Markdown and Markua, while the plain-only blankline was removed by the final body chomp; leave this trailing-layout mismatch recorded.",
     "reader": "json",
     "writer": "plain"
   },
