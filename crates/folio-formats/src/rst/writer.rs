@@ -735,7 +735,7 @@ impl State<'_> {
     fn link(&mut self, inner: &[Inline], target: &Target) -> Doc {
         if let [Inline::Str(label)] = inner
             && is_uri(&target.url)
-            && (target.url == escape_uri(label)
+            && ((target.url == escape_uri(label) && !target.url.starts_with("mailto:"))
                 || target.url == escape_uri(&format!("mailto:{label}")))
         {
             return text(target.url.strip_prefix("mailto:").unwrap_or(&target.url));
