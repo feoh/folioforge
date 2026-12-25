@@ -670,6 +670,9 @@ impl Renderer<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
+        if self.variant == Variant::Plain && attr.classes.iter().any(|class| class == "csl-block") {
+            return Ok(cat![cr(), self.inlines(inner)?]);
+        }
         if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
         {

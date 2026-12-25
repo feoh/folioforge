@@ -609,10 +609,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-csl-block-line-break"
     ],
-    "known_gap": "a csl-block span starts a new line",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
