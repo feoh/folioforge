@@ -140,7 +140,7 @@ fn jpeg_size(bytes: &[u8]) -> Option<(f64, f64)> {
                 );
                 dpi = Some(match unit {
                     1 => (x, y),
-                    2 => (x * 254.0 / 100.0, y * 254.0 / 100.0),
+                    2 => ((x * 254.0 / 100.0).floor(), (y * 254.0 / 100.0).floor()),
                     _ => (PRINT_DPI, PRINT_DPI),
                 });
             }
