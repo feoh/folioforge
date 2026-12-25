@@ -183,7 +183,7 @@
     "id": "t2t-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "deliberate: the source is a zero-column table with a row; Pandoc invents an empty T2T column by emitting `||`, while Folioforge preserves the zero-column row as `|` per the explicit writer constraint.",
     "reader": "json",
     "writer": "t2t"
   },
