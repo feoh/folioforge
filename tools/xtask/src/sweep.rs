@@ -282,6 +282,15 @@ fn kind_of(detail: &str) -> &str {
     }
 }
 
+/// Text without the control characters that XML forbids. Folioforge leaves them
+/// out of XML on purpose, which joins the text around them.
+fn without_controls(text: &str) -> String {
+    text.chars()
+        .filter(|character| !character.is_control() || character.is_whitespace())
+        .filter(|character| !matches!(character, '\u{b}' | '\u{c}'))
+        .collect()
+}
+
 fn split_words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|character: char| !character.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -297,7 +306,8 @@ fn collect_words(value: &Value, words: &mut BTreeSet<String>) {
                 Some("Code" | "CodeBlock") => value["c"][1].as_str(),
                 _ => None,
             };
-            words.extend(split_words(text.unwrap_or_default()).map(str::to_owned));
+            let text = without_controls(text.unwrap_or_default());
+            words.extend(split_words(&text).map(str::to_owned));
             fields
                 .values()
                 .for_each(|field| collect_words(field, words));
@@ -307,8 +317,9 @@ fn collect_words(value: &Value, words: &mut BTreeSet<String>) {
 }
 
 fn missing_words(words: &BTreeSet<String>, reference: &str, candidate: &str) -> Vec<String> {
-    let reference = split_words(reference).collect::<BTreeSet<_>>();
-    let candidate = split_words(candidate).collect::<BTreeSet<_>>();
+    let (reference, candidate) = (without_controls(reference), without_controls(candidate));
+    let reference = split_words(&reference).collect::<BTreeSet<_>>();
+    let candidate = split_words(&candidate).collect::<BTreeSet<_>>();
     words
         .iter()
         .filter(|word| reference.contains(word.as_str()) && !candidate.contains(word.as_str()))
@@ -1288,6 +1299,9 @@ mod tests {
             ["tide"]
         );
         assert!(missing_words(&words, "tide", "tide table").is_empty());
+        let mut words = std::collections::BTreeSet::new();
+        collect_words(&json!({"t": "Str", "c": "te\u{1}xt"}), &mut words);
+        assert!(missing_words(&words, "te\u{1}xt", "text").is_empty());
     }
 
     #[test]

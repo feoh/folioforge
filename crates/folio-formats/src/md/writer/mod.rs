@@ -266,7 +266,7 @@ impl<'a> Renderer<'a> {
         let body = self
             .blocks_and_notes(blocks)?
             .chomp()
-            .nestle()
+            .trim_start_blanks()
             .render(crate::layout::blocks::wrap_columns(self.options));
         // Indented code that opens the document keeps its first empty lines.
         let empty_lines = match blocks.first() {

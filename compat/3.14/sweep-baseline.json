@@ -549,9 +549,7 @@
     "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+gfm_auto_identifiers+ascii_identifiers.expected.json",
-    "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+smart+ascii_identifiers+east_asian_line_breaks.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-reject.expected.json"
+    "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+smart+ascii_identifiers+east_asian_line_breaks.expected.json"
   ],
   "json>html": [
     "crates/folio-formats/tests/compat/asciidoc/writer/attributes-probe.json",
@@ -798,11 +796,7 @@
     "tests/compat/jats/reader/front-matter.expected.json"
   ],
   "json>markdown": [
-    "crates/folio-formats/tests/compat/delim/reader/cells.csv.expected.json",
-    "crates/folio-formats/tests/compat/delim/reader/cells.tsv.expected.json",
     "crates/folio-formats/tests/compat/docbook/reader/probe-table.expected.json",
-    "crates/folio-formats/tests/compat/haddock/reader/headers-tables.expected.json",
-    "crates/folio-formats/tests/compat/haddock/reader/ordinary.expected.json",
     "crates/folio-formats/tests/compat/jats/writer/xml-escaping.json",
     "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.expected.json",
     "crates/folio-formats/tests/compat/lightweight/reader/pod-raw-blocks.expected.json",
@@ -816,16 +810,12 @@
     "crates/folio-formats/tests/compat/pod/reader/ordinary.expected.json",
     "crates/folio-formats/tests/compat/robustness/reader/unanswered-dashes.textile.expected.json",
     "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
-    "crates/folio-formats/tests/compat/tiki/reader/table-delimiters.expected.json",
     "crates/folio-formats/tests/compat/typst/reader/markup.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.creole.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
-    "crates/folio-formats/tests/compat/xlsx/reader/strings-and-cell-types.expected.json",
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json",
     "tests/compat/docx/reader/formatted-paragraphs.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-all.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json"
   ],
   "json>markdown_github": [
@@ -1039,9 +1029,7 @@
     "crates/folio-formats/tests/compat/typst/reader/tables.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.dokuwiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
-    "tests/compat/docx/reader/math.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-reject.expected.json"
+    "tests/compat/docx/reader/math.expected.json"
   ],
   "json>odt": [
     "crates/folio-formats/tests/compat/haddock/reader/identifiers.expected.json",
@@ -1080,18 +1068,13 @@
     "crates/folio-formats/tests/compat/rst/writer/span-and-block-cells.json"
   ],
   "json>opml": [
-    "crates/folio-formats/tests/compat/haddock/reader/headers-tables.expected.json",
-    "crates/folio-formats/tests/compat/haddock/reader/ordinary.expected.json",
     "crates/folio-formats/tests/compat/odf/reader/paragraph-styles.expected.json",
     "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
     "crates/folio-formats/tests/compat/typst/reader/markup.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.creole.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
-    "crates/folio-formats/tests/compat/xlsx/reader/strings-and-cell-types.expected.json",
-    "tests/compat/docx/reader/formatted-paragraphs.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-all.expected.json"
+    "tests/compat/docx/reader/formatted-paragraphs.expected.json"
   ],
   "json>org": [
     "crates/folio-formats/tests/compat/asciidoc/reader/block-title.expected.json",
@@ -1125,8 +1108,6 @@
   ],
   "json>plain": [
     "crates/folio-formats/tests/compat/docbook/reader/probe-table.expected.json",
-    "crates/folio-formats/tests/compat/haddock/reader/headers-tables.expected.json",
-    "crates/folio-formats/tests/compat/haddock/reader/ordinary.expected.json",
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-display-math-in-formatting.json",
     "crates/folio-formats/tests/compat/known-gaps/latex-writer-code-trailing-blank-lines.json",
     "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json",
@@ -1139,8 +1120,7 @@
     "crates/folio-formats/tests/compat/twiki/reader/links.expected.json",
     "crates/folio-formats/tests/compat/typst/reader/markup.expected.json",
     "crates/folio-formats/tests/compat/typst/reader/math.expected.json",
-    "crates/folio-formats/tests/compat/wiki/reader/extensions.dokuwiki+tex_math_dollars.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json"
+    "crates/folio-formats/tests/compat/wiki/reader/extensions.dokuwiki+tex_math_dollars.expected.json"
   ],
   "json>pptx": [
     "crates/folio-formats/tests/compat/docbook/reader/probe-meta.expected.json",
@@ -1233,8 +1213,6 @@
     "tests/compat/docx/reader/revision-fields-accept.expected.json",
     "tests/compat/docx/reader/revision-fields-all.expected.json",
     "tests/compat/docx/reader/revision-fields-reject.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json",
-    "tests/compat/docx/reader/revision-paragraph-marks-reject.expected.json",
     "tests/compat/docx/writer/reference-probe.json"
   ],
   "json>rtf": [
@@ -1340,12 +1318,6 @@
     "crates/folio-formats/tests/compat/wiki/reader/constructs.vimwiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json",
     "crates/folio-formats/tests/compat/xml-family/nested-blocks.json"
-  ],
-  "json>tei": [
-    "crates/folio-formats/tests/compat/html/writer/table-grid.json",
-    "crates/folio-formats/tests/compat/known-gaps/wiki-table-head-row-without-cells.json",
-    "crates/folio-formats/tests/compat/options/empty-links.json",
-    "tests/compat/jats/reader/media.expected.json"
   ],
   "json>texinfo": [
     "crates/folio-formats/tests/compat/asciidoc/reader/phrases.expected.json",

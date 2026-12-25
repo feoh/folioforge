@@ -63,6 +63,14 @@ struct Xml {
     depth: usize,
 }
 
+/// White space between inlines.
+enum Blank {
+    Space,
+    SoftBreak,
+    /// A line end inside a string.
+    LineEnd,
+}
+
 impl Xml {
     fn document(&mut self, document: &Document) {
         let version = document
@@ -349,13 +357,11 @@ impl Xml {
     /// Inlines as mixed content. White space and strings become elements
     /// where plain text would not be read back as the same inlines.
     fn inlines(&mut self, inlines: &[Inline]) {
-        let is_break =
-            |inline: Option<&Inline>| matches!(inline, Some(Inline::Space | Inline::SoftBreak));
+        // White space not written yet. A run of it becomes elements.
+        let mut blanks = Vec::new();
         let mut index = 0;
         let mut after_text = false;
         while let Some(inline) = inlines.get(index) {
-            let previous = index.checked_sub(1).and_then(|index| inlines.get(index));
-            let next = inlines.get(index + 1);
             let mut wrote_text = false;
             match inline {
                 Inline::Space => {
@@ -364,40 +370,66 @@ impl Xml {
                         .take_while(|inline| **inline == Inline::Space)
                         .count();
                     if count > 1 {
+                        self.blanks(&mut blanks);
                         self.empty("Space", &[pair("count", count.to_string())]);
                         index += count - 1;
-                    } else if previous.is_none()
-                        || next.is_none()
-                        || is_break(previous)
-                        || is_break(next)
-                    {
+                    } else if index == 0 || index + 1 == inlines.len() {
+                        self.blanks(&mut blanks);
                         self.empty("Space", &[]);
                     } else {
-                        self.output.push(' ');
+                        blanks.push(Blank::Space);
                     }
                 }
-                Inline::SoftBreak => {
-                    if is_break(previous) || is_break(next) {
-                        self.empty("SoftBreak", &[]);
-                    } else {
-                        self.new_line();
+                Inline::SoftBreak => blanks.push(Blank::SoftBreak),
+                Inline::Str(text) if !text.is_empty() && !after_text && !text.contains(' ') => {
+                    for (number, line) in text.split('\n').enumerate() {
+                        if number > 0 {
+                            blanks.push(Blank::LineEnd);
+                        }
+                        if !line.is_empty() {
+                            self.blanks(&mut blanks);
+                            self.escape(line);
+                        }
                     }
+                    wrote_text = true;
                 }
                 Inline::Str(text) => {
+                    self.blanks(&mut blanks);
                     if text.is_empty() {
                         self.empty("Str", &[]);
-                    } else if after_text || text.contains(' ') {
-                        self.empty("Str", &[pair("content", text.as_str())]);
                     } else {
-                        self.escape(text);
-                        wrote_text = true;
+                        self.empty("Str", &[pair("content", text)]);
                     }
                 }
-                other => self.inline(other),
+                other => {
+                    self.blanks(&mut blanks);
+                    self.inline(other);
+                }
             }
             after_text = wrote_text;
             index += 1;
         }
+        self.blanks(&mut blanks);
+    }
+
+    /// Write white space: a single one as itself, several as elements.
+    fn blanks(&mut self, blanks: &mut Vec<Blank>) {
+        if let [blank] = blanks.as_slice() {
+            match blank {
+                Blank::Space => self.output.push(' '),
+                Blank::SoftBreak => self.new_line(),
+                Blank::LineEnd => self.output.push('\n'),
+            }
+        } else {
+            for blank in blanks.iter() {
+                let name = match blank {
+                    Blank::Space => "Space",
+                    Blank::SoftBreak | Blank::LineEnd => "SoftBreak",
+                };
+                self.empty(name, &[]);
+            }
+        }
+        blanks.clear();
     }
 
     fn inline(&mut self, inline: &Inline) {
