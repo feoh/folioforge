@@ -703,12 +703,17 @@ impl Renderer<'_> {
             return Ok(contents);
         }
         if self.on("bracketed_spans") {
-            return Ok(cat![
-                "[",
-                contents,
-                "]",
+            let attributes = if attr.identifier.chars().any(char::is_whitespace)
+                || attr
+                    .classes
+                    .iter()
+                    .any(|class| class.chars().any(char::is_whitespace))
+            {
+                text(&escape::attributes(attr, &self.options.identifier_prefix))
+            } else {
                 escape::breakable_attributes(attr, &self.options.identifier_prefix)
-            ]);
+            };
+            return Ok(cat!["[", contents, "]", attributes]);
         }
         if self.on("raw_html") || self.on("native_spans") {
             return Ok(cat![
