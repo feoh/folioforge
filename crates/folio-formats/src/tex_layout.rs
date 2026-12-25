@@ -245,6 +245,24 @@ impl Doc {
         self
     }
 
+    /// Drop trailing layout requests while leaving literal text unchanged.
+    #[must_use]
+    pub fn chomp_layout(mut self) -> Self {
+        let mut index = self.tokens.len();
+        while index > 0 {
+            index -= 1;
+            match self.tokens[index] {
+                Token::Pop => {}
+                Token::Space | Token::CarriageReturn | Token::NewLine | Token::BlankLines(_) => {
+                    self.tokens.remove(index);
+                }
+                _ => break,
+            }
+        }
+        self.drop_empty_scopes();
+        self
+    }
+
     fn drop_empty_scopes(&mut self) {
         while let Some(index) = self.tokens.windows(2).rposition(|pair| {
             matches!(pair[0], Token::PushPrefix(_) | Token::PushFlush) && pair[1] == Token::Pop
@@ -598,5 +616,14 @@ mod tests {
     fn chomp_reaches_into_nested_scopes() {
         let doc = Doc::text("a").then(Doc::blank()).nest(2).then(Doc::cr());
         assert_eq!(doc.chomp().then("b").render(Some(72)), "  ab");
+    }
+
+    #[test]
+    fn layout_chomp_preserves_literal_trailing_spaces() {
+        let doc = Doc::text("a  ")
+            .then(Doc::space())
+            .then(Doc::cr())
+            .then(Doc::blank());
+        assert_eq!(doc.chomp_layout().render(Some(72)), "a  ");
     }
 }

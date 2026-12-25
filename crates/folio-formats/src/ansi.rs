@@ -878,7 +878,7 @@ impl Renderer<'_> {
                 continue;
             };
             let outer = std::mem::replace(&mut self.in_cell, true);
-            let content = self.blocks(&cell.blocks).chomp();
+            let content = self.blocks(&cell.blocks).chomp_layout();
             self.in_cell = outer;
             let marked = content.render_with(Some(*width), PREFIX_START, PREFIX_END);
             let lines: Vec<String> = balanced_lines(&marked)
