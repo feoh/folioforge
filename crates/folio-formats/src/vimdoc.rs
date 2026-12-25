@@ -470,8 +470,10 @@ impl Renderer {
                     .url
                     .strip_prefix("mailto:")
                     .unwrap_or(target.url.as_str());
-                if (crate::layout::blocks::is_uri(&target.url) || address.contains('@'))
-                    && matches!(children.as_slice(), [Inline::Str(text)] if text == address)
+                // An autolink, also one that spells out `mailto:`, shows once.
+                if crate::layout::blocks::is_uri(&target.url)
+                    && matches!(children.as_slice(),
+                        [Inline::Str(text)] if text == address || *text == target.url)
                 {
                     return Doc::text(address);
                 }
