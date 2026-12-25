@@ -313,7 +313,7 @@
     "id": "markdown-phpextra-writer-sweep-31908433",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-31908433.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-31908433.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "This is the same DisplayMath pipe-cell behavior as markdown_github: Pandoc emits a newline before *x* and retains extra padding, while Folioforge keeps *x* inline. Probes with ordinary text before and after the math show that Pandoc pads physical line segments. A shared attempt to preserve multiline segments and use maximum segment widths still differed in the markdown_phpextra variant; the change also made 1 of 521 previously matching markdown variants worse, so it was reverted. Exact spacing of line breaks in pipe-table cells remains unmatched.",
     "reader": "json",
     "writer": "markdown_phpextra"
   },
