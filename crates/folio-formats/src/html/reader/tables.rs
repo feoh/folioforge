@@ -115,7 +115,7 @@ impl<'a> Parser<'a> {
     fn skip_between_parts(&mut self) {
         while self.peek().is_some_and(|tag| match tag {
             Tag::Text(text) => text.chars().all(is_space),
-            Tag::Comment(_) => true,
+            Tag::Comment(_) | Tag::Declaration(_) => true,
             Tag::Open(_) | Tag::Close(_) => false,
         }) {
             self.index += 1;

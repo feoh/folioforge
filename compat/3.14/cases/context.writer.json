@@ -814,5 +814,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 11: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell b \\\\stopxcell\""
+  },
+  {
+    "id": "context-writer-table-rows",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "context-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 10: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell \\\\startitemize[packed]\""
+  },
+  {
+    "id": "context-writer-table-cells",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "context-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\startxcell a \\\\stopxcell\", Folioforge \"\\\\startxcell[nr=2] a \\\\stopxcell\""
   }
 ]

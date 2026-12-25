@@ -397,7 +397,6 @@
     "id": "markua-writer-sweep-4d00f8dd",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-4d00f8dd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-4d00f8dd.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -631,7 +630,6 @@
     "id": "markua-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-6678b260.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -863,12 +861,58 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-line-break.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-markdown-script-line-break"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-table-rows",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"x^a^\", Folioforge \"x^a\""
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"|     |     |\", Folioforge \"[TABLE]\""
+  },
+  {
+    "id": "markua-writer-trailing-spaces",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-trailing-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 44: reference \"|       |\", Folioforge \"|      |\""
+  },
+  {
+    "id": "markua-writer-table-cells",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"| x   | x   |\", Folioforge \"|     | x   |\""
   }
 ]

@@ -653,5 +653,53 @@
     "json_document": "crates/folio-formats/tests/compat/twiki/reader/links.expected.json",
     "reader": "json",
     "writer": "textile"
+  },
+  {
+    "id": "textile-writer-table-rows",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "textile-writer-table-rows"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"||\", Folioforge \"|\""
+  },
+  {
+    "id": "textile-writer-plain-writer-final-table-without-columns",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/known-gaps/plain-writer-final-table-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-final-table-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "textile-writer-plain-writer-final-table-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 4: reference end of output, Folioforge \"\""
+  },
+  {
+    "id": "textile-writer-table-cells",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "textile-writer-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 8: reference \"<tbody>\", Folioforge \"<thead>\""
   }
 ]
