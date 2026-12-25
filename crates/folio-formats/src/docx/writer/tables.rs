@@ -69,7 +69,8 @@ impl DocumentWriter<'_> {
             .iter()
             .filter_map(|column| column.width)
             .sum::<f64>();
-        let has_head = table.head.rows.iter().any(|row| !row.cells.is_empty());
+        let has_columns = !table.columns.is_empty();
+        let has_head = !table.head.rows.is_empty();
         let head = i32::from(has_head);
         let place = format.list.map_or_else(String::new, |place| {
             format!(
@@ -133,12 +134,15 @@ impl DocumentWriter<'_> {
                 ));
             }
         };
-        section(self, &table.head.rows, true);
-        for body in &table.bodies {
-            section(self, &body.intermediate_head, false);
-            section(self, &body.body_rows, false);
+        // Without columns, Pandoc emits no table rows because no cells can be rendered.
+        if has_columns {
+            section(self, &table.head.rows, true);
+            for body in &table.bodies {
+                section(self, &body.intermediate_head, false);
+                section(self, &body.body_rows, false);
+            }
+            section(self, &table.foot.rows, false);
         }
-        section(self, &table.foot.rows, false);
         self.left_table = true;
         xml.push_str("</w:tbl>");
         output.push(xml);

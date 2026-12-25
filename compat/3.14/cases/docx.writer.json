@@ -1454,13 +1454,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/103/0: reference \"end\", Folioforge \"start\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1476,13 +1474,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/27/0: reference \"end\", Folioforge \"start\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
