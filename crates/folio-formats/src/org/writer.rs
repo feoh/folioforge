@@ -215,7 +215,13 @@ impl State<'_> {
                 other => title.push(other.clone()),
             }
         }
-        let mut heading = self.inlines(crate::layout::blocks::trim_inlines(&title));
+        let mut title_inlines = title.as_slice();
+        while let [rest @ .., last] = title_inlines
+            && matches!(last, Inline::Space | Inline::SoftBreak)
+        {
+            title_inlines = rest;
+        }
+        let mut heading = self.inlines(title_inlines);
         if !tags.is_empty() {
             let tags = format!(":{}:", tags.join(":"));
             let depth = usize::try_from(level).unwrap_or(0).min(512) + 1;
