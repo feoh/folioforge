@@ -126,9 +126,9 @@ impl State<'_> {
         let mut whole = Doc::default();
         for (index, block) in blocks.iter().enumerate() {
             let previous = index.checked_sub(1).map(|index| &blocks[index]);
-            if previous.is_some_and(|previous| would_merge(previous, block)) {
-                whole.push(blanklines(2));
-            } else if previous.is_some_and(|previous| ordered_lists_differ(previous, block)) {
+            if previous.is_some_and(|previous| {
+                would_merge(previous, block) || ordered_lists_differ(previous, block)
+            }) {
                 whole.push(blanklines(2));
             }
             // Notes stay out of the middle of lists and tables.
