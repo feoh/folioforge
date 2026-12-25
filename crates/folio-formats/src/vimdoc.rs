@@ -293,9 +293,20 @@ impl Renderer {
             .iter()
             .zip(markers)
             .map(|(item, marker)| {
-                self.blocks(item)
-                    .chomp_blank()
-                    .hang(marker.chars().count(), marker.as_str())
+                let content = self.blocks(item);
+                // The space after a number goes when the item has nothing at
+                // all. A list or quote without content still asks for a blank
+                // line, which keeps it.
+                let has_layout = !content.is_empty();
+                let content = content.chomp_blank();
+                let start = match marker.strip_suffix(' ') {
+                    Some(number) if number != "-" && !has_layout => Doc::text(number),
+                    Some(number) if number != "-" && !content.is_empty() => {
+                        Doc::text(number).then(Doc::space())
+                    }
+                    _ => Doc::from(marker.as_str()),
+                };
+                content.hang(marker.chars().count(), start)
             })
             .collect();
         join(items, &separator).then(Doc::blank())
@@ -364,8 +375,10 @@ impl Renderer {
                         || matches!(cell.blocks.as_slice(), [] | [Block::Para(_)]))
             });
         let mut header_rows = table.head.rows.iter();
+        // A first header row without any content marks no heading.
         let head = header_rows
             .next()
+            .filter(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()))
             .map_or_else(Vec::new, |row| self.row(row));
         let mut body: Vec<Vec<Doc>> = header_rows.map(|row| self.row(row)).collect();
         body.extend(rows.iter().map(|row| self.row(row)));
