@@ -1178,10 +1178,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-short-form-of-substituted"
     ],
-    "known_gap": "the short form of a substituted variable is hidden",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
