@@ -155,6 +155,9 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = self.blocks(&table.caption.long);
+        if table.columns.is_empty() && !table.head.rows.is_empty() {
+            return cat!["|  |", blankline(), caption, blankline()];
+        }
         let options = GridOptions {
             columns: self.options.columns,
             unwrapped: self.options.wrap == WrapMode::None,

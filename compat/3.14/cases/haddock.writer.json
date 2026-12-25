@@ -198,7 +198,6 @@
     "id": "haddock-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "haddock"
   },
@@ -342,7 +341,6 @@
     "id": "haddock-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "haddock"
   }
