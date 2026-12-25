@@ -170,7 +170,7 @@
     "id": "xml-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML-forbidden control characters such as U+0001 verbatim as text (`<Para>\\u0001</Para>`), so the result is invalid XML and the structural comparator cannot parse it.",
     "reader": "json",
     "writer": "xml"
   },
