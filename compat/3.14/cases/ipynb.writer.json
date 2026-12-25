@@ -257,7 +257,7 @@
     "id": "ipynb-writer-sweep-75950f0a",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-75950f0a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-75950f0a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "found by xtask sweep in 1 fixture(s); an inline csl-block span is emitted without the paragraph-ending newline Pandoc uses in ipynb. Variants leave the same 9 matches with 0 regressions; no general fix found after checking Markdown span handling",
     "reader": "json",
     "writer": "ipynb"
   },
