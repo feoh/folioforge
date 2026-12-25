@@ -604,7 +604,7 @@
     "id": "muse-writer-sweep-992d185a",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-992d185a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-992d185a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "adjacent strong/emphasis boundaries choose HTML versus Muse markers based on neighboring words; making Strong a non-word boundary fixed this case but regressed multiple adjacent-style variants, so defer",
     "reader": "json",
     "writer": "muse"
   },
