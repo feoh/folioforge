@@ -217,7 +217,7 @@ impl State<'_> {
                 image.target.url.clone(),
                 image.link.clone(),
             );
-            let attributes = attribute_options(&image.attr, "class");
+            let attributes = image_attribute_options(&image.attr);
             index += 1;
             let label = self.written(&label);
             let mut lines = vec![cat![".. |", label, "| image:: ", target]];
@@ -886,6 +886,40 @@ fn attribute_options(attr: &Attr, class_option: &str) -> Doc {
     vcat(lines)
 }
 
+#[derive(Clone, Copy)]
+enum ImageAlignment {
+    Discard,
+    Emit(&'static str),
+}
+
+fn image_attribute_options(attr: &Attr) -> Doc {
+    let alignment = match attr.classes.as_slice() {
+        [class] => match class.as_str() {
+            "align-left" | "align-center" | "align-right" => Some(ImageAlignment::Discard),
+            "align-top" => Some(ImageAlignment::Emit("top")),
+            "align-middle" => Some(ImageAlignment::Emit("middle")),
+            "align-bottom" => Some(ImageAlignment::Emit("bottom")),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut attr = attr.clone();
+    if alignment.is_some() {
+        attr.classes.clear();
+    }
+    let attributes = attribute_options(&attr, "class");
+    match alignment {
+        Some(ImageAlignment::Emit(value)) => {
+            let mut lines = vec![text(&format!(":align: {value}"))];
+            if !attributes.is_empty() {
+                lines.push(attributes);
+            }
+            vcat(lines)
+        }
+        Some(ImageAlignment::Discard) | None => attributes,
+    }
+}
+
 fn is_marked(inline: &Inline) -> bool {
     match inline {
         Inline::Emph(_)
@@ -1152,6 +1186,35 @@ fn unsmart(source: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_alignment_classes_match_rst_directive_options() {
+        let image_attr = |classes: &[&str]| {
+            let mut attr = Attr::empty();
+            attr.classes = classes.iter().map(|class| (*class).to_owned()).collect();
+            attr
+        };
+        for class in ["align-left", "align-center", "align-right"] {
+            assert_eq!(
+                image_attribute_options(&image_attr(&[class])).render(None),
+                ""
+            );
+        }
+        for (class, alignment) in [
+            ("align-top", "top"),
+            ("align-middle", "middle"),
+            ("align-bottom", "bottom"),
+        ] {
+            assert_eq!(
+                image_attribute_options(&image_attr(&[class])).render(None),
+                format!(":align: {alignment}")
+            );
+        }
+        assert_eq!(
+            image_attribute_options(&image_attr(&["align-right", "custom"])).render(None),
+            ":class: align-right custom"
+        );
+    }
 
     #[test]
     fn only_characters_that_could_delimit_markup_are_escaped() {
