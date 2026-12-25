@@ -273,7 +273,7 @@
     "id": "ipynb-writer-sweep-6678b260",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6678b260.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-6678b260.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "found by xtask sweep in 1 fixture(s); a LineBreak nested inside Strong is rendered as an actual newline between delimiters instead of Pandoc's two spaces; 21 of 26 variants differ, and no general fix was identified after checking inline rendering",
     "reader": "json",
     "writer": "ipynb"
   },
