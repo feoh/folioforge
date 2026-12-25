@@ -113,10 +113,13 @@ impl Renderer<'_> {
                 if leading == 0 || self.variant == Variant::Plain {
                     self.blocks(&cell.blocks)?
                 } else {
-                    cat![
-                        text(&" ".repeat(leading)),
-                        self.inlines(&inlines[leading..])?
-                    ]
+                    // One node for each space, which a dashed table drops again.
+                    let mut contents = Doc::default();
+                    for _ in 0..leading {
+                        contents.push(text(" "));
+                    }
+                    contents.push(self.inlines(&inlines[leading..])?);
+                    contents
                 }
             }
             _ => self.blocks(&cell.blocks)?,
@@ -188,7 +191,16 @@ impl Renderer<'_> {
                 if !multiline || is_unsized {
                     return full;
                 }
-                let least = cells().map(Doc::min_offset).max().unwrap_or(0) + 2;
+                let least = cells()
+                    .map(|cell| {
+                        // Leading spaces cancel out in pairs here.
+                        let mut contents = cell.clone();
+                        let spaces = contents.trim_start_text_spaces();
+                        contents.min_offset() + spaces % 2
+                    })
+                    .max()
+                    .unwrap_or(0)
+                    + 2;
                 let share = table.columns[column].width.unwrap_or(0.0).clamp(0.0, 1e4);
                 let share = (share * available as f64).floor() as usize;
                 if unwrapped {
@@ -198,16 +210,19 @@ impl Renderer<'_> {
                 }
             })
             .collect();
+        // Simple tables use leading cell spaces for sizing, then render them as padding.
         let line = |cells: &[Doc]| {
             let mut line = Doc::default();
             for (index, cell) in cells.iter().enumerate() {
                 if index > 0 {
                     line.push(fill(" "));
                 }
+                let mut contents = cell.clone();
+                contents.trim_start_text_spaces();
                 line.push(rect(
                     justify(table.columns[index].alignment),
                     widths[index],
-                    cell,
+                    &contents,
                 ));
             }
             cat![line, cr()]

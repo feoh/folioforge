@@ -190,5 +190,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "epub3-writer-heading-whitespace",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub3-writer-heading-whitespace"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/43/0: reference \"end\", Folioforge \"text\"",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub3-writer-tag-span-heading-followed-by-text",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub3-writer-tag-span-heading-followed-by-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/38/0: reference \"end\", Folioforge \"text\"",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]

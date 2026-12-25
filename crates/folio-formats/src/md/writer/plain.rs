@@ -82,7 +82,7 @@ pub(crate) fn render(
     if !starts_with_notes || variables.is_none() {
         body = match body.nodes().first() {
             Some(Node::Blank(count)) if *count > 1 => body,
-            _ => body.nestle(),
+            _ => body.trim_start_blanks(),
         };
     }
     let trailing_code_lines = if variables.is_none() {

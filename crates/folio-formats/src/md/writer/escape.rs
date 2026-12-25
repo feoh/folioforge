@@ -44,16 +44,23 @@ pub(super) fn escape_marker(marker: &str) -> String {
 pub(super) fn attributes(attr: &Attr, prefix: &str) -> String {
     let mut parts = Vec::new();
     if !attr.identifier.is_empty() {
-        parts.push(format!("#{prefix}{}", attr.identifier));
+        parts.push(format!(
+            "#{}",
+            escape_attribute_component(&format!("{prefix}{}", attr.identifier))
+        ));
     }
     for class in &attr.classes {
-        parts.push(format!(".{class}"));
+        parts.push(format!(".{}", escape_attribute_component(class)));
     }
     for (key, value) in &attr.key_values {
         let value = value.replace('\\', "\\\\").replace('"', "\\\"");
         parts.push(format!("{key}=\"{value}\""));
     }
     format!("{{{}}}", parts.join(" "))
+}
+
+fn escape_attribute_component(component: &str) -> String {
+    component.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 /// Attributes that may be broken over lines between their parts.

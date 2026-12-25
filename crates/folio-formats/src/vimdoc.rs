@@ -348,33 +348,27 @@ impl Renderer {
             .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
             .chain(&table.foot.rows)
             .collect();
-        let is_simple = table.head.rows.len() <= 1
-            && table
-                .bodies
-                .iter()
-                .all(|body| body.intermediate_head.is_empty())
-            && table.foot.rows.is_empty()
-            && table
-                .head
-                .rows
-                .iter()
-                .chain(rows.iter().copied())
-                .flat_map(|row| &row.cells)
-                .all(|cell| {
-                    cell.row_span == 1
-                        && cell.column_span == 1
-                        && matches!(
-                            cell.blocks.as_slice(),
-                            [] | [Block::Plain(_) | Block::Para(_)]
-                        )
-                });
-        let head: Vec<Doc> = table
+        let is_simple = table
             .head
             .rows
             .iter()
-            .flat_map(|row| self.row(row))
-            .collect();
-        let body: Vec<Vec<Doc>> = rows.iter().map(|row| self.row(row)).collect();
+            .chain(rows.iter().copied())
+            .flat_map(|row| &row.cells)
+            .all(|cell| {
+                cell.row_span == 1
+                    && cell.column_span == 1
+                    && (cell
+                        .blocks
+                        .iter()
+                        .all(|block| matches!(block, Block::Plain(_)))
+                        || matches!(cell.blocks.as_slice(), [] | [Block::Para(_)]))
+            });
+        let mut header_rows = table.head.rows.iter();
+        let head = header_rows
+            .next()
+            .map_or_else(Vec::new, |row| self.row(row));
+        let mut body: Vec<Vec<Doc>> = header_rows.map(|row| self.row(row)).collect();
+        body.extend(rows.iter().map(|row| self.row(row)));
         if !is_simple {
             return Doc::from("[TABLE]")
                 .then(Doc::blank())

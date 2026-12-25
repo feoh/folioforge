@@ -404,14 +404,21 @@ impl Locales {
     /// terms of the style do not count.
     pub(super) fn locator_words(&self) -> Vec<(String, &'static str)> {
         let mut words = Vec::new();
-        for label in super::locator::LABELS {
+        let mut add = |label: &'static str| {
             for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
                 if let Some(term) = Self::find_term(&self.chain[self.styled..], label, form) {
                     for word in [&term.single, &term.multiple] {
-                        words.push((word.to_lowercase(), *label));
+                        words.push((word.to_lowercase(), label));
                     }
                 }
             }
+        };
+        for label in super::locator::LABELS {
+            add(label);
+        }
+        // Of all languages, only Afrikaans also takes its words for a first page.
+        if base(&self.language).eq_ignore_ascii_case("af") {
+            add("page-first");
         }
         words
     }

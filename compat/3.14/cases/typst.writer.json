@@ -892,5 +892,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-trailing-spaces",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-trailing-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 4: reference \"==   \", Folioforge \"==  \""
   }
 ]

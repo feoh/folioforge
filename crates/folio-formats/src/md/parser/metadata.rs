@@ -153,10 +153,21 @@ impl Parser<'_> {
             yaml::Value::Mapping(entries) => {
                 let mut map = BTreeMap::new();
                 for (key, value) in entries {
+                    let value = if yaml::is_date_variable(&key) {
+                        match value {
+                            yaml::Value::Number(number) => {
+                                yaml::numeric_date(&number).unwrap_or(yaml::Value::Number(number))
+                            }
+                            value => value,
+                        }
+                    } else {
+                        value
+                    };
                     map.insert(key, self.metadata_value(value));
                 }
                 MetaValue::Map(map)
             }
+            yaml::Value::Number(number) => MetaValue::Inlines(vec![Inline::Str(number)]),
             yaml::Value::Text(text) => {
                 if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                     return MetaValue::Blocks(self.nested_blocks(text));

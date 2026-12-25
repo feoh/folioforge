@@ -430,8 +430,39 @@
       "figures"
     ]
   },
-  {"id": "man-writer-embedded-requests-fragment", "reader": "json", "writer": "man", "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "compare_as": "text", "feature_ids": ["man-writer", "request-escaping"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "man-writer-embedded-requests-standalone", "reader": "json", "writer": "man", "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "compare_as": "text", "feature_ids": ["man-writer", "request-escaping"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]},
+  {
+    "id": "man-writer-embedded-requests-fragment",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "request-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "man-writer-embedded-requests-standalone",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "request-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  },
   {
     "id": "man-default-template-rich",
     "reader": "json",
@@ -941,18 +972,6 @@
     "writer": "man"
   },
   {
-    "id": "man-writer-div-table-caption-content",
-    "reader": "json",
-    "writer": "man",
-    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
-    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
-    "compare_as": "text",
-    "feature_ids": ["table-caption", "nested-caption-div"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
     "id": "man-writer-markdown-caption-blocks",
     "reader": "json",
     "writer": "man",
@@ -961,6 +980,69 @@
     "compare_as": "text",
     "feature_ids": [
       "man-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "man-writer-span-2x2",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-span-2x2"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 11: reference \"T}\", Folioforge \"T}@T{\""
+  },
+  {
+    "id": "man-writer-empty-first-header-row",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-empty-first-header-row"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 8: reference \"T{\", Folioforge \"_\""
+  },
+  {
+    "id": "man-writer-rowspan-header",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-rowspan-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 14: reference \"T}\", Folioforge \"T}@T{\""
+  },
+  {
+    "id": "man-writer-div-table-caption-content",
+    "reader": "json",
+    "writer": "man",
+    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "table-caption",
+      "nested-caption-div"
     ],
     "expected_exit": 0,
     "expected_errors": [],

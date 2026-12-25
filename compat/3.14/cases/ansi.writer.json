@@ -909,5 +909,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-list-caption-followed-by-text",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-list-caption-followed-by-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"  r\", Folioforge \"  • r\""
   }
 ]

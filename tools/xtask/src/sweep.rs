@@ -282,6 +282,15 @@ fn kind_of(detail: &str) -> &str {
     }
 }
 
+/// Text without the control characters that XML forbids. Folioforge leaves them
+/// out of XML on purpose, which joins the text around them.
+fn without_controls(text: &str) -> String {
+    text.chars()
+        .filter(|character| !character.is_control() || character.is_whitespace())
+        .filter(|character| !matches!(character, '\u{b}' | '\u{c}'))
+        .collect()
+}
+
 fn split_words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|character: char| !character.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -297,7 +306,8 @@ fn collect_words(value: &Value, words: &mut BTreeSet<String>) {
                 Some("Code" | "CodeBlock") => value["c"][1].as_str(),
                 _ => None,
             };
-            words.extend(split_words(text.unwrap_or_default()).map(str::to_owned));
+            let text = without_controls(text.unwrap_or_default());
+            words.extend(split_words(&text).map(str::to_owned));
             fields
                 .values()
                 .for_each(|field| collect_words(field, words));
@@ -307,8 +317,9 @@ fn collect_words(value: &Value, words: &mut BTreeSet<String>) {
 }
 
 fn missing_words(words: &BTreeSet<String>, reference: &str, candidate: &str) -> Vec<String> {
-    let reference = split_words(reference).collect::<BTreeSet<_>>();
-    let candidate = split_words(candidate).collect::<BTreeSet<_>>();
+    let (reference, candidate) = (without_controls(reference), without_controls(candidate));
+    let reference = split_words(&reference).collect::<BTreeSet<_>>();
+    let candidate = split_words(&candidate).collect::<BTreeSet<_>>();
     words
         .iter()
         .filter(|word| reference.contains(word.as_str()) && !candidate.contains(word.as_str()))
@@ -912,6 +923,22 @@ fn relative_css(input: &Path, root: &Path, path: &str) -> String {
 
 /// Names every document that a change made different, without shrinking it.
 /// UPDATE removes those that match now from the baseline; it never adds any.
+/// Whether the document is on the release line. Without one to ask, it counts
+/// as such.
+fn on_release_line(root: &Path, input: &str) -> bool {
+    const LINE: &str = "origin/task/bootstrap-rust-workspace";
+    let has = |object: &str| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["cat-file", "-e", object])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    !has(LINE) || has(&format!("{LINE}:{input}"))
+}
+
 fn report_regressions(
     root: &Path,
     cases: &[Case],
@@ -979,11 +1006,16 @@ fn report_regressions(
                 continue;
             }
             regressions += 1;
-            if regressions <= 20 {
-                println!(
-                    "REGRESSION {route} {input}\n  {}",
-                    details[&(route.clone(), input.clone())]
-                );
+            if regressions <= 100 {
+                let detail = details[&(route.clone(), input.clone())];
+                // Every document goes through every writer, so a new one can
+                // show a difference that is older than the change.
+                let note = if on_release_line(root, &input) {
+                    ""
+                } else {
+                    "\n  NEW DOCUMENT: not on the release line, so your change may not be the cause. Fix this writer or record a case with known_gap."
+                };
+                println!("REGRESSION {route} {input}\n  {detail}{note}");
             }
         }
         if update && let Some(before) = baseline.get_mut(route) {
@@ -1288,6 +1320,9 @@ mod tests {
             ["tide"]
         );
         assert!(missing_words(&words, "tide", "tide table").is_empty());
+        let mut words = std::collections::BTreeSet::new();
+        collect_words(&json!({"t": "Str", "c": "te\u{1}xt"}), &mut words);
+        assert!(missing_words(&words, "te\u{1}xt", "text").is_empty());
     }
 
     #[test]
