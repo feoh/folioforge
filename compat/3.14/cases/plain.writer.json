@@ -955,5 +955,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "plain-writer-empty-heading-line-end"
+    ],
+    "id": "plain-writer-empty-heading-line-end",
+    "input": "crates/folio-formats/tests/compat/sweep/plain-empty-heading-line-end.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/plain-empty-heading-line-end.json",
+    "known_gap": "After a heading without text Pandoc drops the line end that starts the next paragraph; Folioforge writes an empty first line.",
+    "reader": "json",
+    "writer": "plain"
   }
 ]

@@ -277,5 +277,20 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rtf"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rtf-writer-jpeg-two-densities"
+    ],
+    "id": "rtf-writer-jpeg-two-densities",
+    "input": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
+    "known_gap": "With one given dimension Pandoc takes the aspect ratio from the pixels; the RTF writer takes it from the two densities (see pixel_aspect_ratio in docx/writer/pictures.rs).",
+    "reader": "json",
+    "writer": "rtf"
   }
 ]
