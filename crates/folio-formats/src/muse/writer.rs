@@ -649,16 +649,17 @@ impl State<'_> {
     }
 
     fn image(&mut self, attr: &Attr, alt: &[Inline], target: &Target) -> Doc {
-        let title = if target.title.is_empty() {
+        let image_title = target.title.strip_prefix("fig:").unwrap_or(&target.title);
+        let label = if image_title.is_empty() {
             let outer = std::mem::replace(&mut self.inside_link, true);
             let label = self.nested_inlines(trim_inlines(alt));
             self.inside_link = outer;
             label
         } else {
-            text(&if needs_verbatim(&target.title, true) {
-                format!("<verbatim>{}</verbatim>", target.title)
+            text(&if needs_verbatim(image_title, true) {
+                format!("<verbatim>{image_title}</verbatim>")
             } else {
-                target.title.clone()
+                image_title.to_owned()
             })
         };
         let size = attr
@@ -671,8 +672,8 @@ impl State<'_> {
             .unwrap_or_default();
         let address = target.url.replace(']', "%5D");
         let mut whole = text(&format!("[[{address}{size}]"));
-        if !target.title.is_empty() || !alt.is_empty() {
-            whole.push(cat!["[", title, "]"]);
+        if !image_title.is_empty() || !alt.is_empty() {
+            whole.push(cat!["[", label, "]"]);
         }
         whole.push("]");
         whole
