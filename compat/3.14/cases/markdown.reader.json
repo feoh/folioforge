@@ -1051,10 +1051,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/icml-writer-data-uri-image.expected.json",
     "compare_as": "icml",
     "feature_ids": [
-      "known-gap",
       "icml-writer-data-uri-image"
     ],
-    "known_gap": "Pandoc writes the bytes of the image",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

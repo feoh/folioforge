@@ -680,7 +680,8 @@ impl DocBook<'_> {
                     self.doc.fresh_line();
                     self.doc.open_block("textobject", &[]);
                     self.doc.open("phrase", &[]);
-                    self.doc.raw(&escape(&text_of(alternate)).replace("&quot;", "\""));
+                    self.doc
+                        .raw(&escape(&text_of(alternate)).replace("&quot;", "\""));
                     self.doc.close("phrase");
                     self.doc.close_block("textobject");
                 }

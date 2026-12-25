@@ -266,7 +266,6 @@
     "id": "icml-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 12 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml"
   },
@@ -282,7 +281,6 @@
     "id": "icml-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml"
   },

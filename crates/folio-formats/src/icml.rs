@@ -599,15 +599,27 @@ impl Icml<'_> {
                 attribute("Bottom", short_decimal(height * height / shown_height)),
             ],
         );
+        let data_payload = target
+            .url
+            .strip_prefix("data:")
+            .and_then(|uri| uri.split_once(',').map(|(_, payload)| payload));
+        if let Some(payload) = data_payload {
+            self.doc.open_block("Contents", &[]);
+            self.doc.raw(&format!("<![CDATA[{payload}]]>"));
+            self.doc.close_block("Contents");
+        }
         self.doc.close_block("Properties");
         self.doc.fresh_line();
-        self.doc.empty(
-            "Link",
-            &[
-                attribute("Self", "ueb"),
-                attribute("LinkResourceURI", source),
-            ],
-        );
+        if data_payload.is_none() {
+            self.doc.fresh_line();
+            self.doc.empty(
+                "Link",
+                &[
+                    attribute("Self", "ueb"),
+                    attribute("LinkResourceURI", source),
+                ],
+            );
+        }
         self.doc.close_block("Image");
         self.doc.close_block("Rectangle");
         self.doc.close_block("CharacterStyleRange");
