@@ -25,6 +25,7 @@ use folio_core::model::{
     Table, Target,
 };
 use folio_core::resource::ConversionContext;
+use unicode_width::UnicodeWidthChar;
 
 pub struct RstWriter;
 
@@ -349,7 +350,7 @@ impl State<'_> {
         }
         cat![
             hang(marker.len(), marker, contents),
-            if ends_with_plain(blocks) {
+            if blocks.is_empty() || ends_with_plain(blocks) {
                 cr()
             } else {
                 blankline()
@@ -396,7 +397,8 @@ impl State<'_> {
             5 => "'",
             _ => " ",
         };
-        let border = mark.repeat(title.offset());
+        let title_width = title.offset() + zero_width_characters(inlines);
+        let border = mark.repeat(title_width);
         cat![whole, title, cr(), border, blankline()]
     }
 
@@ -492,7 +494,7 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption = self.blocks(&table.caption.long, false).chomp();
+        let caption = self.table_caption(&table.caption.long);
         if self.options.markup.list_tables {
             return self.list_table(table, caption);
         }
@@ -524,6 +526,10 @@ impl State<'_> {
             nest(3, contents),
             blankline()
         ]
+    }
+
+    fn table_caption(&mut self, blocks: &[Block]) -> Doc {
+        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
     }
 
     fn list_table(&mut self, table: &Table, caption: Doc) -> Doc {
@@ -786,6 +792,19 @@ impl State<'_> {
         }
         cat!["|", self.written(&label), "|"]
     }
+}
+
+fn zero_width_characters(inlines: &[Inline]) -> usize {
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => text
+                .chars()
+                .take_while(|character| UnicodeWidthChar::width(*character) == Some(0))
+                .count(),
+            _ => children(inline).map_or(0, |children| zero_width_characters(children)),
+        })
+        .sum()
 }
 
 fn items_of(block: &Block) -> &[Vec<Block>] {
