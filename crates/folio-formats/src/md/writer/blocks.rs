@@ -269,9 +269,7 @@ impl Renderer<'_> {
                 // except inside an item, where both stay tight.
                 (Block::Plain(inlines), Some(next))
                     if (!self.in_list
-                        || (self.variant == Variant::CommonMark
-                            && self.on("fenced_divs")
-                            && matches!(next, Block::Div(..))))
+                        || (self.on("fenced_divs") && matches!(next, Block::Div(..))))
                         && !matches!(next, Block::RawBlock(..)) =>
                 {
                     self.paragraph(inlines)?
