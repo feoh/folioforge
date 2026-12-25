@@ -311,6 +311,17 @@ impl Doc {
         }
     }
 
+    /// `open` and `close` around these contents. Line ends of the text at
+    /// either edge of the contents stay outside the marks.
+    pub fn enclosed(mut self, open: impl Into<Doc>, close: impl Into<Doc>) -> Doc {
+        let newline = |node: &&Node| **node == Node::NewLine;
+        let leading = self.0.iter().take_while(newline).count();
+        let mut contents = self.0.split_off(leading);
+        let trailing = contents.iter().rev().take_while(newline).count();
+        let after = contents.split_off(contents.len() - trailing);
+        cat![self, open.into(), Doc(contents), close.into(), Doc(after)]
+    }
+
     /// Drop leading layout spaces.
     pub fn trim_start(&mut self) {
         let leading = self

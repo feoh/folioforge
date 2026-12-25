@@ -378,7 +378,6 @@
     "id": "opml-writer-sweep-5f4030be",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-5f4030be.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-5f4030be.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },

@@ -160,7 +160,7 @@ impl Renderer<'_> {
                     if contents.is_empty() {
                         contents
                     } else {
-                        cat!["[", contents, "]{.underline}"]
+                        contents.enclosed("[", "]{.underline}")
                     }
                 } else if !markua && self.on("native_spans") {
                     self.tagged("<span class=\"underline\">", inner, "</span>")?
@@ -271,9 +271,7 @@ impl Renderer<'_> {
         }
         Ok(cat![
             if before { space() } else { Doc::default() },
-            open,
-            contents,
-            close,
+            contents.enclosed(open, close),
             if after { space() } else { Doc::default() },
         ])
     }
@@ -305,7 +303,7 @@ impl Renderer<'_> {
         }
         let native = self.variant == Variant::Markua || self.on(extension);
         Ok(if native {
-            cat![mark, contents, mark]
+            contents.enclosed(mark, mark)
         } else if self.on("raw_html") {
             cat![format!("<{tag}>"), contents, format!("</{tag}>")]
         } else {
