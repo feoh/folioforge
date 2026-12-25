@@ -6,7 +6,8 @@ use crate::layout::blocks::{
     stringify,
 };
 use crate::layout::{
-    Doc, after_break, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
+    Doc, Node, after_break, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep,
+    width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -218,7 +219,7 @@ impl State<'_> {
                 let heading = if marks.is_empty() || contents.is_empty() {
                     cat![marks, contents]
                 } else {
-                    cat![marks, " ", contents]
+                    cat![marks, space(), contents]
                 };
                 cat![block_attributes(&attr), heading, blankline()]
             }
@@ -454,8 +455,13 @@ impl State<'_> {
             .map(|row| {
                 row.into_iter()
                     .map(|cell| {
-                        cell.map_or_else(String::new, |cell| {
-                            self.blocks(&cell.blocks).chomp().render(None)
+                        // Text keeps the space it ends with.
+                        cell.map_or_else(String::new, |cell| match cell.blocks.as_slice() {
+                            [Block::Plain(inlines) | Block::Para(inlines)] => {
+                                let end = Doc::from(Node::Text(String::new()));
+                                cat![self.inlines(inlines), end].render(None)
+                            }
+                            blocks => self.blocks(blocks).chomp().render(None),
                         })
                     })
                     .collect()
