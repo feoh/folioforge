@@ -1100,10 +1100,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-literal-date-order"
     ],
-    "known_gap": "a date given as text is sorted last",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

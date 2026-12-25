@@ -146,7 +146,14 @@ fn whole_names(variable: &str) -> Names {
 /// first.
 pub(super) fn sortable_date(date: &Date, precision: usize) -> String {
     if date.parts.is_empty() {
-        return date.literal.clone().unwrap_or_default();
+        let Some(literal) = &date.literal else {
+            return String::new();
+        };
+        let year = literal
+            .split(|character: char| !character.is_ascii_digit())
+            .find(|part| part.len() == 4)
+            .and_then(|part| part.parse::<i64>().ok());
+        return year.map_or_else(|| literal.clone(), |year| format!("{:06}", year + 100_000));
     }
     date.parts
         .iter()
