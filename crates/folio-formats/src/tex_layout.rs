@@ -459,7 +459,8 @@ impl Renderer {
                         if self.column > 0 {
                             self.newline();
                         }
-                    } else if self.column > 0 {
+                    } else if self.column > 0 || self.newlines == 0 {
+                        // Text of no width also has a space after it.
                         self.write(" ", 1);
                     }
                 }

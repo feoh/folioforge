@@ -1009,7 +1009,8 @@ impl<'a> Roff<'a> {
                 self.inlines(children)
             };
             return Doc::from("\\c")
-                .above(format!("{open} {}", self.escape_url(address)))
+                // An address that is empty leaves no space behind the request.
+                .above(format!("{open} {}", self.escape_url(address)).trim_end())
                 .above(content)
                 .above(format!("{close} \\c"))
                 .then(Doc::cr());
