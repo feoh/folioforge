@@ -79,9 +79,7 @@ impl Writer for JatsWriter {
         let references = take_references(&mut body);
         jats.blocks(&body)?;
         drop(body);
-        if let Some(variables) = &mut variables
-            && options.template.variables.value("title").is_none()
-        {
+        if let Some(variables) = &mut variables {
             // Only a title of one line counts as one.
             let title = match document.metadata.get("title") {
                 // A plain string is one word.
