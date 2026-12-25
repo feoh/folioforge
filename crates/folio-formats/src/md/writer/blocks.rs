@@ -291,8 +291,8 @@ impl Renderer<'_> {
                 }
                 _ => self.block(block)?,
             };
-            // A blank line would swallow the line end of an empty raw block.
-            let written = !part.is_empty() && part.nodes() != [Node::NewLine];
+            // A blank line would swallow the line ends of an empty raw block.
+            let written = part.nodes().iter().any(|node| *node != Node::NewLine);
             out.push(part);
             if written
                 && matches!(block, Block::RawBlock(format, _)
@@ -587,15 +587,16 @@ impl Renderer<'_> {
                 Doc::default()
             };
         }
-        // A raw block without text is nothing but its line end.
+        // A raw block without text is nothing but its line ends and one more.
         if content.is_empty()
-            && newlines <= 1
             && self.variant != Variant::CommonMark
             && (is_markdown(format, self.variant)
                 || is_html(format) && self.keeps_html_blocks()
                 || is_tex(format) && self.on("raw_tex"))
         {
-            return Node::NewLine.into();
+            let mut ends = Doc::default();
+            (0..=newlines).for_each(|_| ends.push(Node::NewLine));
+            return ends;
         }
         let end = match newlines {
             _ if self.variant == Variant::CommonMark => blankline(),

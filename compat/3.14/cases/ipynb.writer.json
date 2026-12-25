@@ -301,7 +301,6 @@
     "id": "ipynb-writer-sweep-d3c482f8",
     "input": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-d3c482f8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ipynb-writer-sweep-d3c482f8.json",
-    "known_gap": "Pandoc preserves the leading newline from an empty HTML RawBlock before a paragraph; Markdown fragment leading-break normalization drops it. Skipping nestle gains only 1 of 53 variants and leaves 28 different, so no safe fix was established.",
     "reader": "json",
     "writer": "ipynb"
   },
