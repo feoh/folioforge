@@ -620,7 +620,6 @@
     "id": "muse-writer-sweep-9a9e5cfe",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-9a9e5cfe.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-9a9e5cfe.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
@@ -666,7 +665,7 @@
     "id": "muse-writer-sweep-1eed748e",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-1eed748e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-1eed748e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "a leading-space guard in a proportional grid-table cell makes the first rule one character narrower than Pandoc; changing the table width budget had no effect, so defer",
     "reader": "json",
     "writer": "muse"
   },
