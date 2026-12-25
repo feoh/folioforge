@@ -388,6 +388,11 @@ impl Renderer {
                         let rendered = self.block(block).render(None);
                         if self.in_note {
                             rendered.trim_start_matches('\n').to_owned()
+                        } else if matches!(block, Block::Para(inlines) if inlines.is_empty()) {
+                            rendered
+                                .trim_start_matches('\n')
+                                .trim_end_matches('\n')
+                                .to_owned()
                         } else if matches!(block, Block::BulletList(_)) {
                             format!(
                                 "{}\n",
