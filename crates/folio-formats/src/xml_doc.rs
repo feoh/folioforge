@@ -383,6 +383,21 @@ pub(crate) fn escape(text: &str) -> String {
     output
 }
 
+/// Escape text while preserving control characters emitted by Pandoc's XML writers.
+pub(crate) fn escape_text(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => output.push_str("&amp;"),
+            '<' => output.push_str("&lt;"),
+            '>' => output.push_str("&gt;"),
+            '"' => output.push_str("&quot;"),
+            _ => output.push(character),
+        }
+    }
+    output
+}
+
 /// Escape an attribute value, in which a reader turns line ends into spaces.
 pub(crate) fn escape_attribute(value: &str) -> String {
     escape(value).replace('\n', "&#10;")

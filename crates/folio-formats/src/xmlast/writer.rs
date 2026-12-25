@@ -144,15 +144,34 @@ impl Xml {
         self.output.push_str(" />");
     }
 
+    fn empty_text_attribute(&mut self, name: &str, attribute: &str, text: &str) {
+        self.output.push('<');
+        self.output.push_str(name);
+        self.output.push(' ');
+        self.output.push_str(attribute);
+        self.output.push_str("=\"");
+        self.escape_text(text);
+        self.output.push_str("\" />");
+    }
+
     fn text_element(&mut self, name: &str, attributes: &[(String, String)], text: &str) {
         self.start(name, attributes);
         self.output.push('>');
-        self.escape(text);
+        self.escape_text(text);
         self.end(name);
     }
 
     fn escape(&mut self, text: &str) {
         for character in crate::xml_doc::escape(text).chars() {
+            match character {
+                '\'' => self.output.push_str("&#39;"),
+                other => self.output.push(other),
+            }
+        }
+    }
+
+    fn escape_text(&mut self, text: &str) {
+        for character in crate::xml_doc::escape_text(text).chars() {
             match character {
                 '\'' => self.output.push_str("&#39;"),
                 other => self.output.push(other),
@@ -387,9 +406,9 @@ impl Xml {
                     if text.is_empty() {
                         self.empty("Str", &[]);
                     } else if after_text || text.contains(' ') {
-                        self.empty("Str", &[pair("content", text.as_str())]);
+                        self.empty_text_attribute("Str", "content", text);
                     } else {
-                        self.escape(text);
+                        self.escape_text(text);
                         wrote_text = true;
                     }
                 }

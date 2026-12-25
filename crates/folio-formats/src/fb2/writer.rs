@@ -88,7 +88,7 @@ impl Element {
         for child in &self.children {
             match child {
                 Node::Element(element) => element.write(output),
-                Node::Text(text) => escape(text, output),
+                Node::Text(text) => escape_text(text, output),
             }
         }
         output.push_str("</");
@@ -99,6 +99,15 @@ impl Element {
 
 fn escape(text: &str, output: &mut String) {
     for character in crate::xml_doc::escape(text).chars() {
+        match character {
+            '\'' => output.push_str("&#39;"),
+            other => output.push(other),
+        }
+    }
+}
+
+fn escape_text(text: &str, output: &mut String) {
+    for character in crate::xml_doc::escape_text(text).chars() {
         match character {
             '\'' => output.push_str("&#39;"),
             other => output.push(other),

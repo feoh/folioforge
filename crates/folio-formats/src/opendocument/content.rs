@@ -124,11 +124,16 @@ fn escape_spaces(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     let mut rest = text;
     while !rest.is_empty() {
-        let plain = rest.find([' ', '\t']).unwrap_or(rest.len());
+        let plain = rest.find([' ', '\t', '\u{1f}']).unwrap_or(rest.len());
         escaped.push_str(&escape(&rest[..plain]));
         rest = &rest[plain..];
         if let Some(after) = rest.strip_prefix('\t') {
             escaped.push_str("<text:tab />");
+            rest = after;
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix('\u{1f}') {
+            escaped.push_str("<text:s text:c=\"1\" />");
             rest = after;
             continue;
         }
@@ -145,6 +150,29 @@ fn escape_spaces(text: &str) -> String {
         rest = &rest[spaces..];
     }
     escaped
+}
+
+fn caption_block_has_content(block: &Block) -> bool {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+            !inlines.is_empty()
+        }
+        Block::LineBlock(lines) => lines.iter().any(|line| !line.is_empty()),
+        Block::CodeBlock(_, code) => !code.is_empty(),
+        Block::Div(_, blocks) => blocks.iter().any(caption_block_has_content),
+        _ => false,
+    }
+}
+
+fn is_plain_caption_block(block: &Block) -> bool {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) => !inlines
+            .iter()
+            .any(|inline| matches!(inline, Inline::Note(_))),
+        Block::CodeBlock(_, _) => true,
+        Block::Div(_, blocks) => blocks.iter().all(is_plain_caption_block),
+        _ => false,
+    }
 }
 
 /// A user-chosen style name in the form OpenDocument allows.
@@ -689,19 +717,38 @@ impl<'a> ContentWriter<'a> {
     }
 
     fn caption(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        let mut out = Doc::default();
-        for (index, block) in blocks.iter().enumerate() {
-            if index > 0 {
-                out.push("<text:line-break />");
+        fn append(
+            writer: &mut ContentWriter<'_>,
+            blocks: &[Block],
+            output: &mut Doc,
+            started: &mut bool,
+        ) -> Result<(), FormatError> {
+            for block in blocks {
+                if let Block::Div(_, children) = block {
+                    if children.iter().all(is_plain_caption_block) {
+                        append(writer, children, output, started)?;
+                    }
+                    continue;
+                }
+                let content = match block {
+                    Block::Plain(inlines) | Block::Para(inlines) => writer.inlines(inlines)?,
+                    Block::LineBlock(lines) => writer.inlines(&lines.join(&Inline::LineBreak))?,
+                    Block::Header(_, _, inlines) => writer.inlines(inlines)?,
+                    _ => continue,
+                };
+                if *started {
+                    output.push("<text:line-break />");
+                }
+                output.push(content);
+                *started = true;
             }
-            out.push(match block {
-                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
-                Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak))?,
-                Block::Header(_, _, inlines) => self.inlines(inlines)?,
-                _ => Doc::default(),
-            });
+            Ok(())
         }
-        Ok(out)
+
+        let mut output = Doc::default();
+        let mut started = false;
+        append(self, blocks, &mut output, &mut started)?;
+        Ok(output)
     }
 
     fn numbered(label: &str, sequence: &str, identifier: &str, index: usize, caption: Doc) -> Doc {
@@ -726,7 +773,7 @@ impl<'a> ContentWriter<'a> {
         caption: &Caption,
         blocks: &[Block],
     ) -> Result<Doc, FormatError> {
-        if caption.long.is_empty() {
+        if !caption.long.iter().any(caption_block_has_content) {
             return self.styled_blocks("Figure", blocks);
         }
         let content = self.styled_blocks("FigureWithCaption", blocks)?;
