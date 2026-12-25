@@ -798,7 +798,7 @@
     "id": "latex-writer-sweep-6238c63d",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-6238c63d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-6238c63d.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "For a local link target #a%, Pandoc generates hyperref label aux5cux25 while this writer generates aux25. Variants show the same mismatch with differing link text and attributes; the percent escape normalization rule was not established after two attempts.",
     "reader": "json",
     "writer": "latex"
   },
