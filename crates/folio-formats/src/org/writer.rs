@@ -216,12 +216,15 @@ impl State<'_> {
     fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline]) -> Doc {
         let mut tags = Vec::new();
         let mut title = Vec::new();
+        let mut title_ended = false;
         for inline in inlines {
             match inline {
                 Inline::Span(attr, _) if tag_name(attr).is_some() => {
                     tags.extend(tag_name(attr).map(str::to_owned));
+                    title_ended = true;
                 }
-                other => title.push(other.clone()),
+                other if !title_ended => title.push(other.clone()),
+                _ => {}
             }
         }
         let mut title_inlines = title.as_slice();

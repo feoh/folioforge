@@ -405,7 +405,6 @@
     "id": "org-writer-sweep-5e52a081",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-5e52a081.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-5e52a081.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -764,6 +763,18 @@
     "id": "org-writer-list-caption-followed-by-text",
     "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "tag-span-heading-followed-by-text"],
+    "id": "org-writer-tag-span-heading-followed-by-text",
+    "input": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
     "reader": "json",
     "writer": "org"
   }
