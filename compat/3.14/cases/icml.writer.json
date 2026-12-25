@@ -685,7 +685,6 @@
     "id": "icml-writer-sweep-ec747a4d",
     "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-ec747a4d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-ec747a4d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "icml",
     "writer_options": [

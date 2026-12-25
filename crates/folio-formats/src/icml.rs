@@ -855,18 +855,16 @@ fn paragraph_style(doc: &mut XmlDoc, name: &str) {
         doc.fresh_line();
         doc.raw(&format!("<TabList type=\"list\">\n  <ListItem type=\"record\">\n    <Alignment type=\"enumeration\">LeftAlign</Alignment>\n    <AlignmentCharacter type=\"string\">.</AlignmentCharacter>\n    <Leader type=\"string\" />\n    <Position type=\"unit\">{}</Position>\n  </ListItem>\n</TabList>", 10 * lists));
     }
-    if is_numbered {
-        for (style, format) in [
-            ("lowerRoman", "i, ii, iii, iv..."),
-            ("upperRoman", "I, II, III, IV..."),
-            ("lowerAlpha", "a, b, c, d..."),
-            ("upperAlpha", "A, B, C, D..."),
-        ] {
-            if name.contains(style) {
-                doc.fresh_line();
-                doc.element_text("NumberingFormat", &[attribute("type", "string")], format);
-                break;
-            }
+    for (style, format) in [
+        ("lowerRoman", "i, ii, iii, iv..."),
+        ("upperRoman", "I, II, III, IV..."),
+        ("lowerAlpha", "a, b, c, d..."),
+        ("upperAlpha", "A, B, C, D..."),
+    ] {
+        if name.contains(style) {
+            doc.fresh_line();
+            doc.element_text("NumberingFormat", &[attribute("type", "string")], format);
+            break;
         }
     }
     doc.close_block("Properties");
