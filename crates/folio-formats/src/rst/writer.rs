@@ -71,7 +71,7 @@ impl Writer for RstWriter {
         let has_trailing_definitions =
             !state.notes.is_empty() || !state.links.is_empty() || !state.images.is_empty();
         let extra_trailing_newlines = if variables.is_none() && !has_trailing_definitions {
-            trailing_code_block(&document.blocks)
+            trailing_block_source(&document.blocks)
                 .map(|code| {
                     code.chars()
                         .rev()
@@ -146,12 +146,16 @@ fn close_level_gaps(blocks: &mut [Block]) {
     }
 }
 
-/// The code block whose trailing newlines can be lost when it ends the document.
-fn trailing_code_block(blocks: &[Block]) -> Option<&str> {
-    match blocks.last()? {
-        Block::CodeBlock(_, code) => Some(code),
-        Block::BlockQuote(inner) | Block::Div(_, inner) => trailing_code_block(inner),
-        Block::BulletList(items) => items.last().and_then(|item| trailing_code_block(item)),
+/// The final code or raw block whose trailing newlines can be lost by the template.
+fn trailing_block_source(blocks: &[Block]) -> Option<&str> {
+    let block = blocks
+        .iter()
+        .rev()
+        .find(|block| !matches!(block, Block::Para(inlines) if inlines.is_empty()))?;
+    match block {
+        Block::CodeBlock(_, source) | Block::RawBlock(_, source) => Some(source),
+        Block::BlockQuote(inner) | Block::Div(_, inner) => trailing_block_source(inner),
+        Block::BulletList(items) => items.last().and_then(|item| trailing_block_source(item)),
         _ => None,
     }
 }
