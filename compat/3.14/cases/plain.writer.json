@@ -917,5 +917,19 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
+  },
+  {
+    "id": "plain-writer-math-text-commands",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-math-text-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

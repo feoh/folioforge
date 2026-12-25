@@ -161,6 +161,11 @@ fn single(expression: &Expr, style: Option<Style>, out: &mut Vec<Inline>) -> Res
 }
 
 fn out_identifier(text: &str, style: Option<Style>, out: &mut Vec<Inline>) {
+    // Primes that stand for themselves are no letters.
+    if style.is_none() && matches!(text, "′" | "″" | "‴" | "⁗") {
+        push_text(out, text);
+        return;
+    }
     out.push(styled(style.unwrap_or(Style::Italic), text));
 }
 

@@ -743,7 +743,6 @@
     "id": "man-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-81132ae4.json",
-    "known_gap": "For inline TeX prime math `{\\'}`, Pandoc writes a bare Unicode prime, but the man writer wraps the converted prime in italic font escapes. Variants retain the mismatch across surrounding inline content; a safe shared adjustment to math styling was not established after two attempts.",
     "reader": "json",
     "writer": "man"
   },

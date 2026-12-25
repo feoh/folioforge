@@ -525,5 +525,27 @@
     "writer_options": [
       "--reference-doc=tests/compat/pptx/writer/reference.pptx"
     ]
+  },
+  {
+    "id": "pptx-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "pptx-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /ppt~1slides~1slide1.xml/167/2/0/1: reference \"b\", Folioforge \"bi\"",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
   }
 ]

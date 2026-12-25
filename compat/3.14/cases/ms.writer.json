@@ -909,5 +909,33 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-55edf978.json",
     "reader": "json",
     "writer": "ms"
+  },
+  {
+    "id": "ms-writer-math-operator-characters",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-math-operator-characters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-math-text-commands",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-math-text-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

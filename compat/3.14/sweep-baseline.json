@@ -1070,9 +1070,6 @@
     "tests/compat/docx/reader/run-merging.expected.json",
     "tests/compat/docx/reader/table-structure.expected.json"
   ],
-  "json>mediawiki": [
-    "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json"
-  ],
   "json>ms": [
     "crates/folio-formats/tests/compat/dokuwiki/reader/garden-wiki.expected.json",
     "crates/folio-formats/tests/compat/haddock/reader/identifiers.expected.json",
@@ -1864,9 +1861,6 @@
     "crates/folio-formats/tests/compat/native/reader/whitespace.expected.json",
     "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json",
     "crates/folio-formats/tests/compat/options/control-characters.json"
-  ],
-  "json>zimwiki": [
-    "crates/folio-formats/tests/compat/docbook/writer/table-cell-code-nested-list.json"
   ],
   "markdown>json": [
     "crates/folio-formats/tests/compat/extensions/reader-passages.json",

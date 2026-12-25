@@ -1,9 +1,11 @@
 //! Parser for the math subset of TeX.
 use super::{
     Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES, Strike,
-    Style,
+    Style, classes,
     symbols::{CHARACTERS, COMMANDS, Meaning},
+    text_commands,
 };
+use crate::tiki::identifiers::is_letter;
 
 type Parsed<T> = Result<T, String>;
 
@@ -608,7 +610,9 @@ impl Parser {
                     let (_, text, meaning) = CHARACTERS[index];
                     return Ok(Some(nucleus(text, meaning)));
                 }
-                if character.is_alphabetic() {
+                if let Some(class) = classes::class(character) {
+                    Expr::Symbol(class, character.to_string())
+                } else if is_letter(character) {
                     Expr::Identifier(character.to_string())
                 } else {
                     let text = character.to_string();
@@ -1201,9 +1205,42 @@ impl Parser {
                 '\\' => match source.get(index) {
                     Some(escaped @ ('_' | '&' | '%' | '$' | '#' | '{' | '}' | ' ')) => {
                         text.push(*escaped);
+                        index = after_space(&source, index + 1);
+                    }
+                    Some(mark @ (',' | ';' | ':' | '>' | '!')) => {
+                        if !text.is_empty() {
+                            parts.push(Expr::Text(style, std::mem::take(&mut text)));
+                        }
+                        parts.push(Expr::Space(match mark {
+                            ',' => 167,
+                            ';' => 278,
+                            '!' => -167,
+                            _ => 222,
+                        }));
                         index += 1;
                     }
-                    _ => return Err("unsupported command in TeX text".into()),
+                    _ => {
+                        let letters = source[index..]
+                            .iter()
+                            .take_while(|character| character.is_ascii_alphabetic())
+                            .count();
+                        let end = index + letters.max(1);
+                        let name: String = source[index..end.min(source.len())].iter().collect();
+                        index = after_space(&source, end.min(source.len()));
+                        if let Some(letter) = text_commands::letter(&name) {
+                            text.push_str(letter);
+                        } else if text_commands::is_accent(&name) {
+                            let (base, length) = match &source[index..] {
+                                ['{', base, '}', ..] => (*base, 3),
+                                [base, ..] if !matches!(base, '{' | '\\') => (*base, 1),
+                                _ => return Err("unsupported accent in TeX text".into()),
+                            };
+                            text.push_str(&text_commands::accented(&name, base));
+                            index += length;
+                        } else {
+                            return Err("unsupported command in TeX text".into());
+                        }
+                    }
                 },
                 '-' if follows("--") => {
                     text.push('—');
@@ -1238,6 +1275,15 @@ impl Parser {
         }
         Ok(Expr::from_sequence(parts))
     }
+}
+
+/// The place after any space at `index`.
+fn after_space(source: &[char], index: usize) -> usize {
+    let spaces = source[index..]
+        .iter()
+        .take_while(|character| character.is_whitespace())
+        .count();
+    index + spaces
 }
 
 fn array(rows: Vec<Vec<Vec<Expr>>>, columns: Vec<ColumnAlignment>, aligned: bool) -> Expr {
