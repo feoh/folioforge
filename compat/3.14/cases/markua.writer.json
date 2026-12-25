@@ -870,5 +870,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"x^a^\", Folioforge \"x^a\""
+  },
+  {
+    "id": "markua-writer-missing-image-alt-formatting",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-missing-image-alt-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 16: reference \"before\", Folioforge \"before*\""
   }
 ]

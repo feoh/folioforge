@@ -1033,5 +1033,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 15: reference \"T}\", Folioforge \"T}\\tT{\""
+  },
+  {
+    "id": "ms-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"xx\", Folioforge \".na\""
+  },
+  {
+    "id": "ms-writer-highlighted-code-line-ends",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-highlighted-code-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\\\f[CR]\\\\*[NormalTok \\\"a \\\"]\\\\f[R] then\", Folioforge \"\\\\f[CR]\\\\*[NormalTok \\\"a \""
   }
 ]

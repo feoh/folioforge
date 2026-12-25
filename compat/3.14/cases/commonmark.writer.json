@@ -511,5 +511,37 @@
     "known_gap": "Two attempts reproduced a missing closing emphasis delimiter when a Strong span ends in LineBreak. Variants show the delimiter is lost across nested emphasis and surrounding inline shapes, indicating layout discards content following the hard-break node.",
     "reader": "json",
     "writer": "commonmark"
+  },
+  {
+    "id": "commonmark-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+  },
+  {
+    "id": "commonmark-writer-math-infix-symbols",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-math-infix-symbols"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
   }
 ]
