@@ -48,8 +48,8 @@ pub(crate) trait Objects {
         false
     }
 
-    /// Whether package-relative table widths may exceed the page width.
-    fn allows_wide_table_width(&self) -> bool {
+    /// Whether this writer produces a single-file Flat OpenDocument.
+    fn is_flat_document(&self) -> bool {
         false
     }
 
@@ -278,7 +278,7 @@ enum ParagraphStyle {
 
 struct TableStyle {
     columns: Vec<Option<f64>>,
-    allows_wide_width: bool,
+    flat_document: bool,
 }
 
 /// Paragraph styles of a table's columns.
@@ -851,7 +851,7 @@ impl<'a> ContentWriter<'a> {
     fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         self.tables.push(TableStyle {
             columns: table.columns.iter().map(|column| column.width).collect(),
-            allows_wide_width: self.objects.allows_wide_table_width(),
+            flat_document: self.objects.is_flat_document(),
         });
         let name = format!("Table{}", self.tables.len());
         let caption = if table.caption.long.is_empty() {
@@ -1386,13 +1386,13 @@ impl<'a> ContentWriter<'a> {
 impl TableStyle {
     fn write(&self, number: usize, out: &mut String) {
         let total: f64 = self.columns.iter().flatten().sum();
-        let width = if (total <= 1.0 || self.allows_wide_width)
-            && self.columns.iter().any(Option::is_some)
-        {
-            format!(" style:rel-width=\"{}%\"", (total * 100.0).round())
-        } else {
-            String::new()
-        };
+        let width =
+            if (total <= 1.0 || self.flat_document) && self.columns.iter().any(Option::is_some) {
+                let percentage = (total * 100.0).round_ties_even();
+                format!(" style:rel-width=\"{percentage}%\"")
+            } else {
+                String::new()
+            };
         let _ = writeln!(
             out,
             "    <style:style style:name=\"Table{number}\" style:family=\"table\">\n      <style:table-properties table:align=\"center\"{width} />\n    </style:style>"

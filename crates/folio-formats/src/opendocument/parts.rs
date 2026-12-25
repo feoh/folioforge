@@ -292,7 +292,7 @@ impl Objects for PackagedObjects<'_> {
         true
     }
 
-    fn allows_wide_table_width(&self) -> bool {
+    fn is_flat_document(&self) -> bool {
         self.embed
     }
 
