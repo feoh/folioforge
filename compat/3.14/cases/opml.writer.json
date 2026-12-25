@@ -320,5 +320,85 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-4265a433-2.json",
     "reader": "json",
     "writer": "opml"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opml-writer-sweep-715b2d61"
+    ],
+    "id": "opml-writer-sweep-715b2d61",
+    "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-715b2d61.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-715b2d61.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opml"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opml-writer-sweep-e8069beb"
+    ],
+    "id": "opml-writer-sweep-e8069beb",
+    "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-e8069beb.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-e8069beb.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opml"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opml-writer-sweep-24c6c8a9"
+    ],
+    "id": "opml-writer-sweep-24c6c8a9",
+    "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-24c6c8a9.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-24c6c8a9.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opml"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opml-writer-sweep-5f4030be"
+    ],
+    "id": "opml-writer-sweep-5f4030be",
+    "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-5f4030be.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-5f4030be.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opml"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opml-writer-sweep-6a6dd52f-2"
+    ],
+    "id": "opml-writer-sweep-6a6dd52f-2",
+    "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "opml"
   }
 ]
