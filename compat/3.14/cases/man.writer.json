@@ -956,5 +956,53 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 2: reference \"head\", Folioforge \".TS\""
+  },
+  {
+    "id": "man-writer-span-2x2",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-span-2x2"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 11: reference \"T}\", Folioforge \"T}@T{\""
+  },
+  {
+    "id": "man-writer-empty-first-header-row",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-empty-first-header-row"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 8: reference \"T{\", Folioforge \"_\""
+  },
+  {
+    "id": "man-writer-rowspan-header",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-rowspan-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 14: reference \"T}\", Folioforge \"T}@T{\""
   }
 ]

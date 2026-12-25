@@ -696,5 +696,53 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 18: reference \"\\\\caption{item\\\\\\\\\", Folioforge \"\\\\caption{item}\\\\tabularnewline\""
+  },
+  {
+    "id": "beamer-writer-space-only-image-alt",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-space-only-image-alt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={}]{image.png}}\", Folioforge \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={ }]{image.png}}\""
+  },
+  {
+    "id": "beamer-writer-span-2x2",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-span-2x2"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 8: reference \" \\\\\\\\\", Folioforge \"& & n\\\\pandocfootnotemark{1} & b \\\\\\\\\""
+  },
+  {
+    "id": "beamer-writer-rowspan-header",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-rowspan-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 6: reference \"& a \\\\\\\\\", Folioforge \"& a & b \\\\\\\\\""
   }
 ]

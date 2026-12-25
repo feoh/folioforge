@@ -388,12 +388,23 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "t2t-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"head\\\\\\\\\", Folioforge \"= head =\\\\\\\\\""
+    "feature_ids": ["known-gap", "t2t-empty-first-header-row"],
+    "id": "t2t-empty-first-header-row",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
+    "known_gap": "T2T emits an empty header slot for an empty first table-header row; Pandoc omits that row.",
+    "reader": "json",
+    "writer": "t2t"
   }
 ]

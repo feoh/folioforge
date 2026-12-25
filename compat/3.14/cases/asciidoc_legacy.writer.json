@@ -330,5 +330,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-legacy-writer-rowspan-header",
+    "reader": "json",
+    "writer": "asciidoc_legacy",
+    "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "asciidoc-legacy-writer-rowspan-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"|w |b\", Folioforge \".2+|w |b\""
   }
 ]

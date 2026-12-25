@@ -1,6 +1,7 @@
 //! Native Org mode writer.
 
 use crate::extensions::Extensions;
+use crate::layout::Node;
 use crate::layout::blocks::{
     ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
 };
@@ -134,7 +135,10 @@ impl State<'_> {
             Block::HorizontalRule => cat![blankline(), "--------------", blankline()],
             Block::Header(level, attr, inlines) => self.header(*level, attr, inlines),
             Block::CodeBlock(attr, code) => code_block(attr, code),
-            Block::BlockQuote(blocks) => block_of("quote", self.blocks(blocks)),
+            Block::BlockQuote(blocks) => {
+                let contents = self.blocks(blocks).chomp();
+                block_of("quote", without_marker_space(contents, blocks))
+            }
             Block::BulletList(items) => {
                 let contents = items
                     .iter()
@@ -152,16 +156,14 @@ impl State<'_> {
                     .zip(markers(*attributes, items.len()))
                     .enumerate()
                 {
-                    let start = if index == 0 && attributes.start > 1 {
+                    let start = if index == 0 && attributes.start != 1 {
                         format!("[@{}] ", attributes.start)
                     } else {
                         String::new()
                     };
+                    let marker = format!("{marker} ");
                     let body = cat![start, self.item_blocks(item)];
-                    contents.push(finish_item(
-                        hang(marker.len() + 1, format!("{marker} "), body),
-                        item,
-                    ));
+                    contents.push(finish_item(hang(marker.len(), marker, body), item));
                 }
                 list(contents, is_tight_list(items))
             }
@@ -207,19 +209,20 @@ impl State<'_> {
     fn header(&mut self, level: i64, attr: &Attr, inlines: &[Inline]) -> Doc {
         let mut tags = Vec::new();
         let mut title = Vec::new();
+        let mut title_ended = false;
         for inline in inlines {
             match inline {
                 Inline::Span(attr, _) if tag_name(attr).is_some() => {
                     tags.extend(tag_name(attr).map(str::to_owned));
+                    title_ended = true;
                 }
-                other => title.push(other.clone()),
+                other if !title_ended => title.push(other.clone()),
+                _ => {}
             }
         }
         let mut title_inlines = title.as_slice();
-        while let [rest @ .., last] = title_inlines
-            && matches!(last, Inline::Space | Inline::SoftBreak)
-        {
-            title_inlines = rest;
+        while matches!(title_inlines.last(), Some(Inline::Space)) {
+            title_inlines = &title_inlines[..title_inlines.len() - 1];
         }
         let mut heading = self.inlines(title_inlines);
         if !tags.is_empty() {
@@ -244,25 +247,27 @@ impl State<'_> {
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
         // Org generates the bibliography from its own citations.
-        if (self.citations && attr.identifier == "refs")
-            || (attr.identifier.is_empty() && attr.classes == ["title"])
-        {
+        if self.citations && attr.identifier == "refs" {
             return Doc::default();
-        }
-        if let Some((Block::Div(title_attr, title_blocks), body)) = blocks.split_first()
-            && title_attr.identifier.is_empty()
-            && title_attr.classes == ["title"]
-            && matches!(
-                body.first(),
-                Some(Block::BulletList(_) | Block::OrderedList(_, _))
-            )
-        {
-            return cat![self.blocks(title_blocks), self.blocks(body)];
         }
         if let Some(cell) = self.notebook_cell(attr, blocks) {
             return cell;
         }
-        let contents = self.blocks(blocks);
+        let block = attr
+            .classes
+            .iter()
+            .position(|class| BLOCK_CLASSES.contains(&class.to_lowercase().as_str()));
+        let contents_blocks = if block.is_some()
+            && matches!(
+                blocks.first(),
+                Some(Block::Div(title_attr, _))
+                    if title_attr.identifier.is_empty() && title_attr.classes == ["title"]
+            ) {
+            &blocks[1..]
+        } else {
+            blocks
+        };
+        let contents = self.blocks(contents_blocks);
         if let [first, name, ..] = attr.classes.as_slice()
             && first == "drawer"
         {
@@ -280,10 +285,6 @@ impl State<'_> {
                 blankline(),
             ];
         }
-        let block = attr
-            .classes
-            .iter()
-            .position(|class| BLOCK_CLASSES.contains(&class.to_lowercase().as_str()));
         let Some(block) = block else {
             let mut whole = blankline();
             if !attr.identifier.is_empty() {
@@ -348,7 +349,6 @@ impl State<'_> {
                     "#+RESULTS:",
                     cr(),
                     prefixed(": ", text(lines)),
-                    blankline(),
                 ])
             }
             _ => None,
@@ -369,28 +369,23 @@ impl State<'_> {
     }
 
     fn caption(&mut self, blocks: &[Block]) -> Doc {
-        let mut contents = Doc::default();
-        for (index, block) in blocks.iter().enumerate() {
-            if index > 0 {
-                contents.push(cat!["\\\\", cr()]);
-            }
-            contents.push(self.block(block).chomp());
-        }
-        cat!["#+caption: ", contents]
+        cat![
+            "#+caption: ",
+            self.inlines(&crate::wiki::blocks_to_inlines(blocks))
+        ]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
-        let head_rows = table.head.rows.get(..1).unwrap_or_default();
+        let head_rows = table.head.rows.as_slice();
         let mut head = self.rows(table, head_rows);
-        if head_rows
-            .iter()
-            .flat_map(|row| &row.cells)
-            .all(|cell| cell.blocks.is_empty())
-        {
-            head.clear();
+        let empty_first_head = head_rows
+            .first()
+            .is_some_and(|row| row.cells.iter().all(|cell| cell.blocks.is_empty()));
+        if empty_first_head && !head.is_empty() {
+            head.remove(0);
         }
-        let mut body = self.rows(table, table.head.rows.get(1..).unwrap_or_default());
+        let mut body = Vec::new();
         for part in &table.bodies {
             body.extend(self.rows(table, &part.intermediate_head));
             body.extend(self.rows(table, &part.body_rows));
@@ -416,14 +411,17 @@ impl State<'_> {
             line.push(fill(" |"));
             line
         };
-        let mut lines: Vec<Doc> = head.iter().map(row_line).collect();
-        if !head.is_empty() {
-            let rule = widths
-                .iter()
-                .map(|size| "-".repeat(size + 2))
-                .collect::<Vec<_>>()
-                .join("+");
-            lines.push(text(&format!("|{rule}|")));
+        let rule = widths
+            .iter()
+            .map(|size| "-".repeat(size + 2))
+            .collect::<Vec<_>>()
+            .join("+");
+        let mut lines = Vec::new();
+        for (index, row) in head.iter().enumerate() {
+            lines.push(row_line(row));
+            if index == 0 && !empty_first_head {
+                lines.push(text(&format!("|{rule}|")));
+            }
         }
         lines.extend(body.iter().map(row_line));
         let mut whole = vcat(lines);
@@ -697,11 +695,69 @@ fn drawer(attr: &Attr) -> Doc {
     vcat(lines)
 }
 
+/// An empty ordered item that ends what encloses its list loses the space
+/// after its marker.
+fn without_marker_space(mut contents: Doc, blocks: &[Block]) -> Doc {
+    fn ends_in_marker(blocks: &[Block]) -> bool {
+        match blocks.last() {
+            Some(Block::OrderedList(_, items)) => items
+                .last()
+                .is_some_and(|item| item.is_empty() || ends_in_marker(item)),
+            Some(Block::BulletList(items)) => items.last().is_some_and(|item| ends_in_marker(item)),
+            Some(Block::DefinitionList(items)) => items
+                .last()
+                .and_then(|(_, definitions)| definitions.last())
+                .is_some_and(|definition| ends_in_marker(definition)),
+            Some(Block::Div(_, inner)) => ends_in_marker(inner),
+            _ => false,
+        }
+    }
+    fn trim(doc: &mut Doc) {
+        while let Some(node) = doc.nodes_mut().last_mut() {
+            match node {
+                Node::Text(text) => {
+                    text.truncate(text.trim_end_matches(' ').len());
+                    return;
+                }
+                Node::Prefixed(_, inner) => return trim(inner),
+                Node::Cr | Node::NewLine | Node::Blank(_) | Node::Space => {
+                    doc.nodes_mut().pop();
+                }
+                _ => return,
+            }
+        }
+    }
+    if ends_in_marker(blocks) {
+        trim(&mut contents);
+    }
+    contents
+}
+
 fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {
-    if blocks.is_empty() || ends_in_line(blocks) {
+    let contents = without_marker_space(contents, blocks);
+    if blocks.is_empty() || ends_in_line(blocks) || ends_in_definition_list(blocks) {
         cat![contents.chomp(), cr()]
     } else {
         cat![contents, blankline()]
+    }
+}
+
+fn ends_in_definition_list(blocks: &[Block]) -> bool {
+    matches!(blocks.first(), Some(Block::Plain(_) | Block::Para(_)))
+        && ends_in_plain_definition_list(blocks)
+}
+
+fn ends_in_plain_definition_list(blocks: &[Block]) -> bool {
+    match blocks.last() {
+        Some(Block::DefinitionList(items)) => items.last().is_some_and(|(_, definitions)| {
+            definitions
+                .last()
+                .is_some_and(|definition| matches!(definition.last(), Some(Block::Plain(_))))
+        }),
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => items
+            .last()
+            .is_some_and(|item| ends_in_plain_definition_list(item)),
+        _ => false,
     }
 }
 
@@ -767,14 +823,18 @@ fn code_block(attr: &Attr, code: &str) -> Doc {
         whole.push(format!("#+name: {}", attr.identifier));
         whole.push(cr());
     }
-    let language = attr
-        .classes
-        .first()
-        .filter(|class| !matches!(class.as_str(), "example" | "code"));
+    let language = match attr.classes.first().map(String::as_str) {
+        None | Some("example") => None,
+        Some("code") => attr
+            .classes
+            .get(1)
+            .map(|language| format!("jupyter-{}", org_language(language))),
+        Some(language) => Some(org_language(language).to_owned()),
+    };
     let (open, close) = match language {
         None => ("#+begin_example".to_owned(), "#+end_example"),
         Some(language) => {
-            let mut line = format!("#+begin_src {}", org_language(language));
+            let mut line = format!("#+begin_src {language}");
             if attr.classes.iter().any(|class| class == "numberLines") {
                 line.push_str(" -n");
                 if let Some((_, start)) = attr.key_values.iter().find(|(key, _)| key == "startFrom")

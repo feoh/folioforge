@@ -749,7 +749,7 @@ impl Grid {
                     .find(|ch| matches!(ch, '-' | '=' | ':'))?;
                 if (index == 0 || index + 1 == height) && !has_inner_border {
                     let extra = width - line.len();
-                    line.splice(edge..edge, std::iter::repeat(fill).take(extra));
+                    line.splice(edge..edge, std::iter::repeat_n(fill, extra));
                 } else {
                     line.resize(width - 1, fill);
                     line.push('+');
