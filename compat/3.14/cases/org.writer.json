@@ -566,7 +566,6 @@
     "id": "org-writer-sweep-05a70e63",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-05a70e63.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-05a70e63.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },
@@ -722,6 +721,18 @@
     "id": "org-writer-rowspan-header",
     "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "reader": "json",
+    "writer": "org"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["org-writer", "empty-ordered-items"],
+    "id": "org-writer-empty-ordered-items",
+    "input": "crates/folio-formats/tests/compat/org/writer/empty-ordered-items.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/empty-ordered-items.json",
     "reader": "json",
     "writer": "org"
   }

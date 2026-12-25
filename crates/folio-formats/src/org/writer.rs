@@ -37,6 +37,7 @@ impl Writer for OrgWriter {
             task_lists: extensions.has("task_lists"),
             citations: extensions.has("citations"),
             notes: Vec::new(),
+            list_depth: 0,
             has_math: false,
         };
         let mut variables = template::begin(document, options, &mut state)?;
@@ -73,6 +74,7 @@ struct State<'a> {
     task_lists: bool,
     citations: bool,
     notes: Vec<Vec<Block>>,
+    list_depth: usize,
 }
 
 /// Div classes that Org has a block of its own for.
@@ -136,6 +138,7 @@ impl State<'_> {
             Block::CodeBlock(attr, code) => code_block(attr, code),
             Block::BlockQuote(blocks) => block_of("quote", self.blocks(blocks)),
             Block::BulletList(items) => {
+                self.list_depth += 1;
                 let contents = items
                     .iter()
                     .map(|item| {
@@ -143,9 +146,12 @@ impl State<'_> {
                         self.item("- ", marked.as_deref().unwrap_or(item))
                     })
                     .collect();
+                self.list_depth -= 1;
                 list(contents, is_tight_list(items))
             }
             Block::OrderedList(attributes, items) => {
+                self.list_depth += 1;
+                let nested = self.list_depth > 1;
                 let mut contents = Vec::new();
                 for (index, (item, marker)) in items
                     .iter()
@@ -157,12 +163,15 @@ impl State<'_> {
                     } else {
                         String::new()
                     };
+                    let marker = if nested && item.is_empty() {
+                        marker.clone()
+                    } else {
+                        format!("{marker} ")
+                    };
                     let body = cat![start, self.item_blocks(item)];
-                    contents.push(finish_item(
-                        hang(marker.len() + 1, format!("{marker} "), body),
-                        item,
-                    ));
+                    contents.push(finish_item(hang(marker.len(), marker, body), item));
                 }
+                self.list_depth -= 1;
                 list(contents, is_tight_list(items))
             }
             Block::DefinitionList(items) => {
