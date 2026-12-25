@@ -375,6 +375,7 @@ impl Doc {
             columns,
             column: 0,
             newlines: 2,
+            line_has_text: false,
         };
         let leading = self
             .0
@@ -443,6 +444,8 @@ struct Layout {
     column: usize,
     /// Line breaks printed since the last text.
     newlines: usize,
+    /// Whether text was emitted on the current line, including zero-width text.
+    line_has_text: bool,
 }
 
 /// Merge each run of breaks and spaces into the break that wins. The nodes are
@@ -566,7 +569,7 @@ impl Layout {
                         .is_some_and(|limit| self.column + 1 + leading_width(rest) > limit)
                     {
                         self.newline();
-                    } else if self.column > 0 {
+                    } else if self.column > 0 || self.line_has_text {
                         self.text(" ");
                     }
                 }
@@ -637,6 +640,7 @@ impl Layout {
         self.output.push_str(text);
         self.column += width(text);
         self.newlines = 0;
+        self.line_has_text = true;
     }
 
     fn newline(&mut self) {
@@ -646,6 +650,7 @@ impl Layout {
         self.output.push('\n');
         self.column = 0;
         self.newlines += 1;
+        self.line_has_text = false;
     }
 }
 

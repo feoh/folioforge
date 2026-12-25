@@ -1,12 +1,12 @@
 //! Writer for Zim desktop wiki syntax.
 
+use crate::docx::writer::tables::stringify_blocks;
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::wiki::grid::{column_alignment, has_head, pad_columns, unspanned_body, unspanned_head};
 use crate::wiki::{
     blocks_to_inlines, curly_quotes, image_query, is_autolink, page_target, stringify,
-    stringify_blocks,
 };
 use crate::writer::WrapMode;
 use folio_core::model::{Alignment, Attr, Block, Cell, Document, Inline, MathType, Table};

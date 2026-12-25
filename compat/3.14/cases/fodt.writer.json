@@ -552,5 +552,71 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-math-operator-characters",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-math-operator-characters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1003/1: reference \"{} ⊷(a)\\n%% TeX: ⊷ (a)\", Folioforge \"{}⊷(a)\\n%% TeX: ⊷ (a)\"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "fodt-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1057/1: reference \"'x\\n%% TeX: 'x\", Folioforge \"' x\\n%% TeX: 'x\"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "fodt-writer-math-spaces-and-spans",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-math-spaces-and-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1215/1: reference \"a ~ b\\n%% TeX: a\\\\mspace{30mu}b\", Folioforge \"a ~~ b\\n%% TeX: a\\\\mspace{30mu}b\"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]

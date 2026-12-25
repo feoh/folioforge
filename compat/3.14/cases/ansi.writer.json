@@ -590,8 +590,7 @@
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a0225231.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a0225231.json",
     "reader": "json",
-    "writer": "ansi",
-    "known_gap": "Pandoc ends the line of a numbered item in two nested lists before the closing escapes; Folioforge writes them on the line"
+    "writer": "ansi"
   },
   {
     "compare_as": "text",
@@ -866,5 +865,35 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-e9102321.json",
     "reader": "json",
     "writer": "ansi"
+  },
+  {
+    "id": "ansi-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-zimwiki-header-cell-text",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-zimwiki-header-cell-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"│ \\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mr\\u{1b}[0m\", Folioforge \"\\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29m│ r\\u{1b}[0m\""
   }
 ]

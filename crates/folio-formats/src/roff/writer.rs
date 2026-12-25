@@ -61,6 +61,7 @@ pub(crate) struct Roff<'a> {
     /// Ms notes waiting for the end of the current word.
     pending_notes: Vec<Vec<Block>>,
     heading_number: usize,
+    heading_bold: bool,
     error: Option<FormatError>,
     features: Features,
 }
@@ -96,6 +97,7 @@ impl<'a> Roff<'a> {
             end_note_count: 0,
             pending_notes: Vec::new(),
             heading_number: 0,
+            heading_bold: false,
             error: None,
             features: Features::default(),
         }
@@ -300,14 +302,26 @@ impl<'a> Roff<'a> {
     fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
         self.first_paragraph = true;
         if self.is_man() {
-            let request = if level <= 1 { ".SH " } else { ".SS " };
-            return Doc::from(request).then(self.line(title).nowrap());
+            let request = if level == 1 { ".SH " } else { ".SS " };
+            return Doc::from(request).then(self.inlines(title).nowrap());
         }
         let is_numbered = self.options.number_sections && !has_class(attr, "unnumbered");
         let request = if is_numbered { ".NH" } else { ".SH" };
         let outer = self.font;
         self.font.bold = true;
-        let content = self.line(&crate::layout::blocks::one_line(title));
+        self.heading_bold = true;
+        let title: Vec<Inline> = title
+            .iter()
+            .map(|inline| {
+                if *inline == Inline::LineBreak {
+                    Inline::Space
+                } else {
+                    inline.clone()
+                }
+            })
+            .collect();
+        let content = self.line(&crate::layout::blocks::one_line(&title));
+        self.heading_bold = false;
         self.font = outer;
         let mut heading = Doc::from(format!("{request} {level}")).above(content);
         if self.has_pdf_links() {
@@ -316,7 +330,7 @@ impl<'a> Roff<'a> {
                 .above(format!(
                     ".pdfhref O {} \"{}\"",
                     self.heading_number,
-                    self.escape(&crate::passes::plain_text(title))
+                    self.escape(&crate::passes::plain_text(&title))
                 ))
                 .above(self.anchor(&attr.identifier));
         }
@@ -371,13 +385,38 @@ impl<'a> Roff<'a> {
         }
         let content = Doc::text(&lines.join("\n"));
         if self.is_man() {
-            return Doc::from(".IP").above(".EX").above(content).above(".EE");
+            let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
+            let blank_lines = if trailing_newlines == 2 {
+                1
+            } else if !is_highlighted && trailing_newlines > 2 {
+                2
+            } else {
+                0
+            };
+            let end = if blank_lines > 0 {
+                content.above(Doc::blanks(blank_lines)).above(".EE")
+            } else {
+                content.above(".EE")
+            };
+            return Doc::from(".IP").above(".EX").above(end);
         }
+        let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
+        let blank_lines = if !is_highlighted && trailing_newlines == 2 {
+            1
+        } else if !is_highlighted && trailing_newlines > 2 {
+            2
+        } else {
+            0
+        };
+        let end = if blank_lines > 0 {
+            content.above(Doc::blanks(blank_lines)).above("\\f[]")
+        } else {
+            content.above("\\f[]")
+        };
         Doc::from(".IP")
             .above(".nf")
             .above("\\f[C]")
-            .above(content)
-            .above("\\f[]")
+            .above(end)
             .above(".fi")
     }
 
@@ -468,7 +507,7 @@ impl<'a> Roff<'a> {
             .max()
             .unwrap_or(0);
         let (pad, columns, rest_columns) = if self.is_man() {
-            (widest, widest + 1, widest + 2)
+            (widest, widest + 1, 4)
         } else {
             (widest + 1, widest + 2, widest + 2)
         };
@@ -645,6 +684,7 @@ impl<'a> Roff<'a> {
             .collect();
         let head_widths = vec![None; widths.len()];
         let mut head = expand_spans(&table.head.rows, table.columns.len());
+        head.retain(|row| row.iter().any(|cell| !cell.is_empty()));
         if !head.is_empty() {
             let rest = head.split_off(1);
             content = content
@@ -719,7 +759,12 @@ impl<'a> Roff<'a> {
             .count();
         let content = match &inlines[lead..] {
             [Inline::Space | Inline::SoftBreak, rest @ ..] if self.is_man() => {
-                Doc::from("\\ ").then(self.inlines(rest))
+                let rest = self.inlines(rest);
+                if rest.is_empty() {
+                    Doc::from("\\")
+                } else {
+                    Doc::from("\\ ").then(rest)
+                }
             }
             rest => self.inlines(rest),
         };
@@ -797,6 +842,9 @@ impl<'a> Roff<'a> {
             Inline::Emph(children) | Inline::Underline(children) => {
                 self.styled(children, |font| font.italic = !font.italic)
             }
+            Inline::Strong(children) if self.heading_bold => {
+                self.styled(children, |font| font.bold = true)
+            }
             Inline::Strong(children) => self.styled(children, |font| font.bold = !font.bold),
             Inline::Strikeout(children) => {
                 let content = self.inlines(children);
@@ -853,7 +901,10 @@ impl<'a> Roff<'a> {
             Inline::Link(_, children, target) => self.link(children, &target.url),
             Inline::Image(_, alt, target) if self.is_man() => {
                 let default = [Inline::Str("image".into())];
-                let alt = if alt.is_empty() {
+                let alt = if alt.is_empty()
+                    || matches!(alt.as_slice(), [Inline::Str(text)] if text.is_empty())
+                    || matches!(alt.as_slice(), [Inline::Str(text)] if text == &target.url)
+                {
                     &default
                 } else {
                     alt.as_slice()
@@ -866,7 +917,11 @@ impl<'a> Roff<'a> {
                     .then(Doc::text(&format!(
                         "[IMAGE: {}] \\\" \"{}\"{}",
                         self.escape(&crate::layout::blocks::stringify(alt)),
-                        self.escape_text(&target.url, false),
+                        if self.is_man() {
+                            self.escape_text(&target.url, false)
+                        } else {
+                            self.escape_text(&target.url, false).replace("\\(ti", "~")
+                        },
                         points(attr)
                     )))
                     .then(Doc::cr()),
@@ -915,8 +970,14 @@ impl<'a> Roff<'a> {
 
     fn math(&mut self, kind: MathType, source: &str) -> Doc {
         let is_display = kind == MathType::DisplayMath;
-        let fallback =
-            |mark: &str| Doc::text(&self.escape(&format!("{mark}{}{mark}", source.trim())));
+        let fallback = |mark: &str| {
+            let source = if self.is_man() {
+                source.trim()
+            } else {
+                source.trim_end()
+            };
+            Doc::text(&self.escape(&format!("{mark}{source}{mark}")))
+        };
         if !self.is_man() {
             return match crate::texmath::tex_to_eqn(source, is_display) {
                 Ok(formula) if is_display => Doc::cr()

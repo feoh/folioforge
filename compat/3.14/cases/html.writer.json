@@ -1144,5 +1144,56 @@
     "known_gap": "deliberate: the source Str contains BEL, backspace, form-feed, newline, carriage return, tab and vertical-tab control characters, and Pandoc outputs those forbidden controls into HTML. Matching its dropped space would preserve malformed markup rather than a valid HTML document.",
     "reader": "json",
     "writer": "html"
+  },
+  {
+    "id": "html-writer-math-text-commands",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-text-commands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer-math-text-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--mathml"
+    ]
+  },
+  {
+    "id": "html-writer-math-operator-characters",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer-math-operator-characters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--mathml"
+    ]
+  },
+  {
+    "id": "html-writer-math-spaces-and-spans",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer-math-spaces-and-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--mathml"
+    ]
   }
 ]

@@ -211,5 +211,103 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "twiki-reader-extension-defaults",
+    "reader": "twiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/twiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/twiki-reader-extension-defaults.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "twiki-reader-extension-defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "twiki-reader-extension-ascii-identifiers",
+    "reader": "twiki+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/twiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/twiki-reader-extension-ascii-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "twiki-reader-extension-ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "twiki-reader-extension-no-auto-identifiers",
+    "reader": "twiki-auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/twiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/twiki-reader-extension-no-auto-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "twiki-reader-extension-no-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "twiki-reader-extension-east-asian-line-breaks",
+    "reader": "twiki+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/twiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/twiki-reader-extension-east-asian-line-breaks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "twiki-reader-extension-east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "twiki-reader-extension-gfm-auto-identifiers",
+    "reader": "twiki+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/twiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/twiki-reader-extension-gfm-auto-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "twiki-reader-extension-gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "twiki-reader-extension-smart",
+    "reader": "twiki+smart",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/twiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/twiki-reader-extension-smart.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "twiki-reader-extension-smart"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "twiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers",
+    "reader": "twiki+gfm_auto_identifiers+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/wiki/extensions/twiki.txt",
+    "json_document": "crates/folio-formats/tests/compat/wiki/extensions/twiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "twiki-reader-extension-gfm-auto-identifiers-and-ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

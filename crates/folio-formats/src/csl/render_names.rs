@@ -342,7 +342,9 @@ impl Evaluator<'_> {
             if subsequent { later.or(first) } else { first }
         };
         let minimum = pick(options.et_al_subsequent_min, options.et_al_min).unwrap_or(0);
-        let first = pick(options.et_al_subsequent_use_first, options.et_al_use_first).unwrap_or(1);
+        let Some(first) = pick(options.et_al_subsequent_use_first, options.et_al_use_first) else {
+            return (count, false);
+        };
         if minimum == 0 || count < minimum {
             return (count, false);
         }

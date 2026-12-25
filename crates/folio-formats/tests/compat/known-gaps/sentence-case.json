@@ -1,0 +1,37 @@
+[
+ {
+  "id": "t0",
+  "type": "book",
+  "title": "The End. Of Things"
+ },
+ {
+  "id": "t1",
+  "type": "book",
+  "title": "See e.g. The Case"
+ },
+ {
+  "id": "t2",
+  "type": "book",
+  "title": "What? No Way"
+ },
+ {
+  "id": "t3",
+  "type": "book",
+  "title": "Stop! Now Go"
+ },
+ {
+  "id": "t4",
+  "type": "book",
+  "title": "It ends. Here? Or: There! Yes"
+ },
+ {
+  "id": "t5",
+  "type": "book",
+  "title": "J. R. Smith And Co. Works"
+ },
+ {
+  "id": "t6",
+  "type": "book",
+  "title": "Dr. Who"
+ }
+]
