@@ -575,7 +575,7 @@
     "id": "rst-writer-sweep-afece801",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-afece801.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-afece801.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc 3.14 emits `:literal:`` \\``` for the code span containing two backticks separated by a space, and its own RST reader parses that output as a single backslash; Folioforge's escaped form also fails the same round-trip, so this malformed inline-literal encoding is not copied.",
     "reader": "json",
     "writer": "rst"
   },
