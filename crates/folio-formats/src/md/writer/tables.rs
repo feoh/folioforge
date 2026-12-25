@@ -285,7 +285,7 @@ impl Renderer<'_> {
         };
         let head = escape_bars(head);
         let rows: Vec<Vec<String>> = rows.into_iter().map(escape_bars).collect();
-        let mut widths: Vec<usize> = (0..table.columns.len())
+        let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 std::iter::once(&head)
                     .chain(&rows)
@@ -296,11 +296,19 @@ impl Renderer<'_> {
             })
             .collect();
         let total: usize = widths.iter().sum();
+        let borders = table.columns.len() + 1;
         let aligned = total <= self.options.columns;
-        if !aligned {
-            let borders = table.columns.len() + 1;
+        let relative_overflow = total.saturating_add(borders) > self.options.columns;
+        let has_relative_widths = table
+            .columns
+            .iter()
+            .any(|column| column.width.is_some_and(|width| width > 0.0));
+        let mut rule_widths = widths.clone();
+        if !aligned
+            || (relative_overflow && self.variant == Variant::Markdown && has_relative_widths)
+        {
             let available = self.options.columns.saturating_sub(borders) as f64;
-            widths = table
+            rule_widths = table
                 .columns
                 .iter()
                 .map(|column| match column.width {
@@ -336,7 +344,7 @@ impl Renderer<'_> {
             cat![line, cr()]
         };
         let mut rule = String::from("|");
-        for (column, width) in table.columns.iter().zip(&widths) {
+        for (column, width) in table.columns.iter().zip(&rule_widths) {
             rule.push_str(&match column.alignment {
                 Alignment::Default => "-".repeat(width + 2),
                 Alignment::Left => format!(":{}", "-".repeat(width + 1)),
