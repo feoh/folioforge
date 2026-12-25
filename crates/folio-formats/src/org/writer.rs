@@ -684,7 +684,7 @@ fn drawer(attr: &Attr) -> Doc {
 }
 
 fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {
-    if ends_in_line(blocks) {
+    if blocks.is_empty() || ends_in_line(blocks) {
         cat![contents.chomp(), cr()]
     } else {
         cat![contents, blankline()]
