@@ -573,7 +573,7 @@
     "id": "muse-writer-sweep-7775c87c",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-7775c87c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-7775c87c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "code after an emphasized word uses HTML tags instead of Muse code delimiters; changing markup-boundary handling risks adjacent emphasis regressions, so defer",
     "reader": "json",
     "writer": "muse"
   },
