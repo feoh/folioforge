@@ -433,7 +433,11 @@ impl Renderer {
             let fractions: String = table
                 .columns
                 .iter()
-                .map(|column| format!("{:.2} ", column.width.unwrap_or(0.0)))
+                .map(|column| {
+                    let fraction = column.width.unwrap_or(0.0);
+                    let rounded = (fraction * 100.0).round_ties_even() / 100.0;
+                    format!("{rounded:.2} ")
+                })
                 .collect();
             format!("@multitable @columnfractions {fractions}")
         } else {
