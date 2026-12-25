@@ -1005,8 +1005,7 @@ impl<'a> Roff<'a> {
                 Err(_) if is_display => Doc::cr()
                     .then(".RS 3")
                     .above(fallback("$$"))
-                    .above(".RE")
-                    .then(Doc::cr()),
+                    .above(".RE"),
                 Err(_) => fallback("$"),
             };
         }
