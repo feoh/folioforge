@@ -1,0 +1,1 @@
+{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [1, ["", [], []], [{"t": "Str", "c": "heading "}]]}, {"t": "Para", "c": [{"t": "Str", "c": "paragraph "}]}, {"t": "Header", "c": [2, ["", [], []], [{"t": "Space"}, {"t": "Space"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after whitespace"}]}]}

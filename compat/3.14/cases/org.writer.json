@@ -393,7 +393,6 @@
     "id": "org-writer-sweep-68eb38ad",
     "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-68eb38ad.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-68eb38ad.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "org"
   },

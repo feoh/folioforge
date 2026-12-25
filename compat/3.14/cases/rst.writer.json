@@ -742,7 +742,6 @@
     "id": "rst-writer-sweep-7b9ce584",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7b9ce584.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7b9ce584.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -790,7 +789,6 @@
     "id": "rst-writer-sweep-5d90ac87",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5d90ac87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5d90ac87.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -869,8 +867,8 @@
     "expected_warnings": [],
     "feature_ids": ["rst-writer", "table-caption-paragraphs"],
     "id": "rst-writer-table-caption-paragraphs",
-    "input": "crates/folio-formats/tests/compat/rst/writer/table-caption-paragraphs.json",
-    "json_document": "crates/folio-formats/tests/compat/rst/writer/table-caption-paragraphs.json",
+    "input": "crates/folio-formats/tests/fixtures/rst-table-caption-paragraphs.json",
+    "json_document": "crates/folio-formats/tests/fixtures/rst-table-caption-paragraphs.json",
     "reader": "json",
     "writer": "rst"
   }

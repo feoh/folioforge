@@ -159,7 +159,8 @@ impl State<'_> {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                cat![self.inlines(inlines), blankline()]
+                let inlines = trim_trailing_spaces(inlines);
+                cat![self.inlines(&inlines), blankline()]
             }
             Block::LineBlock(lines) => {
                 let mut contents = Doc::default();
@@ -191,10 +192,21 @@ impl State<'_> {
                 if self.outermost {
                     self.look_at_title(inlines);
                 }
-                let contents = if *level > 0 {
-                    self.sequence(inlines)
+                let title = trim_trailing_spaces(inlines);
+                let trailing_spaces = title
+                    .iter()
+                    .rev()
+                    .take_while(|inline| matches!(inline, Inline::Space))
+                    .count();
+                let contents = if *level > 0 && trailing_spaces > 1 {
+                    cat![
+                        self.sequence(&title[..title.len() - trailing_spaces]),
+                        text(&" ".repeat(trailing_spaces)),
+                    ]
+                } else if *level > 0 {
+                    self.sequence(&title)
                 } else {
-                    self.inlines(inlines)
+                    self.inlines(&title)
                 };
                 if self.outermost && !attr.identifier.is_empty() {
                     self.headings
@@ -659,6 +671,25 @@ impl State<'_> {
             }
         }
     }
+}
+
+fn trim_trailing_spaces(inlines: &[Inline]) -> Vec<Inline> {
+    let mut inlines = inlines.to_vec();
+    let mut index = inlines.len();
+    while index > 0 && matches!(inlines[index - 1], Inline::SoftBreak) {
+        index -= 1;
+    }
+    if let Some(Inline::Str(text)) = index
+        .checked_sub(1)
+        .and_then(|index| inlines.get_mut(index))
+    {
+        let length = text.trim_end_matches(' ').len();
+        text.truncate(length);
+        if text.is_empty() {
+            inlines.remove(index - 1);
+        }
+    }
+    inlines
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
