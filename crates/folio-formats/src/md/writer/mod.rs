@@ -211,6 +211,7 @@ struct Renderer<'a> {
     image_depth: usize,
     in_list: bool,
     in_inline_math: bool,
+    in_delimited: bool,
 }
 
 impl<'a> Renderer<'a> {
@@ -241,6 +242,7 @@ impl<'a> Renderer<'a> {
             image_depth: 0,
             in_list: false,
             in_inline_math: false,
+            in_delimited: false,
         }
     }
 

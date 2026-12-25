@@ -257,7 +257,10 @@ impl Renderer<'_> {
     fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
         let has_inner = !inner.is_empty();
         let (before, inner, after) = shape::split_edge_spaces(inner);
-        let contents = self.inlines(inner)?;
+        let outer = std::mem::replace(&mut self.in_delimited, true);
+        let contents = self.inlines(inner);
+        self.in_delimited = outer;
+        let contents = contents?;
         if contents.is_empty() {
             return Ok(if has_inner {
                 cat![open, close]
@@ -350,13 +353,21 @@ impl Renderer<'_> {
         if self.on("tex_math_gfm") {
             return Ok(if display {
                 cat![
-                    cr(),
+                    if self.in_delimited {
+                        Doc::default()
+                    } else {
+                        cr()
+                    },
                     "``` math",
                     cr(),
                     text(source.trim_matches('\n')),
                     cr(),
                     "```",
-                    cr()
+                    if self.in_delimited {
+                        Doc::default()
+                    } else {
+                        cr()
+                    }
                 ]
             } else {
                 text(&format!("$`{}`$", source.trim()))
