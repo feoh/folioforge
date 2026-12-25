@@ -4,7 +4,7 @@
 //! written as HTML, inside which paragraphs need tags too.
 
 use crate::extensions::Extensions;
-use crate::layout::blocks::{Dimension, all_rows, body_rows, escape_uri, full_rows};
+use crate::layout::blocks::{Dimension, all_rows, body_rows, full_rows};
 use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -485,7 +485,7 @@ impl State {
 
     fn link(&mut self, attr: &Attr, inner: &[Inline], target: &Target) -> String {
         if let [Inline::Str(label)] = inner
-            && (*label == target.url || escape_uri(label) == target.url)
+            && *label == target.url
         {
             let classes = if attr.classes == ["uri"] {
                 String::new()

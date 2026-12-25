@@ -405,7 +405,6 @@
     "id": "textile-writer-sweep-0622d609",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-0622d609.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-0622d609.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -640,6 +639,18 @@
     "id": "textile-rowspan-header",
     "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
+    "reader": "json",
+    "writer": "textile"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["textile-writer", "escaped-uri-label"],
+    "id": "textile-twiki-escaped-link-label",
+    "input": "crates/folio-formats/tests/compat/twiki/reader/links.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/twiki/reader/links.expected.json",
     "reader": "json",
     "writer": "textile"
   }
