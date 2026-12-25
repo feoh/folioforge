@@ -484,7 +484,7 @@ impl State {
     }
 
     fn link(&mut self, attr: &Attr, inner: &[Inline], target: &Target) -> String {
-        if let [Inline::Str(label)] = inner
+        if let [Inline::Str(label) | Inline::Code(_, label)] = inner
             && *label == target.url
         {
             let classes = if attr.classes == ["uri"] {
