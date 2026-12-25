@@ -89,6 +89,7 @@ struct Renderer {
     in_argument: bool,
     in_node_name: bool,
     in_note: bool,
+    in_table_cell: bool,
     /// Whether the macro for deleted text is used.
     strikes_out: bool,
 }
@@ -106,6 +107,7 @@ impl Renderer {
             in_argument: false,
             in_node_name: false,
             in_note: false,
+            in_table_cell: false,
             strikes_out: false,
         };
         let mut headings = Vec::new();
@@ -203,7 +205,7 @@ impl Renderer {
         match block {
             Block::Para(inlines) if inlines.is_empty() => empty_example(),
             Block::Para(inlines) if let [Inline::Code(_, code)] = inlines.as_slice() => {
-                let spacing = if self.in_note {
+                let spacing = if self.in_note || self.in_table_cell {
                     Doc::empty()
                 } else {
                     Doc::blank()
@@ -380,6 +382,7 @@ impl Renderer {
             body = body.above(if is_head { "@headitem " } else { "@item " });
             let mut row = Doc::empty();
             for (column, blocks) in cells.iter().enumerate() {
+                let outer_cell = std::mem::replace(&mut self.in_table_cell, true);
                 let first_node = self.next_node;
                 let sample: String = blocks
                     .iter()
@@ -414,6 +417,7 @@ impl Renderer {
                     .collect();
                 self.next_node = first_node;
                 let content = self.blocks(blocks);
+                self.in_table_cell = outer_cell;
                 if let Some(widest) = widest.get_mut(column)
                     && crate::layout::width(&sample) >= crate::layout::width(widest)
                 {
