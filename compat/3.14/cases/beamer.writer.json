@@ -703,13 +703,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-space-only-image-alt"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={}]{image.png}}\", Folioforge \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={ }]{image.png}}\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-span-2x2",
