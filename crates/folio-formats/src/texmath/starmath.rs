@@ -163,7 +163,8 @@ fn symbol(text: &str) -> Piece {
             |(_, name, apart)| Piece {
                 text: (*name).to_owned(),
                 apart: *apart,
-                word: true,
+                // Primes and these two constants take no space after them.
+                word: !matches!(*name, "'" | "''" | "infinity" | "emptyset"),
                 operator: false,
             },
         )
@@ -393,11 +394,11 @@ impl StarMath {
             _ => children.to_vec(),
         };
         let text = self.sequence(&content);
-        let single = matches!(
-            content.as_slice(),
-            [Expr::Identifier(name) | Expr::Number(name)] if name.chars().count() == 1
-        ) && !text.starts_with('%');
-        let text = if single { text } else { format!("{{{text}}}") };
+        let text = if text.chars().count() == 1 {
+            text
+        } else {
+            format!("{{{text}}}")
+        };
         let command = match style {
             Style::Normal | Style::DoubleStruck | Style::Script | Style::Fraktur => "nitalic",
             Style::Bold => "bold nitalic",
@@ -568,12 +569,17 @@ impl StarMath {
                 inner => self.piece(inner),
             },
             Expr::Array(array) => self.array(array),
-            Expr::Text(style, text) => match style {
-                Style::Bold | Style::BoldItalic => Piece::word(format!("bold {{\"{text}\"}}")),
-                Style::Italic => Piece::word(format!("ital {{{text}}}")),
-                Style::Monospace => Piece::word(format!("font fixed \"{text}\"")),
-                _ => Piece::tight(format!("\"{text}\"")),
-            },
+            Expr::Text(style, text) => {
+                let quoted = || format!("\"{}\"", text.replace('"', "\\\""));
+                match style {
+                    Style::Bold | Style::BoldItalic => {
+                        Piece::word(format!("bold {{{}}}", quoted()))
+                    }
+                    Style::Italic => Piece::word(format!("ital {{{text}}}")),
+                    Style::Monospace => Piece::word(format!("font fixed {}", quoted())),
+                    _ => Piece::tight(quoted()),
+                }
+            }
             Expr::Styled(style, children) => self.styled(*style, children),
             Expr::Phantom(inner) => Piece::tight(format!("phantom {}", self.operand(inner))),
             Expr::Boxed(_) | Expr::Struck(Strike::Up | Strike::Down | Strike::Cross, _) => tex(),
