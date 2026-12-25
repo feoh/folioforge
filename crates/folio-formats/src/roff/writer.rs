@@ -645,6 +645,7 @@ impl<'a> Roff<'a> {
             .collect();
         let head_widths = vec![None; widths.len()];
         let mut head = expand_spans(&table.head.rows, table.columns.len());
+        head.retain(|row| row.iter().any(|cell| !cell.is_empty()));
         if !head.is_empty() {
             let rest = head.split_off(1);
             content = content

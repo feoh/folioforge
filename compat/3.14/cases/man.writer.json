@@ -523,13 +523,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "man-writer-sweep-203a3a96"
     ],
     "id": "man-writer-sweep-203a3a96",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-203a3a96.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-203a3a96.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -791,13 +789,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "man-writer-sweep-05d59dca"
     ],
     "id": "man-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -807,13 +803,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "man-writer-sweep-f673ecbb"
     ],
     "id": "man-writer-sweep-f673ecbb",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-f673ecbb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-f673ecbb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -823,13 +817,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "man-writer-sweep-3acfe763"
     ],
     "id": "man-writer-sweep-3acfe763",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-3acfe763.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-3acfe763.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -899,13 +891,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "man-writer-sweep-55edf978"
     ],
     "id": "man-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
