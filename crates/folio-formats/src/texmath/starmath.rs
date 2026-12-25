@@ -492,9 +492,7 @@ impl StarMath {
                 (Expr::Function(_) | Expr::Symbol(Class::Operator, _), _, _) => {
                     let mut piece = self.piece(base);
                     if let Some(under) = under {
-                        piece
-                            .text
-                            .push_str(&format!(" from {}", self.group(under)));
+                        piece.text.push_str(&format!(" from {}", self.group(under)));
                     }
                     if let Some(over) = over {
                         piece.text.push_str(&format!(" to {}", self.group(over)));
