@@ -1119,10 +1119,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-literal-date-month"
     ],
-    "known_gap": "a date given as text shows where the style asks for the month only",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

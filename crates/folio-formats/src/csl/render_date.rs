@@ -49,6 +49,7 @@ impl Evaluator<'_> {
             .iter()
             .position(|part| part.name == DatePartName::Year);
         let node = match (date.parts.as_slice(), &date.literal) {
+            ([], Some(_)) if !parts.is_empty() => return Node::Empty,
             (_, Some(literal)) if !literal.is_empty() => self.text(literal),
             ([], _) => return Node::Empty,
             ([only], _) => {
