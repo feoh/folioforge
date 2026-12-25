@@ -135,7 +135,9 @@ impl Context {
                 if caption.long.is_empty() {
                     return format!("{contents}{close}");
                 }
-                format!("{contents}\n{}{close}{close}", self.blocks(&caption.long))
+                let caption = self.blocks(&caption.long);
+                let separator = if contents.is_empty() { "" } else { "\n" };
+                format!("{contents}{separator}{caption}{close}{close}")
             }
             Block::Table(table) => self.table(table),
         }
