@@ -562,7 +562,19 @@ impl<'a> Roff<'a> {
         }
         self.font.bold = !self.font.bold;
         let start = self.font.request();
-        let label = self.line(term);
+        let term: Vec<Inline> = if term.contains(&Inline::LineBreak) {
+            term.iter()
+                .map(|inline| match inline {
+                    Inline::Space | Inline::SoftBreak | Inline::LineBreak => {
+                        Inline::Str(" ".to_owned())
+                    }
+                    inline => inline.clone(),
+                })
+                .collect()
+        } else {
+            term.to_vec()
+        };
+        let label = self.line(&term);
         self.font.bold = !self.font.bold;
         let label = start.then(label).then(self.font.request());
         let mut result = label.inside(".IP \"", "\" 3");
