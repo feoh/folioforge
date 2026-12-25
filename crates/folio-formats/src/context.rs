@@ -173,13 +173,16 @@ impl Renderer<'_> {
                 content.then(Doc::blank())
             }
             Block::LineBlock(lines) => {
-                let mut result = Doc::from("\\startlines").then(Doc::cr());
+                let mut result = Doc::from("\\startlines");
                 for line in lines {
                     let line = self.inlines(line);
-                    result.push(line);
-                    result.push(Doc::text("\n"));
+                    result = result.above(if line.is_empty() {
+                        Doc::blank()
+                    } else {
+                        line
+                    });
                 }
-                result.then("\\stoplines").then(Doc::blank())
+                result.above("\\stoplines").then(Doc::blank())
             }
             // Headings inside other blocks cannot open a section.
             Block::Header(level, attr, title) => match self.options.top_level_division {
