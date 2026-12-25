@@ -468,7 +468,7 @@ impl<'a> Processor<'a> {
         let after = options
             .after_collapse_delimiter
             .as_deref()
-            .unwrap_or(if by_year { "" } else { layout });
+            .unwrap_or(layout);
         for (index, chunk) in chunks.into_iter().enumerate() {
             let chunk = self.join_pieces(chunk);
             if index > 0 && !chunk.is_empty() {
@@ -576,16 +576,17 @@ impl<'a> Processor<'a> {
         let after = options
             .after_collapse_delimiter
             .as_deref()
-            .unwrap_or(if options.collapse == Some(Collapse::Year) {
-                ""
-            } else {
-                layout
-            });
+            .unwrap_or(layout);
+        let by_year = options.collapse == Some(Collapse::Year);
+        let no_dates = by_year
+            && pieces.iter().all(|piece| piece.year.is_empty())
+            && pieces.iter().all(|piece| self.year_suffix(piece).is_none());
         let groups = grouped(pieces);
         let mut previous_size = 0;
-        let by_year = options.collapse == Some(Collapse::Year);
         for mut group in groups {
-            let between = if by_year || (previous_size > 1 && collapse) {
+            let between = if no_dates {
+                ""
+            } else if by_year || (previous_size > 1 && collapse) {
                 after
             } else {
                 layout
@@ -612,7 +613,13 @@ impl<'a> Processor<'a> {
             } else {
                 collapse && group.iter().any(|piece| !piece.is_plain())
             };
-            let within = if by_year || apart { after } else { within };
+            let within = if no_dates {
+                ""
+            } else if apart {
+                after
+            } else {
+                within
+            };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
                 if position > 0 || !is_first {

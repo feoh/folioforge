@@ -444,13 +444,16 @@ impl<'a> Entry<'a> {
             ("original-date", original_date),
             ("accessed", accessed),
         ] {
-            self.set(name, date.map(|date| match date.literal {
-                Some(literal) if literal.contains('/') => MetaValue::Map(BTreeMap::from([(
-                    "literal".into(),
-                    MetaValue::String(literal),
-                )])),
-                _ => MetaValue::String(date.render()),
-            }));
+            self.set(
+                name,
+                date.map(|date| match date.literal {
+                    Some(literal) if literal.contains('/') => MetaValue::Map(BTreeMap::from([(
+                        "literal".into(),
+                        MetaValue::String(literal),
+                    )])),
+                    _ => MetaValue::String(date.render()),
+                }),
+            );
         }
     }
 
