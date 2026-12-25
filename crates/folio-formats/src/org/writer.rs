@@ -603,11 +603,13 @@ impl State<'_> {
                 whole.push(space());
             }
             whole.push(format!("@{}", citation.id));
+            let mut had_locator = false;
             let suffix = match crate::csl::org_locator(&citation.suffix) {
                 Some((locator, rest)) => {
                     if !locator.is_empty() {
                         whole.push(space());
                         whole.push(locator);
+                        had_locator = true;
                     }
                     rest
                 }
@@ -630,6 +632,13 @@ impl State<'_> {
             if !suffix.is_empty() {
                 whole.push(space());
                 whole.push(self.inlines(suffix));
+            } else if had_locator
+                && citation
+                    .suffix
+                    .last()
+                    .is_some_and(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+            {
+                whole.push(space());
             }
         }
         whole.push("]");
