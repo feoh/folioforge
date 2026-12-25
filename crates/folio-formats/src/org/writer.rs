@@ -1,6 +1,7 @@
 //! Native Org mode writer.
 
 use crate::extensions::Extensions;
+use crate::layout::Node;
 use crate::layout::blocks::{
     ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
 };
@@ -37,7 +38,6 @@ impl Writer for OrgWriter {
             task_lists: extensions.has("task_lists"),
             citations: extensions.has("citations"),
             notes: Vec::new(),
-            list_depth: 0,
             has_math: false,
         };
         let mut variables = template::begin(document, options, &mut state)?;
@@ -74,7 +74,6 @@ struct State<'a> {
     task_lists: bool,
     citations: bool,
     notes: Vec<Vec<Block>>,
-    list_depth: usize,
 }
 
 /// Div classes that Org has a block of its own for.
@@ -136,9 +135,11 @@ impl State<'_> {
             Block::HorizontalRule => cat![blankline(), "--------------", blankline()],
             Block::Header(level, attr, inlines) => self.header(*level, attr, inlines),
             Block::CodeBlock(attr, code) => code_block(attr, code),
-            Block::BlockQuote(blocks) => block_of("quote", self.blocks(blocks)),
+            Block::BlockQuote(blocks) => {
+                let contents = self.blocks(blocks).chomp();
+                block_of("quote", without_marker_space(contents, blocks))
+            }
             Block::BulletList(items) => {
-                self.list_depth += 1;
                 let contents = items
                     .iter()
                     .map(|item| {
@@ -146,12 +147,9 @@ impl State<'_> {
                         self.item("- ", marked.as_deref().unwrap_or(item))
                     })
                     .collect();
-                self.list_depth -= 1;
                 list(contents, is_tight_list(items))
             }
             Block::OrderedList(attributes, items) => {
-                self.list_depth += 1;
-                let nested = self.list_depth > 1;
                 let mut contents = Vec::new();
                 for (index, (item, marker)) in items
                     .iter()
@@ -163,15 +161,10 @@ impl State<'_> {
                     } else {
                         String::new()
                     };
-                    let marker = if nested && item.is_empty() {
-                        marker.clone()
-                    } else {
-                        format!("{marker} ")
-                    };
+                    let marker = format!("{marker} ");
                     let body = cat![start, self.item_blocks(item)];
                     contents.push(finish_item(hang(marker.len(), marker, body), item));
                 }
-                self.list_depth -= 1;
                 list(contents, is_tight_list(items))
             }
             Block::DefinitionList(items) => {
@@ -702,7 +695,46 @@ fn drawer(attr: &Attr) -> Doc {
     vcat(lines)
 }
 
+/// An empty ordered item that ends what encloses its list loses the space
+/// after its marker.
+fn without_marker_space(mut contents: Doc, blocks: &[Block]) -> Doc {
+    fn ends_in_marker(blocks: &[Block]) -> bool {
+        match blocks.last() {
+            Some(Block::OrderedList(_, items)) => items
+                .last()
+                .is_some_and(|item| item.is_empty() || ends_in_marker(item)),
+            Some(Block::BulletList(items)) => items.last().is_some_and(|item| ends_in_marker(item)),
+            Some(Block::DefinitionList(items)) => items
+                .last()
+                .and_then(|(_, definitions)| definitions.last())
+                .is_some_and(|definition| ends_in_marker(definition)),
+            Some(Block::Div(_, inner)) => ends_in_marker(inner),
+            _ => false,
+        }
+    }
+    fn trim(doc: &mut Doc) {
+        while let Some(node) = doc.nodes_mut().last_mut() {
+            match node {
+                Node::Text(text) => {
+                    text.truncate(text.trim_end_matches(' ').len());
+                    return;
+                }
+                Node::Prefixed(_, inner) => return trim(inner),
+                Node::Cr | Node::NewLine | Node::Blank(_) | Node::Space => {
+                    doc.nodes_mut().pop();
+                }
+                _ => return,
+            }
+        }
+    }
+    if ends_in_marker(blocks) {
+        trim(&mut contents);
+    }
+    contents
+}
+
 fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {
+    let contents = without_marker_space(contents, blocks);
     if blocks.is_empty() || ends_in_line(blocks) || ends_in_definition_list(blocks) {
         cat![contents.chomp(), cr()]
     } else {
