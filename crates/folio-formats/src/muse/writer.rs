@@ -377,14 +377,19 @@ impl State<'_> {
             .flat_map(|row| &row.cells)
             .any(|cell| !cell.blocks.is_empty());
         let skipped = if has_head { 0 } else { table.head.rows.len() };
-        let rows: Vec<Vec<String>> = all_rows(table)
-            .skip(skipped)
+        let source_rows: Vec<&Row> = all_rows(table).skip(skipped).collect();
+        let rows: Vec<Vec<String>> = source_rows
+            .iter()
             .map(|row| self.simple_row(row, table.columns.len()))
             .collect();
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 rows.iter()
-                    .map(|row| width(&row[column]))
+                    .zip(&source_rows)
+                    .map(|(row, source)| {
+                        width(&row[column])
+                            + usize::from(source.cells.get(column).is_some_and(space_cell))
+                    })
                     .max()
                     .unwrap_or(0)
             })
@@ -687,6 +692,12 @@ fn prepare_math_inline(inline: Inline, out: &mut Vec<Inline>) {
         }
         out.push(Inline::Str(source[split..].to_owned()));
     }
+}
+
+fn space_cell(cell: &folio_core::model::Cell) -> bool {
+    matches!(cell.blocks.as_slice(), [Block::Plain(inlines) | Block::Para(inlines)]
+        if inlines.contains(&Inline::Space)
+            && inlines.iter().all(|inline| matches!(inline, Inline::Space | Inline::SoftBreak)))
 }
 
 /// Whether a reader would join the two blocks into one list.
