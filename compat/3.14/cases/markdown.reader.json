@@ -738,10 +738,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-wide-heading-tag.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-wide-heading-tag"
     ],
-    "known_gap": "the indentation of a contents line that is too wide is lost",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
