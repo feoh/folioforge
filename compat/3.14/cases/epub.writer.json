@@ -491,7 +491,7 @@
     "id": "epub-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc emits an invalid XML attribute name from this span key-value (data-a b=\"1\"). Folioforge avoids writing the broken XHTML; reproducing this output would corrupt the EPUB.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
