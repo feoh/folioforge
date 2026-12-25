@@ -617,7 +617,10 @@ impl<'a> ContentWriter<'a> {
         let level = self.quote_level;
         let direction = self.direction;
         if level <= 1 && !self.in_definition {
-            return "Quotations".into();
+            return match self.direction {
+                Some(Direction::RightToLeft) => self.directed_style("Quotations"),
+                _ => "Quotations".into(),
+            };
         }
         let steps = level.saturating_sub(1).max(1);
         let position = self.paragraph_styles.iter().position(|style| {
@@ -855,6 +858,20 @@ impl<'a> ContentWriter<'a> {
             flat_document: self.objects.is_flat_document(),
         });
         let name = format!("Table{}", self.tables.len());
+        let mut column_styles = |base: &str| -> Vec<String> {
+            table
+                .columns
+                .iter()
+                .map(|column| match text_alignment(column.alignment) {
+                    Some(alignment) => self.aligned_style(base, alignment),
+                    None => base.to_owned(),
+                })
+                .collect()
+        };
+        let styles = ColumnStyles {
+            heading: column_styles("Table_20_Heading"),
+            contents: column_styles("Table_20_Contents"),
+        };
         let caption = if table.caption.long.is_empty() {
             Doc::default()
         } else {
@@ -870,20 +887,6 @@ impl<'a> ContentWriter<'a> {
                 self.captioned_tables += 1;
             }
             self.paragraph("TableCaption", content)
-        };
-        let mut column_styles = |base: &str| -> Vec<String> {
-            table
-                .columns
-                .iter()
-                .map(|column| match text_alignment(column.alignment) {
-                    Some(alignment) => self.aligned_style(base, alignment),
-                    None => base.to_owned(),
-                })
-                .collect()
-        };
-        let styles = ColumnStyles {
-            heading: column_styles("Table_20_Heading"),
-            contents: column_styles("Table_20_Contents"),
         };
         let mut parts: Vec<Doc> = (0..table.columns.len())
             .map(|index| {
