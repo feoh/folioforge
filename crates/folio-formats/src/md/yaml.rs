@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 pub(crate) enum Value {
     Null,
     Bool(bool),
+    Number(String),
     Text(String),
     Sequence(Vec<Value>),
     Mapping(BTreeMap<String, Value>),
@@ -38,21 +39,92 @@ pub(crate) fn metadata_block(source: &str) -> Option<(&str, usize)> {
 
 /// Parse a metadata mapping. `None` means valid YAML that is not a mapping.
 pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, String> {
+    let normalized = normalize_plain_decimal_integers(source);
     // The parser limits how many nodes aliases repeat, not how much text. What
     // it cannot read here, it reports below.
     if source.contains('*')
-        && let Ok(TextBytes(bytes)) = serde_yaml::from_str(source)
+        && let Ok(TextBytes(bytes)) = serde_yaml::from_str(&normalized)
         && !crate::repetition::may_copy(bytes.saturating_sub(source.len()))
     {
         return Err("aliases repeat more text than the limit allows".to_owned());
     }
     let value: serde_yaml::Value =
-        serde_yaml::from_str(source).map_err(|error| describe(&error.to_string()))?;
+        serde_yaml::from_str(&normalized).map_err(|error| describe(&error.to_string()))?;
     match value {
         serde_yaml::Value::Null => Ok(Some(BTreeMap::new())),
         serde_yaml::Value::Mapping(entries) => convert_mapping(entries).map(Some),
         _ => Ok(None),
     }
+}
+
+/// YAML 1.1 reads an unquoted leading-zero decimal as a number. Tag it before
+/// parsing so the YAML 1.2 parser keeps its numeric type without changing text.
+fn normalize_plain_decimal_integers(source: &str) -> String {
+    source
+        .split_inclusive('\n')
+        .map(|line| {
+            let (body, ending) = line
+                .strip_suffix('\n')
+                .map_or((line, ""), |body| (body, "\n"));
+            let Some(colon) = mapping_colon(body) else {
+                return line.to_owned();
+            };
+            let value = &body[colon + 1..];
+            let whitespace = value.len() - value.trim_start().len();
+            let scalar = &value[whitespace..];
+            let end = scalar.find([' ', '\t', '\r', '#']).unwrap_or(scalar.len());
+            let digits = &scalar[..end];
+            if digits.len() < 2
+                || !digits.starts_with('0')
+                || !digits.bytes().all(|b| b.is_ascii_digit())
+            {
+                return line.to_owned();
+            }
+            let normalized = digits.trim_start_matches('0');
+            let normalized = if normalized.is_empty() {
+                "0"
+            } else {
+                normalized
+            };
+            format!(
+                "{}{}{}{}{}{}",
+                &body[..colon + 1],
+                &value[..whitespace],
+                "!folioforge-number ",
+                normalized,
+                &scalar[end..],
+                ending
+            )
+        })
+        .collect()
+}
+
+fn mapping_colon(line: &str) -> Option<usize> {
+    let mut quote = None;
+    let mut escaped = false;
+    for (index, character) in line.char_indices() {
+        if let Some(delimiter) = quote {
+            if delimiter == '"' && character == '\\' && !escaped {
+                escaped = true;
+                continue;
+            }
+            if character == delimiter && !escaped {
+                if delimiter == '\'' && line[index + 1..].starts_with('\'') {
+                    escaped = true;
+                    continue;
+                }
+                quote = None;
+            }
+            escaped = false;
+        } else if character == '#' {
+            return None;
+        } else if character == '\'' || character == '"' {
+            quote = Some(character);
+        } else if character == ':' {
+            return Some(index);
+        }
+    }
+    None
 }
 
 /// The bytes of text in a YAML document with its aliases followed. Reading it
@@ -143,6 +215,7 @@ fn convert_mapping(entries: serde_yaml::Mapping) -> Result<BTreeMap<String, Valu
                 Value::Text(text) => text,
                 Value::Null => "null".to_owned(),
                 Value::Bool(value) => value.to_string(),
+                Value::Number(number) => number,
                 Value::Sequence(_) | Value::Mapping(_) => {
                     return Err("metadata keys must be scalars".to_owned());
                 }
@@ -162,7 +235,18 @@ fn convert(value: serde_yaml::Value) -> Result<Value, String> {
             Value::Sequence(items.into_iter().map(convert).collect::<Result<_, _>>()?)
         }
         serde_yaml::Value::Mapping(entries) => Value::Mapping(convert_mapping(entries)?),
-        serde_yaml::Value::Tagged(tagged) => convert(tagged.value)?,
+        serde_yaml::Value::Tagged(tagged) => {
+            let custom_number = tagged.tag.to_string() == "!folioforge-number";
+            let value = convert(tagged.value)?;
+            if custom_number {
+                match value {
+                    Value::Text(number) | Value::Number(number) => Value::Number(number),
+                    _ => return Err("a normalized YAML number must be numeric".to_owned()),
+                }
+            } else {
+                value
+            }
+        }
     })
 }
 
@@ -174,6 +258,25 @@ fn number_text(number: &serde_yaml::Number) -> String {
         }
         _ => number.to_string(),
     }
+}
+
+pub(crate) fn is_date_variable(key: &str) -> bool {
+    matches!(
+        key,
+        "accessed" | "available-date" | "event-date" | "issued" | "original-date" | "submitted"
+    )
+}
+
+pub(crate) fn numeric_date(number: &str) -> Value {
+    let parts = match number
+        .parse::<i64>()
+        .ok()
+        .filter(|year| (1000..=9999).contains(year))
+    {
+        Some(year) => Value::Sequence(vec![Value::Sequence(vec![Value::Text(year.to_string())])]),
+        None => Value::Sequence(Vec::new()),
+    };
+    Value::Mapping(BTreeMap::from([("date-parts".to_owned(), parts)]))
 }
 
 /// Collapse the blocks of a metadata string into inline content; consecutive
@@ -227,8 +330,9 @@ pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, mapping};
+    use super::{Value, mapping, numeric_date};
     use crate::repetition::CopyBudget;
+    use std::collections::BTreeMap;
 
     #[test]
     fn text_that_aliases_repeat_is_charged_before_it_is_copied() {
@@ -247,6 +351,29 @@ mod tests {
         assert!(read(20).unwrap_err().contains("aliases"));
         let tagged = "tide: !note &tide [a, {b: 1.5, c: true, d: ~}]\nagain: *tide\n";
         assert!(mapping(tagged).unwrap().is_some());
+    }
+
+    #[test]
+    fn plain_numeric_dates_keep_their_type_and_year_range() {
+        let mapped = mapping("plain: 0999\nquoted: '0999'\nvalid: 2001\n")
+            .unwrap()
+            .unwrap();
+        assert_eq!(mapped["plain"], Value::Number("999".into()));
+        assert_eq!(mapped["quoted"], Value::Text("0999".into()));
+        assert_eq!(
+            numeric_date("999"),
+            Value::Mapping(BTreeMap::from([(
+                "date-parts".into(),
+                Value::Sequence(Vec::new()),
+            )]))
+        );
+        assert_eq!(
+            numeric_date("2001"),
+            Value::Mapping(BTreeMap::from([(
+                "date-parts".into(),
+                Value::Sequence(vec![Value::Sequence(vec![Value::Text("2001".into())])]),
+            )]))
+        );
     }
 
     #[test]

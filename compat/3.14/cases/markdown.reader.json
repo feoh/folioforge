@@ -554,10 +554,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-yaml-leading-zero.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-yaml-leading-zero"
     ],
-    "known_gap": "a plain YAML scalar with leading zeros is a decimal number in Pandoc",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -627,10 +625,8 @@
     "compare_as": "text",
     "feature_ids": [
       "citeproc",
-      "known-gap",
       "citeproc-year-with-leading-zero"
     ],
-    "known_gap": "plain YAML 0999 is treated by Pandoc as number 999, which its citeproc date parser rejects as a year; serde_yaml classifies it as text, and changing date parsing alone cannot distinguish plain numeric from quoted text (which Pandoc formats as 999 AD), so the change was reverted rather than losing quoted-date behavior",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1255,7 +1251,6 @@
     "id": "markdown-reader-sweep-e908f6d5",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-e908f6d5.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-e908f6d5.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "markdown",
     "writer": "json"
   },
