@@ -64,6 +64,15 @@ impl Renderer<'_> {
             .iter()
             .any(|column| column.width.is_some_and(|width| width > 0.0));
         let spans = has_spans(table);
+        let flat = !spans
+            && table.foot.rows.is_empty()
+            && shape::all_rows(table)
+                .flat_map(|row| &row.cells)
+                .all(|cell| {
+                    cell.blocks
+                        .iter()
+                        .all(|block| matches!(block, Block::Plain(_)))
+                });
         let simple = shape::has_simple_cells(table) && !spans;
         let headed = table
             .head
@@ -81,12 +90,10 @@ impl Renderer<'_> {
         if simple && !relative && !has_grid_foot && (markua || self.on("pipe_tables")) {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
-        let flat = !spans
-            && table.foot.rows.is_empty()
-            && shape::all_rows(table)
-                .flat_map(|row| &row.cells)
-                .all(|cell| matches!(cell.blocks.as_slice(), [] | [Block::Plain(_)]));
-        if flat && shape::body_rows(table).next().is_some() && plain(self, "multiline_tables") {
+        if flat
+            && shape::body_rows(table).next().is_some()
+            && (self.variant == Variant::Plain || plain(self, "multiline_tables"))
+        {
             let body = self.dashed_table(table, headed, true)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
         }

@@ -859,7 +859,6 @@
     "id": "plain-writer-sweep-49dde868",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-49dde868.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-49dde868.json",
-    "known_gap": "A flat plain table with a code span and soft break is emitted as a grid instead of Pandoc's simple-table form. Two attempts to route flat plain cells through the simple-table path did not change output; leave this unresolved until the writer's table selection is traced.",
     "reader": "json",
     "writer": "plain"
   },
@@ -875,7 +874,6 @@
     "id": "plain-writer-sweep-3bf129f0",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3bf129f0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-3bf129f0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain"
   },

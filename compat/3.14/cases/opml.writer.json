@@ -277,7 +277,6 @@
     "id": "opml-writer-sweep-50506c15",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-50506c15.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-50506c15.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
@@ -293,7 +292,6 @@
     "id": "opml-writer-sweep-d670b900",
     "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-d670b900.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-d670b900.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "opml"
   },
