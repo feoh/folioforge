@@ -12,7 +12,12 @@ use unicode_width::UnicodeWidthStr;
 
 /// Columns occupied by one line of text.
 pub fn width(text: &str) -> usize {
-    UnicodeWidthStr::width(text)
+    if text.chars().any(char::is_control) {
+        let printable: String = text.chars().filter(|ch| !ch.is_control()).collect();
+        UnicodeWidthStr::width(printable.as_str())
+    } else {
+        UnicodeWidthStr::width(text)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -678,6 +683,12 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_characters_do_not_contribute_to_text_width() {
+        assert_eq!(width("\u{7}\u{8}\u{c}\r\t\u{b}"), 0);
+        assert_eq!(width("a\r\t\u{b}日"), 3);
+    }
 
     #[test]
     fn breaks_collapse_and_spaces_wrap() {
