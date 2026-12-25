@@ -1194,13 +1194,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/76/1: reference \"\\n  \", Folioforge \"\\n    \"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1216,13 +1214,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/94/1: reference \"\\n    \", Folioforge \"\\n      \"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],

@@ -784,7 +784,6 @@
     "id": "opendocument-writer-sweep-97a8266c",
     "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
-    "known_gap": "The pinned case has multi-column and multi-row spans, and the ODF XML shape differs in whitespace around the table row; variants matched 1/256. Table-cell coverage and indentation need a broader rule before this can be safely fixed.",
     "reader": "json",
     "writer": "opendocument"
   },
@@ -824,13 +823,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /22/1: reference \"\\n  \", Folioforge \"\\n    \""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-rowspan-header",
@@ -840,13 +837,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /40/1: reference \"\\n    \", Folioforge \"\\n      \""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-combining-heading-width",
