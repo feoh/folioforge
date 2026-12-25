@@ -2,6 +2,7 @@
 use super::{Renderer, Variant};
 use crate::layout::blocks::begins_with_ordered_marker;
 use crate::layout::{Doc, Node, space};
+use crate::writer::sanitize_terminal_text;
 use folio_core::model::Attr;
 
 /// Length of an ordered-list marker that starts the text.
@@ -151,7 +152,7 @@ impl Renderer<'_> {
     pub(super) fn escape(&self, source: &str) -> String {
         match self.variant {
             Variant::Markua => return escape_markua(source),
-            Variant::Plain => return source.to_owned(),
+            Variant::Plain => return sanitize_terminal_text(source),
             Variant::Markdown | Variant::CommonMark => {}
         }
         let mut out = String::with_capacity(source.len());

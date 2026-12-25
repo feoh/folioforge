@@ -724,7 +724,8 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes control characters of the document as they are, so an escape sequence in a document would reach the terminal that shows the text. Folioforge writes a visible symbol for them (sanitize_terminal_text)."
   },
   {
     "compare_as": "text",
@@ -830,7 +831,8 @@
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-b2c7fe98.json",
     "reader": "json",
-    "writer": "plain"
+    "writer": "plain",
+    "known_gap": "deliberate: Pandoc writes control characters of the document as they are, so an escape sequence in a document would reach the terminal that shows the text. Folioforge writes a visible symbol for them (sanitize_terminal_text)."
   },
   {
     "compare_as": "text",

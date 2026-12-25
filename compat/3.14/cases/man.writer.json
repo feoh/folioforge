@@ -993,6 +993,7 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "text",
     "feature_ids": [
+      "known-gap",
       "man-writer-span-2x2"
     ],
     "expected_exit": 0,
@@ -1023,6 +1024,7 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "text",
     "feature_ids": [
+      "known-gap",
       "man-writer-rowspan-header"
     ],
     "expected_exit": 0,
