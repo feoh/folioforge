@@ -296,7 +296,7 @@
     "id": "icml-writer-sweep-335ca0bc",
     "input": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
     "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "known_gap": "Rust's f64 formatting of the exact JSON column width 0.21367521367521367 yields 106.83760683760684 after multiplying by 500; Pandoc 3.14 emits 106.83760683760683. The variants probe found no changed matches (292/292 match both builds), so no general formatting correction was established.",
     "reader": "json",
     "writer": "icml"
   },
