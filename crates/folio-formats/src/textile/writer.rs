@@ -646,6 +646,7 @@ fn is_empty_simple_table(table: &Table) -> bool {
 
 /// Attributes Pandoc preserves without a `data-` prefix on block containers.
 const HTML_ATTRIBUTES: &[&str] = &[
+    "abbr",
     "accesskey",
     "alt",
     "autocapitalize",
@@ -673,7 +674,6 @@ const HTML_ATTRIBUTES: &[&str] = &[
     "itemref",
     "itemscope",
     "itemtype",
-    "label",
     "lang",
     "loading",
     "markdown",
@@ -681,6 +681,7 @@ const HTML_ATTRIBUTES: &[&str] = &[
     "name",
     "nonce",
     "popover",
+    "prefix",
     "rel",
     "role",
     "rows",
@@ -694,13 +695,13 @@ const HTML_ATTRIBUTES: &[&str] = &[
     "srcset",
     "start",
     "style",
-    "summary",
     "tabindex",
     "target",
     "title",
     "translate",
     "type",
     "value",
+    "vocab",
     "width",
     "wrap",
 ];
