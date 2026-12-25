@@ -96,7 +96,7 @@ impl Renderer<'_> {
         Ok(cat!["[TABLE]", caption, blankline()])
     }
 
-    fn cell(&mut self, cell: &Cell) -> Result<Doc, FormatError> {
+    fn cell(&mut self, cell: &Cell, trim_leading: bool) -> Result<Doc, FormatError> {
         let contents = match cell.blocks.as_slice() {
             [Block::Plain(inlines)] => {
                 let leading = inlines
@@ -105,6 +105,12 @@ impl Renderer<'_> {
                     .count();
                 if leading == 0 || self.variant == Variant::Plain {
                     self.blocks(&cell.blocks)?
+                } else if trim_leading {
+                    let mut prefix = Doc::default();
+                    for _ in 0..leading {
+                        prefix.push(space());
+                    }
+                    cat![prefix, self.inlines(&inlines[leading..])?]
                 } else {
                     cat![
                         text(&" ".repeat(leading)),
@@ -118,7 +124,7 @@ impl Renderer<'_> {
     }
 
     /// Every row's cells by column; positions covered by a span stay empty.
-    fn rows(&mut self, table: &Table) -> Result<Vec<Vec<Doc>>, FormatError> {
+    fn rows(&mut self, table: &Table, trim_leading: bool) -> Result<Vec<Vec<Doc>>, FormatError> {
         let columns = table.columns.len();
         // Rows for which each column is still covered from above.
         let mut covered = vec![0i64; columns];
@@ -134,7 +140,7 @@ impl Renderer<'_> {
                 if column == columns {
                     break;
                 }
-                cells[column] = self.cell(cell)?;
+                cells[column] = self.cell(cell, trim_leading)?;
                 let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
                 let end = column.saturating_add(width).min(columns);
                 covering.push((column..end, cell.row_span.max(1)));
@@ -152,8 +158,12 @@ impl Renderer<'_> {
     }
 
     /// The heading cells (blank without a head) and the remaining rows.
-    fn head_and_body(&mut self, table: &Table) -> Result<(Vec<Doc>, Vec<Vec<Doc>>), FormatError> {
-        let mut rows = self.rows(table)?;
+    fn head_and_body(
+        &mut self,
+        table: &Table,
+        trim_leading: bool,
+    ) -> Result<(Vec<Doc>, Vec<Vec<Doc>>), FormatError> {
+        let mut rows = self.rows(table, trim_leading)?;
         let head = if table.head.rows.is_empty() {
             vec![Doc::default(); table.columns.len()]
         } else {
@@ -169,7 +179,7 @@ impl Renderer<'_> {
         headed: bool,
         multiline: bool,
     ) -> Result<Doc, FormatError> {
-        let (head, rows) = self.head_and_body(table)?;
+        let (head, rows) = self.head_and_body(table, true)?;
         let unwrapped = self.options.wrap == WrapMode::None;
         let is_unsized = table.columns.iter().all(|column| column.width.is_none());
         // Pandoc measures relative widths against one column less.
@@ -242,7 +252,7 @@ impl Renderer<'_> {
     }
 
     fn pipe_table(&mut self, table: &Table) -> Result<Doc, FormatError> {
-        let (head, rows) = self.head_and_body(table)?;
+        let (head, rows) = self.head_and_body(table, false)?;
         let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
             cells
                 .into_iter()
