@@ -139,7 +139,12 @@ impl FlowBuilder {
                 }
             };
             close_from(heading.level, &mut open, &mut root);
-            if heading.level > self.section_level {
+            let role = heading
+                .attr
+                .key_values
+                .iter()
+                .any(|(name, _)| name == "role");
+            if heading.level > self.section_level && !role {
                 current(&mut open, &mut root).push(Flow::Heading(heading));
                 continue;
             }
@@ -148,10 +153,11 @@ impl FlowBuilder {
                     "section nesting exceeds {MAX_SECTION_DEPTH} levels"
                 ));
             }
+            let flat = role && heading.level > self.section_level;
             open.push(Section {
                 heading,
                 div: None,
-                flat: false,
+                flat,
                 is_untitled: matches!(source, Source::UntitledHeading { .. }),
                 children: Vec::new(),
             });

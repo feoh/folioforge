@@ -1079,7 +1079,6 @@
     "id": "html-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 7 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "html"
   },
