@@ -798,7 +798,7 @@
     "id": "plain-writer-sweep-8dc6e863",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-8dc6e863.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-8dc6e863.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "DisplayMath nested in Strikeout is output inline only when it is the sole child. Variants with adjacent ordinary text lose part of the content in Pandoc, while suppressing display breaks lost text across shared Markdown variants; leave this tree recorded rather than changing shared rendering.",
     "reader": "json",
     "writer": "plain"
   },
