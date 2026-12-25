@@ -690,5 +690,21 @@
     "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/titled-list.expected.json",
     "reader": "json",
     "writer": "org"
+  },
+  {
+    "id": "org-writer-markdown-caption-blocks",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "org-writer-markdown-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 4: reference \"#+caption: head\\\\\\\\\", Folioforge \"#+caption: * head\\\\\\\\\""
   }
 ]

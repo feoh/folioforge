@@ -255,7 +255,6 @@
     "crates/folio-formats/tests/compat/typst/reader/markup.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json"
   ],
   "json>context": [
@@ -537,7 +536,6 @@
     "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json",
     "crates/folio-formats/tests/compat/xml-family/attributes.json",
     "tests/compat/docbook/reader/synopses-roles-and-metadata.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json"
   ],
   "json>haddock": [
@@ -643,7 +641,6 @@
     "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.expected.json",
     "crates/folio-formats/tests/compat/lightweight/reader/pod-raw-blocks.expected.json",
     "crates/folio-formats/tests/compat/lightweight/reader/rst-roles.expected.json",
-    "crates/folio-formats/tests/compat/md/reader/probe-inlines-commonmark_x.json",
     "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-commonmark_x.json",
     "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-gfm.json",
     "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
@@ -657,7 +654,6 @@
     "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
     "crates/folio-formats/tests/compat/tiki/reader/table-delimiters.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/formatted-paragraphs.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json"
   ],
@@ -810,7 +806,6 @@
     "crates/folio-formats/tests/compat/jats/writer/xml-escaping.json",
     "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.expected.json",
     "crates/folio-formats/tests/compat/lightweight/reader/pod-raw-blocks.expected.json",
-    "crates/folio-formats/tests/compat/md/reader/probe-inlines-commonmark_x.json",
     "crates/folio-formats/tests/compat/md/reader/probe-inlines-gfm.json",
     "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown_github.json",
     "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown_mmd.json",
@@ -828,7 +823,6 @@
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
     "crates/folio-formats/tests/compat/xlsx/reader/strings-and-cell-types.expected.json",
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/formatted-paragraphs.expected.json",
     "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json",
     "tests/compat/docx/reader/revision-paragraph-marks-all.expected.json",
@@ -843,7 +837,6 @@
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-display-math-in-formatting.json",
     "crates/folio-formats/tests/compat/lightweight/reader/pod-raw-blocks.expected.json",
     "crates/folio-formats/tests/compat/lightweight/reader/rst-roles.expected.json",
-    "crates/folio-formats/tests/compat/md/reader/probe-inlines-commonmark_x.json",
     "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json",
     "crates/folio-formats/tests/compat/odf/reader/text-properties.expected.json",
     "crates/folio-formats/tests/compat/pod/reader/ordinary.expected.json",
@@ -860,7 +853,6 @@
     "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json",
     "crates/folio-formats/tests/compat/xml-family/attributes.json",
     "tests/compat/docbook/reader/synopses-roles-and-metadata.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/formatted-paragraphs.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json",
     "tests/compat/docx/reader/table-structure.expected.json"
@@ -874,7 +866,6 @@
     "crates/folio-formats/tests/compat/lightweight/reader/pod-raw-blocks.expected.json",
     "crates/folio-formats/tests/compat/lightweight/reader/rst-roles.expected.json",
     "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-gfm.json",
-    "crates/folio-formats/tests/compat/md/reader/probe-inlines-commonmark_x.json",
     "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json",
     "crates/folio-formats/tests/compat/odf/reader/text-properties.expected.json",
     "crates/folio-formats/tests/compat/plain/writer/figure-images.json",
@@ -889,7 +880,6 @@
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
     "crates/folio-formats/tests/compat/xml-family/attributes.json",
     "tests/compat/docbook/reader/synopses-roles-and-metadata.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/formatted-paragraphs.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json",
     "tests/compat/docx/reader/table-structure.expected.json"
@@ -903,7 +893,6 @@
     "crates/folio-formats/tests/compat/lightweight/reader/pod-raw-blocks.expected.json",
     "crates/folio-formats/tests/compat/lightweight/reader/rst-roles.expected.json",
     "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-gfm.json",
-    "crates/folio-formats/tests/compat/md/reader/probe-inlines-commonmark_x.json",
     "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json",
     "crates/folio-formats/tests/compat/odf/reader/text-properties.expected.json",
     "crates/folio-formats/tests/compat/pod/reader/ordinary.expected.json",
@@ -919,7 +908,6 @@
     "crates/folio-formats/tests/compat/wiki/reader/extensions.dokuwiki+tex_math_dollars.expected.json",
     "crates/folio-formats/tests/compat/xml-family/attributes.json",
     "tests/compat/docbook/reader/synopses-roles-and-metadata.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/formatted-paragraphs.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json",
     "tests/compat/docx/reader/table-structure.expected.json"
@@ -928,7 +916,6 @@
     "crates/folio-formats/tests/compat/known-gaps/citeproc-csl-block-line-break.expected.json",
     "crates/folio-formats/tests/compat/known-gaps/latex-writer-code-trailing-blank-lines.json",
     "crates/folio-formats/tests/compat/lightweight/reader/pod-raw-blocks.expected.json",
-    "crates/folio-formats/tests/compat/md/reader/probe-inlines-commonmark_x.json",
     "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json",
     "crates/folio-formats/tests/compat/odf/reader/text-properties.expected.json",
     "crates/folio-formats/tests/compat/pod/reader/ordinary.expected.json",
@@ -987,7 +974,6 @@
     "crates/folio-formats/tests/compat/wiki/reader/extensions.dokuwiki+tex_math_dollars.expected.json",
     "crates/folio-formats/tests/compat/wiki/writer/tables.json",
     "crates/folio-formats/tests/compat/xml-family/tables.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/run-merging.expected.json",
     "tests/compat/docx/reader/table-structure.expected.json"
   ],
@@ -1103,7 +1089,6 @@
     "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.twiki.expected.json",
     "crates/folio-formats/tests/compat/xlsx/reader/strings-and-cell-types.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/formatted-paragraphs.expected.json",
     "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json",
     "tests/compat/docx/reader/revision-paragraph-marks-all.expected.json"
@@ -1155,7 +1140,6 @@
     "crates/folio-formats/tests/compat/typst/reader/markup.expected.json",
     "crates/folio-formats/tests/compat/typst/reader/math.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/extensions.dokuwiki+tex_math_dollars.expected.json",
-    "tests/compat/docx/reader/extensions-styles-on.expected.json",
     "tests/compat/docx/reader/revision-paragraph-marks-accept.expected.json"
   ],
   "json>pptx": [
