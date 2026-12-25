@@ -376,16 +376,10 @@ impl State<'_> {
     }
 
     fn caption(&mut self, blocks: &[Block]) -> Doc {
-        let mut flattened = Vec::new();
-        flatten_caption_blocks(blocks, &mut flattened);
-        let mut contents = Doc::default();
-        for (index, block) in flattened.iter().enumerate() {
-            if index > 0 {
-                contents.push(cat!["\\\\", cr()]);
-            }
-            contents.push(self.block(block).chomp());
-        }
-        cat!["#+caption: ", contents]
+        cat![
+            "#+caption: ",
+            self.inlines(&crate::wiki::blocks_to_inlines(blocks))
+        ]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
@@ -707,19 +701,6 @@ fn drawer(attr: &Attr) -> Doc {
     }
     lines.push(text(":END:"));
     vcat(lines)
-}
-
-fn flatten_caption_blocks<'a>(blocks: &'a [Block], flattened: &mut Vec<&'a Block>) {
-    for block in blocks {
-        match block {
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                for item in items {
-                    flatten_caption_blocks(item, flattened);
-                }
-            }
-            _ => flattened.push(block),
-        }
-    }
 }
 
 fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {
