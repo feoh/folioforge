@@ -390,7 +390,7 @@
     "id": "commonmark-x-reader-sweep-49efee6a",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-49efee6a.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-49efee6a.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Two attempts reproduced a YAML CSL reference author `given: T.`; Pandoc emits an empty given-name in the MetaMap, while Folioforge preserves `T.`. The author-name initial normalization for YAML citation metadata is not implemented.",
     "reader": "commonmark_x",
     "writer": "json"
   },
