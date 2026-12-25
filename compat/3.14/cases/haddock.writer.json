@@ -259,7 +259,7 @@
     "id": "haddock-writer-sweep-da256944",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "a blank line before a code block in a definition list matches this case, but broad and code-block-specific spacing changes regress 6 prior Haddock matches in sweep; defer until definition nesting can preserve block content",
     "reader": "json",
     "writer": "haddock"
   },
