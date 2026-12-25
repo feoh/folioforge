@@ -79,12 +79,8 @@ fn markup<'s>(source: &'s str, tags: &mut Vec<Tag>) -> &'s str {
         push_text(tags, text);
         return rest;
     }
-    if source.starts_with("<!") {
+    if source.starts_with("<!") || source.starts_with("<?") {
         return source.split_once('>').map_or("", |(_, rest)| rest);
-    }
-    if source.starts_with("<?") {
-        tags.push(Tag::Comment(String::new()));
-        return source.split_once("?>").map_or("", |(_, rest)| rest);
     }
     let (body, is_close) = match source.strip_prefix("</") {
         Some(body) => (body, true),
