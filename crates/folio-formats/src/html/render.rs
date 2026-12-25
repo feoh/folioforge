@@ -941,7 +941,7 @@ impl<'a> Renderer<'a> {
         }
         let mut escaped = String::with_capacity(url.len());
         for character in url.chars() {
-            if character.is_ascii_control() {
+            if character.is_ascii_control() && !matches!(character, '\t'..='\r') {
                 continue;
             }
             if character.is_ascii_graphic()
