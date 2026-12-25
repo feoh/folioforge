@@ -1159,13 +1159,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/156/0: reference \"text\", Folioforge \"start\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],

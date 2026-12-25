@@ -894,7 +894,8 @@ impl<'a> ContentWriter<'a> {
         let caption = if table.caption.long.is_empty() {
             Doc::default()
         } else {
-            let mut content = self.caption(&table.caption.long)?;
+            let mut content =
+                self.inlines(&crate::wiki::blocks_to_inlines(&table.caption.long))?;
             if self.native_numbering {
                 content = Self::numbered(
                     self.caption_labels.1,
