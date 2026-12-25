@@ -648,19 +648,17 @@ impl State<'_> {
                 {
                     let label = stringify(inner);
                     let address = target.url.strip_prefix("mailto:").unwrap_or(&target.url);
+                    // The autolink itself says which class it is.
                     let autolink = if label == target.url {
-                        Some(target.url.as_str())
+                        Some((target.url.as_str(), "uri"))
                     } else if label == address {
-                        Some(address)
+                        Some((address, "email"))
                     } else {
                         None
                     };
-                    if let Some(address) = autolink {
+                    if let Some((address, implied)) = autolink {
                         let mut attr = attr.clone();
-                        attr.classes.retain(|class| {
-                            class != "uri"
-                                && !(class == "email" && target.url.starts_with("mailto:"))
-                        });
+                        attr.classes.retain(|class| class != implied);
                         let title = (!target.title.is_empty()).then_some(target.title.as_str());
                         return cat![format!("<{address}>"), attributes(&attr, title)];
                     }

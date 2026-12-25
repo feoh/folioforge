@@ -986,5 +986,20 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "reader": "json",
     "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "djot-writer",
+      "autolink-classes"
+    ],
+    "id": "djot-writer-autolink-classes",
+    "input": "crates/folio-formats/tests/compat/djot/writer/autolink-classes.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/autolink-classes.json",
+    "reader": "json",
+    "writer": "djot"
   }
 ]
