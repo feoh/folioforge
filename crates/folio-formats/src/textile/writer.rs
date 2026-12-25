@@ -628,7 +628,7 @@ fn html_attributes(attr: &Attr) -> String {
     out
 }
 
-/// Attributes that HTML allows on block elements.
+/// Attributes Pandoc preserves without a `data-` prefix on block containers.
 const HTML_ATTRIBUTES: &[&str] = &[
     "accesskey",
     "alt",
@@ -660,6 +660,7 @@ const HTML_ATTRIBUTES: &[&str] = &[
     "label",
     "lang",
     "loading",
+    "markdown",
     "media",
     "name",
     "nonce",
