@@ -1125,7 +1125,7 @@
     "id": "html-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc emits an invalid HTML attribute name containing whitespace (`data-a b=\"1\"`). Keeping the HTML name filter avoids malformed markup; the dropped attribute value is the text-loss finding.",
     "reader": "json",
     "writer": "html"
   },
