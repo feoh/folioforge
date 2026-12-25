@@ -342,7 +342,7 @@ impl State<'_> {
         };
         // Pandoc lays simple cells out once to measure them and once to
         // print them, which numbers their notes twice.
-        if simple && self.outside_lists {
+        if simple {
             for row in all_rows(table) {
                 for cell in &row.cells {
                     self.blocks(&cell.blocks);
