@@ -235,6 +235,9 @@ struct Renderer<'a> {
     escape_spaces: bool,
     in_inline_math: bool,
     in_delimited: bool,
+    /// The next inlines are a block's own, so a hard break opens a line that
+    /// is escaped like the start of a paragraph.
+    block_inlines: bool,
 }
 
 impl<'a> Renderer<'a> {
@@ -267,6 +270,7 @@ impl<'a> Renderer<'a> {
             escape_spaces: false,
             in_inline_math: false,
             in_delimited: false,
+            block_inlines: false,
         }
     }
 

@@ -440,23 +440,34 @@ impl Renderer<'_> {
         }
         let blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let leading = inlines.iter().take_while(blank).count();
-        let mut contents = self.inlines(&inlines[leading..])?;
+        self.block_inlines = true;
+        let contents = self.inlines(&inlines[leading..])?;
         if matches!(
             inlines[leading..].first(),
             Some(Inline::RawInline(format, raw)) if self.raw_inline(format, raw).is_empty()
         ) {
             return Ok(contents);
         }
+        Ok(self.escape_line_start(contents, inlines.get(leading)))
+    }
+
+    /// Keep text that opens a line from reading as the start of a block.
+    /// `first_inline` is the one that the text starts with.
+    pub(super) fn escape_line_start(
+        &mut self,
+        mut contents: Doc,
+        first_inline: Option<&Inline>,
+    ) -> Doc {
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
         if let Some(length) = marker {
             let split_marker = matches!(
-                inlines[leading..].first(),
+                first_inline,
                 Some(Inline::Str(first)) if first.len() < length
             );
             if split_marker {
-                return Ok(contents);
+                return contents;
             }
             if self.variant == Variant::Markua {
                 escape::drop_text(&mut contents, length);
@@ -481,7 +492,7 @@ impl Renderer<'_> {
                 contents = cat!["\\", contents];
             }
         }
-        Ok(contents)
+        contents
     }
 
     fn line_block(&mut self, lines: &[Vec<Inline>]) -> Result<Doc, FormatError> {

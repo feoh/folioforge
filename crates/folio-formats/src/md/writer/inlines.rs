@@ -45,6 +45,7 @@ impl Renderer<'_> {
             )));
         }
         self.depth += 1;
+        let line_starts = std::mem::take(&mut self.block_inlines);
         let unescaped = matches!(self.variant, Variant::Markua | Variant::Plain);
         let mut out = Doc::default();
         for (index, inline) in inlines.iter().enumerate() {
@@ -69,6 +70,17 @@ impl Renderer<'_> {
             {
                 out.push(self.string(before));
                 out.push("\\!");
+                continue;
+            }
+            // Only a marker that is a word of its own is escaped.
+            if line_starts
+                && !unescaped
+                && matches!(inline, Inline::Str(word) if !word.contains(char::is_whitespace))
+                && index > 0
+                && inlines[index - 1] == Inline::LineBreak
+            {
+                let text = self.inline(inline)?;
+                out.push(self.escape_line_start(text, Some(inline)));
                 continue;
             }
             if matches!(inline, Inline::Link(..)) {
