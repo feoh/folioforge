@@ -255,6 +255,18 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-writer-nested-table-caption-retains-text",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-writer", "table-caption"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-writer-extension-shortcut-reference-links-off",
     "reader": "json",
     "writer": "markdown",
@@ -281,10 +293,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-metadata-key-n.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-writer-metadata-key-n"
     ],
-    "known_gap": "the key n is quoted",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -410,7 +420,6 @@
     "id": "markdown-writer-sweep-3cb0222c",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-3cb0222c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-3cb0222c.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -426,7 +435,6 @@
     "id": "markdown-writer-sweep-8040a9c3",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-8040a9c3.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-8040a9c3.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -547,7 +555,6 @@
     "id": "markdown-writer-sweep-5fa5f518",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-5fa5f518.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-5fa5f518.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -638,7 +645,6 @@
     "id": "markdown-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -684,7 +690,6 @@
     "id": "markdown-writer-sweep-75950f0a",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-75950f0a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-75950f0a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -731,7 +736,6 @@
     "id": "markdown-writer-sweep-df60859f",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-df60859f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-df60859f.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -747,7 +751,6 @@
     "id": "markdown-writer-sweep-6319bfcf",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-6319bfcf.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-6319bfcf.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -763,7 +766,6 @@
     "id": "markdown-writer-sweep-a1ae5564",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-a1ae5564.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-a1ae5564.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -779,7 +781,6 @@
     "id": "markdown-writer-sweep-49dde868",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-49dde868.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-49dde868.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -795,7 +796,6 @@
     "id": "markdown-writer-sweep-3bf129f0",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-3bf129f0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-3bf129f0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -811,7 +811,6 @@
     "id": "markdown-writer-sweep-2a36d3c6",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-2a36d3c6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-2a36d3c6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },

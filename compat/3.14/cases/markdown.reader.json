@@ -630,7 +630,7 @@
       "known-gap",
       "citeproc-year-with-leading-zero"
     ],
-    "known_gap": "plain YAML 0999 is treated by Pandoc as number 999, which its citeproc date parser rejects as a year; serde_yaml classifies it as text, and changing date parsing alone cannot distinguish plain numeric from quoted text (which Pandoc formats as 999 AD), so the change was reverted rather than losing quoted-date behavior",
+    "known_gap": "the YAML reader keeps leading zeros of numbers",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -662,10 +662,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-grid-table-long-row.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-grid-table-long-row"
     ],
-    "known_gap": "a grid table with rows longer than its border is read as a paragraph",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -921,10 +919,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-preserved-tab-list.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-preserved-tab-list"
     ],
-    "known_gap": "a list marker followed by a preserved tab is no list",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -940,10 +936,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-reader-tab-stop-definition.expected.json",
     "compare_as": "json",
     "feature_ids": [
-      "known-gap",
       "markdown-reader-tab-stop-definition"
     ],
-    "known_gap": "a definition is read as a code block",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1045,10 +1039,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/defaults-file-ipynb-output.expected.json",
     "compare_as": "html",
     "feature_ids": [
-      "known-gap",
       "defaults-file-ipynb-output"
     ],
-    "known_gap": "Pandoc accepts no value of this key",
     "expected_exit": 64,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1273,7 +1265,6 @@
     "id": "markdown-reader-sweep-51a1b244",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-51a1b244.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-51a1b244.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "markdown",
     "writer": "json"
   },
@@ -1369,7 +1360,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "three single quotes before a word: Pandoc closes, opens and closes; Folioforge closes twice and opens"
+    "expected_warnings": []
   }
 ]

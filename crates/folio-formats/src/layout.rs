@@ -278,6 +278,16 @@ impl Doc {
         self
     }
 
+    /// Like [`Self::nestle`], but line ends of the text stay unless a blank
+    /// line comes before them.
+    pub fn trim_start_blanks(self) -> Doc {
+        if matches!(self.0.first(), Some(Node::Blank(_))) {
+            self.nestle()
+        } else {
+            self
+        }
+    }
+
     /// Whether the document ends by closing a line.
     pub fn ends_line(&self) -> bool {
         self.0
@@ -287,7 +297,7 @@ impl Doc {
             .is_some_and(|node| matches!(node, Node::Cr | Node::NewLine | Node::Blank(_)))
     }
 
-    /// Drop leading spaces.
+    /// Drop leading layout spaces.
     pub fn trim_start(&mut self) {
         let leading = self
             .0
@@ -295,6 +305,17 @@ impl Doc {
             .take_while(|node| **node == Node::Space)
             .count();
         self.0.drain(..leading);
+    }
+
+    /// Drop leading nodes that are nothing but a literal space and say how many.
+    pub fn trim_start_text_spaces(&mut self) -> usize {
+        let leading = self
+            .0
+            .iter()
+            .take_while(|node| matches!(node, Node::Text(text) if text == " "))
+            .count();
+        self.0.drain(..leading);
+        leading
     }
 
     /// Rewrite the text itself, leaving the layout alone.
