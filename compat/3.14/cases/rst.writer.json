@@ -861,5 +861,17 @@
     "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "reader": "json",
     "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": ["rst-writer", "table-caption-paragraphs"],
+    "id": "rst-writer-table-caption-paragraphs",
+    "input": "crates/folio-formats/tests/compat/rst/writer/table-caption-paragraphs.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/table-caption-paragraphs.json",
+    "reader": "json",
+    "writer": "rst"
   }
 ]

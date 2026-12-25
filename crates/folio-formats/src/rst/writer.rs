@@ -494,7 +494,7 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption = self.blocks(&table.caption.long, false).chomp();
+        let caption = self.table_caption(&table.caption.long);
         if self.options.markup.list_tables {
             return self.list_table(table, caption);
         }
@@ -526,6 +526,17 @@ impl State<'_> {
             nest(3, contents),
             blankline()
         ]
+    }
+
+    fn table_caption(&mut self, blocks: &[Block]) -> Doc {
+        let contents: Vec<Doc> = blocks
+            .iter()
+            .map(|block| match block {
+                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
+                _ => self.block(block, false),
+            })
+            .collect();
+        vcat(contents).chomp()
     }
 
     fn list_table(&mut self, table: &Table, caption: Doc) -> Doc {
