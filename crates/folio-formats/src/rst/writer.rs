@@ -61,13 +61,29 @@ impl Writer for RstWriter {
         } else {
             None
         };
-        let mut parts = vec![if variables.is_some() {
+        let body = if variables.is_some() {
             let mut blocks = document.blocks.clone();
             close_level_gaps(&mut blocks);
             state.blocks(&blocks, true)
         } else {
             state.blocks(&document.blocks, true)
-        }];
+        };
+        let has_trailing_definitions =
+            !state.notes.is_empty() || !state.links.is_empty() || !state.images.is_empty();
+        let extra_trailing_newlines = if variables.is_none() && !has_trailing_definitions {
+            trailing_code_block(&document.blocks)
+                .map(|code| {
+                    code.chars()
+                        .rev()
+                        .take_while(|character| *character == '\n')
+                        .count()
+                        .saturating_sub(2)
+                })
+                .unwrap_or_default()
+        } else {
+            0
+        };
+        let mut parts = vec![body];
         parts.push(state.note_definitions());
         parts.push(state.link_definitions());
         parts.push(state.image_definitions());
@@ -80,7 +96,8 @@ impl Writer for RstWriter {
             variables.define("toc-depth", options.toc_depth.to_string());
             variables.define("number-sections", options.number_sections);
         }
-        let output = template::finish("rst", options, variables, vsep(parts))?;
+        let mut output = template::finish("rst", options, variables, vsep(parts))?;
+        output.push_str(&"\n".repeat(extra_trailing_newlines));
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
     }
@@ -126,6 +143,16 @@ fn close_level_gaps(blocks: &mut [Block]) {
             open.push(*level);
             *level = i64::try_from(open.len()).unwrap_or(i64::MAX);
         }
+    }
+}
+
+/// The code block whose trailing newlines can be lost when it ends the document.
+fn trailing_code_block(blocks: &[Block]) -> Option<&str> {
+    match blocks.last()? {
+        Block::CodeBlock(_, code) => Some(code),
+        Block::BlockQuote(inner) | Block::Div(_, inner) => trailing_code_block(inner),
+        Block::BulletList(items) => items.last().and_then(|item| trailing_code_block(item)),
+        _ => None,
     }
 }
 
