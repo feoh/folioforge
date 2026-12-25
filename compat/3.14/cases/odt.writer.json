@@ -843,7 +843,7 @@
     "id": "odt-writer-sweep-eeec66c4",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-eeec66c4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-eeec66c4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Multiple display formulas in one paragraph are grouped differently by Pandoc and the ODT adapter. Variants show 36 differences; allowing multiple formulas to remain in one paragraph worsens two neighboring variants, so a general grouping rule remains unresolved.",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
