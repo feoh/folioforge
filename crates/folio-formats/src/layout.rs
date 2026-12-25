@@ -287,7 +287,7 @@ impl Doc {
             .is_some_and(|node| matches!(node, Node::Cr | Node::NewLine | Node::Blank(_)))
     }
 
-    /// Drop leading spaces.
+    /// Drop leading layout spaces.
     pub fn trim_start(&mut self) {
         let leading = self
             .0
@@ -295,6 +295,22 @@ impl Doc {
             .take_while(|node| **node == Node::Space)
             .count();
         self.0.drain(..leading);
+    }
+
+    /// Drop leading literal spaces while preserving the measured document width.
+    pub fn trim_start_text_spaces(&mut self) {
+        for node in &mut self.0 {
+            let Node::Text(text) = node else {
+                break;
+            };
+            let leading = text.len() - text.trim_start_matches(' ').len();
+            text.drain(..leading);
+            if !text.is_empty() {
+                break;
+            }
+        }
+        self.0
+            .retain(|node| !matches!(node, Node::Text(text) if text.is_empty()));
     }
 
     /// Rewrite the text itself, leaving the layout alone.

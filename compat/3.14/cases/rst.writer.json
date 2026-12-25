@@ -635,7 +635,6 @@
     "id": "rst-writer-sweep-6319bfcf",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-6319bfcf.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-6319bfcf.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -651,7 +650,6 @@
     "id": "rst-writer-sweep-80e4cebb",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-80e4cebb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-80e4cebb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },

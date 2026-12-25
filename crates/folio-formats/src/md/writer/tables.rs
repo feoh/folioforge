@@ -125,7 +125,7 @@ impl Renderer<'_> {
             [Block::Plain(inlines)] => {
                 let leading = inlines
                     .iter()
-                    .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                    .take_while(|inline| matches!(inline, Inline::Space))
                     .count();
                 if leading == 0 || self.variant == Variant::Plain {
                     self.blocks(&cell.blocks)?
@@ -215,16 +215,19 @@ impl Renderer<'_> {
                 }
             })
             .collect();
+        // Simple tables use leading cell spaces for sizing, then render them as padding.
         let line = |cells: &[Doc]| {
             let mut line = Doc::default();
             for (index, cell) in cells.iter().enumerate() {
                 if index > 0 {
                     line.push(fill(" "));
                 }
+                let mut contents = cell.clone();
+                contents.trim_start_text_spaces();
                 line.push(rect(
                     justify(table.columns[index].alignment),
                     widths[index],
-                    cell,
+                    &contents,
                 ));
             }
             cat![line, cr()]
