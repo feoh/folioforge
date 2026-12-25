@@ -181,7 +181,6 @@
     "id": "textile-writer-sweep-de42cbeb",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-de42cbeb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-de42cbeb.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -277,7 +276,6 @@
     "id": "textile-writer-sweep-21c9ab1b",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-21c9ab1b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-21c9ab1b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },

@@ -632,7 +632,6 @@ fn html_attributes(attr: &Attr) -> String {
 /// Attributes that HTML allows on block elements.
 const HTML_ATTRIBUTES: &[&str] = &[
     "accesskey",
-    "align",
     "alt",
     "autocapitalize",
     "autofocus",
