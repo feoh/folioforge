@@ -229,14 +229,7 @@ impl State {
     }
 
     fn caption(&mut self, blocks: &[Block]) -> String {
-        blocks
-            .iter()
-            .map(|block| match block {
-                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
-                other => self.block(other).trim_end().to_owned(),
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
     }
 
     fn table_caption(&mut self, blocks: &[Block]) -> String {

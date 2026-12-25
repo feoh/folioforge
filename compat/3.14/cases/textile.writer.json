@@ -302,7 +302,6 @@
     "id": "textile-writer-sweep-65d61693",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-65d61693.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-65d61693.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -617,7 +616,6 @@
     "id": "textile-list-caption-followed-by-text",
     "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
-    "known_gap": "Textile figure captions retain list block markup; Pandoc flattens the caption content to inlines.",
     "reader": "json",
     "writer": "textile"
   },
