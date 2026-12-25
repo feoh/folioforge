@@ -78,6 +78,17 @@ impl State {
             .join("\n")
     }
 
+    fn html_container_blocks(&mut self, blocks: &[Block]) -> String {
+        blocks
+            .iter()
+            .map(|block| match block {
+                Block::Table(table) if is_empty_simple_table(table) => String::new(),
+                _ => self.block(block),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     fn paragraph(&self, contents: String) -> String {
         if self.inside_html {
             format!("<p>{contents}</p>")
@@ -155,7 +166,7 @@ impl State {
                 format!("<dl>\n{}\n</dl>\n", lines.join("\n"))
             }
             Block::Div(attr, blocks) => {
-                let contents = self.blocks(blocks);
+                let contents = self.html_container_blocks(blocks);
                 format!("<div{}>\n\n{contents}\n\n</div>\n", html_attributes(attr))
             }
             Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
@@ -205,7 +216,7 @@ impl State {
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> String {
         let label = self.caption(&caption.long);
-        let contents = self.blocks(content);
+        let contents = self.html_container_blocks(content);
         let label = if caption.long.is_empty() {
             label
         } else {
@@ -626,6 +637,21 @@ fn html_attributes(attr: &Attr) -> String {
         out.push_str(&format!(" {prefix}{key}=\"{}\"", escape_html(value)));
     }
     out
+}
+
+fn is_empty_simple_table(table: &Table) -> bool {
+    let has_head = table
+        .head
+        .rows
+        .first()
+        .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
+    let head_body_rows = table.head.rows.len().saturating_sub(1);
+    table.caption.long.is_empty()
+        && table.columns.iter().all(|column| column.width.is_none())
+        && !has_head
+        && head_body_rows == 0
+        && body_rows(table).next().is_none()
+        && table.foot.rows.is_empty()
 }
 
 /// Attributes Pandoc preserves without a `data-` prefix on block containers.
