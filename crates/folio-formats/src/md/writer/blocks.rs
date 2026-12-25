@@ -336,7 +336,19 @@ impl Renderer<'_> {
             };
             // A blank line would swallow the line ends of an empty raw block.
             let written = part.nodes().iter().any(|node| *node != Node::NewLine);
-            out.push(part);
+            // Behind a raw block that ends in blank lines, the line ends of
+            // an empty one add to them.
+            let after_raw = !written
+                && index > 0
+                && matches!(&blocks[index - 1], Block::RawBlock(_, raw) if raw.ends_with('\n'));
+            match out.nodes().last() {
+                Some(Node::Blank(blank)) if after_raw && !part.is_empty() => {
+                    let blank = blank + part.nodes().len();
+                    out.nodes_mut().pop();
+                    out.push(Node::Blank(blank));
+                }
+                _ => out.push(part),
+            }
             if written
                 && matches!(block, Block::RawBlock(format, _)
                     if !self.fences_raw(format) && self.variant != Variant::Markua)
