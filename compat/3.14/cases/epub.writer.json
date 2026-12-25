@@ -405,7 +405,7 @@
     "id": "epub-writer-sweep-57092cc2",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Pandoc's EPUB navigation output handles leading/trailing whitespace around styled heading content differently from the chapter and NCX labels; variants show mixed preservation, so trimming the rendered label loses spaces that Pandoc keeps in other neighboring shapes. One sample is not enough to infer a safe inline-boundary rule; defer this EPUB navigation gap.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
