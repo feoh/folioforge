@@ -515,40 +515,18 @@ impl Renderer<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut rendered = Vec::with_capacity(inlines.len());
-        let mut index = 0;
-        while index < inlines.len() {
-            rendered.push(self.inline(&inlines[index]));
-            if matches!(inlines[index], Inline::LineBreak) {
-                let next = index + 1;
-                if let Some(Inline::Str(text)) = inlines.get(next) {
-                    if text.starts_with('\u{a0}') {
-                        rendered.push(Doc::text(&format!(
-                            "\\strut ~{}",
-                            escape(text.trim_start_matches('\u{a0}'))
-                        )));
-                        index += 1;
-                    } else if matches!(inlines.get(next), Some(Inline::Space))
-                        && let Some(Inline::Str(text)) = inlines.get(next + 1)
-                        && text.starts_with('\u{a0}')
-                    {
-                        rendered.push(Doc::text(&format!(
-                            "\\strut  ~{}",
-                            escape(text.trim_start_matches('\u{a0}'))
-                        )));
-                        index += 2;
-                    }
-                } else if matches!(inlines.get(next), Some(Inline::Space))
-                    && let Some(Inline::Str(text)) = inlines.get(next + 1)
-                    && text.starts_with('\u{a0}')
-                {
-                    rendered.push(Doc::text(&format!(
-                        "\\strut  ~{}",
-                        escape(text.trim_start_matches('\u{a0}'))
-                    )));
-                    index += 2;
+        for (index, inline) in inlines.iter().enumerate() {
+            rendered.push(self.inline(inline));
+            // A strut keeps the space that starts a line after a break.
+            if matches!(inline, Inline::LineBreak)
+                && match inlines.get(index + 1) {
+                    Some(Inline::Space) => true,
+                    Some(Inline::Str(text)) => text.starts_with('\u{a0}'),
+                    _ => false,
                 }
+            {
+                rendered.push(Doc::text("\\strut "));
             }
-            index += 1;
         }
         concat(rendered)
     }
