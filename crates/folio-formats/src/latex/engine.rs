@@ -378,7 +378,17 @@ impl<'a> Engine<'a> {
             Block::HorizontalRule => {
                 "\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}".into()
             }
-            Block::Table(table) => self.with_deferred_notes(|engine| engine.table(table)),
+            Block::Table(table) => {
+                let rendered = self.with_deferred_notes(|engine| engine.table(table));
+                if self.defer_notes && !self.in_note {
+                    if !self.deferred_notes.is_empty() {
+                        self.features.insert(Feature::DeferredNotes);
+                    }
+                    self.deferred_notes.drain(..).fold(rendered, Doc::above)
+                } else {
+                    rendered
+                }
+            }
             Block::Figure(attr, caption, content) => {
                 self.with_deferred_notes(|engine| engine.figure(attr, caption, content))
             }

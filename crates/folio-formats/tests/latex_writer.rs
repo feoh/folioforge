@@ -475,6 +475,24 @@ fn latex_math_uses_dollar_delimiters_inside_soul_commands() {
 }
 
 #[test]
+fn latex_writer_flushes_table_notes_after_nested_tables() {
+    let output = render(
+        include_bytes!("compat/sweep/latex-writer-sweep-1ad76bcc.json"),
+        &FormatOptions::default(),
+    );
+    let nested_table_end = output
+        .find("n & n \\\\\n\\end{longtable}\n}\n")
+        .expect("nested table closes in the first cell");
+    let note_text = output
+        .find("\\pandocfootnotetext{1}{")
+        .expect("deferred note text is emitted");
+    let following_cell = output
+        .find("}} & \\subsection{i} & \\\\\n")
+        .expect("the next cell follows the note text");
+    assert!(nested_table_end < note_text && note_text < following_cell);
+}
+
+#[test]
 fn latex_writer_defers_nested_notes_to_footnote_text() {
     assert_eq!(
         render(
