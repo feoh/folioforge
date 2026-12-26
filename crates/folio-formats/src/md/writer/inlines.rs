@@ -150,9 +150,6 @@ impl Renderer<'_> {
                 };
                 cat![mark, cr()]
             }
-            Inline::Emph(inner) if self.in_inline_math && shape::stringify(inner) == "′" => {
-                self.inlines(inner)?
-            }
             Inline::Emph(inner) if plain => {
                 if self.on("gutenberg") && !self.in_inline_math {
                     self.delimited("_", inner, "_")?
@@ -447,7 +444,7 @@ impl Renderer<'_> {
         }
         match crate::texmath::tex_to_inlines(source) {
             Ok(inlines)
-                if self.variant == Variant::Plain
+                if (self.variant == Variant::Plain
                     && (source.trim_end().ends_with('\\')
                         && source.chars().last().is_some_and(char::is_whitespace)
                         || !inlines.is_empty()
@@ -455,9 +452,16 @@ impl Renderer<'_> {
                                 Inline::Space | Inline::SoftBreak => true,
                                 Inline::Str(text) => text.chars().all(char::is_whitespace),
                                 _ => false,
-                            })) =>
+                            }))
+                    || self.variant == Variant::CommonMark
+                        && source.trim_end().ends_with('\\')
+                        && source.chars().last().is_some_and(char::is_whitespace)) =>
             {
-                Ok(text(&format!("${}$", source.trim())))
+                Ok(if self.variant == Variant::CommonMark {
+                    self.string(&format!("${}$", source.trim()))
+                } else {
+                    text(&format!("${}$", source.trim()))
+                })
             }
             Ok(inlines) => {
                 let outer = std::mem::replace(&mut self.in_inline_math, !display);

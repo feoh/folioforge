@@ -1,1 +1,1 @@
-{"metadata": {"name": "Quay", "revision": 1}, "text-styles": {"Keyword": {"text-color": "#204060", "bold": true}}, "editor-colors": {"BackgroundColor": "#fafafa"}}
+{"metadata": {"name": "Quay", "revision": 1}, "text-color": null, "background-color": "#f8f8f8", "line-number-color": "#aaaaaa", "line-number-background-color": null, "text-styles": {"Keyword": {"text-color": "#204060", "bold": true}}, "editor-colors": {"BackgroundColor": "#fafafa"}}

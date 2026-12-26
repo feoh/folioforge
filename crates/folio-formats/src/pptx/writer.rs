@@ -62,6 +62,7 @@ impl Writer for PptxWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::highlight::validate_style(&options.syntax_highlighting, FORMAT)?;
         let bytes = encode(document, options, context).map_err(|error| FormatError {
             resource_missing: is_missing_resource(&error),
             ..FormatError::new(FORMAT, error)

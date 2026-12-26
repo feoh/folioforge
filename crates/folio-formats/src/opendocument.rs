@@ -103,6 +103,7 @@ impl Writer for FodtWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::highlight::validate_style(&options.syntax_highlighting, "fodt")?;
         let mut output = parts::build(document, options, context, true)?.flatten()?;
         if !crate::template::is_wanted(options) {
             output.push('\n');

@@ -933,6 +933,7 @@ impl DocumentWriter<'_> {
         let highlights = match &self.options.syntax_highlighting {
             SyntaxHighlighting::None => false,
             SyntaxHighlighting::Style(style) => BUILT_IN_STYLES.contains(&style.as_str()),
+            SyntaxHighlighting::Theme(_) => false,
             SyntaxHighlighting::Default | SyntaxHighlighting::Idiomatic => true,
         };
         if highlights {

@@ -697,7 +697,10 @@ impl State<'_> {
             .iter()
             .flat_map(|row| &row.cells)
             .all(|cell| cell.blocks.is_empty());
-        let mut widths = vec![0; table.columns.len()];
+        // Cells beyond the declared columns are written too.
+        let taken = |row: &Vec<(Doc, usize)>| row.iter().map(|(_, span)| span).sum::<usize>();
+        let count = head.iter().chain(body.iter()).map(taken).max().unwrap_or(0);
+        let mut widths = vec![0; table.columns.len().max(count)];
         let mut measure = |row: &[(Doc, usize)]| {
             let mut column = 0;
             for (contents, span) in row {

@@ -101,11 +101,11 @@ pub(crate) fn define_variables(
     let slides = renderer.slides;
     let field = |name: &str| document.metadata.get(name);
     if renderer.has_highlight {
-        let style = match &options.syntax_highlighting {
-            SyntaxHighlighting::Style(style) => style,
-            _ => "pygments",
+        let rules = match &options.syntax_highlighting {
+            SyntaxHighlighting::Style(style) => crate::highlight::css::rules(style),
+            SyntaxHighlighting::Theme(theme) => crate::highlight::css::theme_rules(theme),
+            _ => crate::highlight::css::rules("pygments"),
         };
-        let rules = crate::highlight::css::rules(style);
         context.define("highlighting-css", rules.trim_end());
     }
     if let Some(spacing) = renderer.bibliography {

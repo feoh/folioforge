@@ -1072,6 +1072,17 @@ impl Renderer<'_> {
         }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
+        let starts_block_marker = {
+            let mut chars = first_line.chars();
+            let first = chars.next();
+            let alone = chars.next().is_none_or(|ch| ch == ' ');
+            alone && first.is_some_and(|first| self.starts_block(&first.to_string()))
+        };
+        if matches!(paragraph_inlines.first(), Some(Inline::Math(..)))
+            && (escape::ordered_marker_length(first_line).is_some() || starts_block_marker)
+        {
+            return Ok(contents);
+        }
         let marker = escape::ordered_marker_length(first_line);
         let keep_markua_csl_marker = self.variant == Variant::Markua
             && marker.is_some_and(|length| {
@@ -1489,7 +1500,7 @@ impl Renderer<'_> {
         let native = self.on("definition_lists") || self.variant == Variant::Markua;
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
-        for (term, definitions) in items {
+        for (item_index, (term, definitions)) in items.iter().enumerate() {
             let leading_softbreak = self.options.wrap == WrapMode::Preserve
                 && matches!(term.first(), Some(Inline::SoftBreak))
                 && (matches!(term.get(1), Some(Inline::Space))
@@ -1592,7 +1603,11 @@ impl Renderer<'_> {
                     );
                     out.push(blankline());
                 }
-                if term.is_empty() && definitions.iter().all(Vec::is_empty) {
+                if (self.variant == Variant::CommonMark
+                    && definitions.is_empty()
+                    && item_index + 1 < items.len())
+                    || (term.is_empty() && definitions.iter().all(Vec::is_empty))
+                {
                     out.push(blankline());
                 }
             }

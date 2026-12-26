@@ -13,6 +13,19 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-writer-ignores-highlight-theme",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "compat/3.14/reader-inputs/theme-markdown.json",
+    "json_document": "compat/3.14/reader-inputs/theme-markdown.json",
+    "writer_options": ["--syntax-highlighting=../../../crates/folio-formats/tests/compat/known-gaps/theme.json.theme"],
+    "compare_as": "text",
+    "feature_ids": ["markdown-writer", "syntax-highlighting-theme-file", "no-effect"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-writer-standalone-metadata",
     "reader": "json",
     "writer": "markdown",

@@ -31,6 +31,7 @@ impl Writer for OdtWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::highlight::validate_style(&options.syntax_highlighting, "odt")?;
         let error = |message: String| FormatError::new("odt", message);
         let members = parts::build(document, options, context, false)
             .map_err(|failure| error(failure.to_string()))?

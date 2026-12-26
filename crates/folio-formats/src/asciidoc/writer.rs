@@ -562,8 +562,16 @@ impl State<'_> {
         let mut contents = self.inlines(trimmed);
         self.inside_styled = was_inside_styled;
         contents.trim_start();
+        // Line ends that start the text stay in front of the mark.
+        let nodes = contents.nodes_mut();
+        let ends = nodes
+            .iter()
+            .take_while(|node| **node == crate::layout::Node::NewLine)
+            .count();
+        let mut whole = edge(inner.first());
+        nodes.drain(..ends).for_each(|node| whole.push(node));
         let broken = contents.ends_line();
-        let mut whole = cat![edge(inner.first()), open, contents.chomp(), close];
+        whole.push(cat![open, contents.chomp(), close]);
         if broken {
             whole.push(cr());
         }

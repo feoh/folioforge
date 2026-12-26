@@ -1327,6 +1327,21 @@ fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure>
     if folio_formats::highlight::is_supported_style(&style) {
         return Ok(SyntaxHighlighting::Style(style));
     }
+    if value.ends_with(".theme") {
+        let source = std::fs::read_to_string(value).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                Failure::new(
+                    1,
+                    format!("{value}: openBinaryFile: does not exist (No such file or directory)"),
+                )
+            } else {
+                failure::option(format!("Could not read highlighting theme {value}"))
+            }
+        })?;
+        let theme = folio_formats::highlight::parse_theme(&source)
+            .map_err(|_| failure::option(format!("Could not read highlighting theme {value}")))?;
+        return Ok(SyntaxHighlighting::Theme(theme));
+    }
     Err(failure::option(format!("Unknown highlight-style {value}")))
 }
 

@@ -640,7 +640,14 @@ impl Layout {
                         .columns
                         .is_some_and(|limit| self.column + 1 + leading_width(rest) > limit)
                     {
-                        self.newline();
+                        // Keep Pandoc's initial break, but don't add another after a prior block.
+                        if self.column > 0
+                            || self.line_has_text
+                            || self.output.is_empty()
+                            || !self.prefix.is_empty()
+                        {
+                            self.newline();
+                        }
                     } else if self.column > 0 || self.line_has_text {
                         self.text(" ");
                     }

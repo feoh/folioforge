@@ -38,16 +38,27 @@ fn yaml_value(value: &TemplateValue) -> Doc {
         TemplateValue::Null => Doc::default(),
         TemplateValue::Bool(value) => value.to_string().into(),
         TemplateValue::Text(doc) => yaml_scalar(doc.clone()),
-        TemplateValue::List(values) => {
-            vcat(values.iter().map(|value| hang(2, "- ", yaml_value(value))))
-        }
+        TemplateValue::List(values) => vcat(values.iter().map(|value| {
+            let contents = match value {
+                TemplateValue::Map(fields) if fields.is_empty() => Doc::default(),
+                _ => yaml_value(value),
+            };
+            hang(2, "- ", contents)
+        })),
         TemplateValue::Map(fields) if fields.is_empty() => "{}".into(),
         TemplateValue::Map(fields) => yaml_fields(fields),
     }
 }
 
 fn yaml_scalar(doc: Doc) -> Doc {
-    let source = doc.render(None);
+    let mut source = doc.render(None);
+    // Rendering drops boundary spaces; they still affect Pandoc's quote choice.
+    if matches!(doc.nodes().first(), Some(Node::Space)) {
+        source.insert(0, ' ');
+    }
+    if matches!(doc.nodes().last(), Some(Node::Space)) {
+        source.push(' ');
+    }
     if doc.nodes().iter().any(is_break) {
         return cat!["|", cr(), doc];
     }
@@ -185,4 +196,32 @@ fn with_dotted_blank_lines(doc: Doc) -> Doc {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{needs_quotes, yaml_fields};
+    use crate::layout::{cat, space, text};
+    use crate::template::TemplateValue;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn yaml_fields_leave_boundary_spaces_unquoted() {
+        let fields = BTreeMap::from([
+            (
+                "leading".to_owned(),
+                TemplateValue::Text(cat![space(), text("y")]),
+            ),
+            (
+                "trailing".to_owned(),
+                TemplateValue::Text(cat![text("y"), space()]),
+            ),
+        ]);
+        assert!(!needs_quotes(" y"));
+        assert!(!needs_quotes("y "));
+        assert_eq!(
+            yaml_fields(&fields).render(None),
+            "leading:  y\ntrailing: y"
+        );
+    }
 }

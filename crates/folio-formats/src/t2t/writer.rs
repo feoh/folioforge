@@ -208,7 +208,7 @@ impl Context {
                 .is_some_and(|row| row.cells.iter().all(|cell| cell.blocks.is_empty())),
         );
         let rows = self.cells(table, skipped);
-        if rows.is_empty() && all_rows(table).next().is_none() {
+        if rows.is_empty() {
             return out;
         }
         let widths: Vec<usize> = (0..table.columns.len())

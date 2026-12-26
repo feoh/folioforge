@@ -23,6 +23,46 @@ fn is_word(ch: char) -> bool {
     crate::tiki::identifiers::is_alpha_num(ch)
 }
 
+fn invalid_base64_data_uri(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case("data") {
+        return false;
+    }
+    let Some((metadata, payload)) = rest.split_once(',') else {
+        return false;
+    };
+    if !metadata.ends_with(";base64") {
+        return false;
+    }
+    let mut padding = false;
+    let mut bytes = payload.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte.is_ascii_whitespace() {
+            continue;
+        }
+        if byte == b'%' {
+            let Some(high) = bytes.next() else {
+                return true;
+            };
+            let Some(low) = bytes.next() else {
+                return true;
+            };
+            if !high.is_ascii_hexdigit() || !low.is_ascii_hexdigit() {
+                return true;
+            }
+            continue;
+        }
+        match byte {
+            b'=' => padding = true,
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'+' | b'/' if !padding => {}
+            _ => return true,
+        }
+    }
+    false
+}
+
 impl Parser<'_> {
     /// Parse inlines to the end of the text.
     pub(super) fn all_inlines(&mut self) -> Vec<Inline> {
@@ -1039,7 +1079,7 @@ impl Parser<'_> {
             return None;
         }
         let start = at + 1 + scan::spaces(&text[at + 1..]);
-        let finish = |url: &str, mut pos: usize| {
+        let finish = |url: &str, mut pos: usize, validate_base64: bool| {
             let mut title = String::new();
             let gap = self.skip_spaces_newline(pos);
             if let Some((parsed, end)) = self.quoted_title(gap, 0) {
@@ -1047,17 +1087,22 @@ impl Parser<'_> {
                 pos = end;
             }
             pos += scan::spaces(&text[pos..]);
-            text[pos..].starts_with(')').then(|| {
-                let target = Target {
-                    url: scan::escape_uri(url.trim_end_matches(scan::BLANK)),
-                    title,
-                };
-                (target, pos + 1)
-            })
+            if !text[pos..].starts_with(')')
+                || (validate_base64
+                    && self.options.invalid_base64_data_uri_is_text
+                    && invalid_base64_data_uri(url))
+            {
+                return None;
+            }
+            let target = Target {
+                url: scan::escape_uri(url.trim_end_matches(scan::BLANK)),
+                title,
+            };
+            Some((target, pos + 1))
         };
         if text[start..].starts_with('<')
             && let Some((url, end)) = self.angle_target(start)
-            && let Some(found) = finish(&url, end)
+            && let Some(found) = finish(&url, end, false)
         {
             return Some(found);
         }
@@ -1076,7 +1121,7 @@ impl Parser<'_> {
                         return None;
                     }
                     if parens == 0 && text[next..].starts_with(['"', '\'']) {
-                        if let Some(found) = finish(&url, pos) {
+                        if let Some(found) = finish(&url, pos, true) {
                             return Some(found);
                         }
                     }
@@ -1092,7 +1137,7 @@ impl Parser<'_> {
             url.push_str(&decoded);
             pos += length;
         }
-        finish(&url, pos)
+        finish(&url, pos, true)
     }
 
     /// A quoted title at `at`; quotes of the same kind may nest when closed.

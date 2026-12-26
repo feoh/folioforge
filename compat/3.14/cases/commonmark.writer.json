@@ -588,13 +588,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "commonmark-writer-math-primes-without-base"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+    "expected_warnings": []
   },
   {
     "id": "commonmark-writer-math-infix-symbols",
@@ -604,13 +602,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "commonmark-writer-math-infix-symbols"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
+    "expected_warnings": []
   },
   {
     "id": "commonmark-writer-figure-empty-alt",
@@ -656,7 +652,6 @@
     "id": "commonmark-writer-sweep-81132ae4-2",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-81132ae4-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-81132ae4-2.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -672,7 +667,6 @@
     "id": "commonmark-writer-sweep-6aaae0b4",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6aaae0b4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6aaae0b4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -688,7 +682,6 @@
     "id": "commonmark-writer-sweep-0f40a58b-2",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-0f40a58b-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-0f40a58b-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -704,7 +697,6 @@
     "id": "commonmark-writer-sweep-c7ce0c4f-2",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-c7ce0c4f-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-c7ce0c4f-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark"
   },

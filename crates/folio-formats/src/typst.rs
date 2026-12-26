@@ -31,6 +31,7 @@ impl Writer for TypstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::highlight::validate_style(&options.syntax_highlighting, "typst")?;
         let extensions = Extensions::of_writer("typst", options);
         let mut writer = Renderer {
             wrap: options.wrap,

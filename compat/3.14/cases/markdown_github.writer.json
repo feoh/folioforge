@@ -428,13 +428,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-github-writer-math-primes-without-base"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-github-writer-math-infix-symbols",
@@ -444,13 +442,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-github-writer-math-infix-symbols"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
+    "expected_warnings": []
   },
   {
     "compare_as": "text",
@@ -511,7 +507,6 @@
     "id": "markdown-github-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_github"
   },
@@ -527,7 +522,6 @@
     "id": "markdown-github-writer-sweep-c7ce0c4f-2",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-c7ce0c4f-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-c7ce0c4f-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_github"
   },

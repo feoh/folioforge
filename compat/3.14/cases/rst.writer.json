@@ -879,13 +879,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "two failed attempts: five Pandoc probes showed a row with three cells and two declared columns uses a simple table even when its first cell has a row span; expanding cell counts and relaxing the simple-table selection still did not reproduce the output. Defer until the RST writer's simple-table eligibility and width-fallback rules can be probed together."
+    "expected_warnings": []
   },
   {
     "id": "rst-writer-tables-without-columns",

@@ -3,7 +3,7 @@ use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
 use crate::latex::escape::{decompose_text, label};
 use crate::layout::blocks::wrap_columns;
 use crate::passes::effective_slide_level;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::tex_layout::Doc;
 use folio_core::model::{Attr, Block, Document, Inline};
@@ -54,14 +54,7 @@ impl Writer for BeamerWriter {
 }
 
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
-    if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting
-        && !crate::highlight::is_supported_style(style)
-    {
-        return Err(FormatError::new(
-            "beamer",
-            format!("unsupported syntax-highlighting style {style:?}"),
-        ));
-    }
+    crate::highlight::validate_style(&options.syntax_highlighting, "beamer")?;
     if options.pdf_engine.is_some() {
         return Err(FormatError::new(
             "beamer",

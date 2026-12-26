@@ -41,6 +41,7 @@ impl Writer for DocxWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::highlight::validate_style(&options.syntax_highlighting, FORMAT)?;
         let bytes =
             encode(document, options, context).map_err(|error| FormatError::new(FORMAT, error))?;
         sink.write_main(&bytes)

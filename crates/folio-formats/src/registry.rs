@@ -2,6 +2,7 @@
 //!
 //! The Pandoc 3.14 inventory is a compatibility target, not a list of working
 //! adapters. Only formats registered here are advertised as available.
+use crate::highlight::HighlightTheme;
 use crate::json::{self, JsonCodecError};
 use crate::repetition::CopyBudget;
 use crate::table_fill::CellBudget;
@@ -152,6 +153,8 @@ pub enum SyntaxHighlighting {
     Idiomatic,
     /// Select one supported built-in color style.
     Style(String),
+    /// Use a parsed KDE theme file.
+    Theme(HighlightTheme),
 }
 impl SyntaxHighlighting {
     /// The name of the selected style; empty for the default one.
