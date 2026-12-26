@@ -90,6 +90,23 @@ fn text_and_link_targets_are_escaped() {
 }
 
 #[test]
+fn missing_absolute_file_uris_are_not_resource_path_errors() {
+    assert!(!is_missing_resource(
+        "file 'file:///de' not found in resource path"
+    ));
+    assert!(!is_missing_resource(
+        "file '/de' not found in resource path"
+    ));
+    assert!(is_missing_resource(
+        "file 'missing.png' not found in resource path"
+    ));
+    assert!(is_missing_resource(
+        "file 'file://server/share.png' not found in resource path"
+    ));
+    assert!(!is_missing_resource("could not read image"));
+}
+
+#[test]
 fn a_missing_image_is_an_error() {
     let image = Inline::Image(
         Attr::empty(),
