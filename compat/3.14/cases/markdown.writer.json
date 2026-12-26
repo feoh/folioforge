@@ -952,7 +952,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "markdown-writer-figure-empty-alt"
     ],
     "id": "markdown-writer-figure-empty-alt",

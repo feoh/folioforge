@@ -993,7 +993,7 @@ impl<'a> Renderer<'a> {
         let text = plain_text(children);
         let (tag, fallback) = match media_kind(&target.url) {
             MediaKind::Image => {
-                if (!text.is_empty() || self.needs_alternative_text())
+                if (!children.is_empty() || self.needs_alternative_text())
                     && attribute(attr, "alt").is_none()
                 {
                     image.push(("alt".into(), text));

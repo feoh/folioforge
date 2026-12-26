@@ -1088,13 +1088,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "html-writer-sweep-19a2e604"
     ],
     "id": "html-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/html-writer-sweep-19a2e604.json",
-    "known_gap": "Two attempts showed that an empty alternative string is not uniformly serialized as alt=\"\": the sweep case with src p gets it, while existing images such as empty.png and extensionless reach-chart omit it. Always emitting alt=\"\" regressed many writers; restricting it to extensionless URLs still regressed those cases. The image alt rule needs more context than an empty label or URL extension.",
     "reader": "json",
     "writer": "html"
   },
