@@ -574,8 +574,13 @@ impl Renderer {
                 {
                     return Doc::text(address);
                 }
-                let content = self.inlines(children).nowrap().render(None);
-                let content = Doc::text(content.trim_matches(' '));
+                let content = self
+                    .inlines(children)
+                    .trim_start_layout()
+                    .chomp_layout()
+                    .nowrap()
+                    .render(None);
+                let content = Doc::text(&content);
                 let content = content.then(Doc::space());
                 if address.is_empty() {
                     content

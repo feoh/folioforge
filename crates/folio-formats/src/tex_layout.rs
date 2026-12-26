@@ -263,6 +263,18 @@ impl Doc {
         self
     }
 
+    /// Drop leading layout spaces while leaving literal text unchanged.
+    #[must_use]
+    pub fn trim_start_layout(mut self) -> Self {
+        let leading = self
+            .tokens
+            .iter()
+            .take_while(|token| **token == Token::Space)
+            .count();
+        self.tokens.drain(..leading);
+        self
+    }
+
     fn drop_empty_scopes(&mut self) {
         while let Some(index) = self.tokens.windows(2).rposition(|pair| {
             matches!(pair[0], Token::PushPrefix(_) | Token::PushFlush) && pair[1] == Token::Pop
@@ -636,5 +648,11 @@ mod tests {
             .then(Doc::cr())
             .then(Doc::blank());
         assert_eq!(doc.chomp_layout().render(Some(72)), "a  ");
+    }
+
+    #[test]
+    fn layout_trim_preserves_literal_leading_spaces() {
+        let doc = Doc::space().then(Doc::text("  a")).then(Doc::space());
+        assert_eq!(doc.trim_start_layout().chomp_layout().render(None), "  a");
     }
 }
