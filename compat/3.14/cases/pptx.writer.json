@@ -360,7 +360,7 @@
     "id": "pptx-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
-    "known_gap": "The pinned fixture uses an unreachable remote image. Pandoc exits 61; Folioforge reports a missing resource and exits 99, so no comparable PPTX is produced. This is an error-status difference outside the writer's output shape.",
+    "known_gap": "Folioforge does not fetch network resources. Pandoc's result depends on whether the server answers: it exits 61 when the resource is unavailable and embeds the response when it is available. The conversion is not reliably pinned; track remote-resource behavior in the resource/options task.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
