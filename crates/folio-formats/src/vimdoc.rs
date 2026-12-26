@@ -680,8 +680,30 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
     };
     let head_lines = lines(head, " ~");
     let body_lines: Vec<Vec<String>> = body.iter().map(|row| lines(row, "")).collect();
-    let is_multiline =
-        has_widths || head_lines.len() > 1 || body_lines.iter().any(|row| row.len() > 1);
+    let has_line_break = table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+        )
+        .chain(table.foot.rows.iter())
+        .flat_map(|row| &row.cells)
+        .any(|cell| {
+            cell.blocks.iter().any(|block| match block {
+                Block::Plain(inlines) | Block::Para(inlines) => inlines
+                    .iter()
+                    .any(|inline| matches!(inline, Inline::LineBreak)),
+                _ => false,
+            })
+        });
+    let is_multiline = has_widths
+        || has_line_break
+        || head_lines.len() > 1
+        || body_lines.iter().any(|row| row.len() > 1);
     let row_doc = |lines: &[String]| Doc::text(&lines.join("\n"));
     let separator = if is_multiline {
         Doc::blank()
