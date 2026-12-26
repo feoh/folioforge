@@ -464,7 +464,8 @@ impl Renderer {
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.wrap {
                 WrapMode::Preserve => Doc::cr(),
-                WrapMode::Auto | WrapMode::None => Doc::space(),
+                WrapMode::Auto => Doc::space(),
+                WrapMode::None => Doc::text(" "),
             },
             // Every break is a line end of its own, so that two leave an
             // empty line.
@@ -705,11 +706,17 @@ impl BareTitle {
                 Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
                     self.push(&escape(text));
                 }
-                Inline::Space | Inline::SoftBreak | Inline::LineBreak => {
+                Inline::Space => {
                     if !self.spaced && !self.text.is_empty() {
+                        self.text.push(' ');
+                        self.spaced = true;
+                    }
+                }
+                Inline::SoftBreak | Inline::LineBreak => {
+                    if !self.text.is_empty() {
                         let line_end = self.keeps_line_ends && matches!(inline, Inline::SoftBreak);
                         self.text.push(if line_end { '\n' } else { ' ' });
-                        self.spaced = true;
+                        self.spaced = false;
                     }
                 }
                 Inline::Quoted(kind, children) => {

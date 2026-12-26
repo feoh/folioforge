@@ -467,10 +467,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-heading-breaks-contents.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-heading-breaks-contents"
     ],
-    "known_gap": "two breaks give one space in the contents",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
