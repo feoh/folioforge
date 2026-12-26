@@ -1,6 +1,6 @@
 //! Native writer for Haddock documentation markup.
 
-use crate::layout::blocks::{escape_uri, is_uri, list_markers, soft_break, stringify};
+use crate::layout::blocks::{all_rows, escape_uri, is_uri, list_markers, soft_break, stringify};
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -183,8 +183,9 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = self.blocks(&table.caption.long);
-        if table.columns.is_empty() && !table.head.rows.is_empty() {
-            return cat!["|  |", blankline(), caption, blankline()];
+        if table.columns.is_empty() {
+            let rows = all_rows(table).map(|_| text("|  |"));
+            return cat![vcat(rows), blankline(), caption, blankline()];
         }
         let options = GridOptions {
             columns: self.options.columns,

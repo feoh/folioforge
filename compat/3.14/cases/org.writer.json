@@ -817,13 +817,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "org-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"|  |\", Folioforge \"||\""
+    "expected_warnings": []
   },
   {
     "id": "org-writer-commonmark-x-writer-dash-after-leading-space",
@@ -849,13 +847,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "org-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 8: reference \"#+caption: C\", Folioforge \"||\""
+    "expected_warnings": []
   },
   {
     "id": "org-writer-markdown-writer-marker-after-leading-space",
@@ -881,12 +877,10 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "org-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 13: reference \"\", Folioforge \"||\""
+    "expected_warnings": []
   }
 ]

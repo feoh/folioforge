@@ -346,13 +346,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "haddock-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 10: reference \"|  |\", Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "haddock-writer-table-cells",
@@ -362,13 +360,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "haddock-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 12: reference \"|  |\", Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "haddock-writer-tables-without-columns",
@@ -378,12 +374,10 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "haddock-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"|  |\", Folioforge \"p\""
+    "expected_warnings": []
   }
 ]
