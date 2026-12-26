@@ -150,9 +150,6 @@ impl Renderer<'_> {
                 };
                 cat![mark, cr()]
             }
-            Inline::Emph(inner) if self.in_inline_math && shape::stringify(inner) == "′" => {
-                self.inlines(inner)?
-            }
             Inline::Emph(inner) if plain => {
                 if self.on("gutenberg") && !self.in_inline_math {
                     self.delimited("_", inner, "_")?

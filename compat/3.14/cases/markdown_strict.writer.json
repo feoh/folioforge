@@ -378,13 +378,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-strict-writer-math-primes-without-base"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-strict-writer-math-infix-symbols",
