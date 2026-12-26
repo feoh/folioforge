@@ -290,7 +290,7 @@ impl Renderer {
             format!("*{}{}*", self.prefix, attr.identifier)
         };
         let rule = match level {
-            ..=1 => Doc::from("=".repeat(self.columns)),
+            1 => Doc::from("=".repeat(self.columns)),
             2 => "-".repeat(self.columns).into(),
             _ => Doc::empty(),
         };
