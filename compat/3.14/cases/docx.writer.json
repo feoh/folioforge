@@ -1621,7 +1621,7 @@
     "id": "docx-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes the XML 1.0-disallowed U+0001 control from author metadata raw into docProps/core.xml, making the package member invalid XML and preventing timestamp normalization. Folioforge filters the control and preserves the surrounding author text.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
