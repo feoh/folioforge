@@ -982,7 +982,7 @@ impl<'a> Engine<'a> {
                 self.inline(&Inline::Math(*kind, text.clone()))
             }
             Inline::Math(MathType::DisplayMath, text) if is_display_environment(text) => {
-                Doc::text(text.trim())
+                Doc::text(text)
             }
             Inline::Math(MathType::DisplayMath, text) => {
                 Doc::text(&format!("\\[{}\\]", math_source(text)))
@@ -1790,12 +1790,11 @@ fn push_token(token: &Token, inline: bool, split_indent: bool, out: &mut String)
 /// Math source that can be followed by its closing delimiter: a comment on the
 /// last line needs a line end first.
 pub(crate) fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
-    let source = source.trim();
     let has_comment = source.lines().last().is_some_and(|line| {
         line.match_indices('%')
             .any(|(index, _)| !line[..index].ends_with('\\'))
     });
-    if has_comment {
+    if has_comment && !source.ends_with('\n') {
         format!("{source}\n").into()
     } else {
         source.into()

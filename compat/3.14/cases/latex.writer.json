@@ -814,7 +814,6 @@
     "id": "latex-writer-sweep-082648a0",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-082648a0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-082648a0.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "latex"
   },
@@ -894,7 +893,6 @@
     "id": "latex-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "latex"
   },

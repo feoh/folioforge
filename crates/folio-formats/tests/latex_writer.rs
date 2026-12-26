@@ -230,6 +230,25 @@ fn latex_writer_matches_the_nested_raw_math_and_div_probe() {
 }
 
 #[test]
+fn latex_math_preserves_source_whitespace() {
+    let display = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Math","c":[{"t":"DisplayMath"},"2\n"]}]}]}"#;
+    assert_eq!(render(display, &FormatOptions::default()), "\\[2\n\\]\n");
+
+    let inline = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"2\n"]}]}]}"#;
+    assert_eq!(render(inline, &FormatOptions::default()), "\\(2\n\\)\n");
+
+    let environment = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Math","c":[{"t":"DisplayMath"}," \n\\begin{align}a&=b\\end{align}\n "]}]}]}"#;
+    assert_eq!(
+        render(environment, &FormatOptions::default()),
+        " \n\\begin{align}a&=b\\end{align}\n \n"
+    );
+
+    let commented = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Math","c":[{"t":"DisplayMath"},"2% note"]}]}]}"#;
+    assert_eq!(
+        render(commented, &FormatOptions::default()),
+        "\\[2% note\n\\]\n"
+    );
+#[test]
 fn latex_writer_raw_tex_output_is_unchanged_by_writer_extension_overrides() {
     let document = include_bytes!("compat/latex/writer/probes.json");
     let expected = include_str!("compat/latex/writer/probes.expected.tex");
