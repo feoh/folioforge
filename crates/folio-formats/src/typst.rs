@@ -840,7 +840,9 @@ fn language(attr: &Attr) -> Option<&str> {
         .iter()
         .find(|(key, _)| key == "lang")
         .and_then(|(_, tag)| tag.split('-').next())
-        .filter(|tag| !tag.is_empty())
+        .filter(|tag| {
+            (2..=8).contains(&tag.len()) && tag.bytes().all(|byte| byte.is_ascii_alphabetic())
+        })
 }
 
 /// Arguments given as `typst:` attributes: those for the element itself and
