@@ -379,13 +379,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "chunkedhtml-writer-image-fragment-address"
     ],
     "expected_exit": 99,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: exit status: reference 99, Folioforge 0: File '#1' not found in resource path"
+    "expected_warnings": []
   },
   {
     "compare_as": "zip",
