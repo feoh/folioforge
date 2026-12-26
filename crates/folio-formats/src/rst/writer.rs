@@ -532,8 +532,16 @@ impl State<'_> {
             if !attr.identifier.is_empty() {
                 lines.push(text(&format!("name: {}", attr.identifier)));
             }
-            if !alternative.is_empty() {
-                lines.push(cat![":alt: ", alternative]);
+            if !alt.is_empty() {
+                let blank_alt = alternative.render(None).trim().is_empty()
+                    && !alt.iter().any(|inline| {
+                        matches!(inline, Inline::Str(source) if !source.is_empty() && source.chars().all(|character| character == ' '))
+                    });
+                if blank_alt {
+                    lines.push(text(":alt:"));
+                } else {
+                    lines.push(cat![":alt: ", alternative]);
+                }
             } else if !target.title.is_empty() {
                 lines.push(text(&format!(":alt: {}", target.title)));
             }
