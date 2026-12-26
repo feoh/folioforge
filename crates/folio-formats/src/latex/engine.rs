@@ -1108,6 +1108,9 @@ impl<'a> Engine<'a> {
             Inline::Math(MathType::DisplayMath, text) if self.in_soul => {
                 Doc::text(&format!("$${}$$", math_source(text)))
             }
+            Inline::Math(MathType::DisplayMath, text) if self.in_table_cell => {
+                Doc::text(&format!("\\({}\\)", math_source(text)))
+            }
             Inline::Math(MathType::DisplayMath, text) => {
                 Doc::text(&format!("\\[{}\\]", math_source(text)))
             }
