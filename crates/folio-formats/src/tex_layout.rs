@@ -513,8 +513,13 @@ impl Renderer {
                         continue;
                     }
                     let needed = self.column + 1 + unbreakable_width(&tokens[next..]);
+                    let starts_with_command = matches!(
+                        tokens.get(next),
+                        Some(Token::Text(text, _) | Token::Control(text))
+                            if text.starts_with('\\')
+                    );
                     if self.columns.is_some_and(|columns| needed > columns) {
-                        if self.column > 0 || self.break_at_line_start {
+                        if self.column > 0 || (self.break_at_line_start && !starts_with_command) {
                             self.newline();
                         }
                     } else if self.column > 0 || self.newlines == 0 {
@@ -632,6 +637,15 @@ mod tests {
         let doc = Doc::space().then("longword");
         assert_eq!(doc.render(Some(4)), "longword");
         assert_eq!(doc.render_with_leading_space_breaks(Some(4)), "\nlongword");
+    }
+
+    #[test]
+    fn leading_space_before_an_overwide_command_stays_inline() {
+        let doc = Doc::space().then(Doc::text("longword").inside("\\emph{", "}"));
+        assert_eq!(
+            doc.render_with_leading_space_breaks(Some(4)),
+            "\\emph{longword}"
+        );
     }
 
     #[test]

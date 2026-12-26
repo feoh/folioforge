@@ -23,6 +23,16 @@ fn render(json: &[u8], options: &FormatOptions) -> String {
 }
 
 #[test]
+fn latex_writer_preserves_leading_space_before_overwide_words() {
+    let output = render(
+        include_bytes!("compat/xml/writer/leading-space-before-wide-word.json"),
+        &FormatOptions::default(),
+    );
+    assert!(output.starts_with("\nwww"));
+    assert!(output.contains("\\item\n\n  wwww"));
+}
+
+#[test]
 fn latex_code_blocks_use_native_tokens_and_listings_modes() {
     let input = include_bytes!("compat/highlighting/rust-numbered.json");
     let highlighted = render(input, &FormatOptions::default());

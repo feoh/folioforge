@@ -36,7 +36,7 @@ impl Writer for LatexWriter {
         let mut variables = template::begin(document, options, &mut engine)?;
         let body = engine
             .sections(&document.blocks)
-            .render(wrap_columns(options));
+            .render_with_leading_space_breaks(wrap_columns(options));
         if let Some(variables) = &mut variables {
             if let Some(title) = &bibliography_title {
                 let title = template::FragmentWriter::inlines(&mut engine, title)?;
