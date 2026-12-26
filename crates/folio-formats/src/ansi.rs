@@ -31,6 +31,43 @@ const PREFIX_END: &str = "\u{6}";
 /// Style numbers follow [`PUSH`] as private-use characters.
 const STYLE_BASE: u32 = 0xf_0000;
 
+fn leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
+    let inlines = blocks.iter().find_map(|block| match block {
+        Block::Plain(inlines) | Block::Para(inlines) if !inlines.is_empty() => {
+            Some(Some(inlines.as_slice()))
+        }
+        Block::Plain(..) | Block::Para(..) => None,
+        Block::CodeBlock(_, text) if text.is_empty() => None,
+        Block::RawBlock(format, text) if format != "ansi" || text.is_empty() => None,
+        Block::BlockQuote(children) | Block::Div(_, children) if children.is_empty() => None,
+        Block::LineBlock(lines) if lines.is_empty() => None,
+        _ => Some(None),
+    });
+    let Some(Some(inlines)) = inlines else {
+        return false;
+    };
+    let leading_spaces = inlines
+        .iter()
+        .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        .count();
+    if leading_spaces == 0 {
+        return false;
+    }
+    let text = crate::layout::blocks::stringify(inlines);
+    let first_word_start = text
+        .find(|character: char| !character.is_whitespace())
+        .unwrap_or(text.len());
+    let leading_text = &text[..first_word_start];
+    if !leading_text.chars().all(|character| character == ' ') {
+        return false;
+    }
+    let first_word = text[first_word_start..]
+        .split_whitespace()
+        .next()
+        .unwrap_or_default();
+    crate::layout::width(first_word) + crate::layout::width(leading_text) > columns
+}
+
 pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<String, FormatError> {
     let numbered;
     let document = if options.number_sections {
@@ -63,6 +100,11 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         variables.define("titleblock", title_block);
     }
     let mut body = renderer.blocks(&document.blocks);
+    if options.wrap == WrapMode::Auto
+        && leading_space_before_wide_word(&document.blocks, options.columns)
+    {
+        body = Doc::text("\n").then(body);
+    }
     let note_section = renderer.note_section();
     if !note_section.is_empty() {
         body = body.above_blank(note_section);

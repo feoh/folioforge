@@ -1015,13 +1015,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-leading-space-before-wide-word"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "the leading blank line is needed only when the first emitted top-level paragraph starts with Space before an overwide word; changing shared layout loses text in Beamer, MS, and Texinfo, while adding it to later or empty ANSI paragraphs regresses variants. Revisit with first-block-aware output logic."
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-definition-leading-softbreak-space",

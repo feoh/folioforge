@@ -221,6 +221,32 @@ mod tests {
     }
 
     #[test]
+    fn ansi_first_visible_wide_paragraph_keeps_leading_blank_line() {
+        let mut document = Document::empty();
+        document.blocks.extend([
+            Block::Para(vec![]),
+            Block::Para(vec![Inline::Space, Inline::Str("w".repeat(72))]),
+        ]);
+        assert!(convert("ansi", &document, FormatOptions::default()).starts_with('\n'));
+
+        let mut space_only_paragraph = Document::empty();
+        space_only_paragraph.blocks.extend([
+            Block::Para(vec![Inline::Space]),
+            Block::Para(vec![Inline::Space, Inline::Str("w".repeat(72))]),
+        ]);
+        assert!(
+            !convert("ansi", &space_only_paragraph, FormatOptions::default()).starts_with('\n')
+        );
+
+        let mut later_paragraph = Document::empty();
+        later_paragraph.blocks.extend([
+            Block::Para(vec![Inline::Str("x".into())]),
+            Block::Para(vec![Inline::Space, Inline::Str("w".repeat(72))]),
+        ]);
+        assert!(convert("ansi", &later_paragraph, FormatOptions::default()).starts_with("x\n\n"));
+    }
+
+    #[test]
     fn plain_and_ansi_blockquotes_use_target_prefixes() {
         let mut document = Document::empty();
         document
