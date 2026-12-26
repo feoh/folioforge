@@ -159,7 +159,11 @@ fn symbol(text: &str) -> Piece {
         .iter()
         .find(|(symbol, _, _)| *symbol == text)
         .map_or_else(
-            || Piece::tight(text),
+            || Piece {
+                // Closing delimiters separate from words even when TeX has no whitespace.
+                word: matches!(text, ")" | "]" | "}" | "⟩" | "⌋" | "⌉"),
+                ..Piece::tight(text)
+            },
             |(_, name, apart)| Piece {
                 text: (*name).to_owned(),
                 apart: *apart,
