@@ -366,7 +366,7 @@ impl Renderer<'_> {
                     crate::layout::blankline(),
                 ]
             } else {
-                cat![code_span(source), "$"]
+                cat!["`", text(source), "`$"]
             });
         }
         if let Some(MathMethod::WebTeX { url }) = &self.options.math_method {
