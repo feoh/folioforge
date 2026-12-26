@@ -946,7 +946,9 @@ impl Renderer<'_> {
                 // The break that opens such a block is kept.
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
-                let contents = if opens_blank {
+                let opens_plain_code_blank = self.variant == Variant::Plain
+                    && matches!(inner.first(), Some(Block::CodeBlock(_, code)) if code.starts_with('\n'));
+                let contents = if opens_blank || opens_plain_code_blank {
                     cat![Node::Text(String::new()), contents]
                 } else {
                     open_container(contents, inner)

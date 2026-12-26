@@ -239,6 +239,22 @@ mod tests {
     }
 
     #[test]
+    fn plain_blockquote_preserves_quote_indent_before_leading_code_blank() {
+        let mut document = Document::empty();
+        document
+            .blocks
+            .push(Block::BlockQuote(vec![Block::CodeBlock(
+                Attr::empty(),
+                "\nc".into(),
+            )]));
+
+        assert_eq!(
+            convert("plain", &document, FormatOptions::default()),
+            "  \n      c\n"
+        );
+    }
+
+    #[test]
     fn ansi_highlights_supported_code_blocks_and_respects_disabled_mode() {
         let mut document = Document::empty();
         document.blocks.push(Block::CodeBlock(

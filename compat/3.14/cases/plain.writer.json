@@ -1000,13 +1000,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-indented-code-opening-quote.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-markdown-writer-indented-code-opening-quote"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"  \", Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "plain-writer-table-literal-space-cell",
