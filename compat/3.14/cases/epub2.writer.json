@@ -337,13 +337,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/wrapper-divs.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-wrapper-divs"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/36/2: array length differs (reference 2, Folioforge 3)",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
