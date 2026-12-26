@@ -165,13 +165,13 @@ impl Engine<'_> {
         };
         let has_breaks = cell.blocks.iter().any(has_line_break);
         let needs_minipage = !columns.natural
-            && !cell.blocks.is_empty()
             && (is_head
-                || has_breaks
-                || cell
-                    .blocks
-                    .iter()
-                    .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))));
+                || (!cell.blocks.is_empty()
+                    && (has_breaks
+                        || cell
+                            .blocks
+                            .iter()
+                            .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))))));
         let mut content = self.with_table_cell(|engine| {
             if columns.natural && has_breaks {
                 engine.boxed_lines(&cell.blocks)
