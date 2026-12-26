@@ -1014,13 +1014,11 @@
     "json_document": "crates/folio-formats/tests/compat/md/writer/table-literal-space-cell.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "plain-writer-table-literal-space-cell"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"  o      A                                     \", Folioforge \"  o      A                                    \""
+    "expected_warnings": []
   },
   {
     "id": "plain-writer-leading-space-before-wide-word",

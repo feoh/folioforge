@@ -226,13 +226,22 @@ impl Renderer<'_> {
                     line.push(fill(" "));
                 }
                 let mut contents = cell.clone();
-                contents.trim_start_text_spaces();
+                let leading_spaces = contents.trim_start_text_spaces();
                 // The empty node that guards literal spaces would also keep
                 // the layout spaces behind it.
                 if matches!(contents.nodes().first(), Some(crate::layout::Node::Text(text)) if text.is_empty())
                 {
                     contents.nodes_mut().remove(0);
                     contents.trim_start();
+                }
+                if self.variant == Variant::Plain
+                    && leading_spaces > 0
+                    && contents
+                        .nodes()
+                        .iter()
+                        .all(|node| *node == crate::layout::Node::Space)
+                {
+                    contents.keep_trailing_spaces();
                 }
                 line.push(rect(
                     justify(table.columns[index].alignment),

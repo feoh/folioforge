@@ -255,6 +255,65 @@ mod tests {
     }
 
     #[test]
+    fn plain_dashed_table_preserves_trailing_space_in_cell() {
+        let cell = |inlines| Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: vec![Block::Plain(inlines)],
+        };
+        let table = Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: vec![],
+            },
+            columns: vec![
+                ColumnSpec {
+                    alignment: Alignment::Default,
+                    width: Some(0.08536585365853659),
+                },
+                ColumnSpec {
+                    alignment: Alignment::Default,
+                    width: Some(0.5121951219512195),
+                },
+                ColumnSpec {
+                    alignment: Alignment::Default,
+                    width: Some(0.3902439024390244),
+                },
+            ],
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: vec![],
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: vec![],
+                body_rows: vec![Row {
+                    attr: Attr::empty(),
+                    cells: vec![
+                        cell(vec![Inline::Str("o".into())]),
+                        cell(vec![Inline::Str("A".into())]),
+                        cell(vec![Inline::Str(" ".into()), Inline::Space]),
+                    ],
+                }],
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: vec![],
+            },
+        };
+        let mut document = Document::empty();
+        document.blocks.push(Block::Table(Box::new(table)));
+        let output = convert("plain", &document, FormatOptions::default());
+        let row = output.lines().nth(1).unwrap();
+
+        assert_eq!(row.strip_prefix("  o      A").unwrap().len(), 37);
+    }
+
+    #[test]
     fn ansi_highlights_supported_code_blocks_and_respects_disabled_mode() {
         let mut document = Document::empty();
         document.blocks.push(Block::CodeBlock(
