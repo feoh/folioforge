@@ -767,19 +767,23 @@ fn references(blocks: &[Block]) -> Option<&Attr> {
 
 /// ConTeXt's name for a language tag.
 fn language(tag: &str) -> Option<String> {
-    let is_tag = !tag.is_empty()
-        && tag
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-');
-    if !is_tag {
+    let mut parts = tag.split(['-', '_']);
+    let primary = parts.next()?;
+    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
+    {
         return None;
     }
-    let mut parts = tag.split('-');
-    let primary = parts.next()?;
-    let rest: Vec<&str> = parts.collect();
+    let primary = primary.to_ascii_lowercase();
+    let rest: Vec<&str> = parts
+        .take_while(|part| {
+            !part.is_empty()
+                && part.len() <= 8
+                && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+        .collect();
     let has = |part: &str| rest.iter().any(|found| found.eq_ignore_ascii_case(part));
     let with_region = |region: &str| format!("{primary}-{}", region.to_ascii_lowercase());
-    Some(match primary {
+    Some(match primary.as_str() {
         "de" if has("1901") => "deo".into(),
         "de" => ["AT", "DE", "CH"]
             .into_iter()
@@ -800,7 +804,7 @@ fn language(tag: &str) -> Option<String> {
         "uk" => "ua".into(),
         "vi" => "vn".into(),
         "zh" => "cn".into(),
-        _ => primary.to_ascii_lowercase(),
+        _ => primary,
     })
 }
 
@@ -1113,4 +1117,25 @@ fn escape(text: &str) -> String {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::language;
+
+    #[test]
+    fn language_rejects_invalid_primary_subtags() {
+        assert_eq!(language("v35"), None);
+        assert_eq!(language("a"), None);
+        assert_eq!(language("abcdefghi"), None);
+        assert_eq!(language("x-foo"), None);
+    }
+
+    #[test]
+    fn language_normalizes_valid_tags_and_separators() {
+        assert_eq!(language("en-US"), Some("en-us".into()));
+        assert_eq!(language("EN_GB"), Some("en-gb".into()));
+        assert_eq!(language("de-1901"), Some("deo".into()));
+        assert_eq!(language("en--US"), Some("en".into()));
+    }
 }
