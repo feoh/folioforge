@@ -375,19 +375,28 @@ impl State<'_> {
         ]
     }
 
+    fn table_caption(&mut self, blocks: &[Block]) -> Option<Doc> {
+        let inlines = crate::wiki::blocks_to_inlines(blocks);
+        if inlines.is_empty() {
+            None
+        } else {
+            Some(cat!["#+caption: ", self.inlines(&inlines)])
+        }
+    }
+
     fn table(&mut self, table: &Table) -> Doc {
         if table.columns.is_empty() {
             let rows = body_rows(table)
                 .chain(&table.foot.rows)
                 .map(|_| text("|  |"));
             let mut whole = vcat(rows);
-            if !table.caption.long.is_empty() {
+            if let Some(caption) = self.table_caption(&table.caption.long) {
                 whole.push(cr());
-                whole.push(self.caption(&table.caption.long));
+                whole.push(caption);
             }
             return cat![whole, blankline()];
         }
-        let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
+        let caption = self.table_caption(&table.caption.long);
         let head_rows = table.head.rows.as_slice();
         let mut head = self.rows(table, head_rows);
         let empty_first_head = head_rows
