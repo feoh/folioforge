@@ -55,7 +55,50 @@ impl Writer for MuseWriter {
         if !notes.is_empty() {
             notes.push(blankline());
         }
-        let output = template::finish("muse", options, variables, vsep([body, notes]))?;
+        let body = vsep([body, notes]);
+        let has_data_template = options
+            .template
+            .data_dir
+            .as_deref()
+            .is_some_and(|directory| directory.join("templates/default.muse").is_file())
+            || std::env::var_os("PANDOC_DATA_DIRS").is_some_and(|directories| {
+                std::env::split_paths(&directories)
+                    .any(|directory| directory.join("templates/default.muse").is_file())
+            });
+        let only_empty_zero_column_tables = matches!(
+            document.blocks.as_slice(),
+            [Block::Table(table)]
+                if table.attr == Attr::empty()
+                    && table.caption.short.is_none()
+                    && table.caption.long.is_empty()
+                    && table.columns.is_empty()
+                    && table.head.attr == Attr::empty()
+                    && table.head.rows.is_empty()
+                    && table.bodies.is_empty()
+                    && table.foot.attr == Attr::empty()
+                    && table.foot.rows.is_empty()
+        );
+        let empty_default_table_document = options.standalone
+            && only_empty_zero_column_tables
+            && body.render(None).trim().is_empty()
+            && document.metadata.is_empty()
+            && options.template.metadata.is_empty()
+            && options.template.variables.fields().keys().all(|name| {
+                matches!(
+                    name.as_str(),
+                    "curdir" | "outputfile" | "pandoc-version" | "sourcefile"
+                )
+            })
+            && options.template.template.is_none()
+            && !has_data_template
+            && options.template.language.is_none()
+            && options.template.in_header.is_empty()
+            && options.template.before_body.is_empty()
+            && options.template.after_body.is_empty();
+        let mut output = template::finish("muse", options, variables, body)?;
+        if empty_default_table_document && output.trim().is_empty() {
+            output.clear();
+        }
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("muse", format!("failed writing output: {error}")))
     }
