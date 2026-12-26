@@ -277,8 +277,12 @@ impl<'a> Evaluator<'a> {
         self.depth += 1;
         let node = self.evaluate(element);
         self.depth -= 1;
-        // Parts without output are not looked at again from further out.
-        if node.is_empty() { Node::Empty } else { node }
+        // Empty names with substitutes still mark a group; other empty parts do not.
+        if node.is_empty() && node.find(Tag::Names).is_none() {
+            Node::Empty
+        } else {
+            node
+        }
     }
 
     /// Text of the style, a locale or a variable.
