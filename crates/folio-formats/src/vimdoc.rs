@@ -108,16 +108,30 @@ impl Renderer {
         let title = crate::layout::Doc::from(title);
         let mut authors = crate::layout::Doc::default();
         for author in template::authors(document) {
-            authors.push(if authors.is_empty() { "by " } else { ", " });
+            if authors.is_empty() {
+                authors.push("by");
+                authors.push(crate::layout::space());
+            } else {
+                authors.push(", ");
+            }
             authors.push(self.inlines(&author));
         }
         if !(title.is_empty() && authors.is_empty()) {
             let title = crate::layout::hsep([title, authors]);
-            variables.define("combined-title", line(Justify::Center, title));
+            let footnote_markers = title.render(None).matches("|footnote").count();
+            // Leave room for title footnote markers so the byline can wrap after "by".
+            let title_columns = columns.saturating_sub(footnote_markers).max(1);
+            let wrapped = crate::layout::text(&title.render(Some(title_columns)));
+            let centered = line(Justify::Center, wrapped).render(None);
+            variables.define("combined-title", crate::layout::text(&centered));
         }
         let reminder = template::words("Type |gO| to see the table of contents.");
         let reminder = self.inlines_unescaped(&reminder);
-        variables.define("toc-reminder", line(Justify::Right, reminder));
+        let wrapped = reminder.render(Some(columns)).replace('\n', " \n");
+        variables.define(
+            "toc-reminder",
+            line(Justify::Right, crate::layout::text(&wrapped)),
+        );
         variables.define(
             "modeline",
             format!("vim:tw={columns}:sw=4:ts=4:ft=help:norl:et:"),

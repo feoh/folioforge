@@ -501,10 +501,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/vimdoc-writer-narrow-title.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-narrow-title"
     ],
-    "known_gap": "the title lines wrap elsewhere",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
