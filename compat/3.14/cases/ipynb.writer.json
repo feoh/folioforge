@@ -549,12 +549,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "ipynb",
     "feature_ids": [
-      "known-gap",
       "ipynb-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /cells/0/source/0: reference \"```AD\\n\", Folioforge \"``` AD\\n\""
+    "expected_warnings": []
   }
 ]

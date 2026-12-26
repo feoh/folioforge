@@ -394,12 +394,10 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-mmd-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"```AD\", Folioforge \"``` AD\""
+    "expected_warnings": []
   }
 ]
