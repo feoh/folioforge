@@ -131,8 +131,19 @@ impl Renderer {
             authors.push(self.inlines(&author));
         }
         if !(title.is_empty() && authors.is_empty()) {
+            let has_authors = !authors.is_empty();
             let title = crate::layout::hsep([title, authors]);
-            let wrapped = crate::layout::text(&title.render(Some(columns)));
+            let title_columns = if has_authors
+                && matches!(
+                    document.metadata.get("abstract"),
+                    Some(MetaValue::Inlines(_))
+                ) {
+                let footnote_markers = title.render(None).matches("|footnote").count();
+                columns.saturating_sub(footnote_markers.max(1)).max(1)
+            } else {
+                columns
+            };
+            let wrapped = crate::layout::text(&title.render(Some(title_columns)));
             let centered = line(Justify::Center, wrapped).render(None);
             variables.define("combined-title", crate::layout::text(&centered));
         }
