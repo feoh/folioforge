@@ -568,7 +568,10 @@ impl State<'_> {
         }
         // Simple tables have no syntax for a cell that spans rows.
         let simple = table.columns.len() > 1
-            && table.columns.iter().all(|column| column.width.is_none())
+            && table
+                .columns
+                .iter()
+                .all(|column| column.width.is_none_or(|width| width == 0.0))
             && crate::layout::blocks::all_rows(table)
                 .flat_map(|row| &row.cells)
                 .all(|cell| cell.row_span <= 1);
