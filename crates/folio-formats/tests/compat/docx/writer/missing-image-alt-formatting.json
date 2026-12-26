@@ -1,0 +1,46 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Str", "c": "before"},
+        {"t": "Image", "c": [["", [], [["custom-style", "v18"], ["lang", "fr"]]], [{"t": "Str", "c": "styled description"}], ["missing-style.png", "title"]]},
+        {"t": "Str", "c": " ordinary after styled image"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Str", "c": "before"},
+        {"t": "Image", "c": [["", [], [["dir", "rtl"]]], [{"t": "Str", "c": "right-to-left description"}], ["missing-rtl.png", "title"]]},
+        {"t": "Str", "c": " ordinary after RTL image"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Str", "c": "before"},
+        {"t": "Image", "c": [["", [], [["dir", "ltr"]]], [{"t": "Str", "c": "left-to-right description"}], ["missing-ltr.png", "title"]]},
+        {"t": "Str", "c": " ordinary after LTR image"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Str", "c": "before"},
+        {"t": "Emph", "c": [{"t": "Image", "c": [["", [], [["custom-style", "v18"]]], [{"t": "Str", "c": "emphasized description"}], ["missing-emphasis.png", "title"]]}]},
+        {"t": "Str", "c": " ordinary after emphasized image"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Str", "c": "before"},
+        {"t": "Image", "c": [["", [], []], [{"t": "Str", "c": "plain description"}], ["missing-plain.png", "title"]]},
+        {"t": "Str", "c": " ordinary after plain image"}
+      ]
+    }
+  ]
+}

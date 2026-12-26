@@ -1101,7 +1101,6 @@
     "id": "latex-writer-sweep-24719a78",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-24719a78.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-24719a78.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "latex"
   },
@@ -1243,7 +1242,6 @@
     "id": "latex-writer-sweep-e9102321",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e9102321.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e9102321.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "latex"
   },
@@ -1303,13 +1301,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-zimwiki-header-cell-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"\\\\begin{figure}\", Folioforge \"\\\\begin{center}\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-markdown-caption-blocks",
@@ -1333,13 +1329,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-space-only-image-alt"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={}]{image.png}}\", Folioforge \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={ }]{image.png}}\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-span-2x2",
@@ -1349,13 +1343,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \" \\\\\\\\\", Folioforge \"& & n\\\\pandocfootnotemark{1} & b \\\\\\\\\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-rowspan-header",
@@ -1365,13 +1357,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"& a \\\\\\\\\", Folioforge \"& a & b \\\\\\\\\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-table-rows",
@@ -1420,5 +1410,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 16: reference \"\\\\endhead\", Folioforge \" \\\\\\\\\""
+  },
+  {
+    "id": "latex-writer-rtl-nested-list-styles",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-rtl-nested-list-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
   }
 ]

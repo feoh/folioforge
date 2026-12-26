@@ -418,7 +418,8 @@ impl DocumentWriter<'_> {
                 ),
                 None,
             );
-            let description = self.inlines(alternate, run);
+            let format = self.run_format_with_attr(attr, run);
+            let description = self.inlines(alternate, &format);
             self.bookmarked(&attr.identifier, &description, output);
             return;
         };

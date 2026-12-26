@@ -1155,5 +1155,33 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 23: reference \"@item \", Folioforge \"@headitem \""
+  },
+  {
+    "id": "texinfo-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "texinfo-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "texinfo-writer-figure-caption-blocks",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "texinfo-writer-figure-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

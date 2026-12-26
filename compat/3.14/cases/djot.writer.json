@@ -46,7 +46,9 @@
       "djot-writer",
       "citation-lossy-fallback"
     ],
-    "reference_loss_text": ["ref"],
+    "reference_loss_text": [
+      "ref"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -909,7 +911,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["djot-writer", "rowspan-header"],
+    "feature_ids": [
+      "djot-writer",
+      "rowspan-header"
+    ],
     "id": "djot-writer-rowspan-header",
     "input": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
@@ -921,7 +926,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["djot-writer", "trailing-spaces"],
+    "feature_ids": [
+      "djot-writer",
+      "trailing-spaces"
+    ],
     "id": "djot-writer-trailing-spaces",
     "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
@@ -933,7 +941,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["djot-writer", "email-autolinks"],
+    "feature_ids": [
+      "djot-writer",
+      "email-autolinks"
+    ],
     "id": "djot-writer-email-autolinks",
     "input": "crates/folio-formats/tests/compat/djot/writer/email-autolinks.json",
     "json_document": "crates/folio-formats/tests/compat/djot/writer/email-autolinks.json",
@@ -945,7 +956,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["djot-writer", "note-definition-order"],
+    "feature_ids": [
+      "djot-writer",
+      "note-definition-order"
+    ],
     "id": "djot-writer-note-definition-order",
     "input": "crates/folio-formats/tests/compat/djot/writer/note-order.json",
     "json_document": "crates/folio-formats/tests/compat/djot/writer/note-order.json",
@@ -965,6 +979,22 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "djot-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 40: reference \"ordinary after table-rule\", Folioforge \"^ \""
   },
   {
     "compare_as": "text",

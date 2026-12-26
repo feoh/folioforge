@@ -114,6 +114,14 @@ const SYMBOLS: &[(&str, &str, bool)] = &[
     (":", ":", true),
 ];
 
+/// Infix operators that Pandoc spaces and completes with `{}` by their symbol,
+/// also where TeX reads them as ordinary. `+` and `-` also have a prefix form,
+/// so they take `{}` only after them.
+const INFIX_SYMBOLS: &[&str] = &["×", "∘", "⋅", "·", "∩", "∪", "±", "∓", "⊥", "/"];
+const PREFIX_OR_INFIX_SYMBOLS: &[&str] = &["+", "−"];
+/// Symbols that stay set apart from an opening parenthesis or brace.
+const SPACED_SYMBOLS: &[&str] = &["+", "!", ":"];
+
 const BUILT_IN_FUNCTIONS: &[&str] = &["cos", "cosh", "cot", "exp", "ln", "log", "sin", "sinh"];
 
 struct Piece {
@@ -155,7 +163,8 @@ fn symbol(text: &str) -> Piece {
             |(_, name, apart)| Piece {
                 text: (*name).to_owned(),
                 apart: *apart,
-                word: true,
+                // Primes and these two constants take no space after them.
+                word: !matches!(*name, "'" | "''" | "infinity" | "emptyset"),
                 operator: false,
             },
         )
@@ -182,6 +191,10 @@ fn fence(text: &str, left: bool) -> &str {
 
 impl StarMath {
     pub(super) fn render(self, expression: &Expr) -> String {
+        self.group(expression).trim_start().to_owned()
+    }
+
+    fn group(self, expression: &Expr) -> String {
         self.sequence(expression.sequence())
     }
 
@@ -204,11 +217,11 @@ impl StarMath {
             if !out.is_empty() && !out.ends_with(' ') && (apart || continues) {
                 out.push(' ');
             }
-            out.push_str(if out.is_empty() {
-                piece.text.trim_start()
-            } else {
-                &piece.text
-            });
+            // Inside braces and fences too, such a symbol keeps its space.
+            if out.is_empty() && piece.operator {
+                out.push(' ');
+            }
+            out.push_str(&piece.text);
             word = piece.word;
             operator = piece.operator || piece.text.ends_with([',', ';']);
         };
@@ -249,21 +262,32 @@ impl StarMath {
                 continue;
             }
             let joins = matches!(expression, Expr::Symbol(Class::Binary | Class::Relation, _));
-            if joins && index == 0 {
+            let symbol_text = match expression {
+                Expr::Symbol(_, text) => text.as_str(),
+                _ => "",
+            };
+            let infix = INFIX_SYMBOLS.contains(&symbol_text);
+            let signed = PREFIX_OR_INFIX_SYMBOLS.contains(&symbol_text);
+            let leads = (joins || infix) && index == 0;
+            if leads {
                 push(Piece::tight("{}"));
             }
             let mut piece = self.piece(expression);
-            piece.operator =
-                joins || matches!(expression, Expr::Symbol(Class::Ordinary, text) if text == "!");
-            piece.operator &= piece.apart;
-            let plus = piece.text == "+";
+            let apart = piece.apart;
+            piece.operator = (joins || infix || SPACED_SYMBOLS.contains(&symbol_text))
+                && symbol_text != "−"
+                && apart;
+            if leads && !apart {
+                // Pandoc separates its implicit empty group from an unlisted leading operator.
+                piece.apart = true;
+            }
+            let completes = (joins || infix || signed) && index == last;
+            if completes && signed {
+                piece.text.push_str("{}");
+            }
             push(piece);
-            if joins && index == last {
-                push(if plus {
-                    Piece::tight("{}")
-                } else {
-                    Piece::word("{}")
-                });
+            if completes && !signed {
+                push(Piece::word("{}"));
             }
             index += 1;
         }
@@ -274,14 +298,14 @@ impl StarMath {
         Piece::word(format!(
             "left {} {} right {}",
             fence(open, true),
-            self.sequence(content),
+            self.sequence(content).trim_start(),
             fence(close, false)
         ))
     }
 
     /// An operand: braced unless it is a single token.
     fn operand(self, expression: &Expr) -> String {
-        let text = self.render(expression);
+        let text = self.group(expression);
         match expression {
             Expr::Number(_) | Expr::Identifier(_) | Expr::Function(_) | Expr::Text(..) => text,
             Expr::Symbol(Class::Ordinary | Class::Operator, _) => text,
@@ -303,7 +327,7 @@ impl StarMath {
             }
         }
         let text = match script {
-            Expr::Script { .. } => format!("{{{}}}", self.render(script)),
+            Expr::Script { .. } => format!("{{{}}}", self.group(script)),
             _ => self.operand(script),
         };
         format!("{mark}{text}")
@@ -320,7 +344,7 @@ impl StarMath {
             Expr::Identifier(name) if name.is_empty() => "{}".to_owned(),
             Expr::Group(children) if children.is_empty() => "{}".to_owned(),
             Expr::Function(_) | Expr::Symbol(..) => self.piece(base).text,
-            Expr::Script { .. } => format!("{{{}}}", self.render(base)),
+            Expr::Script { .. } => format!("{{{}}}", self.group(base)),
             _ => self.operand(base),
         };
         if let Some(script) = first {
@@ -370,11 +394,11 @@ impl StarMath {
             _ => children.to_vec(),
         };
         let text = self.sequence(&content);
-        let single = matches!(
-            content.as_slice(),
-            [Expr::Identifier(name) | Expr::Number(name)] if name.chars().count() == 1
-        ) && !text.starts_with('%');
-        let text = if single { text } else { format!("{{{text}}}") };
+        let text = if text.chars().count() == 1 {
+            text
+        } else {
+            format!("{{{text}}}")
+        };
         let command = match style {
             Style::Normal | Style::DoubleStruck | Style::Script | Style::Fraktur => "nitalic",
             Style::Bold => "bold nitalic",
@@ -401,7 +425,8 @@ impl StarMath {
                             None => "",
                         };
                         let content = self.sequence(cell);
-                        let content = if content.is_empty() { "{}" } else { &content };
+                        let content = content.trim_start();
+                        let content = if content.is_empty() { "{}" } else { content };
                         format!("{alignment}{content}")
                     })
                     .collect();
@@ -425,8 +450,8 @@ impl StarMath {
             Expr::Function(text) => Piece::word(format!("func \"{text}\"")),
             Expr::Space(thousandths) => match thousandths {
                 ..=0 => Piece::tight(""),
-                1..950 => Piece::tight(" "),
-                950..1500 => Piece::word("~"),
+                1..=950 => Piece::tight(" "),
+                951..=2250 => Piece::word("~"),
                 _ => Piece::word("~~"),
             },
             Expr::Group(children) if children.is_empty() => Piece::tight("{}"),
@@ -457,25 +482,26 @@ impl StarMath {
                         return tex();
                     }
                     if let Some(under) = under {
-                        text.push_str(&format!(" csub {{{}}}", self.render(under)));
+                        text.push_str(&format!(" csub {{{}}}", self.group(under)));
                     }
                     if let Some(over) = over {
-                        text.push_str(&format!(" csup {{{}}}", self.render(over)));
+                        text.push_str(&format!(" csup {{{}}}", self.group(over)));
                     }
                     Piece::word(text)
                 }
                 (Expr::Function(_) | Expr::Symbol(Class::Operator, _), _, _) => {
                     let mut piece = self.piece(base);
                     if let Some(under) = under {
-                        piece
-                            .text
-                            .push_str(&format!(" from {}", self.render(under)));
+                        piece.text.push_str(&format!(" from {}", self.group(under)));
                     }
                     if let Some(over) = over {
-                        piece.text.push_str(&format!(" to {}", self.render(over)));
+                        piece.text.push_str(&format!(" to {}", self.group(over)));
                     }
                     piece.word = true;
                     piece
+                }
+                (base, Some(mark), None) if matches!(mark.as_ref(), Expr::Symbol(_, text) if text == "⏝") => {
+                    self.scripted(base, ["_", "^"], under, over)
                 }
                 (Expr::Accent { mark, base, .. }, Some(label), None) if mark == "⏟" => {
                     self.brace(base, "underbrace", Some(label))
@@ -502,7 +528,7 @@ impl StarMath {
                     _ => {
                         let command = tex_writer::render(std::slice::from_ref(expression));
                         return Piece::tight(if command.is_empty() || mark == "\u{20ee}" {
-                            format!("\\overset{{{mark}}}{{{}}}", self.render(base))
+                            format!("\\overset{{{mark}}}{{{}}}", self.group(base))
                         } else {
                             command
                         });
@@ -512,8 +538,8 @@ impl StarMath {
             }
             Expr::Fraction(FractionKind::NoLine, numerator, denominator) => Piece::word(format!(
                 "binom{{{}}}{{{}}}",
-                self.render(numerator),
-                self.render(denominator)
+                self.group(numerator),
+                self.group(denominator)
             )),
             Expr::Fraction(kind, numerator, denominator) => {
                 let small = match kind {
@@ -529,24 +555,29 @@ impl StarMath {
                 ))
             }
             Expr::Root(None, radicand) => {
-                Piece::tight(format!("sqrt {{{}}}", self.render(radicand)))
+                Piece::tight(format!("sqrt {{{}}}", self.group(radicand)))
             }
             Expr::Root(Some(index), radicand) => Piece::tight(format!(
                 "nroot {{{}}} {{{}}}",
-                self.render(index),
-                self.render(radicand)
+                self.group(index),
+                self.group(radicand)
             )),
             Expr::Scaled(_, inner) => match inner.as_ref() {
                 Expr::Symbol(_, text) if text == "|" => Piece::tight("mline"),
                 inner => self.piece(inner),
             },
             Expr::Array(array) => self.array(array),
-            Expr::Text(style, text) => match style {
-                Style::Bold | Style::BoldItalic => Piece::word(format!("bold {{\"{text}\"}}")),
-                Style::Italic => Piece::word(format!("ital {{{text}}}")),
-                Style::Monospace => Piece::word(format!("font fixed \"{text}\"")),
-                _ => Piece::tight(format!("\"{text}\"")),
-            },
+            Expr::Text(style, text) => {
+                let quoted = || format!("\"{}\"", text.replace('"', "\\\""));
+                match style {
+                    Style::Bold | Style::BoldItalic => {
+                        Piece::word(format!("bold {{{}}}", quoted()))
+                    }
+                    Style::Italic => Piece::word(format!("ital {{{text}}}")),
+                    Style::Monospace => Piece::word(format!("font fixed {}", quoted())),
+                    _ => Piece::tight(quoted()),
+                }
+            }
             Expr::Styled(style, children) => self.styled(*style, children),
             Expr::Phantom(inner) => Piece::tight(format!("phantom {}", self.operand(inner))),
             Expr::Boxed(_) | Expr::Struck(Strike::Up | Strike::Down | Strike::Cross, _) => tex(),

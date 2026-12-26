@@ -1,5 +1,5 @@
 //! Runs, links, notes, comments and tracked changes.
-use super::{BlockFormat, DocumentWriter, RunFormat, attribute, bookmark_name, package::folded};
+use super::{BlockFormat, DocumentWriter, RunFormat, attribute, bookmark_name};
 use crate::docx::xml::escape;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MathType, QuoteType, Target};
 
@@ -34,7 +34,7 @@ impl DocumentWriter<'_> {
         let mut rest = content;
         while !rest.is_empty() {
             if let Some((text, used)) = leading_text(rest) {
-                output.push_str(&self.text(&text, run));
+                output.push_str(&self.text(&indent_lines(&text), run));
                 rest = &rest[used..];
             } else {
                 self.inline(&rest[0], run, &mut output);
@@ -55,7 +55,7 @@ impl DocumentWriter<'_> {
             format
         };
         match inline {
-            Inline::Str(text) => output.push_str(&self.text(text, run)),
+            Inline::Str(text) => output.push_str(&self.text(&indent_lines(text), run)),
             // `--wrap=preserve` does not change what a package shows.
             Inline::Space | Inline::SoftBreak => output.push_str(&self.text(" ", run)),
             Inline::LineBreak => output.push_str("<w:r><w:br /></w:r>"),
@@ -80,11 +80,11 @@ impl DocumentWriter<'_> {
                 output.push_str(&self.inlines(children, &run));
             }
             Inline::Superscript(children) => {
-                let run = with(|format| format.vertical = Some("superscript"));
+                let run = with(|format| format.superscript = true);
                 output.push_str(&self.inlines(children, &run));
             }
             Inline::Subscript(children) => {
-                let run = with(|format| format.vertical = Some("subscript"));
+                let run = with(|format| format.subscript = true);
                 output.push_str(&self.inlines(children, &run));
             }
             Inline::Quoted(kind, children) => {
@@ -227,20 +227,7 @@ impl DocumentWriter<'_> {
             output.push_str(&self.inlines(children, run));
             return;
         }
-        let mut format = run.clone();
-        if let Some(style) = attribute(attr, "custom-style") {
-            self.custom_character_styles
-                .insert(folded(style), style.to_owned());
-            format.style = Some(self.character_style(style));
-        }
-        match attribute(attr, "dir") {
-            Some("rtl") => format.right_to_left = Some(true),
-            Some("ltr") => format.right_to_left = Some(false),
-            _ => {}
-        }
-        if let Some(language) = attribute(attr, "lang") {
-            format.language = Some(language.to_owned());
-        }
+        let mut format = self.run_format_with_attr(attr, run);
         if attr.classes == ["mark"] && attr.identifier.is_empty() && attr.key_values.is_empty() {
             format.highlight = true;
         }
@@ -304,11 +291,33 @@ impl DocumentWriter<'_> {
                 attributes.push_str(&format!(" {name}=\"{}\"", escape(value)));
             }
         }
+        let body_insertions = std::mem::replace(&mut self.insertions, self.comment_insertions);
+        let body_deletions = std::mem::replace(&mut self.deletions, self.comment_deletions);
         let content = self.inlines(children, run);
+        self.comment_insertions = self.insertions;
+        self.comment_deletions = self.deletions;
+        self.insertions = body_insertions;
+        self.deletions = body_deletions;
         self.comments.push(format!(
             "<w:comment{attributes}><w:p><w:pPr><w:pStyle w:val=\"CommentText\" /></w:pPr><w:r><w:rPr><w:rStyle w:val=\"CommentReference\" /></w:rPr><w:annotationRef /></w:r>{content}</w:p></w:comment>"
         ));
         output.push_str(&format!("<w:commentRangeStart w:id=\"{id}\" />"));
+    }
+
+    /// Word writes the body before comments, so tracked-change IDs in comments follow body IDs.
+    pub(super) fn finish_comment_revisions(&mut self) {
+        for comment in &mut self.comments {
+            for (tag, count, offset) in [
+                ("ins", self.comment_insertions, self.insertions),
+                ("del", self.comment_deletions, self.deletions),
+            ] {
+                for id in (1..=count).rev() {
+                    let old = format!("<w:{tag} w:id=\"{id}\"");
+                    let new = format!("<w:{tag} w:id=\"{}\"", id + offset);
+                    *comment = comment.replace(&old, &new);
+                }
+            }
+        }
     }
 }
 

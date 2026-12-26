@@ -1080,5 +1080,35 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 33: reference \"T}\", Folioforge \"x\""
+  },
+  {
+    "id": "man-writer-display-math-paragraph-styles",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "man-writer-display-math-paragraph-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 20: reference \"\\\\\", Folioforge \"\\\\ \""
+  },
+  {
+    "id": "man-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -63,7 +63,8 @@ struct RunFormat {
     strike: bool,
     highlight: bool,
     underline: bool,
-    vertical: Option<&'static str>,
+    subscript: bool,
+    superscript: bool,
     right_to_left: Option<bool>,
     language: Option<String>,
 }
@@ -95,8 +96,11 @@ impl RunFormat {
         if self.underline {
             xml.push_str("<w:u w:val=\"single\" />");
         }
-        if let Some(vertical) = self.vertical {
-            xml.push_str(&format!("<w:vertAlign w:val=\"{vertical}\" />"));
+        if self.subscript {
+            xml.push_str("<w:vertAlign w:val=\"subscript\" />");
+        }
+        if self.superscript {
+            xml.push_str("<w:vertAlign w:val=\"superscript\" />");
         }
         match self.right_to_left {
             Some(true) => xml.push_str("<w:rtl />"),
@@ -225,6 +229,8 @@ struct DocumentWriter<'a> {
     note_context: (Option<bool>, Option<String>, bool),
     insertions: usize,
     deletions: usize,
+    comment_insertions: usize,
+    comment_deletions: usize,
     in_deletion: bool,
     /// Whether the next body paragraph opens a stretch of text.
     first_paragraph: bool,
@@ -292,6 +298,25 @@ impl DocumentWriter<'_> {
 
     fn character_style(&self, name: &str) -> String {
         self.reference.styles.id(StyleKind::Character, name)
+    }
+
+    fn run_format_with_attr(&mut self, attr: &Attr, run: &RunFormat) -> RunFormat {
+        let mut format = run.clone();
+        if let Some(style) = attribute(attr, "custom-style") {
+            self.custom_character_styles
+                .insert(folded(style), style.to_owned());
+            format.style = Some(self.character_style(style));
+        }
+        // Pandoc marks RTL runs but does not emit an explicit LTR run override.
+        match attribute(attr, "dir") {
+            Some("rtl") => format.right_to_left = Some(true),
+            Some("ltr") => format.right_to_left = None,
+            _ => {}
+        }
+        if let Some(language) = attribute(attr, "lang") {
+            format.language = Some(language.to_owned());
+        }
+        format
     }
 
     fn body_style(&mut self) -> String {
@@ -560,7 +585,14 @@ impl DocumentWriter<'_> {
         if !has_display {
             parts = vec![content];
         }
-        let is_split = parts.len() > 1;
+        // Pandoc resets style for top-level display math even when adjacent whitespace is discarded.
+        let has_display_spacing = content
+            .iter()
+            .any(|inline| matches!(inline, Inline::Math(MathType::DisplayMath, _)))
+            && content
+                .iter()
+                .any(|inline| matches!(inline, Inline::Space | Inline::SoftBreak));
+        let is_split = parts.len() > 1 || has_display_spacing;
         let outer_first = self.first_paragraph;
         self.first_paragraph |= is_split;
         for part in parts {
@@ -582,7 +614,7 @@ impl DocumentWriter<'_> {
             }
         }
         if is_split {
-            self.first_paragraph = outer_first || content.last().is_some_and(is_display);
+            self.first_paragraph = outer_first || has_display;
         }
     }
 
@@ -988,6 +1020,8 @@ fn encode(
         note_context: (None, None, false),
         insertions: 0,
         deletions: 0,
+        comment_insertions: 0,
+        comment_deletions: 0,
         in_deletion: false,
         first_paragraph: true,
         item_starts: false,
@@ -1013,5 +1047,6 @@ fn encode(
             }),
     };
     let body = writer.document_body();
+    writer.finish_comment_revisions();
     writer.package(&body)
 }

@@ -1,1 +1,57 @@
-{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Para", "c": [{"t": "Math", "c": [{"t": "InlineMath"}, "'"]}, {"t": "Space"}, {"t": "Math", "c": [{"t": "InlineMath"}, "a^2'"]}, {"t": "Space"}, {"t": "Math", "c": [{"t": "InlineMath"}, "a'"]}, {"t": "Space"}, {"t": "Math", "c": [{"t": "InlineMath"}, "'x"]}, {"t": "Space"}, {"t": "Math", "c": [{"t": "InlineMath"}, "\\mathbf{'}"]}, {"t": "Space"}, {"t": "Math", "c": [{"t": "InlineMath"}, "''"]}]}]}
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Math", "c": [{"t": "InlineMath"}, "'"]},
+        {"t": "Space"},
+        {"t": "Math", "c": [{"t": "InlineMath"}, "a^2'"]},
+        {"t": "Space"},
+        {"t": "Math", "c": [{"t": "InlineMath"}, "a'"]},
+        {"t": "Space"},
+        {"t": "Math", "c": [{"t": "InlineMath"}, "'x"]},
+        {"t": "Space"},
+        {"t": "Math", "c": [{"t": "InlineMath"}, "\\mathbf{'}"]},
+        {"t": "Space"},
+        {"t": "Math", "c": [{"t": "InlineMath"}, "''"]}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Math", "c": [{"t": "InlineMath"}, "\\mathbf{'}"]},
+        {"t": "Str", "c": " ordinary after bold prime"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Math", "c": [{"t": "InlineMath"}, "\\mathbf{''}"]},
+        {"t": "Str", "c": " ordinary after bold double prime"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Math", "c": [{"t": "InlineMath"}, "\\boldsymbol{'}"]},
+        {"t": "Str", "c": " ordinary after boldsymbol prime"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Math", "c": [{"t": "InlineMath"}, "\\mathit{'}"]},
+        {"t": "Str", "c": " ordinary after italic prime"}
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Math", "c": [{"t": "InlineMath"}, "\\mathbf{a'}"]},
+        {"t": "Str", "c": " ordinary after base and prime"}
+      ]
+    }
+  ]
+}

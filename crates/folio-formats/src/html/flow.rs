@@ -144,6 +144,7 @@ impl FlowBuilder {
                 .key_values
                 .iter()
                 .any(|(name, _)| name == "role");
+            // A role on a heading belongs to its section wrapper at every level.
             if heading.level > self.section_level && !role {
                 current(&mut open, &mut root).push(Flow::Heading(heading));
                 continue;
