@@ -602,10 +602,7 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
         (0..height)
             .map(|line| {
                 let mut out = String::new();
-                let last = columns
-                    .iter()
-                    .rposition(|column| line == 0 || line < column.len())
-                    .unwrap_or(0);
+                let last = columns.len().saturating_sub(1);
                 for (index, column) in columns.iter().enumerate().take(last + 1) {
                     if index > 0 {
                         out.push(' ');
