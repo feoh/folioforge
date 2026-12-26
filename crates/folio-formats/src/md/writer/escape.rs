@@ -226,7 +226,7 @@ impl Renderer<'_> {
             '$' => self.on("tex_math_dollars"),
             '\'' | '"' => self.smart,
             '-' => self.smart && next == Some('-'),
-            '.' => self.smart && after.starts_with(".."),
+            '.' => self.smart && previous != Some('.') && after.starts_with(".."),
             '=' => self.on("mark") && next == Some('='),
             '@' => {
                 self.on("citations")

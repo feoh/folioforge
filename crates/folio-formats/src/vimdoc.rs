@@ -59,7 +59,8 @@ impl Writer for VimdocWriter {
                 template::fill("vimdoc", &wrapped, variables, body)?
             }
             None => {
-                let body = body.render(wrap_columns(&wrapped));
+                // The shared layout drops a break that follows a blank line.
+                let body = crate::layout::Doc::from(body).render(wrap_columns(&wrapped));
                 template::finish_text("vimdoc", options, None, &body, Default::default())?
             }
         };
@@ -88,7 +89,8 @@ struct Renderer {
     columns: usize,
     /// Put before the identifiers of headings.
     prefix: String,
-    notes: Vec<Doc>,
+    /// Each note with its number, in the order they were finished.
+    notes: Vec<(usize, Doc)>,
 }
 
 impl Renderer {
@@ -264,7 +266,10 @@ impl Renderer {
         } else {
             self.inlines(title)
         };
-        let title = title.nowrap();
+        // Pandoc lays the title out by itself, without wrapping: a space that
+        // would start a line goes, and a last break ends the line only once.
+        let title = crate::layout::Doc::from(title).render(None);
+        let title = title.as_str();
         let tag = if attr.identifier.is_empty() {
             String::new()
         } else {
@@ -276,10 +281,12 @@ impl Renderer {
             _ => Doc::empty(),
         };
         let gap = (self.columns + HIDDEN_MARKS)
-            .saturating_sub(title.render(None).chars().count() + tag.chars().count())
+            .saturating_sub(title.chars().count() + tag.chars().count())
             .max(1);
         Doc::blank()
-            .then(rule.above(title.then(format!("{}{tag}", " ".repeat(gap)))))
+            .then(rule.above(Doc::text(title).then(format!("{}{tag}", " ".repeat(gap)))))
+            // The padding is text, which a definition does not trim.
+            .then(Doc::control(""))
             .then(Doc::blank())
     }
 
@@ -293,9 +300,20 @@ impl Renderer {
             .iter()
             .zip(markers)
             .map(|(item, marker)| {
-                self.blocks(item)
-                    .chomp_blank()
-                    .hang(marker.chars().count(), marker.as_str())
+                let content = self.blocks(item);
+                // The space after a number goes when the item has nothing at
+                // all. A list or quote without content still asks for a blank
+                // line, which keeps it.
+                let has_layout = !content.is_empty();
+                let content = content.chomp_blank();
+                let start = match marker.strip_suffix(' ') {
+                    Some(number) if number != "-" && !has_layout => Doc::text(number),
+                    Some(number) if number != "-" && !content.is_empty() => {
+                        Doc::text(number).then(Doc::space())
+                    }
+                    _ => Doc::from(marker.as_str()),
+                };
+                content.hang(marker.chars().count(), start)
             })
             .collect();
         join(items, &separator).then(Doc::blank())
@@ -327,8 +345,8 @@ impl Renderer {
             return Doc::empty();
         }
         let mut result = rule(self.columns);
-        for (index, note) in notes.into_iter().enumerate() {
-            let tag = format!("*footnote{}*", index + 1);
+        for (number, note) in notes {
+            let tag = format!("*footnote{number}*");
             result = result.above_blank(
                 Doc::from(format!(
                     "{tag:>width$}",
@@ -363,18 +381,33 @@ impl Renderer {
                         .all(|block| matches!(block, Block::Plain(_)))
                         || matches!(cell.blocks.as_slice(), [] | [Block::Para(_)]))
             });
-        let mut header_rows = table.head.rows.iter();
-        let head = header_rows
-            .next()
-            .map_or_else(Vec::new, |row| self.row(row));
-        let mut body: Vec<Vec<Doc>> = header_rows.map(|row| self.row(row)).collect();
-        body.extend(rows.iter().map(|row| self.row(row)));
         if !is_simple {
+            // The table is not written, but its cells are laid out for their
+            // notes. A cell that the spans leave no column for is dropped.
+            let head = crate::roff::writer::expand_spans(&table.head.rows, table.columns.len());
+            for cells in head
+                .into_iter()
+                .chain(crate::roff::writer::expand_after_head(table))
+            {
+                for blocks in cells {
+                    self.blocks(blocks);
+                }
+            }
             return Doc::from("[TABLE]")
                 .then(Doc::blank())
                 .then(caption)
                 .then(Doc::blank());
         }
+        let mut header_rows = table.head.rows.iter();
+        // A first header row without any content marks no heading.
+        let head = header_rows
+            .next()
+            .filter(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()))
+            .map_or_else(Vec::new, |row| self.row(row, table.columns.len()));
+        let mut body: Vec<Vec<Doc>> = header_rows
+            .map(|row| self.row(row, table.columns.len()))
+            .collect();
+        body.extend(rows.iter().map(|row| self.row(row, table.columns.len())));
         let content = simple_table(self.columns, table, &head, &body);
         Doc::blank()
             .then(content.above_blank(caption).nest(4))
@@ -407,9 +440,11 @@ impl Renderer {
         caption
     }
 
-    fn row(&mut self, row: &Row) -> Vec<Doc> {
+    fn row(&mut self, row: &Row, columns: usize) -> Vec<Doc> {
         row.cells
             .iter()
+            // A table without columns for them drops the other cells.
+            .take(columns)
             .map(|cell| self.blocks(&cell.blocks).chomp())
             .collect()
     }
@@ -431,7 +466,9 @@ impl Renderer {
                 WrapMode::Preserve => Doc::cr(),
                 WrapMode::Auto | WrapMode::None => Doc::space(),
             },
-            Inline::LineBreak => Doc::cr(),
+            // Every break is a line end of its own, so that two leave an
+            // empty line.
+            Inline::LineBreak => Doc::text("\n"),
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)
@@ -457,8 +494,10 @@ impl Renderer {
                     .url
                     .strip_prefix("mailto:")
                     .unwrap_or(target.url.as_str());
-                if (crate::layout::blocks::is_uri(&target.url) || address.contains('@'))
-                    && matches!(children.as_slice(), [Inline::Str(text)] if text == address)
+                // An autolink, also one that spells out `mailto:`, shows once.
+                if crate::layout::blocks::is_uri(&target.url)
+                    && matches!(children.as_slice(),
+                        [Inline::Str(text)] if text == address || *text == target.url)
                 {
                     return Doc::text(address);
                 }
@@ -466,9 +505,12 @@ impl Renderer {
                 content.then(Doc::space()).then(Doc::text(address))
             }
             Inline::Note(content) => {
+                // The number is taken before the notes inside this one, which
+                // therefore share it.
+                let number = self.notes.len() + 1;
                 let content = self.blocks(content);
-                self.notes.push(content);
-                Doc::space().then(format!("|footnote{}|", self.notes.len()))
+                self.notes.push((number, content));
+                Doc::space().then(format!("|footnote{number}|"))
             }
         }
     }
@@ -507,14 +549,20 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
         })
         .collect();
     let lines = |cells: &[Doc], suffix: &str| -> Vec<String> {
-        let columns: Vec<Vec<String>> = cells
+        // A row that is short of cells still fills every column.
+        let columns: Vec<Vec<String>> = widths
             .iter()
-            .zip(&widths)
-            .map(|(cell, width)| {
-                cell.render(has_widths.then_some(*width))
-                    .split('\n')
-                    .map(str::to_owned)
-                    .collect()
+            .enumerate()
+            .map(|(index, width)| {
+                cells.get(index).map_or_else(
+                    || vec![String::new()],
+                    |cell| {
+                        cell.render(has_widths.then_some(*width))
+                            .split('\n')
+                            .map(str::to_owned)
+                            .collect()
+                    },
+                )
             })
             .collect();
         let height = columns.iter().map(Vec::len).max().unwrap_or(0);

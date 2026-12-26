@@ -1246,15 +1246,18 @@ impl Renderer<'_> {
         }
         if self.on("raw_attribute") {
             let fence = "`".repeat(3.max(longest_run(content, '`') + 1));
+            let trailing = if content.is_empty() && newlines > 0 {
+                blanklines(newlines)
+            } else if newlines > 1 {
+                blanklines(newlines - 1)
+            } else {
+                cr()
+            };
             return cat![
                 format!("{fence}{{={format}}}"),
                 cr(),
                 text(content),
-                if newlines > 1 {
-                    blanklines(newlines - 1)
-                } else {
-                    cr()
-                },
+                trailing,
                 fence,
                 cr(),
             ];
@@ -1606,28 +1609,38 @@ impl Renderer<'_> {
             && image.identifier.is_empty()
             && attr.classes.is_empty()
             && attr.key_values.is_empty()
-            && (keeps_attributes || (attr.identifier.is_empty() && is_empty_attr(image)))
-        {
             // As in Pandoc, a longer caption is squeezed into one label.
-            let squeezed;
-            let label: &[Inline] = match caption.long.as_slice() {
-                [] => &[],
-                [Block::Plain(inlines) | Block::Para(inlines)] => inlines,
-                blocks => {
-                    squeezed = crate::wiki::blocks_to_inlines(blocks);
-                    &squeezed
-                }
-            };
+            && let label = crate::wiki::blocks_to_inlines(&caption.long)
+            && let label_text = shape::stringify(&label)
+            // A stated alternative text that says nothing new does not count.
+            && let image = (Attr {
+                key_values: image
+                    .key_values
+                    .iter()
+                    .filter(|(key, value)| {
+                        key != "alt" || !value.is_empty() && *value != label_text
+                    })
+                    .cloned()
+                    .collect(),
+                ..image.clone()
+            })
+            && (keeps_attributes || (attr.identifier.is_empty() && is_empty_attr(&image)))
+        {
             let mut combined = Attr {
                 identifier: attr.identifier.clone(),
                 ..image.clone()
             };
-            let alt = shape::stringify(alt);
-            if !alt.is_empty() && alt != shape::stringify(label) {
-                combined.key_values.insert(0, ("alt".into(), alt));
+            let alt_text = shape::stringify(alt);
+            let stated = combined.key_values.iter().any(|(key, _)| key == "alt");
+            if !stated && !alt.is_empty() && alt_text != label_text {
+                combined.key_values.insert(0, ("alt".into(), alt_text));
+            }
+            let mut target = target.clone();
+            if let Some(title) = target.title.strip_prefix("fig:") {
+                target.title = title.to_owned();
             }
             if is_empty_attr(&combined) || keeps_attributes || !self.on("raw_html") {
-                let image = self.image(&combined, label, target)?;
+                let image = self.image(&combined, &label, &target)?;
                 return Ok(cat![image, blankline()]);
             }
             // The caption is lost where only the image itself can be written.

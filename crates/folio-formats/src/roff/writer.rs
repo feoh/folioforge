@@ -667,13 +667,6 @@ impl<'a> Roff<'a> {
             .collect();
         let ruled = !self.is_man() && has_widths;
         let mut content = Doc::from(format!("{}.", spec.join(" ")));
-        let body: Vec<Row> = table
-            .bodies
-            .iter()
-            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
-            .chain(&table.foot.rows)
-            .cloned()
-            .collect();
         let head_widths = vec![None; widths.len()];
         let mut head = expand_spans(&table.head.rows, table.columns.len());
         head.retain(|row| row.iter().any(|cell| !cell.is_empty()));
@@ -684,7 +677,7 @@ impl<'a> Roff<'a> {
                 .above("_")
                 .above(self.rows(&rest, if ruled { &widths } else { &head_widths }));
         }
-        let body = expand_spans(&body, table.columns.len());
+        let body = expand_after_head(table);
         content = content.above(self.rows(&body, if ruled { &widths } else { &head_widths }));
         self.first_paragraph = true;
         let start = Doc::from(".PP").above(caption);
@@ -751,12 +744,13 @@ impl<'a> Roff<'a> {
             .count();
         let content = match &inlines[lead..] {
             [Inline::Space | Inline::SoftBreak, rest @ ..] if self.is_man() => {
-                let rest = self.inlines(rest);
-                if rest.is_empty() {
-                    Doc::from("\\")
-                } else {
-                    Doc::from("\\ ").then(rest)
+                // The space goes again when nothing follows it on the line.
+                let mut start = Doc::from("\\").then(Doc::space());
+                if matches!(rest.first(), Some(Inline::Space | Inline::SoftBreak)) {
+                    // A second space does not merge with it.
+                    start.push(Doc::control(""));
                 }
+                start.then(self.inlines(rest))
             }
             rest => self.inlines(rest),
         };
@@ -767,8 +761,14 @@ impl<'a> Roff<'a> {
         let mut result = Doc::empty();
         let mut after_link = false;
         let mut after_space = false;
+        let mut after_break = false;
         for inline in inlines {
             let is_space = matches!(inline, Inline::Space | Inline::SoftBreak);
+            // A space that starts a line is kept by a backslash.
+            if is_space && after_break && self.is_man() {
+                result.push("\\");
+            }
+
             if is_space && after_link {
                 result.push("\\ ");
             } else {
@@ -777,6 +777,9 @@ impl<'a> Roff<'a> {
                     // Spaces around something invisible do not merge.
                     result.push(Doc::control(""));
                 }
+                // Something invisible leaves the line at its start.
+                after_break =
+                    matches!(inline, Inline::LineBreak) || after_break && rendered.is_empty();
                 result.push(rendered);
             }
             after_space = is_space;
@@ -1010,7 +1013,8 @@ impl<'a> Roff<'a> {
                 self.inlines(children)
             };
             return Doc::from("\\c")
-                .above(format!("{open} {}", self.escape_url(address)))
+                // An address that is empty leaves no space behind the request.
+                .above(format!("{open} {}", self.escape_url(address)).trim_end())
                 .above(content)
                 .above(format!("{close} \\c"))
                 .then(Doc::cr());
@@ -1192,7 +1196,19 @@ fn small_caps(escaped: &str) -> String {
     out
 }
 
-/// Rows with an entry for every column; covered positions are empty.
+/// The rows below the head as [`expand_spans`] lays them out. A span ends with
+/// its group of rows: a body's own heading, its other rows, or the foot.
+pub(crate) fn expand_after_head(table: &Table) -> Vec<Vec<&[Block]>> {
+    table
+        .bodies
+        .iter()
+        .flat_map(|body| [&body.intermediate_head, &body.body_rows])
+        .chain([&table.foot.rows])
+        .flat_map(|rows| expand_spans(rows, table.columns.len()))
+        .collect()
+}
+
+/// Rows with exactly one entry per column; covered positions are empty.
 pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
     let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
     let mut result = Vec::new();
@@ -1213,9 +1229,9 @@ pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
             cells.push(&cell.blocks);
             cells.extend(std::iter::repeat_n(&[][..], span - 1));
         }
-        while cells.len() < columns {
-            cells.push(&[]);
-        }
+        // A cell that the spans leave no column for is dropped, as Pandoc's
+        // simple table drops it.
+        cells.resize(columns, &[]);
         covered.retain(|_, rows| {
             *rows -= 1;
             *rows > 0

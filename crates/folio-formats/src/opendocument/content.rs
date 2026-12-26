@@ -48,11 +48,6 @@ pub(crate) trait Objects {
         false
     }
 
-    /// Whether this writer produces a single-file Flat OpenDocument.
-    fn is_flat_document(&self) -> bool {
-        false
-    }
-
     /// The name to write for an element identifier.
     fn identifier(&self, identifier: &str) -> String {
         identifier.to_owned()
@@ -151,9 +146,8 @@ fn caption_has_content(blocks: &[Block]) -> bool {
         Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
             !term.is_empty() || definitions.iter().any(|blocks| caption_has_content(blocks))
         }),
-        Block::Table(_) | Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {
-            true
-        }
+        Block::Table(_) | Block::CodeBlock(..) | Block::RawBlock(..) => true,
+        Block::HorizontalRule => false,
     })
 }
 
@@ -291,7 +285,6 @@ enum ParagraphStyle {
 
 struct TableStyle {
     columns: Vec<Option<f64>>,
-    flat_document: bool,
 }
 
 /// Paragraph styles of a table's columns.
@@ -745,33 +738,6 @@ impl<'a> ContentWriter<'a> {
         Ok(vcat(parts))
     }
 
-    fn caption(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        let mut out = Doc::default();
-        for (index, block) in blocks.iter().enumerate() {
-            if index > 0 {
-                out.push("<text:line-break />");
-            }
-            out.push(match block {
-                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
-                Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak))?,
-                Block::Header(_, _, inlines) => self.inlines(inlines)?,
-                Block::BlockQuote(blocks) | Block::Div(_, blocks) => self.caption(blocks)?,
-                Block::OrderedList(_, items) | Block::BulletList(items) => {
-                    let mut item_text = Doc::default();
-                    for (index, item) in items.iter().enumerate() {
-                        if index > 0 {
-                            item_text.push("<text:line-break />");
-                        }
-                        item_text.push(self.caption(item)?);
-                    }
-                    item_text
-                }
-                _ => Doc::default(),
-            });
-        }
-        Ok(out)
-    }
-
     fn numbered(label: &str, sequence: &str, identifier: &str, index: usize, caption: Doc) -> Doc {
         let reference = if identifier.is_empty() {
             format!("ref{sequence}{index}")
@@ -798,7 +764,7 @@ impl<'a> ContentWriter<'a> {
             return self.styled_blocks("Figure", blocks);
         }
         let content = self.styled_blocks("FigureWithCaption", blocks)?;
-        let mut description = self.caption(&caption.long)?;
+        let mut description = self.inlines(&crate::wiki::blocks_to_inlines(&caption.long))?;
         if self.native_numbering {
             description = Self::numbered(
                 self.caption_labels.0,
@@ -877,7 +843,6 @@ impl<'a> ContentWriter<'a> {
     fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         self.tables.push(TableStyle {
             columns: table.columns.iter().map(|column| column.width).collect(),
-            flat_document: self.objects.is_flat_document(),
         });
         let name = format!("Table{}", self.tables.len());
         let mut column_styles = |base: &str| -> Vec<String> {
@@ -897,7 +862,7 @@ impl<'a> ContentWriter<'a> {
         let caption = if table.caption.long.is_empty() {
             Doc::default()
         } else {
-            let mut content = self.caption(&table.caption.long)?;
+            let mut content = self.inlines(&crate::wiki::blocks_to_inlines(&table.caption.long))?;
             if self.native_numbering {
                 content = Self::numbered(
                     self.caption_labels.1,
@@ -963,18 +928,21 @@ impl<'a> ContentWriter<'a> {
     ) -> Result<Doc, FormatError> {
         // A table can have millions of cells, too many to keep all their nodes.
         let wrapped = self.options.wrap != WrapMode::None;
-        let mut covered = vec![0i64; width];
+        // Stands for the cells that a short row lacks.
+        let empty = Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: Vec::new(),
+        };
+        let grid = crate::xml_doc::grid_rows(rows, width)
+            .map_err(|message| FormatError::new("opendocument", message))?;
         let mut parts = Vec::with_capacity(rows.len());
-        for (row_index, row) in rows.iter().enumerate() {
-            let mut cells = Vec::with_capacity(row.cells.len());
-            let mut clipped_row_span = false;
-            let mut column = 0;
-            for (index, cell) in row.cells.iter().enumerate() {
-                while column < width && covered[column] > 0 {
-                    covered[column] -= 1;
-                    column += 1;
-                }
-                let columns = if column < heads {
+        for (_, placed_cells) in grid {
+            let mut cells = Vec::with_capacity(placed_cells.len());
+            for (index, placed) in placed_cells.iter().enumerate() {
+                let columns = if placed.column < heads {
                     &styles.heading
                 } else {
                     &styles.contents
@@ -983,19 +951,16 @@ impl<'a> ContentWriter<'a> {
                     .get(index)
                     .cloned()
                     .unwrap_or_else(|| "Table_20_Contents".into());
+                let cell = placed.cell.unwrap_or(&empty);
                 let style = self.cell_style(base, cell.alignment);
-                let available_columns =
-                    i64::try_from(width.saturating_sub(column)).unwrap_or(i64::MAX);
-                let column_span = cell.column_span.min(available_columns).max(1);
                 let mut spans = String::new();
-                if column_span > 1 {
-                    let _ = write!(spans, " table:number-columns-spanned=\"{column_span}\"");
+                if placed.column_span > 1 {
+                    let columns = placed.column_span;
+                    let _ = write!(spans, " table:number-columns-spanned=\"{columns}\"");
                 }
-                let available_rows = (rows.len() - row_index) as i64;
-                let row_span = cell.row_span.min(available_rows).max(1);
-                clipped_row_span |= cell.row_span > available_rows;
-                if row_span > 1 {
-                    let _ = write!(spans, " table:number-rows-spanned=\"{row_span}\"");
+                if placed.row_span > 1 {
+                    let rows = placed.row_span;
+                    let _ = write!(spans, " table:number-rows-spanned=\"{rows}\"");
                 }
                 let content = self.styled_blocks(&style, &cell.blocks)?;
                 let cell_element = element(
@@ -1006,35 +971,6 @@ impl<'a> ContentWriter<'a> {
                     content,
                 );
                 cells.push(cell_element.laid_out(wrapped));
-                let span = usize::try_from(column_span).unwrap_or(1).max(1);
-                let end = column.saturating_add(span).min(width);
-                for rows_left in &mut covered[column.min(end)..end] {
-                    *rows_left = row_span - 1;
-                }
-                column = end;
-            }
-            while clipped_row_span && column < width {
-                if covered[column] > 0 {
-                    covered[column] -= 1;
-                    cells.push(
-                        element("table:covered-table-cell", "", Doc::default()).laid_out(wrapped),
-                    );
-                } else {
-                    cells.push(
-                        element(
-                            "table:table-cell",
-                            &format!(
-                                " table:style-name=\"{cell_style}\" office:value-type=\"string\""
-                            ),
-                            Doc::default(),
-                        )
-                        .laid_out(wrapped),
-                    );
-                }
-                column += 1;
-            }
-            for rows_left in covered.iter_mut().skip(column) {
-                *rows_left = (*rows_left - 1).max(0);
             }
             let row_element = element("table:table-row", "", vcat(cells));
             parts.push(row_element.laid_out(wrapped));
@@ -1411,13 +1347,12 @@ impl<'a> ContentWriter<'a> {
 impl TableStyle {
     fn write(&self, number: usize, out: &mut String) {
         let total: f64 = self.columns.iter().flatten().sum();
-        let width =
-            if (total <= 1.0 || self.flat_document) && self.columns.iter().any(Option::is_some) {
-                let percentage = (total * 100.0).round_ties_even();
-                format!(" style:rel-width=\"{percentage}%\"")
-            } else {
-                String::new()
-            };
+        let width = if total <= 1.0 && self.columns.iter().any(Option::is_some) {
+            let percentage = (total * 100.0).round_ties_even();
+            format!(" style:rel-width=\"{percentage}%\"")
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             out,
             "    <style:style style:name=\"Table{number}\" style:family=\"table\">\n      <style:table-properties table:align=\"center\"{width} />\n    </style:style>"

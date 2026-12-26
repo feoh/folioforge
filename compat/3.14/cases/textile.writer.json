@@ -691,5 +691,51 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "textile-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"xx\", Folioforge \"* x\""
+  },
+  {
+    "id": "textile-writer-figure-caption-blocks",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "textile-writer-figure-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-zero-column-widths",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "textile-writer-zero-column-widths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"|a|\", Folioforge \"<table>\""
   }
 ]

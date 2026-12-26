@@ -443,8 +443,48 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "odt-writer-reference-template", "reader": "json", "writer": "odt", "input": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "json_document": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/template.ott"], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip", "feature_ids": ["odt-writer", "reference-doc", "reference-template", "image-sizes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "odt-writer-default-look", "reader": "json", "writer": "odt", "input": "tests/compat/docx/writer/reference-probe.json", "json_document": "tests/compat/docx/writer/reference-probe.json", "writer_options": [], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip-default-look", "feature_ids": ["odt-writer", "default-reference-document"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "odt-writer-reference-template",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/template.ott"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "reference-doc",
+      "reference-template",
+      "image-sizes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-default-look",
+    "reader": "json",
+    "writer": "odt",
+    "input": "tests/compat/docx/writer/reference-probe.json",
+    "json_document": "tests/compat/docx/writer/reference-probe.json",
+    "writer_options": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip-default-look",
+    "feature_ids": [
+      "odt-writer",
+      "default-reference-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "odt-writer-extension-empty-paragraphs-on",
     "reader": "json",
@@ -1070,13 +1110,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-math-operator-characters"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /Formula-0~1content.xml/18/1: reference \"{} ⊷(a)\\n%% TeX: ⊷ (a)\", Folioforge \"{}⊷(a)\\n%% TeX: ⊷ (a)\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1092,13 +1130,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-math-primes-without-base"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /Formula-6~1content.xml/12/1: reference \"'x\\n%% TeX: 'x\", Folioforge \"' x\\n%% TeX: 'x\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1114,13 +1150,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-math-spaces-and-spans"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /Formula-18~1content.xml/14/1: reference \"a ~ b\\n%% TeX: a\\\\mspace{30mu}b\", Folioforge \"a ~~ b\\n%% TeX: a\\\\mspace{30mu}b\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1136,13 +1170,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/156/0: reference \"text\", Folioforge \"start\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1158,13 +1190,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/76/1: reference \"\\n  \", Folioforge \"\\n    \"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1180,13 +1210,122 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/94/1: reference \"\\n    \", Folioforge \"\\n      \"",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "figure-captions",
+      "table-captions",
+      "caption-list-items",
+      "caption-empty-rule",
+      "caption-block-line-breaks"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-math-infix-symbols",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-math-infix-symbols"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-math-lone-operators",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-math-lone-operators"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "known_gap": "A lone operator as a script, fraction part, radicand or fenced content: Pandoc completes it with {} in scripts and fractions and not under a root or accent, Folioforge the other way round or not at all. Also `\\mid \\mid` becomes a fence in Pandoc, and `, ,` keeps a space. No rule found yet."
+  },
+  {
+    "id": "odt-writer-highlighted-code-line-ends",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-highlighted-code-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /content.xml/33/0: reference \"end\", Folioforge \"text\"",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-rtl-nested-list-styles",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-rtl-nested-list-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /content.xml/22/2/2/1: reference \"List_20_Bullet\", Folioforge \"Definition_20_Term_20_Tight\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1202,13 +1341,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/144/1: reference \"\\n  \", Folioforge \"\\n    \"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1224,13 +1361,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/189/1: reference \"\\n  \", Folioforge \"\\n    \"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1294,7 +1429,6 @@
     "id": "odt-writer-sweep-c145d8cd",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-c145d8cd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-c145d8cd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1338,7 +1472,6 @@
     "id": "odt-writer-sweep-24719a78-2",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-24719a78-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-24719a78-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1360,7 +1493,6 @@
     "id": "odt-writer-sweep-55cc77c8",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-55cc77c8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-55cc77c8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1382,7 +1514,6 @@
     "id": "odt-writer-sweep-97a8266c",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-97a8266c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-97a8266c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1466,13 +1597,33 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/176/1: reference \"\\n    \", Folioforge \"\\n      \"",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-zero-column-widths",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-zero-column-widths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /content.xml/38/2/0/0: reference \"table:align\", Folioforge \"style:rel-width\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],

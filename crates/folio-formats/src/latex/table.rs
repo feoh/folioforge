@@ -4,7 +4,7 @@ use super::engine::{Engine, Feature, braces};
 use super::escape::label;
 use crate::registry::CaptionPosition;
 use crate::tex_layout::{Doc, join, stack};
-use folio_core::model::{Alignment, Block, Cell, Inline, Row, Table};
+use folio_core::model::{Alignment, Attr, Block, Cell, Inline, Row, Table};
 use std::collections::BTreeMap;
 
 struct Column {
@@ -23,6 +23,7 @@ struct Columns {
 impl Engine<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Doc {
         self.features.insert(Feature::Tables);
+        let table = &fitted(table);
         let columns = columns_of(table);
         let (short, caption) = self.caption(&table.caption);
         let has_caption = !caption.is_empty() || !table.attr.identifier.is_empty();
@@ -173,8 +174,10 @@ impl Engine<'_> {
                     .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))));
         let mut content = if columns.natural && has_breaks {
             self.boxed_lines(&cell.blocks)
-        } else {
+        } else if needs_minipage {
             self.minipage(|engine| engine.blocks(&cell.blocks))
+        } else {
+            self.blocks(&cell.blocks)
         };
         if needs_minipage {
             let mut body = content.chomp();
@@ -190,7 +193,8 @@ impl Engine<'_> {
             .above("\\end{minipage}");
         }
         if row_span > 1 {
-            let width = if columns.paragraphs { "=" } else { "*" };
+            // A given column width is one that the spanning cell can take.
+            let width = if columns.natural { "*" } else { "=" };
             let align = match column.map(|column| column.alignment) {
                 Some(Alignment::Right) => "\\raggedright\\arraybackslash ",
                 Some(Alignment::Center) => "\\centering\\arraybackslash ",
@@ -253,6 +257,69 @@ impl Engine<'_> {
     }
 }
 
+/// The table as Pandoc's annotated table lays it out: a span stops short of a
+/// column that a cell above covers and ends with its group of rows, a cell
+/// without a free column is dropped, and empty cells fill a short row.
+fn fitted(table: &Table) -> Table {
+    let count = table.columns.len();
+    let mut table = table.clone();
+    fit_rows(&mut table.head.rows, count);
+    // A table without columns has no heading to set.
+    if count == 0 {
+        table.head.rows.clear();
+    }
+    for body in &mut table.bodies {
+        fit_rows(&mut body.intermediate_head, count);
+        fit_rows(&mut body.body_rows, count);
+    }
+    fit_rows(&mut table.foot.rows, count);
+    table
+}
+
+fn fit_rows(rows: &mut [Row], count: usize) {
+    // Rows for which each column is still covered from above.
+    let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
+    let row_count = rows.len();
+    for (index, row) in rows.iter_mut().enumerate() {
+        let rows_left = i64::try_from(row_count - index).unwrap_or(i64::MAX);
+        let mut cells = Vec::new();
+        let mut position = 0;
+        let mut asked_cells = std::mem::take(&mut row.cells).into_iter();
+        while position < count {
+            if covered.contains_key(&position) {
+                position += 1;
+                continue;
+            }
+            let mut cell = asked_cells.next().unwrap_or_else(|| Cell {
+                attr: Attr::empty(),
+                alignment: Alignment::Default,
+                row_span: 1,
+                column_span: 1,
+                blocks: Vec::new(),
+            });
+            let asked = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+            let span = (position..count)
+                .take(asked)
+                .take_while(|column| !covered.contains_key(column))
+                .count();
+            cell.column_span = i64::try_from(span).unwrap_or(1);
+            cell.row_span = cell.row_span.min(rows_left);
+            if cell.row_span > 1 {
+                for column in position..position + span {
+                    covered.insert(column, cell.row_span);
+                }
+            }
+            position += span;
+            cells.push(cell);
+        }
+        row.cells = cells;
+        covered.retain(|_, rows| {
+            *rows -= 1;
+            *rows > 0
+        });
+    }
+}
+
 fn columns_of(table: &Table) -> Columns {
     let natural = table.columns.iter().all(|column| column.width.is_none());
     let rows = table
@@ -273,26 +340,7 @@ fn columns_of(table: &Table) -> Columns {
                 [] | [Block::Plain(_) | Block::Para(_)]
             ) && !cell.blocks.iter().any(has_line_break)
         });
-    let inferred_count = table
-        .head
-        .rows
-        .iter()
-        .chain(
-            table
-                .bodies
-                .iter()
-                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-        )
-        .chain(&table.foot.rows)
-        .map(|row| {
-            row.cells
-                .iter()
-                .map(|cell| usize::try_from(cell.column_span).unwrap_or(1).max(1))
-                .sum::<usize>()
-        })
-        .max()
-        .unwrap_or(0);
-    let count = table.columns.len().max(inferred_count).max(1);
+    let count = table.columns.len().max(1);
     let even = 1.0 / count as f64;
     let mut specs = table
         .columns

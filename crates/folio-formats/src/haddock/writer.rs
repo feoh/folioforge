@@ -52,7 +52,8 @@ impl State<'_> {
         let mut compact = true;
         while items.len() < self.notes.len() {
             let note = std::mem::take(&mut self.notes[items.len()]);
-            compact &= matches!(note.as_slice(), [Block::Plain(_)]);
+            compact &= matches!(note.as_slice(), [Block::Plain(_)])
+                || (!items.is_empty() && note.is_empty());
             let marker = format!("{}.", items.len() + 1);
             let contents = self.blocks(&note);
             items.push(hang(4, format!("{marker:3} "), contents));

@@ -356,8 +356,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /41/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "id": "jats-writer-table-cells",
@@ -372,8 +371,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /73/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "compare_as": "xml",
@@ -426,12 +424,56 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "jats-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /65/1: reference \"tbody\", Folioforge \"thead\""
+    "feature_ids": [
+      "known-gap",
+      "jats-writer-sweep-a051ba9e"
+    ],
+    "id": "jats-writer-sweep-a051ba9e",
+    "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
+    "reader": "json",
+    "writer": "jats",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "jats-writer-zero-column-widths",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer-zero-column-widths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-image-fragment-address",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "jats-writer-image-fragment-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

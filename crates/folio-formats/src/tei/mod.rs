@@ -4,8 +4,9 @@ use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
 use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
-    Attributes, XmlDoc, attribute, code_language, dimension, email_link, into_sections,
-    section_depth, section_parts, sections, shallowest_heading, simple_table, uses_mathml, xml_id,
+    Attributes, XmlDoc, attribute, code_language, dimension, email_link, image_address,
+    into_sections, section_depth, section_parts, sections, shallowest_heading, simple_table,
+    uses_mathml, xml_id,
 };
 use folio_core::model::{Attr, Block, Document, Inline, ListNumberStyle, MathType, Table, Target};
 use folio_core::resource::ConversionContext;
@@ -383,7 +384,7 @@ impl Tei<'_> {
             self.element("head", &[], alternate);
             self.doc.fresh_line();
         }
-        let mut attributes = vec![attribute("url", target.url.as_str())];
+        let mut attributes = vec![attribute("url", image_address(&target.url))];
         attributes.extend(self.id_attribute(&attr.identifier));
         for name in ["width", "height"] {
             attributes.extend(dimension(attr, name).map(|value| attribute(name, value)));

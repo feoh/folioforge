@@ -910,5 +910,35 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 3: reference \"| x   | x   |\", Folioforge \"|     | x   |\""
+  },
+  {
+    "id": "markua-writer-missing-image-alt-formatting",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-writer-missing-image-alt-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
   }
 ]

@@ -561,13 +561,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-operator-characters.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-math-operator-characters"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1003/1: reference \"{} ⊷(a)\\n%% TeX: ⊷ (a)\", Folioforge \"{}⊷(a)\\n%% TeX: ⊷ (a)\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -583,13 +581,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-math-primes-without-base"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1057/1: reference \"'x\\n%% TeX: 'x\", Folioforge \"' x\\n%% TeX: 'x\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -605,19 +601,42 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-math-spaces-and-spans"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1215/1: reference \"a ~ b\\n%% TeX: a\\\\mspace{30mu}b\", Folioforge \"a ~~ b\\n%% TeX: a\\\\mspace{30mu}b\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "id": "fodt-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "figure-captions",
+      "table-captions",
+      "caption-list-items",
+      "caption-empty-rule",
+      "caption-block-line-breaks"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   },
   {
     "id": "fodt-writer-markdown-caption-blocks",
@@ -627,13 +646,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1111/0: reference \"text\", Folioforge \"start\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -649,13 +666,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1031/1: reference \"\\n  \", Folioforge \"\\n    \"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -671,13 +686,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1049/1: reference \"\\n    \", Folioforge \"\\n      \"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -693,13 +706,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1099/1: reference \"\\n  \", Folioforge \"\\n    \"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -715,13 +726,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1144/1: reference \"\\n  \", Folioforge \"\\n    \"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -759,13 +768,141 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1131/1: reference \"\\n    \", Folioforge \"\\n      \"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "fodt-writer-highlighted-code-line-ends",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-highlighted-code-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /988/0: reference \"end\", Folioforge \"text\"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "fodt-writer-math-lone-operators",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-math-lone-operators"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /997/1: reference \"x^{{} times {}}\\n%% TeX: x^\\\\times\", Folioforge \"x^times\\n%% TeX: x^\\\\times\"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "fodt-writer-rtl-nested-list-styles",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-rtl-nested-list-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /948/2/2/1: reference \"List_20_Bullet\", Folioforge \"Definition_20_Term_20_Tight\"",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-sweep-0c0d9d3e"
+    ],
+    "id": "fodt-writer-sweep-0c0d9d3e",
+    "input": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-0c0d9d3e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-0c0d9d3e.json",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "fodt",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-sweep-064e8e6a"
+    ],
+    "id": "fodt-writer-sweep-064e8e6a",
+    "input": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-064e8e6a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-064e8e6a.json",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "fodt",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "fodt-writer-zero-column-widths",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-zero-column-widths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /964/2/0/0: reference \"table:align\", Folioforge \"style:rel-width\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],

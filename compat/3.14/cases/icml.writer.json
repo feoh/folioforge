@@ -617,5 +617,109 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/icml-jpeg-centimetre-density.json",
     "reader": "json",
     "writer": "icml"
+  },
+  {
+    "compare_as": "icml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-sweep-84e39fc1"
+    ],
+    "id": "icml-writer-sweep-84e39fc1",
+    "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-84e39fc1.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-84e39fc1.json",
+    "reader": "json",
+    "writer": "icml",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "icml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-sweep-d2196676"
+    ],
+    "id": "icml-writer-sweep-d2196676",
+    "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-d2196676.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-d2196676.json",
+    "reader": "json",
+    "writer": "icml",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "icml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-sweep-a051ba9e"
+    ],
+    "id": "icml-writer-sweep-a051ba9e",
+    "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-a051ba9e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-a051ba9e.json",
+    "reader": "json",
+    "writer": "icml",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "icml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-sweep-ec747a4d"
+    ],
+    "id": "icml-writer-sweep-ec747a4d",
+    "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-ec747a4d.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-ec747a4d.json",
+    "reader": "json",
+    "writer": "icml",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "icml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "icml-writer-sweep-e5c2be2f"
+    ],
+    "id": "icml-writer-sweep-e5c2be2f",
+    "input": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-e5c2be2f.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/icml-writer-sweep-e5c2be2f.json",
+    "reader": "json",
+    "writer": "icml",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "icml-writer-image-fragment-address",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer-image-fragment-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

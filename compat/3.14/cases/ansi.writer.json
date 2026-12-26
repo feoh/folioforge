@@ -378,7 +378,6 @@
     "id": "ansi-writer-sweep-eee2d312",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-eee2d312.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-eee2d312.json",
-    "known_gap": "empty header emits the Pandoc newline but this writer adds a terminal reset; skipped after two mismatching attempts",
     "reader": "json",
     "writer": "ansi"
   },
@@ -893,8 +892,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 7: reference \"│ \\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mr\\u{1b}[0m\", Folioforge \"\\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29m│ r\\u{1b}[0m\""
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-markdown-caption-blocks",
@@ -923,8 +921,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"  r\", Folioforge \"  • r\""
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-trailing-spaces",
@@ -934,13 +931,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 40: reference \"a  \", Folioforge \"a\""
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-gfm-writer-code-class-capital-alias",
@@ -966,12 +961,70 @@
     "json_document": "crates/folio-formats/tests/compat/md/writer/table-literal-space-cell.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-table-literal-space-cell"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-figure-caption-blocks",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer-figure-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-highlighted-code-line-ends",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-highlighted-code-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"o     A                                    \", Folioforge \"o     A                                   \""
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[47m\\u{1b}[24m\\u{1b}[29m a \\u{1b}[0m then\", Folioforge \"\\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[47m\\u{1b}[24m\\u{1b}[29m a  \\u{1b}[0m then\""
+  },
+  {
+    "id": "ansi-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
   }
 ]

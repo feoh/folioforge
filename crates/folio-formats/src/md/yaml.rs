@@ -582,24 +582,6 @@ fn number_text(number: &serde_yaml::Number) -> String {
     }
 }
 
-pub(crate) fn is_date_variable(key: &str) -> bool {
-    matches!(
-        key,
-        "accessed" | "available-date" | "event-date" | "issued" | "original-date" | "submitted"
-    )
-}
-
-pub(crate) fn numeric_date(number: &str) -> Option<Value> {
-    let year = number.parse::<i64>().ok()?;
-    if (1000..=9999).contains(&year) {
-        return None;
-    }
-    Some(Value::Mapping(BTreeMap::from([(
-        "date-parts".to_owned(),
-        Value::Sequence(Vec::new()),
-    )])))
-}
-
 /// Collapse the blocks of a metadata string into inline content; consecutive
 /// blocks are separated by a line break.
 pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
@@ -651,7 +633,7 @@ pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, mapping, numeric_date};
+    use super::{Value, mapping};
     use crate::repetition::CopyBudget;
     use std::collections::BTreeMap;
 
@@ -675,14 +657,13 @@ mod tests {
     }
 
     #[test]
-    fn plain_numeric_dates_keep_their_type_and_year_range() {
+    fn numeric_date_values_keep_their_yaml_type() {
         let mapped = mapping("plain: 0999\nquoted: '0999'\nvalid: 2001\n")
             .unwrap()
             .unwrap();
         assert_eq!(mapped["plain"], Value::Number("999".into()));
         assert_eq!(mapped["quoted"], Value::Text("0999".into()));
-        assert!(numeric_date("999").is_some());
-        assert!(numeric_date("2001").is_none());
+        assert_eq!(mapped["valid"], Value::Number("2001".into()));
     }
 
     #[test]

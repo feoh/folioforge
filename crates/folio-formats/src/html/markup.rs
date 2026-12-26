@@ -160,6 +160,8 @@ impl Markup {
     pub fn render(&self, wrap: WrapMode, columns: usize) -> String {
         let mut output = String::new();
         let mut column = 0;
+        // Text of no width also has a space after it.
+        let mut line_has_text = false;
         let mut pieces = self.pieces.iter().peekable();
         let mut rest = self.text.as_str();
         while let Some(piece) = pieces.next() {
@@ -168,6 +170,7 @@ impl Markup {
                     let text = take(&mut rest, *length);
                     output.push_str(text);
                     column += UnicodeWidthStr::width(text);
+                    line_has_text |= layout::holds_line(text);
                 }
                 Piece::Flush(length) => {
                     let source = take(&mut rest, *length);
@@ -180,6 +183,7 @@ impl Markup {
                 Piece::SoftBreak if wrap == WrapMode::Preserve => {
                     output.push('\n');
                     column = 0;
+                    line_has_text = false;
                 }
                 Piece::Space | Piece::SoftBreak => {
                     if wrap != WrapMode::Auto {
@@ -187,7 +191,7 @@ impl Markup {
                         column += 1;
                         continue;
                     }
-                    if column == 0
+                    if column == 0 && !line_has_text
                         || !matches!(pieces.peek(), Some(Piece::Text(_) | Piece::Flush(_)))
                     {
                         continue;
@@ -210,6 +214,7 @@ impl Markup {
                     if column + 1 + word > columns {
                         output.push('\n');
                         column = 0;
+                        line_has_text = false;
                     } else {
                         output.push(' ');
                         column += 1;
@@ -218,6 +223,7 @@ impl Markup {
                 Piece::Newline => {
                     output.push('\n');
                     column = 0;
+                    line_has_text = false;
                 }
             }
         }

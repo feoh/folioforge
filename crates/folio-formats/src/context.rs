@@ -173,13 +173,12 @@ impl Renderer<'_> {
                 content.then(Doc::blank())
             }
             Block::LineBlock(lines) => {
-                let mut result = Doc::from("\\startlines").then(Doc::cr());
+                let mut result = Doc::from("\\startlines");
                 for line in lines {
                     let line = self.inlines(line);
-                    result.push(line);
-                    result.push(Doc::text("\n"));
+                    result = result.above(if line.is_empty() { Doc::blank() } else { line });
                 }
-                result.then("\\stoplines").then(Doc::blank())
+                result.above("\\stoplines").then(Doc::blank())
             }
             // Headings inside other blocks cannot open a section.
             Block::Header(level, attr, title) => match self.options.top_level_division {
@@ -325,7 +324,7 @@ impl Renderer<'_> {
         if !attr.identifier.is_empty() {
             arguments.push(format!("reference={}", label(&attr.identifier)).into());
         }
-        let title_inlines = caption_inlines(caption);
+        let title_inlines = crate::xml_doc::blocks_to_inlines(&caption.long);
         if !title_inlines.is_empty() {
             let title = self.inlines(&title_inlines);
             arguments.push(title.inside("title={", "}"));
@@ -512,40 +511,18 @@ impl Renderer<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut rendered = Vec::with_capacity(inlines.len());
-        let mut index = 0;
-        while index < inlines.len() {
-            rendered.push(self.inline(&inlines[index]));
-            if matches!(inlines[index], Inline::LineBreak) {
-                let next = index + 1;
-                if let Some(Inline::Str(text)) = inlines.get(next) {
-                    if text.starts_with('\u{a0}') {
-                        rendered.push(Doc::text(&format!(
-                            "\\strut ~{}",
-                            escape(text.trim_start_matches('\u{a0}'))
-                        )));
-                        index += 1;
-                    } else if matches!(inlines.get(next), Some(Inline::Space))
-                        && let Some(Inline::Str(text)) = inlines.get(next + 1)
-                        && text.starts_with('\u{a0}')
-                    {
-                        rendered.push(Doc::text(&format!(
-                            "\\strut  ~{}",
-                            escape(text.trim_start_matches('\u{a0}'))
-                        )));
-                        index += 2;
-                    }
-                } else if matches!(inlines.get(next), Some(Inline::Space))
-                    && let Some(Inline::Str(text)) = inlines.get(next + 1)
-                    && text.starts_with('\u{a0}')
-                {
-                    rendered.push(Doc::text(&format!(
-                        "\\strut  ~{}",
-                        escape(text.trim_start_matches('\u{a0}'))
-                    )));
-                    index += 2;
+        for (index, inline) in inlines.iter().enumerate() {
+            rendered.push(self.inline(inline));
+            // A strut keeps the space that starts a line after a break.
+            if matches!(inline, Inline::LineBreak)
+                && match inlines.get(index + 1) {
+                    Some(Inline::Space) => true,
+                    Some(Inline::Str(text)) => text.starts_with('\u{a0}'),
+                    _ => false,
                 }
+            {
+                rendered.push(Doc::text("\\strut "));
             }
-            index += 1;
         }
         concat(rendered)
     }
@@ -938,40 +915,6 @@ fn contains_code(block: &Block) -> bool {
     }
 }
 
-fn caption_block_inlines(block: &Block) -> Vec<Inline> {
-    match block {
-        Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-        Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-        Block::BulletList(items) | Block::OrderedList(_, items) => items
-            .iter()
-            .flat_map(|item| item.iter())
-            .flat_map(caption_block_inlines)
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn caption_inlines(caption: &Caption) -> Vec<Inline> {
-    let mut joined = Vec::new();
-    for block in &caption.long {
-        let mut inlines = match block {
-            Block::Plain(inlines) | Block::Para(inlines) => inlines.clone(),
-            Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
-            Block::BulletList(items) | Block::OrderedList(_, items) => items
-                .iter()
-                .flat_map(|item| item.iter())
-                .flat_map(caption_block_inlines)
-                .collect(),
-            _ => continue,
-        };
-        if !joined.is_empty() {
-            joined.push(Inline::LineBreak);
-        }
-        joined.append(&mut inlines);
-    }
-    joined
-}
-
 /// Column at which each cell starts, given the spans above and before it in a
 /// table of `count` columns. Spans end with the table, however large they are.
 pub(crate) fn cell_columns(rows: &[Row], count: usize) -> Vec<Vec<usize>> {
@@ -1078,9 +1021,9 @@ fn image(attr: &Attr, target: &str) -> String {
     }
     .replace('\\', "/");
     let mut out = format!("{{\\externalfigure[{source}]");
-    if !attr.classes.is_empty() {
-        let classes: Vec<String> = attr.classes.iter().map(|class| label(class)).collect();
-        out.push_str(&format!("[{}]", classes.join(",")));
+    // Only the first class names a figure setup.
+    if let Some(class) = attr.classes.first() {
+        out.push_str(&format!("[{}]", label(class)));
     }
     let sizes: Vec<String> = ["width", "height"]
         .into_iter()

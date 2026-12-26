@@ -5,8 +5,8 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision
 use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, blocks_to_inlines, code_language, dimension, email_link, escape,
-    into_sections, is_tight, section_depth, section_parts, sections, shallowest_heading,
-    simple_table, text_of, uses_mathml, visit_blocks, xml_id,
+    image_address, into_sections, is_tight, section_depth, section_parts, sections,
+    shallowest_heading, simple_table, text_of, uses_mathml, visit_blocks, xml_id,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
@@ -157,12 +157,16 @@ impl DocBook<'_> {
             doc.element_text("surname", &[], surname);
         } else {
             let words = name.split_whitespace().collect::<Vec<_>>();
-            let (surname, first) = words
-                .split_last()
-                .map_or(("", &[][..]), |(last, first)| (*last, first));
-            doc.element_text("firstname", &[], &first.join(" "));
-            doc.fresh_line();
-            doc.element_text("surname", &[], surname);
+            if words.len() < 2 {
+                doc.element_text("firstname", &[], "");
+                doc.fresh_line();
+                doc.element_text("surname", &[], name);
+            } else {
+                let (surname, first) = words.split_last().unwrap();
+                doc.element_text("firstname", &[], &first.join(" "));
+                doc.fresh_line();
+                doc.element_text("surname", &[], surname);
+            }
         }
         doc.close_block("personname");
         doc.into_doc()
@@ -497,7 +501,12 @@ impl DocBook<'_> {
             {
                 self.doc.open_block("mediaobject", &[]);
                 self.image_object(attr, &target.url, "");
-                if !alternate.is_empty() {
+                let undescribed = match alternate.as_slice() {
+                    [] => true,
+                    [Inline::Str(text)] => text.is_empty(),
+                    _ => false,
+                };
+                if !undescribed {
                     self.doc.fresh_line();
                     self.doc.open("textobject", &[]);
                     self.doc.open("phrase", &[]);
@@ -613,7 +622,7 @@ impl DocBook<'_> {
             self.doc.close_block("objectinfo");
             self.doc.fresh_line();
         }
-        let mut attributes = vec![attribute("fileref", url)];
+        let mut attributes = vec![attribute("fileref", image_address(url))];
         attributes.extend(self.id_and_role(attr));
         for (name, output) in [("width", "width"), ("height", "depth")] {
             attributes.extend(dimension(attr, name).map(|value| attribute(output, value)));

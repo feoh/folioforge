@@ -58,26 +58,15 @@ fn style_properties(style: Style, is_letter: bool) -> String {
     }
 }
 
-/// The Unicode spaces nearest to a width in thousandths of an em.
+/// Pandoc rounds math widths to fixed glyphs, then repeats em-spaces in wide buckets.
 fn space(thousandths: i32) -> String {
-    let mut rest = thousandths;
-    let mut output = String::new();
-    while rest >= 1000 {
-        output.push('\u{2001}');
-        rest -= 1000;
+    match thousandths {
+        ..=0 => "\u{200b}".into(),
+        1..=199 => "\u{2009}".into(),
+        200..=249 => "\u{2005}".into(),
+        250..=549 => "\u{2004}".into(),
+        width => "\u{2001}".repeat(((width + 1799) / 1800) as usize),
     }
-    match rest {
-        ..=0 if !output.is_empty() => {}
-        ..=0 => output.push('\u{200b}'),
-        1..=149 => output.push('\u{200a}'),
-        150..=189 => output.push('\u{2009}'),
-        190..=249 => output.push('\u{2005}'),
-        250..=299 => output.push('\u{2004}'),
-        300..=399 => output.push('\u{2004}'),
-        400..=666 => output.push('\u{2000}'),
-        _ => output.push('\u{2001}'),
-    }
-    output
 }
 
 /// An operator whose operand Word keeps together with it.
@@ -224,7 +213,14 @@ impl Writer {
             self.slot("lim", Some(under), style, output);
             output.push_str("</m:limLow>");
         } else if let Some(over) = over {
-            self.structure("limUpp", "", &[("e", base), ("lim", over)], style, output);
+            // Pandoc represents parenthesis-like overset marks as group characters.
+            if let Expr::Symbol(_, mark) = over
+                && matches!(mark.as_str(), "⏞" | "⎴" | "⏠" | "⏜")
+            {
+                self.accent(true, mark, base, style, output);
+            } else {
+                self.structure("limUpp", "", &[("e", base), ("lim", over)], style, output);
+            }
         } else {
             self.sequence(base.sequence(), style, output);
         }
@@ -237,8 +233,7 @@ impl Writer {
         let upright = || style_properties(style.unwrap_or(Style::Normal), false);
         match expression {
             Expr::Number(text) => run(&properties(false), text, output),
-            Expr::Identifier(text) if style.is_none() && text.starts_with(['′', '″', '‴', '⁗']) =>
-            {
+            Expr::Identifier(text) if text.starts_with(['′', '″', '‴', '⁗']) => {
                 run(&upright(), text, output);
             }
             Expr::Identifier(text) => run(&properties(true), text, output),

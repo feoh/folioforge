@@ -395,5 +395,34 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f-2.json",
     "reader": "json",
     "writer": "opml"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opml-writer-sweep-6a6dd52f-3"
+    ],
+    "id": "opml-writer-sweep-6a6dd52f-3",
+    "input": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f-3.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/opml-writer-sweep-6a6dd52f-3.json",
+    "reader": "json",
+    "writer": "opml"
+  },
+  {
+    "id": "opml-writer-space-after-zero-width-text",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/space-after-zero-width-text.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/space-after-zero-width-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opml-writer-space-after-zero-width-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
