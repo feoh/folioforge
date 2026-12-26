@@ -648,7 +648,7 @@ impl<'a> Engine<'a> {
             result = result.above("\\tightlist");
         }
         for item in items {
-            let rendered = self.list_item(item);
+            let rendered = self.list_item(item, numbering.is_none());
             result = result.above(rendered);
         }
         if numbering.is_some() {
@@ -684,10 +684,11 @@ impl<'a> Engine<'a> {
         format!("\\def\\label{counter}{{{prefix}\\{command}{{{counter}}}{suffix}}}").into()
     }
 
-    fn list_item(&mut self, item: &[Block]) -> Doc {
+    fn list_item(&mut self, item: &[Block], is_bullet: bool) -> Doc {
         let mut task = None;
         let mut content = item.to_vec();
-        if let Some(Block::Plain(inlines) | Block::Para(inlines)) = content.first_mut()
+        if is_bullet
+            && let Some(Block::Plain(inlines) | Block::Para(inlines)) = content.first_mut()
             && let [Inline::Str(mark), Inline::Space, ..] = inlines.as_slice()
         {
             task = match mark.as_str() {

@@ -296,6 +296,23 @@ fn latex_writer_preserves_figure_float_placement() {
 }
 
 #[test]
+fn latex_writer_formats_task_markers_only_in_bullet_lists() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-ddb878da.json"),
+            &FormatOptions::default(),
+        ),
+        "\\begin{enumerate}\n\\tightlist\n\\item\n  ☐\n\\end{enumerate}\n"
+    );
+
+    let bullet_list = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"☐"},{"t":"Space"},{"t":"Str","c":"task"}]}]]}]}"#;
+    assert_eq!(
+        render(bullet_list.as_bytes(), &FormatOptions::default()),
+        "\\begin{itemize}\n\\tightlist\n\\item[$\\square$]\n  task\n\\end{itemize}\n"
+    );
+}
+
+#[test]
 fn latex_writer_preserves_ordered_list_numbering() {
     let output = render(
         include_bytes!("compat/latex/writer/ordered-list-attributes.json"),
