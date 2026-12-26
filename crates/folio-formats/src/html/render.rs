@@ -6,6 +6,7 @@ use super::attributes::{
 };
 use super::flow::{Flow, Heading, Section};
 use super::markup::{Attributes, Markup};
+use super::output_identifier;
 use crate::registry::{BlockPosition, CaptionPosition, FormatError, FormatOptions, MathMethod};
 use crate::slides::SlideFormat;
 use folio_core::model::{
@@ -977,7 +978,14 @@ impl<'a> Renderer<'a> {
         } else {
             "src"
         };
-        let mut image = vec![(source_name.into(), self.url(&target.url))];
+        let url = if self.slides.is_some_and(|slides| !slides.is_html5())
+            && let Some(fragment) = target.url.strip_prefix('#')
+        {
+            format!("#{}", output_identifier(fragment, false))
+        } else {
+            target.url.clone()
+        };
+        let mut image = vec![(source_name.into(), self.url(&url))];
         if !target.title.is_empty() {
             image.push(("title".into(), target.title.clone()));
         }
