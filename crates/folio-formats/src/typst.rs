@@ -560,7 +560,7 @@ impl Renderer {
     /// brackets.
     fn blocks_inline(&self, blocks: &[Block]) -> Doc {
         match blocks {
-            [Block::Plain(inlines)] => self.inlines(inlines, Position::Inside),
+            [Block::Plain(inlines)] => self.paragraph(inlines),
             _ => self.blocks(blocks),
         }
     }
