@@ -225,9 +225,18 @@ impl State<'_> {
             }
             Block::CodeBlock(attr, code) => {
                 let fence = "`".repeat(longest_run(code).max(2) + 1);
+                let language = attr
+                    .key_values
+                    .iter()
+                    .find(|(key, _)| key == "lang")
+                    .map(|(_, language)| language)
+                    .filter(|language| !language.is_empty());
                 cat![
                     block_attributes(attr),
                     fence.as_str(),
+                    language.map_or(Doc::default(), |language| {
+                        cat![space(), text(language)]
+                    }),
                     cr(),
                     text(code),
                     cr(),
