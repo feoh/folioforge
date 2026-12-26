@@ -768,19 +768,26 @@ impl<'a> Roff<'a> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let is_invisible = |inline: &Inline| match inline {
+            Inline::Span(_, children) => children.is_empty(),
+            Inline::Str(text) => text.is_empty(),
+            Inline::RawInline(format, _) => format != "man",
+            _ => false,
+        };
         let mut result = Doc::empty();
         let mut after_link = false;
         let mut after_space = false;
         let mut after_break = false;
-        for inline in inlines {
+        for (index, inline) in inlines.iter().enumerate() {
             let is_space = matches!(inline, Inline::Space | Inline::SoftBreak);
+            let has_visible_after = inlines[index + 1..].iter().any(|next| !is_invisible(next));
             // A space that starts a line is kept by a backslash.
             if is_space && after_break && self.is_man() {
                 result.push("\\");
             }
 
             if is_space && after_link {
-                result.push("\\ ");
+                result.push(if has_visible_after { "\\ " } else { "\\" });
             } else {
                 let rendered = self.inline(inline);
                 if (rendered.is_empty() || is_space && after_space) && self.is_man() {
@@ -793,8 +800,12 @@ impl<'a> Roff<'a> {
                 result.push(rendered);
             }
             after_space = is_space;
-            after_link = self.is_man()
-                && matches!(inline, Inline::Link(_, _, target) if link_scheme(&target.url).is_some());
+            after_link = if self.is_man() && is_invisible(inline) {
+                after_link
+            } else {
+                self.is_man()
+                    && matches!(inline, Inline::Link(_, _, target) if link_scheme(&target.url).is_some())
+            };
         }
         result
     }

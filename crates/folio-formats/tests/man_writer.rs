@@ -85,6 +85,28 @@ fn man_writer_omits_percent_decoded_bare_link_text() {
 }
 
 #[test]
+fn man_writer_uses_bare_backslash_for_trailing_link_space() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/djot/writer/autolink-classes.json"))
+            .unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let text = String::from_utf8(output.main).unwrap();
+    assert!(text.ends_with(".ME \\c\n\\\n"));
+}
+
+#[test]
 fn man_writer_uses_the_bundled_standalone_template() {
     let fixture = include_bytes!("compat/man/writer/field-notes.json");
     let document = folio_formats::json::decode(fixture).unwrap();
