@@ -9,6 +9,8 @@ const LEADING_PLAIN: &[u8] = include_bytes!("compat/ms/writer/leading-plain.json
 const HIGHLIGHTED_CODE_LINE_ENDS: &[u8] =
     include_bytes!("compat/odf/writer/highlighted-code-line-ends.json");
 const ZERO_COLUMN_WIDTHS: &[u8] = include_bytes!("compat/xml/writer/zero-column-widths.json");
+const DEFINITION_LEADING_SOFTBREAK_SPACE: &[u8] =
+    include_bytes!("compat/md/writer/definition-leading-softbreak-space.json");
 
 fn context() -> ConversionContext {
     ConversionContext::new(ResourceOptions {
@@ -65,6 +67,15 @@ fn ms_escapes_roff_requests_at_the_start_of_plain_lines() {
     assert_eq!(
         write(LEADING_PLAIN, false, None),
         "\\&.leading request\n\\(aqapostrophe request\n"
+    );
+}
+
+#[test]
+fn ms_writer_preserves_duplicate_leading_term_spaces() {
+    assert_eq!(
+        write(DEFINITION_LEADING_SOFTBREAK_SPACE, false, None),
+        r#".IP "\f[B]  t\f[R]" 3
+"#
     );
 }
 

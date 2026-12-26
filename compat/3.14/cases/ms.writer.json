@@ -1149,12 +1149,10 @@
     "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-definition-leading-softbreak-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \".IP \\\"\\\\f[B]  t\\\\f[R]\\\" 3\", Folioforge \".IP \\\"\\\\f[B] t\\\\f[R]\\\" 3\""
+    "expected_warnings": []
   }
 ]

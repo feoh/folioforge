@@ -62,6 +62,7 @@ pub(crate) struct Roff<'a> {
     pending_notes: Vec<Vec<Block>>,
     heading_number: usize,
     heading_bold: bool,
+    in_definition_term: bool,
     error: Option<FormatError>,
     features: Features,
 }
@@ -98,6 +99,7 @@ impl<'a> Roff<'a> {
             pending_notes: Vec::new(),
             heading_number: 0,
             heading_bold: false,
+            in_definition_term: false,
             error: None,
             features: Features::default(),
         }
@@ -562,7 +564,10 @@ impl<'a> Roff<'a> {
         } else {
             term.to_vec()
         };
+        let outer_definition_term = self.in_definition_term;
+        self.in_definition_term = true;
         let label = self.line(&term).nowrap();
+        self.in_definition_term = outer_definition_term;
         self.font.bold = !self.font.bold;
         let label = start.then(label).then(self.font.request());
         let mut result = label.inside(".IP \"", "\" 3");
@@ -789,7 +794,9 @@ impl<'a> Roff<'a> {
                 result.push(if has_visible_after { "\\ " } else { "\\" });
             } else {
                 let rendered = self.inline(inline);
-                if (rendered.is_empty() || is_space && after_space) && self.is_man() {
+                if (rendered.is_empty() && self.is_man())
+                    || (is_space && after_space && (self.is_man() || self.in_definition_term))
+                {
                     // Spaces around something invisible do not merge.
                     result.push(Doc::control(""));
                 }
