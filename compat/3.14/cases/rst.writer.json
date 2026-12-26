@@ -1026,13 +1026,11 @@
     "json_document": "tests/compat/docx/writer/percentage-image-dimensions.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-percentage-image-dimensions"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"\", Folioforge \"   :height: 30.0%\""
+    "expected_warnings": []
   },
   {
     "id": "rst-writer-pixel-aspect-ratio",
@@ -1042,12 +1040,10 @@
     "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-pixel-aspect-ratio"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \".. |mixed height| image:: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAAA9hAAAXEgG+GH+UAAAAxElEQVR4nO3TQQ0AMAyAwEqv9FnoZ+FzSCAw…\", Folioforge \"   :height: 50.0%\""
+    "expected_warnings": []
   }
 ]

@@ -390,6 +390,7 @@ impl Parser {
                 Some(index) if content[index..].starts_with(':') => {
                     Some(InlineKind::UrlLink(content))
                 }
+                _ if content.contains(" src=") => Some(InlineKind::UrlLink(content)),
                 _ if content.starts_with("?xml ") => Some(InlineKind::UrlLink(content)),
                 _ => None,
             };

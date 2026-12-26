@@ -815,6 +815,18 @@ impl<'a> Parser<'a> {
         let mut end = self.place.at + 1 + letters;
         let name = self.slice(self.place.at + 1, end);
         let is_starred = self.chars.get(end) == Some(&'*');
+        if name == "par" {
+            let mut literal_end = end + usize::from(is_starred);
+            if let Some(open @ ('[' | '{')) = self.chars.get(literal_end).copied() {
+                let close = if open == '[' { "]" } else { "}" };
+                if let Some(argument) = self.find(literal_end, close) {
+                    literal_end = argument + 1;
+                }
+            }
+            let source = self.slice(self.place.at, literal_end);
+            self.place.at = literal_end;
+            return Some(Inlines::one(Inline::Str(source)));
+        }
         if let Some(text) = entity(&name) {
             if self.chars[end..].starts_with(&['{', '}']) {
                 end += 2;
@@ -830,6 +842,24 @@ impl<'a> Parser<'a> {
             }
             let found = Inline::RawInline("latex".into(), format!("\\{name}"));
             return Some(Inlines::one(found));
+        }
+        if name == "u" {
+            let spaces = self.chars[end..]
+                .iter()
+                .take_while(|ch| is_space(**ch) && **ch != '\n')
+                .count();
+            let argument = end + spaces;
+            if self.chars.get(argument) == Some(&'{')
+                && let Some(close) = self.find(argument + 1, "}")
+            {
+                let content = self.slice(argument + 1, close);
+                self.place.at = close + 1;
+                return Some(Inlines::one(Inline::Str(content)));
+            }
+            if self.chars.get(argument).is_some_and(|ch| !is_space(*ch)) {
+                self.place.at = argument;
+                return Some(Inlines::default());
+            }
         }
         // The ends of an environment are no commands.
         if matches!(name.as_str(), "begin" | "end") {
@@ -852,6 +882,11 @@ impl<'a> Parser<'a> {
             };
             end = argument + 1;
             has_argument = true;
+        }
+        if name == "paragraph" {
+            let source = self.slice(self.place.at, end);
+            self.place.at = end;
+            return Some(Inlines::one(Inline::Str(source)));
         }
         if !has_argument {
             end += self.chars[end..]

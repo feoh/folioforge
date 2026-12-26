@@ -12,7 +12,8 @@ use crate::layout::blocks::{
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
-    Doc, Justify, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text, vcat, vsep,
+    Doc, Justify, blankline, blanklines, cat, cr, fill, hang, nest, prefixed, rect, space, text,
+    vcat, vsep,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
@@ -69,6 +70,9 @@ impl Writer for RstWriter {
         };
         let has_trailing_definitions =
             !state.notes.is_empty() || !state.links.is_empty() || !state.images.is_empty();
+        let has_include_after = variables
+            .as_ref()
+            .is_some_and(|context| context.value("include-after").is_some());
         let extra_trailing_newlines = if variables.is_none() && !has_trailing_definitions {
             trailing_block_source(&document.blocks)
                 .map(|code| {
@@ -95,7 +99,11 @@ impl Writer for RstWriter {
             variables.define("toc-depth", options.toc_depth.to_string());
             variables.define("number-sections", options.number_sections);
         }
-        let mut output = template::finish("rst", options, variables, vsep(parts))?;
+        let mut body = vsep(parts);
+        if has_trailing_definitions && has_include_after {
+            body.push(blanklines(2));
+        }
+        let mut output = template::finish("rst", options, variables, body)?;
         output.push_str(&"\n".repeat(extra_trailing_newlines));
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
@@ -971,6 +979,7 @@ fn attribute_options(attr: &Attr, class_option: &str) -> Doc {
     for name in ["width", "height"] {
         if let Some((_, value)) = attr.key_values.iter().find(|(key, _)| key == name)
             && let Some(size) = Dimension::parse(value)
+            && (name != "height" || size.percent().is_none())
         {
             lines.push(text(&format!(":{name}: {size}")));
         }
