@@ -445,13 +445,29 @@ impl Renderer<'_> {
 
     /// The last row is grouped to keep it with the rule below.
     fn row_group(&mut self, rows: &[Row], table: &Table) -> Doc {
-        let positions = cell_columns(rows, table.columns.len());
+        let layouts = cell_column_layouts(rows, table.columns.len());
         let mut result = Doc::empty();
-        for (index, (row, positions)) in rows.iter().zip(positions).enumerate() {
+        for (index, (row, layout)) in rows.iter().zip(layouts).enumerate() {
+            let remaining_rows = i64::try_from(rows.len() - index).unwrap_or(i64::MAX);
             let mut content = Doc::from("\\startxrow");
-            for (cell, column) in row.cells.iter().zip(positions) {
-                let cell = self.cell(cell, column, table);
-                content = content.above(cell);
+            let mut next_column = 0;
+            for (cell, column) in row.cells.iter().zip(layout.starts) {
+                for missing in next_column..column {
+                    if !layout.covered_from_above[missing] {
+                        content = content.above(self.empty_cell(missing, table));
+                    }
+                }
+                let span = usize::try_from(cell.column_span)
+                    .unwrap_or(1)
+                    .clamp(1, table.columns.len().saturating_sub(column).max(1));
+                let row_span = cell.row_span.clamp(1, remaining_rows);
+                content = content.above(self.cell(cell, column, table, row_span));
+                next_column = column + span;
+            }
+            for missing in next_column..table.columns.len() {
+                if !layout.covered_from_above[missing] {
+                    content = content.above(self.empty_cell(missing, table));
+                }
             }
             content = content.above("\\stopxrow");
             if index + 1 == rows.len() {
@@ -464,7 +480,22 @@ impl Renderer<'_> {
         result
     }
 
-    fn cell(&mut self, cell: &Cell, column: usize, table: &Table) -> Doc {
+    fn empty_cell(&mut self, column: usize, table: &Table) -> Doc {
+        self.cell(
+            &Cell {
+                attr: Attr::empty(),
+                alignment: Alignment::Default,
+                row_span: 1,
+                column_span: 1,
+                blocks: Vec::new(),
+            },
+            column,
+            table,
+            1,
+        )
+    }
+
+    fn cell(&mut self, cell: &Cell, column: usize, table: &Table, row_span: i64) -> Doc {
         let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
         let alignment = match cell.alignment {
             Alignment::Default => table
@@ -493,8 +524,8 @@ impl Renderer<'_> {
         if span > 1 {
             options.push(format!("nc={span}"));
         }
-        if cell.row_span > 1 {
-            options.push(format!("nr={}", cell.row_span));
+        if row_span > 1 {
+            options.push(format!("nr={row_span}"));
         }
         let mut result = Doc::from("\\startxcell");
         if !options.is_empty() {
@@ -922,16 +953,31 @@ fn contains_code(block: &Block) -> bool {
 /// Column at which each cell starts, given the spans above and before it in a
 /// table of `count` columns. Spans end with the table, however large they are.
 pub(crate) fn cell_columns(rows: &[Row], count: usize) -> Vec<Vec<usize>> {
+    cell_column_layouts(rows, count)
+        .into_iter()
+        .map(|layout| layout.starts)
+        .collect()
+}
+
+struct CellColumnLayout {
+    starts: Vec<usize>,
+    covered_from_above: Vec<bool>,
+}
+
+fn cell_column_layouts(rows: &[Row], count: usize) -> Vec<CellColumnLayout> {
     let mut covered: std::collections::BTreeMap<usize, i64> = std::collections::BTreeMap::new();
     let mut result = Vec::new();
     for row in rows {
-        let mut columns = Vec::new();
+        let covered_from_above = (0..count)
+            .map(|column| covered.contains_key(&column))
+            .collect();
+        let mut starts = Vec::new();
         let mut column = 0;
         for cell in &row.cells {
             while covered.contains_key(&column) {
                 column += 1;
             }
-            columns.push(column);
+            starts.push(column);
             let span = usize::try_from(cell.column_span)
                 .unwrap_or(1)
                 .clamp(1, count.saturating_sub(column).max(1));
@@ -946,7 +992,10 @@ pub(crate) fn cell_columns(rows: &[Row], count: usize) -> Vec<Vec<usize>> {
             *rows -= 1;
             *rows > 0
         });
-        result.push(columns);
+        result.push(CellColumnLayout {
+            starts,
+            covered_from_above,
+        });
     }
     result
 }

@@ -695,7 +695,6 @@
     "id": "context-writer-sweep-24719a78",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-24719a78.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-24719a78.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -743,7 +742,6 @@
     "id": "context-writer-sweep-48abe6b5",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-48abe6b5.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-48abe6b5.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -759,7 +757,6 @@
     "id": "context-writer-sweep-97a8266c",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-97a8266c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-97a8266c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -879,13 +876,11 @@
     "json_document": "crates/folio-formats/tests/compat/docx/writer/table-rowspan-boundaries.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-table-rowspan-boundaries"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 8: reference \"\\\\startxcell left \\\\stopxcell\", Folioforge \"\\\\startxcell[nr=2] left \\\\stopxcell\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-figure-caption-blocks",
