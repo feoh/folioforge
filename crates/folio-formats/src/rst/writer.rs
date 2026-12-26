@@ -8,7 +8,7 @@ use super::reader::{escape_uri, is_uri};
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
     Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, full_rows,
-    is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines,
+    is_punctuation, list_markers, soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
@@ -316,7 +316,7 @@ impl State<'_> {
                 let items = items.iter().map(|item| self.item("- ", item)).collect();
                 cat![
                     blankline(),
-                    items_doc(items, is_tight_list(items_of(block))),
+                    items_doc(items, rst_list_is_tight(items_of(block))),
                     blankline()
                 ]
             }
@@ -337,7 +337,7 @@ impl State<'_> {
                     .collect();
                 cat![
                     blankline(),
-                    items_doc(contents, is_tight_list(items)),
+                    items_doc(contents, rst_list_is_tight(items)),
                     blankline()
                 ]
             }
@@ -359,7 +359,7 @@ impl State<'_> {
                         label,
                         cr(),
                         nest(3, vcat(definition).nestle()),
-                        if is_tight_list(definitions) {
+                        if rst_list_is_tight(definitions) {
                             cr()
                         } else {
                             blankline()
@@ -905,6 +905,16 @@ fn items_of(block: &Block) -> &[Vec<Block>] {
 
 fn items_doc(items: Vec<Doc>, tight: bool) -> Doc {
     if tight { vcat(items) } else { vsep(items) }
+}
+
+fn rst_list_is_tight(items: &[Vec<Block>]) -> bool {
+    items.iter().all(|item| match item.first() {
+        None | Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(inner) | Block::OrderedList(_, inner)) => {
+            item.len() == 1 && rst_list_is_tight(inner)
+        }
+        _ => false,
+    })
 }
 
 /// Whether an indented block after this one starts a quotation by itself.
