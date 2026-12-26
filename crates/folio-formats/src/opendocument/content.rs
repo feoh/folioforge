@@ -98,21 +98,25 @@ impl Objects for LinkedObjects {
     }
 }
 
+/// Whether a character is permitted by XML 1.0's `Char` production.
+fn is_xml_10_char(character: char) -> bool {
+    !matches!(
+        character,
+        '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}'
+    )
+}
+
 pub(crate) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
+        if !is_xml_10_char(character) {
+            continue;
+        }
         match character {
             '&' => escaped.push_str("&amp;"),
             '<' => escaped.push_str("&lt;"),
             '>' => escaped.push_str("&gt;"),
             '"' => escaped.push_str("&quot;"),
-            // Control characters have no representation in XML 1.0.
-            '\u{0}'..='\u{8}'
-            | '\u{b}'
-            | '\u{c}'
-            | '\u{e}'..='\u{1f}'
-            | '\u{fffe}'
-            | '\u{ffff}' => {}
             character => escaped.push(character),
         }
     }
@@ -163,8 +167,13 @@ pub(crate) fn escape_attribute(value: &str) -> String {
 
 /// Escape text, spelling out the spaces and tabs XML readers would collapse.
 fn escape_spaces(text: &str) -> String {
+    // Spaces separated only by XML-invalid characters become one run after escaping.
+    let text: String = text
+        .chars()
+        .filter(|character| is_xml_10_char(*character))
+        .collect();
     let mut escaped = String::with_capacity(text.len());
-    let mut rest = text;
+    let mut rest = text.as_str();
     while !rest.is_empty() {
         let plain = rest.find([' ', '\t']).unwrap_or(rest.len());
         escaped.push_str(&escape(&rest[..plain]));
