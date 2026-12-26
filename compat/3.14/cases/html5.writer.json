@@ -149,13 +149,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "html5-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /20/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "id": "html5-writer-table-cells",
@@ -165,13 +163,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "html5-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /35/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "id": "html5-writer-gfm-writer-code-class-capital-alias",

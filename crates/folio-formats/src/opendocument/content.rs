@@ -93,21 +93,25 @@ impl Objects for LinkedObjects {
     }
 }
 
+/// Whether a character is permitted by XML 1.0's `Char` production.
+fn is_xml_10_char(character: char) -> bool {
+    !matches!(
+        character,
+        '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}'
+    )
+}
+
 pub(crate) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
+        if !is_xml_10_char(character) {
+            continue;
+        }
         match character {
             '&' => escaped.push_str("&amp;"),
             '<' => escaped.push_str("&lt;"),
             '>' => escaped.push_str("&gt;"),
             '"' => escaped.push_str("&quot;"),
-            // Control characters have no representation in XML 1.0.
-            '\u{0}'..='\u{8}'
-            | '\u{b}'
-            | '\u{c}'
-            | '\u{e}'..='\u{1f}'
-            | '\u{fffe}'
-            | '\u{ffff}' => {}
             character => escaped.push(character),
         }
     }
@@ -158,8 +162,13 @@ pub(crate) fn escape_attribute(value: &str) -> String {
 
 /// Escape text, spelling out the spaces and tabs XML readers would collapse.
 fn escape_spaces(text: &str) -> String {
+    // Spaces separated only by XML-invalid characters become one run after escaping.
+    let text: String = text
+        .chars()
+        .filter(|character| is_xml_10_char(*character))
+        .collect();
     let mut escaped = String::with_capacity(text.len());
-    let mut rest = text;
+    let mut rest = text.as_str();
     while !rest.is_empty() {
         let plain = rest.find([' ', '\t']).unwrap_or(rest.len());
         escaped.push_str(&escape(&rest[..plain]));
@@ -493,6 +502,8 @@ impl<'a> ContentWriter<'a> {
                 } else {
                     "List_20_Bullet"
                 };
+                // Pandoc reserves this paragraph style before items, even when a definition list starts one.
+                self.directed_style(style);
                 let mut parts = Vec::with_capacity(items.len());
                 for item in items {
                     let content = self.styled_blocks(style, item)?;
@@ -1146,7 +1157,8 @@ impl<'a> ContentWriter<'a> {
                         .iter()
                         .map(|line| Self::token_spans(line))
                         .collect::<Vec<_>>()
-                        .join(" "),
+                        // Inline code drops line breaks but keeps its original spaces and tabs.
+                        .join(""),
                     None => escape_spaces(source),
                 };
                 Ok(cat![
@@ -1251,6 +1263,7 @@ impl<'a> ContentWriter<'a> {
 
     fn span(&mut self, attr: &Attr, children: &[Inline]) -> Result<Doc, FormatError> {
         let outer = self.marks.clone();
+        let has_language_attribute = attribute(attr, "lang").is_some();
         self.set_language(attr);
         let content = self.inlines(children);
         self.marks = outer;
@@ -1262,10 +1275,15 @@ impl<'a> ContentWriter<'a> {
                 "</text:span>"
             ];
         };
-        if let Some(name) = attribute(attr, "custom-style") {
+        let custom_style = attribute(attr, "custom-style");
+        if let Some(name) = custom_style {
             wrap(&encode_style_name(name));
         }
-        if attr.classes.iter().any(|class| class == "mark") {
+        // Explicit style and language attributes take precedence over `mark`.
+        if custom_style.is_none()
+            && !has_language_attribute
+            && attr.classes.iter().any(|class| class == "mark")
+        {
             wrap("Highlighted");
         }
         let is_point = content.is_empty();

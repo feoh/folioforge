@@ -1275,7 +1275,6 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-math-lone-operators"
     ],
     "expected_exit": 0,
@@ -1286,8 +1285,7 @@
     ],
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
-    ],
-    "known_gap": "A lone operator as a script, fraction part, radicand or fenced content: Pandoc completes it with {} in scripts and fractions and not under a root or accent, Folioforge the other way round or not at all. Also `\\mid \\mid` becomes a fence in Pandoc, and `, ,` keeps a space. No rule found yet."
+    ]
   },
   {
     "id": "odt-writer-highlighted-code-line-ends",
@@ -1297,13 +1295,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/33/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1319,13 +1315,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/22/2/2/1: reference \"List_20_Bullet\", Folioforge \"Definition_20_Term_20_Tight\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1385,7 +1379,6 @@
     "id": "odt-writer-sweep-082648a0-2",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-082648a0-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-082648a0-2.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1407,7 +1400,6 @@
     "id": "odt-writer-sweep-d97973a4-2",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-d97973a4-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-d97973a4-2.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1450,7 +1442,6 @@
     "id": "odt-writer-sweep-2ada62fc-2",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-2ada62fc-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-2ada62fc-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1535,7 +1526,6 @@
     "id": "odt-writer-sweep-4ba87588",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-4ba87588.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-4ba87588.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
@@ -1557,7 +1547,6 @@
     "id": "odt-writer-sweep-abbf410d",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-abbf410d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-abbf410d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],

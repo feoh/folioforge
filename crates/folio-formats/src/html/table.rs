@@ -99,7 +99,8 @@ impl Renderer<'_> {
         if !widths.is_empty() {
             self.column_group(&table.columns, out);
         }
-        if table.head.rows.iter().any(has_content) {
+        // Without columns, even populated header rows have no renderable cells.
+        if !table.columns.is_empty() && table.head.rows.iter().any(has_content) {
             out.open("thead", &attributes(&table.head.attr, self.naming()));
             out.newline();
             self.rows(&table.head.rows, &table.columns, HeadCells::All, out);

@@ -266,7 +266,7 @@
     "id": "chunkedhtml-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
-    "known_gap": "Whitespace/control characters in a Str differ in chunkedhtml and html: Pandoc collapses one tab-following space that Folioforge preserves. This is shared HTML text whitespace formatting, not chunk packaging.", 
+    "known_gap": "Whitespace/control characters in a Str differ: Pandoc collapses the ASCII space after a vertical tab, while Folioforge preserves it. This is shared HTML text formatting, deferred until the existing shared-HTML TEXT LOST reports are traced to their cause.",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -323,13 +323,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "chunkedhtml-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /0--1.html/bytes_hex: reference \"3c21444f43545950452068746d6c3e0a3c68746d6c20786d6c6e733d22687474703a2f2f7777772e77332e6f72672f313939392f7868746d6c22206c616e673…"
+    "expected_warnings": []
   },
   {
     "id": "chunkedhtml-writer-table-cells",
@@ -339,13 +337,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "chunkedhtml-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /0--1.html/bytes_hex: reference \"3c21444f43545950452068746d6c3e0a3c68746d6c20786d6c6e733d22687474703a2f2f7777772e77332e6f72672f313939392f7868746d6c22206c616e673…"
+    "expected_warnings": []
   },
   {
     "id": "chunkedhtml-writer-gfm-writer-code-class-capital-alias",

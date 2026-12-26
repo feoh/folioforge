@@ -39,7 +39,11 @@ impl Contents<'_> {
         for entry in entries {
             *next += 1;
             let id = format!("toc-li-{next}");
-            let mut label = style.inlines(&without_links_and_notes(&entry.title));
+            let label_inlines = without_links_and_notes(&entry.title);
+            let mut label = style.inlines(&label_inlines);
+            if trailing_line_break_needs_newline(&label_inlines) {
+                label.push('\n');
+            }
             if let Some(number) = &entry.number {
                 let space = if label.is_empty() { "" } else { "\u{a0}" };
                 label = format!(
@@ -174,6 +178,27 @@ pub(super) fn landmarks(title_page: bool, contents: bool, cover: bool) -> String
     )
 }
 
+fn is_navigation_whitespace(inline: &Inline) -> bool {
+    match inline {
+        Inline::Space | Inline::SoftBreak => true,
+        Inline::Str(text) => text.chars().all(char::is_whitespace),
+        _ => false,
+    }
+}
+
+/// The shared HTML renderer trims a final newline after `LineBreak`; Pandoc keeps it after prior label content.
+fn trailing_line_break_needs_newline(inlines: &[Inline]) -> bool {
+    let mut end = inlines.len();
+    while end > 0 && matches!(&inlines[end - 1], Inline::Str(text) if text.is_empty()) {
+        end -= 1;
+    }
+    end > 0
+        && matches!(&inlines[end - 1], Inline::LineBreak)
+        && inlines[..end - 1]
+            .iter()
+            .any(|inline| !is_navigation_whitespace(inline))
+}
+
 fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
     fn strip(inlines: &[Inline], depth: usize) -> Vec<Inline> {
         if depth > NESTING_LIMIT {
@@ -203,5 +228,19 @@ fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
             })
             .collect()
     }
-    strip(inlines, 0)
+    let mut result = strip(inlines, 0);
+    // A single non-text inline loses boundary whitespace; mixed and plain-text labels keep it.
+    let first = result
+        .iter()
+        .position(|inline| !is_navigation_whitespace(inline));
+    let last = result
+        .iter()
+        .rposition(|inline| !is_navigation_whitespace(inline));
+    if let (Some(first), Some(last)) = (first, last)
+        && first == last
+        && !matches!(&result[first], Inline::Str(_))
+    {
+        result = vec![result[first].clone()];
+    }
+    result
 }

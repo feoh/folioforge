@@ -204,7 +204,7 @@ fn escape_characters(
     out
 }
 
-fn is_curly_quote(ch: char) -> bool {
+pub(super) fn is_curly_quote(ch: char) -> bool {
     matches!(ch, '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}')
 }
 

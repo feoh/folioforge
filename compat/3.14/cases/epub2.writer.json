@@ -262,13 +262,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "epub2-writer-sweep-52c1f1b0"
     ],
     "id": "epub2-writer-sweep-52c1f1b0",
     "input": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-52c1f1b0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-52c1f1b0.json",
-    "known_gap": "The large table attribute set differs: Pandoc retains the prefix key while Folioforge omits it and retains rowspan in the adjacent position. Variants show the same table-wide ordering/content mismatch across HTML and EPUB2; a safe rule for the attribute mapping is unresolved.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -286,13 +284,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-heading-whitespace"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/46/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -305,13 +301,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-tag-span-heading-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/41/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -324,13 +318,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/70/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -343,13 +335,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/wrapper-divs.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-wrapper-divs"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/36/2: array length differs (reference 2, Folioforge 3)",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -362,13 +352,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub2-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/94/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]

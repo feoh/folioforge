@@ -152,7 +152,7 @@ impl Engine<'_> {
                 }
                 Block::Header(_, attr, heading) => title = Some((attr, heading)),
                 Block::Div(attr, children) => {
-                    if let Some(section) = Section::of_div(attr, children) {
+                    if let Some(section) = Section::for_slide_div(attr, children, level) {
                         let attr = merged(attr, section.heading);
                         let rendered = if section.level < level {
                             let heading = self.heading(section.level, &attr, section.title);
@@ -252,7 +252,7 @@ impl Engine<'_> {
                     (*level, attr.clone(), title.as_slice(), content)
                 }
                 Block::Div(attr, children)
-                    if let Some(section) = Section::of_div(attr, children) =>
+                    if let Some(section) = Section::for_slide_div(attr, children, slides.level) =>
                 {
                     let attr = merged(attr, section.heading);
                     (section.level, attr, section.title, section.content)

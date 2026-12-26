@@ -132,6 +132,32 @@ impl<'b> Section<'b> {
             content,
         })
     }
+
+    /// Beamer keeps an empty slide-level heading with distinct wrapper and heading IDs as a section.
+    pub fn for_slide_div(attr: &Attr, children: &'b [Block], slide_level: i64) -> Option<Self> {
+        let section = Self::of_div(attr, children)?;
+        if section.level <= slide_level
+            && section.content.is_empty()
+            && !attr.identifier.is_empty()
+            && !section.heading.identifier.is_empty()
+            && attr.identifier != section.heading.identifier
+        {
+            return None;
+        }
+        Some(section)
+    }
+}
+
+/// Whether a slide-level heading has any non-heading block after it in a Div.
+fn has_slide_body_after_heading(blocks: &[Block], slide_level: i64) -> bool {
+    let mut seen_heading = false;
+    blocks.iter().any(|block| match block {
+        Block::Header(level, _, _) if *level <= slide_level => {
+            seen_heading = true;
+            false
+        }
+        _ => seen_heading,
+    })
 }
 
 impl<'a> Engine<'a> {
@@ -377,11 +403,26 @@ impl<'a> Engine<'a> {
             ))
             .above(content);
         }
-        let mut content = if self.slides.is_some() {
-            self.slide_body(children)
-        } else {
-            self.blocks(children)
-        };
+        let is_slide_section = self
+            .slides
+            .is_some_and(|slides| Section::for_slide_div(attr, children, slides.level).is_some());
+        let has_slide_heading = self.slides.is_some_and(|slides| {
+            children
+                .iter()
+                .any(|block| matches!(block, Block::Header(level, _, _) if *level <= slides.level))
+        });
+        let has_slide_body = self
+            .slides
+            .is_some_and(|slides| has_slide_body_after_heading(children, slides.level));
+        let mut content =
+            if self.slides.is_some() && !is_slide_section && has_slide_heading && !has_slide_body {
+                // A non-section Div with no slide body keeps its headings as ordinary sections.
+                self.blocks(children)
+            } else if self.slides.is_some() {
+                self.slide_body(children)
+            } else {
+                self.blocks(children)
+            };
         if self.slides.is_some() {
             if has_class(attr, "columns") {
                 let mut options = vec![column_alignment(attr).unwrap_or("T").to_owned()];
@@ -872,7 +913,21 @@ impl<'a> Engine<'a> {
             }
             leading = false;
             let rendered = self.inline(inline);
+            let is_quoted = matches!(inline, Inline::Quoted(..));
+            let thin_space_before =
+                is_quoted && index > 0 && Self::quote_edge(&inlines[index - 1], false);
+            let thin_space_after = is_quoted
+                && inlines
+                    .get(index + 1)
+                    .is_some_and(|next| Self::quote_edge(next, true));
+            // Pandoc separates a text quote adjacent to an inline quote with a thin space.
+            if thin_space_before {
+                result.push("\\,");
+            }
             result.push(rendered);
+            if thin_space_after {
+                result.push("\\,");
+            }
         }
         result
     }
@@ -977,6 +1032,18 @@ impl<'a> Engine<'a> {
         let content = self.inlines(children);
         self.in_soul = outer;
         command(name, content)
+    }
+
+    fn quote_edge(inline: &Inline, at_start: bool) -> bool {
+        let Inline::Str(text) = inline else {
+            return false;
+        };
+        let quote = if at_start {
+            text.chars().next()
+        } else {
+            text.chars().next_back()
+        };
+        quote.is_some_and(escape::is_curly_quote)
     }
 
     fn quoted(&mut self, kind: QuoteType, children: &[Inline]) -> Doc {
@@ -1203,16 +1270,14 @@ fn is_only_code(inline: &Inline) -> bool {
 }
 
 /// Whether the items of this shape are set without extra space: they start
-/// with plain text, or with a list that does.
+/// with plain text, or with a list that does. A definition list does not make
+/// its containing list tight, even when its own definitions do.
 fn is_tight(item: &[Block]) -> bool {
     match item.first() {
         None | Some(Block::Plain(_)) => true,
         Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
             items.iter().all(|item| is_tight(item))
         }
-        Some(Block::DefinitionList(items)) => items
-            .iter()
-            .all(|(_, definitions)| definitions.iter().all(|blocks| is_tight(blocks))),
         Some(_) => false,
     }
 }

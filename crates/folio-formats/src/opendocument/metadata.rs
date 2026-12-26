@@ -104,6 +104,11 @@ fn plain_list(value: Option<&MetaValue>) -> Vec<String> {
     }
 }
 
+/// Pandoc's pretty-printed `meta.xml` indents every continuation line by four spaces.
+fn indent_metadata_lines(text: &str) -> String {
+    text.replace('\n', "\n    ")
+}
+
 /// The language and country the document declares, if they are valid.
 pub(super) fn language(document: &Document) -> Option<(String, Option<String>)> {
     document
@@ -126,41 +131,45 @@ pub(super) fn office_meta(document: &Document) -> String {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs()),
     );
+    let title = indent_metadata_lines(&without_bool("title"));
     let description = match document.metadata.get("description") {
         Some(MetaValue::Blocks(blocks)) => blocks
             .iter()
             .map(|block| {
                 let mut text = String::new();
                 block_text(block, &mut text);
-                text
+                indent_metadata_lines(&text)
             })
             .collect::<Vec<_>>()
             .join("\n    "),
-        _ => without_bool("description"),
+        _ => indent_metadata_lines(&without_bool("description")),
     };
+    let subject = indent_metadata_lines(&field("subject"));
     let keywords = document
         .metadata
         .get("keywords")
         .map(|value| keywords(value, nested_text))
         .unwrap_or_default();
+    let keywords = indent_metadata_lines(&keywords);
     let authors = match document.metadata.get("author") {
         Some(MetaValue::Blocks(_)) | None => String::new(),
         Some(MetaValue::List(values)) => plain_list(Some(&MetaValue::List(
             values
                 .iter()
-                .filter(|value| !matches!(value, MetaValue::Bool(_)))
+                // Pandoc skips map-valued authors but keeps empty inline entries.
+                .filter(|value| !matches!(value, MetaValue::Bool(_) | MetaValue::Map(_)))
                 .cloned()
                 .collect(),
         )))
         .join("; "),
         author => plain_list(author).join("; "),
     };
-    let authors = authors.replace('\n', "\n    ");
+    let authors = indent_metadata_lines(&authors);
     let mut lines = vec![
         format!("<meta:generator>{GENERATOR}</meta:generator>"),
-        format!("<dc:title>{}</dc:title>", escape(&without_bool("title"))),
+        format!("<dc:title>{}</dc:title>", escape(&title)),
         format!("<dc:description>{}</dc:description>", escape(&description)),
-        format!("<dc:subject>{}</dc:subject>", escape(&field("subject"))),
+        format!("<dc:subject>{}</dc:subject>", escape(&subject)),
         format!("<meta:keyword>{}</meta:keyword>", escape(&keywords)),
     ];
     if let Some((language, country)) = language(document) {
@@ -186,7 +195,7 @@ pub(super) fn office_meta(document: &Document) -> String {
         lines.push(format!(
             "<meta:user-defined meta:name=\"{}\" meta:value-type=\"string\">{}</meta:user-defined>",
             escape(name),
-            escape(&plain(value))
+            escape(&indent_metadata_lines(&plain(value)))
         ));
     }
     let mut meta = String::from("<office:meta>\n");

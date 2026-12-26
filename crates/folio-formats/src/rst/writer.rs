@@ -25,7 +25,6 @@ use folio_core::model::{
     Table, Target,
 };
 use folio_core::resource::ConversionContext;
-use unicode_width::UnicodeWidthChar;
 
 pub struct RstWriter;
 
@@ -442,7 +441,7 @@ impl State<'_> {
             5 => "'",
             _ => " ",
         };
-        let title_width = title.offset() + zero_width_characters(inlines);
+        let title_width = title.offset();
         let border = mark.repeat(title_width);
         cat![whole, title, cr(), border, blankline()]
     }
@@ -867,19 +866,6 @@ impl State<'_> {
         }
         cat!["|", self.written(&label), "|"]
     }
-}
-
-fn zero_width_characters(inlines: &[Inline]) -> usize {
-    inlines
-        .iter()
-        .map(|inline| match inline {
-            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => text
-                .chars()
-                .take_while(|character| UnicodeWidthChar::width(*character) == Some(0))
-                .count(),
-            _ => children(inline).map_or(0, |children| zero_width_characters(children)),
-        })
-        .sum()
 }
 
 fn definition_ends_with_plain(blocks: &[Block]) -> bool {

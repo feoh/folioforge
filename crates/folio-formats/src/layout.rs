@@ -8,13 +8,25 @@ pub mod blocks;
 pub mod grid;
 pub(crate) mod references;
 
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-/// Columns occupied by one line of text; control characters take none.
+/// Columns occupied by one line of text; control characters take none. A first
+/// character without width takes one, unless it is a format character.
 pub fn width(text: &str) -> usize {
-    text.split(char::is_control)
+    let columns: usize = text
+        .split(char::is_control)
         .map(UnicodeWidthStr::width)
-        .sum()
+        .sum();
+    columns + leading_mark_width(text)
+}
+
+/// The column that Pandoc counts for a first character without width.
+pub(crate) fn leading_mark_width(text: &str) -> usize {
+    let first = text.chars().next();
+    let counts = first.is_some_and(|ch| {
+        !ch.is_control() && UnicodeWidthChar::width(ch) == Some(0) && holds_line(text)
+    });
+    usize::from(counts)
 }
 
 /// Whether a space after this text at the start of a line is kept. Pandoc

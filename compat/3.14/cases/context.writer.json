@@ -898,11 +898,13 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
+      "known-gap",
       "context-writer-figure-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"\\\\startplacefigure[title={term: text}]\", Folioforge \"\\\\startplacefigure[]\""
   },
   {
     "id": "context-writer-highlighted-code-line-ends",

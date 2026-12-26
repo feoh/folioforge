@@ -975,11 +975,13 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
     "compare_as": "text",
     "feature_ids": [
+      "known-gap",
       "ansi-writer-caption-list-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"  xx\", Folioforge \"  • x\""
   },
   {
     "id": "ansi-writer-figure-caption-blocks",
@@ -989,11 +991,13 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
+      "known-gap",
       "ansi-writer-figure-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"  \\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[47m\\u{1b}[24m\\u{1b}[29m code \\u{1b}[0m\", Folioforge \"      \\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mcode\\u{1b}[0m\""
   },
   {
     "id": "ansi-writer-highlighted-code-line-ends",
