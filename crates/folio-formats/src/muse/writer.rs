@@ -378,24 +378,11 @@ impl State<'_> {
     }
 
     fn table_caption(&mut self, blocks: &[Block]) -> Doc {
-        let paragraphs = blocks
-            .iter()
-            .map(|block| match block {
-                Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>();
-        let Some(paragraphs) = paragraphs else {
-            return self.blocks(blocks).chomp();
-        };
-        let mut caption = Doc::default();
-        for (index, inlines) in paragraphs.iter().enumerate() {
-            if index > 0 {
-                caption.push(cat!["<br>", cr()]);
-            }
-            caption.push(self.inlines(inlines));
+        let inlines = crate::wiki::blocks_to_inlines(blocks);
+        if inlines.is_empty() {
+            return Doc::default();
         }
-        caption.chomp()
+        self.inlines(&inlines).chomp()
     }
 
     fn simple_table(&mut self, table: &Table) -> Doc {
