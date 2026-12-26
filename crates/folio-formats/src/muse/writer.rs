@@ -817,10 +817,16 @@ fn merge(inlines: Vec<Inline>) -> Vec<Inline> {
             (Some(Inline::Str(first)), Inline::Str(second)) => first.push_str(&second),
             (Some(Inline::Emph(first)), Inline::Emph(second))
             | (Some(Inline::Strong(first)), Inline::Strong(second))
-            | (Some(Inline::Strikeout(first)), Inline::Strikeout(second))
+            | (Some(Inline::SmallCaps(first)), Inline::SmallCaps(second)) => {
+                if empty_marked_content(first) {
+                    *first = second;
+                } else if !empty_marked_content(&second) {
+                    first.extend(second);
+                }
+            }
+            (Some(Inline::Strikeout(first)), Inline::Strikeout(second))
             | (Some(Inline::Superscript(first)), Inline::Superscript(second))
-            | (Some(Inline::Subscript(first)), Inline::Subscript(second))
-            | (Some(Inline::SmallCaps(first)), Inline::SmallCaps(second)) => first.extend(second),
+            | (Some(Inline::Subscript(first)), Inline::Subscript(second)) => first.extend(second),
             (Some(Inline::Code(_, first)), Inline::Code(_, second)) => first.push_str(&second),
             (Some(Inline::RawInline(format, first)), Inline::RawInline(other, second))
                 if format.eq_ignore_ascii_case(&other) =>
@@ -831,6 +837,12 @@ fn merge(inlines: Vec<Inline>) -> Vec<Inline> {
         }
     }
     result
+}
+
+fn empty_marked_content(inlines: &[Inline]) -> bool {
+    inlines
+        .iter()
+        .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty()))
 }
 
 fn starts_word(inline: &Inline) -> bool {
