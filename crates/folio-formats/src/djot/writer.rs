@@ -71,7 +71,7 @@ struct State<'a> {
 }
 impl template::FragmentWriter for State<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        let content = State::inlines(self, inlines);
+        let content = State::inlines(self, inlines, false);
         Ok(vsep([content, self.definitions().chomp()]))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
@@ -174,7 +174,7 @@ impl State<'_> {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                cat![self.inlines(inlines), blankline()]
+                cat![self.inlines(inlines, self.outermost), blankline()]
             }
             Block::LineBlock(lines) => {
                 let mut contents = Doc::default();
@@ -182,7 +182,7 @@ impl State<'_> {
                     if index > 0 {
                         contents.push(cat!["\\", cr()]);
                     }
-                    contents.push(self.inlines(line));
+                    contents.push(self.inlines(line, false));
                 }
                 cat![contents, blankline()]
             }
@@ -206,7 +206,7 @@ impl State<'_> {
                 if self.outermost {
                     self.look_at_title(inlines);
                 }
-                let contents = self.inlines(inlines);
+                let contents = self.inlines(inlines, false);
                 if self.outermost && !attr.identifier.is_empty() {
                     self.headings
                         .entry(stringify(inlines))
@@ -282,7 +282,7 @@ impl State<'_> {
                         });
                     let mut parts = Vec::new();
                     if !term.is_empty() {
-                        parts.push(self.inlines(term));
+                        parts.push(self.inlines(term, false));
                     }
                     for definition in definitions {
                         parts.push(self.inner_blocks(definition));
@@ -330,7 +330,7 @@ impl State<'_> {
     /// uses up the numbers of its notes and links.
     fn look_at_title(&mut self, title: &[Inline]) {
         let earlier = self.notes.len();
-        self.inlines(title);
+        self.inlines(title, false);
         self.title_notes.extend(self.notes.drain(earlier..));
     }
 
@@ -461,7 +461,7 @@ impl State<'_> {
         body.extend(self.pipe_rows(table, &table.foot.rows));
         let notes_after_rows = self.notes.len();
         let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
-        let caption = self.inlines(&caption_inlines);
+        let caption = self.inlines(&caption_inlines, false);
         let notes_after_caption = self.notes.len();
         if notes_after_rows < notes_after_caption {
             let mut notes = self.notes[notes_after_rows..notes_after_caption].to_vec();
@@ -546,7 +546,7 @@ impl State<'_> {
                         cell.map_or_else(String::new, |cell| match cell.blocks.as_slice() {
                             [Block::Plain(inlines) | Block::Para(inlines)] => {
                                 let end = Doc::from(Node::Text(String::new()));
-                                cat![self.inlines(inlines), end].render(None)
+                                cat![self.inlines(inlines, false), end].render(None)
                             }
                             blocks => self.blocks(blocks).chomp().render(None),
                         })
@@ -601,7 +601,7 @@ impl State<'_> {
 
     /// Adjacent text and spaces are one string, as they are one node in
     /// Djot. A hard break takes the spaces off the inline right before it.
-    fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+    fn inlines(&mut self, inlines: &[Inline], paragraph_start: bool) -> Doc {
         let mut whole = Doc::default();
         let mut run = String::new();
         for (index, inline) in inlines.iter().enumerate() {
@@ -629,7 +629,15 @@ impl State<'_> {
                     } else {
                         source
                     };
-                    run.push_str(&escape(source, around, true));
+                    if paragraph_start
+                        && index == 0
+                        && source.chars().any(|ch| ch.is_control() && ch != '\n')
+                    {
+                        let normalized = normalize_space_after_control(source);
+                        run.push_str(&escape(&normalized, around, true));
+                    } else {
+                        run.push_str(&escape(source, around, true));
+                    }
                 }
                 Inline::Space if breaks => {}
                 Inline::Space => run.push(' '),
@@ -648,7 +656,7 @@ impl State<'_> {
     fn styled(&mut self, mark: &'static str, inner: &[Inline]) -> Doc {
         let nested = self.open_marks.contains(&mark);
         self.open_marks.push(mark);
-        let contents = self.inlines(inner);
+        let contents = self.inlines(inner, false);
         self.open_marks.pop();
         // A space at either end of the contents, or a break at its end.
         let blank = |ch: char| ch == ' ' || ch == '\t';
@@ -671,12 +679,12 @@ impl State<'_> {
     }
 
     fn enclosed(&mut self, open: &str, inner: &[Inline], close: &str) -> Doc {
-        cat![open, self.inlines(inner), close]
+        cat![open, self.inlines(inner, false), close]
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Doc {
         if let Some(attr) = without_wrapper_marker(attr) {
-            let contents = self.inlines(inner);
+            let contents = self.inlines(inner, false);
             return if attr == Attr::empty() {
                 contents
             } else {
@@ -706,7 +714,7 @@ impl State<'_> {
             Inline::SmallCaps(inner) => self.span(&class_attr("smallcaps"), inner),
             Inline::Quoted(QuoteType::SingleQuote, inner) => self.styled("'", inner),
             Inline::Quoted(QuoteType::DoubleQuote, inner) => self.styled("\"", inner),
-            Inline::Cite(_, inner) => self.inlines(inner),
+            Inline::Cite(_, inner) => self.inlines(inner, false),
             Inline::Code(attr, code) => {
                 cat![verbatim(code), attributes(attr, None)]
             }
@@ -1000,6 +1008,24 @@ struct Surroundings {
     /// Text that directly continues this piece.
     following: String,
     before_space: bool,
+}
+
+fn normalize_space_after_control(source: &str) -> String {
+    let mut normalized = String::with_capacity(source.len());
+    let mut leading_controls = true;
+    let mut has_control = false;
+    for ch in source.chars() {
+        if leading_controls && ch.is_control() && ch != '\n' {
+            has_control = true;
+            normalized.push(ch);
+        } else if leading_controls && has_control && ch == ' ' {
+            leading_controls = false;
+        } else {
+            leading_controls = false;
+            normalized.push(ch);
+        }
+    }
+    normalized
 }
 
 fn escape(source: &str, around: Surroundings, spell: bool) -> String {
