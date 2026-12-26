@@ -514,7 +514,7 @@
     "id": "markua-writer-sweep-c4578586",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-c4578586.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-c4578586.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Same Markua figure-caption separator gap as markua-writer-sweep-22e9947c: a Figure in a list item has an extra blank line between its content and caption here, while Pandoc keeps them adjacent. Earlier separator attempts regressed variants and the Markua sweep, including text loss, so keep this case open with that root cause.",
     "reader": "json",
     "writer": "markua"
   },
