@@ -273,7 +273,13 @@ impl State<'_> {
                 let mut tight = true;
                 let mut contents = Vec::new();
                 for (term, definitions) in items {
-                    tight &= is_tight_list(&definitions[..definitions.len().min(1)]);
+                    let empty_leading_definition = !term.is_empty()
+                        && definitions.first().is_some_and(Vec::is_empty)
+                        && !is_tight_list(definitions);
+                    tight &= !empty_leading_definition
+                        && definitions.first().is_none_or(|definition| {
+                            is_tight_list(std::slice::from_ref(definition))
+                        });
                     let mut parts = Vec::new();
                     if !term.is_empty() {
                         parts.push(self.inlines(term));
