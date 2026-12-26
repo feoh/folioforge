@@ -886,10 +886,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/man-writer-raw-header-include-spaces.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "man-writer-raw-header-include-spaces"
     ],
-    "known_gap": "one of two spaces around a dropped raw inline is lost",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

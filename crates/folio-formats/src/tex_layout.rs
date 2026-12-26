@@ -415,12 +415,22 @@ impl From<Doc> for crate::layout::Doc {
         use crate::layout::{Node, flush, prefixed};
         let mut open: Vec<(Option<String>, Self)> = Vec::new();
         let mut current = Self::default();
-        for token in doc.tokens {
+        let mut tokens = doc.tokens.into_iter().peekable();
+        let mut previous_is_space = false;
+        while let Some(token) = tokens.next() {
+            let current_is_space = matches!(&token, Token::Space);
+            let next_is_space = matches!(tokens.peek(), Some(Token::Space));
             match token {
                 // An empty text would count as the start of the line, and what
                 // guards against roff requests there would be left out.
-                Token::Text(text, _) | Token::Control(text) if text.is_empty() => {}
+                Token::Text(text, _) if text.is_empty() => {}
+                Token::Control(text) if text.is_empty() => {
+                    if previous_is_space && next_is_space {
+                        current.push(Node::Text(text));
+                    }
+                }
                 Token::Text(text, _) | Token::Control(text) => current.push(Node::Text(text)),
+
                 Token::Space => current.push(Node::Space),
                 Token::CarriageReturn => current.push(Node::Cr),
                 Token::NewLine => current.push(Node::NewLine),
@@ -440,6 +450,7 @@ impl From<Doc> for crate::layout::Doc {
                     }
                 }
             }
+            previous_is_space = current_is_space;
         }
         current
     }
@@ -630,6 +641,16 @@ mod tests {
         let doc = words("one two three four").hang(2, "- ");
         assert_eq!(doc.render(Some(11)), "- one two\n  three\n  four");
         assert_eq!(doc.render(None), "- one two three four");
+    }
+
+    #[test]
+    fn empty_control_between_spaces_preserves_both_template_spaces() {
+        let fragment = Doc::from("raw")
+            .then(Doc::space())
+            .then(Doc::control(""))
+            .then(Doc::space())
+            .then("line");
+        assert_eq!(crate::layout::Doc::from(fragment).render(None), "raw  line");
     }
 
     #[test]

@@ -61,6 +61,32 @@ fn man_writer_ignores_unrendered_metadata_notes() {
 }
 
 #[test]
+fn man_writer_preserves_spaces_around_ignored_header_raw() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{"header-includes":{"t":"MetaInlines","c":[{"t":"Str","c":"raw"},{"t":"Space"},{"t":"RawInline","c":["html","x"]},{"t":"Space"},{"t":"Str","c":"line"}]}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"x"}]}]}"#,
+    )
+    .unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions {
+                standalone: true,
+                ..FormatOptions::default()
+            },
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let text = String::from_utf8(output.main).unwrap();
+    assert!(text.contains("raw  line"));
+}
+
+#[test]
 fn man_writer_omits_percent_decoded_bare_link_text() {
     let document = folio_formats::json::decode(include_bytes!(
         "compat/sweep/man-writer-sweep-0622d609.json"
