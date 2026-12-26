@@ -107,6 +107,30 @@ fn man_writer_uses_bare_backslash_for_trailing_link_space() {
 }
 
 #[test]
+fn man_writer_omits_zero_width_table_specs() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/xml/writer/zero-column-widths.json"))
+            .unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let text = String::from_utf8(output.main).unwrap();
+    assert!(text.contains("tab(@);\nl.\n"));
+    assert!(text.contains("tab(@);\nl l.\n"));
+    assert!(text.contains("tab(@);\nlw(0.0n) lw(35.0n).\n"));
+}
+
+#[test]
 fn man_writer_uses_the_bundled_standalone_template() {
     let fixture = include_bytes!("compat/man/writer/field-notes.json");
     let document = folio_formats::json::decode(fixture).unwrap();
