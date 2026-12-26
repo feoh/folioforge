@@ -312,9 +312,19 @@ pub(crate) fn label(identifier: &str) -> String {
     out
 }
 
-/// Internal links normalize URL separators and escape literal percent signs before labeling.
+/// Internal links normalize URL separators and escape TeX-sensitive fragment characters before labeling.
 pub(crate) fn link_label(identifier: &str) -> String {
-    label(&identifier.replace('\\', "/").replace('%', "\\%"))
+    let mut escaped = String::with_capacity(identifier.len());
+    for ch in identifier.chars() {
+        match ch {
+            '\\' => escaped.push('/'),
+            '#' => escaped.push_str("\\#"),
+            '%' => escaped.push_str("\\%"),
+            '{' | '}' | '[' | ']' | '^' | '|' | '`' => percent(ch, &mut escaped),
+            _ => escaped.push(ch),
+        }
+    }
+    label(&escaped)
 }
 
 /// The `babel` name of an element's `lang` attribute.

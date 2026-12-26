@@ -345,6 +345,13 @@ fn latex_writer_sanitizes_internal_link_labels_like_pandoc() {
         ),
         "\\hyperref[aux20bux5cux2520uxe9ux3c]{}\n"
     );
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-d316ff71.json"),
+            &FormatOptions::default(),
+        ),
+        "A er t\\footnote{\\hyperref[ux5cux23d]{c}}\n"
+    );
 }
 
 #[test]
