@@ -307,6 +307,25 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "In a note-style citation, a suppressed-author first cite of one same-author/year item does not get year suffixes alongside a normally cited peer in Pandoc. Splitting suffix groups by suppression mode matched this reproduction but made five random variants worse; the current disambiguation use model does not preserve mode-specific ambiguity."
-
+  },
+  {
+    "id": "citations-year-suffix-first-named-order",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-first-named-order.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-first-named-order.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-first-named-order.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-first-named-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Year suffix order should follow each reference's first author-shown citation, not its earlier suppressed-author cite. Reordering all processor items to that order matched this case but made 74 of 1,200 baseline random variants worse; suffix order must be separated from citation/reference indexing first."
   }
 ]
