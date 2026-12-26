@@ -1394,5 +1394,35 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-rtl-nested-list-styles",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-rtl-nested-list-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
   }
 ]

@@ -857,7 +857,7 @@
     "id": "docx-writer-sweep-3278d75c",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3278d75c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-3278d75c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc leaves a dangling w:footnoteReference id=\"10\" inside footnote 9 for nested note text \"a\" and emits no footnote 10. Folioforge preserves that text in footnote 10; matching Pandoc would discard user content and retain the dangling reference.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -879,7 +879,6 @@
     "id": "docx-writer-sweep-28b9c29e",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-28b9c29e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-28b9c29e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -901,7 +900,6 @@
     "id": "docx-writer-sweep-11500489",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-11500489.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-11500489.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -923,7 +921,6 @@
     "id": "docx-writer-sweep-be679064",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-be679064.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-be679064.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1008,7 +1005,6 @@
     "id": "docx-writer-sweep-9450aa87",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-9450aa87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-9450aa87.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1093,7 +1089,6 @@
     "id": "docx-writer-sweep-24719a78",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-24719a78.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-24719a78.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1115,7 +1110,6 @@
     "id": "docx-writer-sweep-59cc0afd",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59cc0afd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-59cc0afd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1137,7 +1131,6 @@
     "id": "docx-writer-sweep-e9102321",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-e9102321.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-e9102321.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1159,7 +1152,6 @@
     "id": "docx-writer-sweep-48abe6b5",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-48abe6b5.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-48abe6b5.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1223,7 +1215,6 @@
     "id": "docx-writer-sweep-a30be198",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-a30be198.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-a30be198.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1234,6 +1225,31 @@
     ]
   },
   {
+    "id": "docx-writer-metadata-body-includes",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/metadata-body-includes.json",
+    "json_document": "tests/compat/docx/writer/metadata-body-includes.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer",
+      "template-metadata",
+      "include-before",
+      "include-after"
+    ],
+    "known_gap": "deliberate: Pandoc injects included metadata runs directly into w:body instead of valid paragraphs. Folioforge preserves the included text inside WordprocessingML paragraphs rather than copying that invalid package structure.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "docx-writer-math-primes-without-base",
     "reader": "json",
     "writer": "docx",
@@ -1241,13 +1257,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-math-primes-without-base"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/109/2/0/1: reference \"b\", Folioforge \"bi\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1263,13 +1277,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/text-with-line-end-after-space.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-text-with-line-end-after-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/12/1: reference \"a \\n    b \\n    c\", Folioforge \"a \\nb \\nc\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1285,13 +1297,34 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-math-spaces-and-spans"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/47/1: reference \" \", Folioforge \" \"",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-inline-ltr-spans",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/inline-ltr-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/inline-ltr-spans.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "run-direction",
+      "inline-direction",
+      "ltr-overrides"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1307,13 +1340,105 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-script-spaces.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-markdown-script-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/169/2/0/1: reference \"subscript\", Folioforge \"superscript\"",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-display-math-paragraph-styles",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "display-math",
+      "paragraph-style-boundaries",
+      "whitespace-around-math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-missing-image-alt-formatting",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/missing-image-alt-formatting.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "missing-image-fallback",
+      "alt-text-formatting",
+      "custom-character-style",
+      "run-language",
+      "run-direction"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-table-rowspan-boundaries",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/table-rowspan-boundaries.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/table-rowspan-boundaries.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "table-rowspan",
+      "table-grid-padding",
+      "table-section-boundaries"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-nested-script-precedence",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/nested-script-precedence.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/nested-script-precedence.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "nested-script-precedence",
+      "subscript",
+      "superscript"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1358,6 +1483,50 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /word~1document.xml/27/0: reference \"end\", Folioforge \"start\"",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/12/2/0/1: reference \"VerbatimChar\", Folioforge \"NormalTok\"",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/16/0: reference \"end\", Folioforge \"start\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

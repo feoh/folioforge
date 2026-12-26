@@ -784,7 +784,6 @@
     "id": "opendocument-writer-sweep-97a8266c",
     "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-97a8266c.json",
-    "known_gap": "The pinned case has multi-column and multi-row spans, and the ODF XML shape differs in whitespace around the table row; variants matched 1/256. Table-cell coverage and indentation need a broader rule before this can be safely fixed.",
     "reader": "json",
     "writer": "opendocument"
   },
@@ -810,13 +809,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-markdown-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /85/0: reference \"text\", Folioforge \"start\""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-span-2x2",
@@ -826,13 +823,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /22/1: reference \"\\n  \", Folioforge \"\\n    \""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-rowspan-header",
@@ -842,13 +837,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /40/1: reference \"\\n    \", Folioforge \"\\n      \""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-combining-heading-width",
@@ -874,13 +867,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /22/1: reference \"\\n  \", Folioforge \"\\n    \""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-table-cells",
@@ -890,12 +881,105 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /72/1: reference \"\\n  \", Folioforge \"\\n    \""
+    "known_gap": "shown by a new test document, not by a change: /1/1: reference \"a\", Folioforge \"\\n\""
+  },
+  {
+    "id": "opendocument-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "opendocument-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "opendocument-writer",
+      "figure-captions",
+      "table-captions",
+      "caption-list-items",
+      "caption-empty-rule",
+      "caption-block-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-figure-caption-blocks",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "opendocument-writer-figure-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-rtl-nested-list-styles",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-rtl-nested-list-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a right-to-left Div, a definition list inside a list item gets paragraph styles numbered from P2 in Pandoc and from P1 in Folioforge: Pandoc creates one more automatic style first."
+  },
+  {
+    "id": "opendocument-writer-highlighted-code-line-ends",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-highlighted-code-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Highlighted inline code with a line end: Pandoc drops or styles the white space around it inside the token spans, Folioforge leaves a bare space between them."
   }
 ]

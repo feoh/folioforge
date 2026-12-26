@@ -174,8 +174,10 @@ impl Engine<'_> {
                     .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))));
         let mut content = if columns.natural && has_breaks {
             self.boxed_lines(&cell.blocks)
-        } else {
+        } else if needs_minipage {
             self.minipage(|engine| engine.blocks(&cell.blocks))
+        } else {
+            self.blocks(&cell.blocks)
         };
         if needs_minipage {
             let mut body = content.chomp();

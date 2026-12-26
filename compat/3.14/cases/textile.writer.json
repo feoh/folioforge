@@ -181,7 +181,6 @@
     "id": "textile-writer-sweep-de42cbeb",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-de42cbeb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-de42cbeb.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -197,7 +196,6 @@
     "id": "textile-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -213,7 +211,6 @@
     "id": "textile-writer-sweep-3cb0222c",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-3cb0222c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-3cb0222c.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -229,7 +226,6 @@
     "id": "textile-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -245,7 +241,6 @@
     "id": "textile-writer-sweep-d2218502",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-d2218502.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-d2218502.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -261,7 +256,6 @@
     "id": "textile-writer-sweep-6af390b0",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-6af390b0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-6af390b0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -277,7 +271,6 @@
     "id": "textile-writer-sweep-21c9ab1b",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-21c9ab1b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-21c9ab1b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -293,7 +286,6 @@
     "id": "textile-writer-sweep-70763310",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-70763310.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-70763310.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -309,7 +301,6 @@
     "id": "textile-writer-sweep-65d61693",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-65d61693.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-65d61693.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -325,7 +316,6 @@
     "id": "textile-writer-sweep-ce62258a",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-ce62258a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-ce62258a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -341,7 +331,6 @@
     "id": "textile-writer-sweep-dcce4d2c",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-dcce4d2c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-dcce4d2c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -357,7 +346,6 @@
     "id": "textile-writer-sweep-3e7ccb07",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-3e7ccb07.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-3e7ccb07.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -373,7 +361,6 @@
     "id": "textile-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -389,7 +376,6 @@
     "id": "textile-writer-sweep-03354e57",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-03354e57.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-03354e57.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -540,7 +526,6 @@
     "id": "textile-writer-sweep-6d6db802",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-6d6db802.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-6d6db802.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -556,7 +541,6 @@
     "id": "textile-writer-sweep-3a991a92",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-3a991a92.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-3a991a92.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -587,7 +571,6 @@
     "id": "textile-writer-sweep-ad62d421",
     "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-ad62d421.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-ad62d421.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "textile"
   },
@@ -626,7 +609,6 @@
     "id": "textile-list-caption-followed-by-text",
     "input": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
-    "known_gap": "Textile figure captions retain list block markup; Pandoc flattens the caption content to inlines.",
     "reader": "json",
     "writer": "textile"
   },
@@ -662,13 +644,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "textile-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"||\", Folioforge \"|\""
+    "expected_warnings": []
   },
   {
     "id": "textile-writer-plain-writer-final-table-without-columns",
@@ -678,13 +658,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-final-table-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "textile-writer-plain-writer-final-table-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference end of output, Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "textile-writer-table-cells",
@@ -694,12 +672,54 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "textile-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "textile-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "textile-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 8: reference \"<tbody>\", Folioforge \"<thead>\""
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"xx\", Folioforge \"* x\""
+  },
+  {
+    "id": "textile-writer-figure-caption-blocks",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "textile-writer-figure-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

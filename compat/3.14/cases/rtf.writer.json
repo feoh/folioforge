@@ -312,5 +312,19 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
     "reader": "json",
     "writer": "rtf"
+  },
+  {
+    "id": "rtf-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rtf-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

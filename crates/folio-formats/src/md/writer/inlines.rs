@@ -27,7 +27,7 @@ fn code_span(code: &str) -> String {
 
 /// Text that could start a list or quote if a line break came before it.
 /// `unescaped` is for writers that print `*` and `>` as they are.
-fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
+pub(super) fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
     match inline {
         Inline::Str(text) => {
             matches!(text.as_str(), "-" | "+" | "1." | "1)")
@@ -281,7 +281,12 @@ impl Renderer<'_> {
         let contents = self.inlines(inner);
         self.in_delimited = outer;
         let mut contents = contents?;
-        let is_end = |node: &Node| matches!(node, Node::Space | Node::Cr | Node::NewLine);
+        let is_end = |node: &Node| {
+            matches!(
+                node,
+                Node::Space | Node::Cr | Node::NewLine | Node::Blank(_)
+            )
+        };
         let nodes = contents.nodes_mut();
         let first = nodes.iter().position(|node| !is_end(node));
         let first = first.unwrap_or(nodes.len());

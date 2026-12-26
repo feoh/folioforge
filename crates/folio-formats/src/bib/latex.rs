@@ -1208,6 +1208,8 @@ fn letter(name: &str) -> Option<&'static str> {
         "i" => "ı",
         "j" => "ȷ",
         "LaTeX" => "LaTeX",
+        // Pandoc reads the fields without access to the clock.
+        "today" => "1970-01-01",
         "TeX" => "TeX",
         "ldots" | "dots" => "…",
         "textquotedblleft" => "“",

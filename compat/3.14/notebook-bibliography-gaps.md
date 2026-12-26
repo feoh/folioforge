@@ -8,7 +8,8 @@ Known differences in the `ipynb`, `bibtex`, `biblatex`, `csljson`, `ris`, `endno
 
 | Input and options | Pandoc | Folioforge | Classification |
 | --- | --- | --- | --- |
-| a style whose `date-part` for the year has `suffix=")"` and that adds year suffixes | `(2002)a` | `(2002a)` | place of the year suffix |
+| a localized date whose `date-part` for the year has `quotes="true"`, which CSL does not define | “2002”a | 2002a | attribute outside the schema |
+| `collapse="year-suffix"` and a date with `text-case="uppercase"` | `2002A; b` | `2002A; B` | case of a collapsed suffix |
 | a dependent style, whose `independent-parent` is not the default style | fetches the parent | error that names the parent | no network access |
 
 In a sample of 2,000 generated references and 4,000 citations, the default style, Harvard, Elsevier Harvard, Springer Basic, Copernicus, APSA, GB/T 7714 author-date and the full, shortened and Turabian note styles gave the same citations and entries as Pandoc; APA differed in 7 citations and MLA in 9.
@@ -17,13 +18,7 @@ In three sets of 800 generated documents, 730, 739 and 728 gave the same documen
 
 ## LaTeX in BibTeX fields
 
-The fields are read by the parser in `crates/folio-formats/src/bib/latex.rs`. Classification: unsupported commands, kept as raw LaTeX. Replace `X` in `printf '@book{k, note = {X}}' | P -f bibtex -t native -s`.
-
-| `X` | Pandoc | Folioforge |
-| --- | --- | --- |
-| `\today` | current date | raw command |
-
-These close when the fields are read through the registered LaTeX reader. On the integration branch that reader matched 8 of 56 probe lines and this parser 34 of 56 before it was extended, so the switch waits for the rewritten reader.
+The fields are read by the parser in `crates/folio-formats/src/bib/latex.rs`. Commands it does not know are kept as raw LaTeX. No difference without a case is known.
 
 ## Files that Pandoc accepts
 

@@ -446,7 +446,6 @@
     "id": "commonmark-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
-    "known_gap": "Two attempts reproduced the mismatch: a Str containing an embedded newline is followed by more inline nodes, but Folioforge output ends after the first Str while Pandoc retains following text. Variants confirm truncation is tied to that embedded-newline Str shape; the truncation path in the Markdown document layout remains untraced.",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -535,13 +534,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "commonmark-writer-commonmark-x-writer-dash-after-leading-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"-\", Folioforge \"\\\\-\""
+    "expected_warnings": []
   },
   {
     "id": "commonmark-writer-table-cells",
@@ -558,5 +555,67 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 26: reference \"<tbody>\", Folioforge \"<thead>\""
+  },
+  {
+    "id": "commonmark-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "commonmark-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 29: reference \"<tbody>\", Folioforge \"<thead>\""
+  },
+  {
+    "id": "commonmark-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+  },
+  {
+    "id": "commonmark-writer-math-infix-symbols",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-math-infix-symbols"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
   }
 ]

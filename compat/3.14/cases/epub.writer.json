@@ -513,7 +513,7 @@
     "id": "epub-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Both Pandoc and Folioforge emit XML 1.0-disallowed U+0007, U+0008, U+000C and U+000B raw in EPUB/text/ch001.xhtml, so the XHTML is not well-formed XML and must not be copied as a parity target.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -535,7 +535,7 @@
     "id": "epub-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: The author metadata contains U+0001, which both Pandoc and Folioforge emit raw in EPUB/content.opf; the package metadata is not well-formed XML and cannot be a safe parity target.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -617,6 +617,44 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/91/1: reference \"tbody\", Folioforge \"thead\"",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/18/1: reference \"\\n  \", Folioforge \"\\n    /* CSS for syntax highlighting */\\n    html { -webkit-text-size-adjust: 100%; }\\n    pre > co…",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/83/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]

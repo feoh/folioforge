@@ -749,8 +749,12 @@ impl<'a> Roff<'a> {
         let content = match &inlines[lead..] {
             [Inline::Space | Inline::SoftBreak, rest @ ..] if self.is_man() => {
                 // The space goes again when nothing follows it on the line.
-                let rest = self.inlines(rest);
-                Doc::from("\\").then(Doc::space()).then(rest)
+                let mut start = Doc::from("\\").then(Doc::space());
+                if matches!(rest.first(), Some(Inline::Space | Inline::SoftBreak)) {
+                    // A second space does not merge with it.
+                    start.push(Doc::control(""));
+                }
+                start.then(self.inlines(rest))
             }
             rest => self.inlines(rest),
         };

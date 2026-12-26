@@ -740,7 +740,7 @@ impl<'a> Engine<'a> {
         join(parts, &Doc::cr().then("\\hfill").then(Doc::cr()))
     }
 
-    fn fail(&mut self, message: String) {
+    pub(super) fn fail(&mut self, message: String) {
         let format = self.format();
         self.error
             .get_or_insert_with(|| FormatError::new(format, message));
@@ -959,14 +959,11 @@ impl<'a> Engine<'a> {
             Inline::Image(attr, alt, target) => {
                 self.features.insert(Feature::Graphics);
                 let has_alt = attribute(attr, "alt").is_some() || !alt.is_empty();
-                let alt = match attribute(attr, "alt") {
-                    Some(alt) => breakable(alt, self.text, self.options.markup.ascii),
-                    None => breakable(
-                        &crate::layout::blocks::stringify(alt),
-                        self.text,
-                        self.options.markup.ascii,
-                    ),
+                let description = match attribute(attr, "alt") {
+                    Some(description) => description.to_owned(),
+                    None => crate::layout::blocks::stringify(alt),
                 };
+                let alt = breakable(&words(&description), self.text, self.options.markup.ascii);
                 image(attr, alt, &target.url, has_alt)
             }
             Inline::Note(content) => self.note(content),
@@ -1226,6 +1223,16 @@ fn contains_table(block: &Block) -> bool {
     }
 }
 
+/// The words of `text` with one space between them, as Haskell's `words` parts
+/// them: no-break spaces and line separators belong to a word.
+fn words(text: &str) -> String {
+    text.split(|ch: char| {
+        ch.is_whitespace() && !matches!(ch, '\u{85}' | '\u{a0}' | '\u{2028}' | '\u{2029}')
+    })
+    .filter(|word| !word.is_empty())
+    .collect::<Vec<_>>()
+    .join(" ")
+}
 fn children_of(inline: &Inline) -> Option<&Vec<Inline>> {
     match inline {
         Inline::Emph(children)

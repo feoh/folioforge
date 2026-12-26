@@ -338,7 +338,6 @@
     "id": "pptx-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-19a2e604.json",
-    "known_gap": "The pinned image source is '/' (a directory). Pandoc exits 1 while Folioforge reports a missing resource and exits 99; no comparable PPTX is produced. This is an invalid-input/error-classification difference, not a writer-output parity case.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -526,13 +525,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "pptx-writer-math-primes-without-base"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /ppt~1slides~1slide1.xml/167/2/0/1: reference \"b\", Folioforge \"bi\"",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -548,13 +545,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/math-spaces-and-spans.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "pptx-writer-math-spaces-and-spans"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /ppt~1slides~1slide1.xml/85/1: reference \" \", Folioforge \" \"",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],

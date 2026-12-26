@@ -79,7 +79,8 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         let output = apply(&marked, &renderer.changes);
         return Ok(format!("{output}{RESET}{LINK_END}"));
     }
-    if ends_line {
+    // Line ends without any text before them are not written.
+    if ends_line && !marked.is_empty() {
         marked.push('\n');
     }
     let mut output = apply(&marked, &renderer.changes);
@@ -495,6 +496,11 @@ impl Renderer<'_> {
     }
 
     fn styled(&mut self, change: Change, content: Doc) -> Doc {
+        // Without contents there is no style, and a space before it still ends
+        // the line. A link stays.
+        if content.is_empty() && !matches!(change, Change::Link(..)) {
+            return content;
+        }
         let number = u32::try_from(self.changes.len())
             .ok()
             .and_then(|index| char::from_u32(STYLE_BASE + index.min(0xfffd)))
@@ -918,28 +924,8 @@ impl Renderer<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
-        let empty_wrapper = |inline: &Inline| match inline {
-            Inline::Emph(children)
-            | Inline::Strong(children)
-            | Inline::Underline(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children) => children.is_empty(),
-            Inline::Span(_, children) | Inline::Quoted(_, children) => children.is_empty(),
-            _ => false,
-        };
-        let end = if !self.capitals
-            && inlines.last().is_some_and(empty_wrapper)
-            && inlines
-                .get(inlines.len().saturating_sub(2))
-                .is_some_and(|inline| matches!(inline, Inline::Space))
-        {
-            inlines.len() - 2
-        } else {
-            inlines.len()
-        };
         let mut result = Doc::empty();
-        for inline in &inlines[..end] {
+        for inline in inlines {
             result.push(self.inline(inline));
         }
         result

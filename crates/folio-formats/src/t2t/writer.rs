@@ -3,13 +3,13 @@
 //! txt2tags is line oriented: paragraphs are never wrapped, and everything
 //! inside a list item or table cell has to fit the lines of that item.
 
-use crate::layout::blocks::{Dimension, all_rows, children, escape_uri, full_rows};
+use crate::layout::blocks::{all_rows, children, escape_uri, full_rows, row_sections};
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Alignment, Attr, Block, Document, Inline, MathType, QuoteType, Row, Table, Target,
+    Alignment, Attr, Block, Document, Inline, MathType, QuoteType, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -85,7 +85,7 @@ impl Context {
                 format!("{}{close}", lines.join(self.line_break()))
             }
             Block::RawBlock(format, source) => {
-                if format == "html" {
+                if format.eq_ignore_ascii_case("html") {
                     format!("\"\"\"\n{source}\n\"\"\"\n")
                 } else {
                     String::new()
@@ -135,7 +135,9 @@ impl Context {
                 if caption.long.is_empty() {
                     return format!("{contents}{close}");
                 }
-                format!("{contents}\n{}{close}{close}", self.blocks(&caption.long))
+                let caption = self.blocks(&caption.long);
+                let separator = if contents.is_empty() { "" } else { "\n" };
+                format!("{contents}{separator}{caption}{close}{close}")
             }
             Block::Table(table) => self.table(table),
         }
@@ -159,7 +161,7 @@ impl Context {
     }
 
     fn item(self, blocks: &[Block]) -> String {
-        merge_raw(blocks)
+        blocks
             .iter()
             .map(|block| self.block(block).trim_end().to_owned())
             .collect::<Vec<_>>()
@@ -191,14 +193,23 @@ impl Context {
             out.push_str(&self.inlines(&crate::wiki::blocks_to_inlines(&table.caption.long)));
             out.push('\n');
         }
-        let bare_head = table
-            .head
-            .rows
-            .iter()
-            .flat_map(|row| &row.cells)
-            .all(|cell| cell.blocks.is_empty());
-        let skipped = if bare_head { table.head.rows.len() } else { 0 };
+        if table.columns.is_empty() {
+            // No column holds a cell: each row after the first head row is bare.
+            let rows = all_rows(table).count() - usize::from(!table.head.rows.is_empty());
+            out.push_str(&"||\n".repeat(rows));
+            return out;
+        }
+        let skipped = usize::from(
+            table
+                .head
+                .rows
+                .first()
+                .is_some_and(|row| row.cells.iter().all(|cell| cell.blocks.is_empty())),
+        );
         let rows = self.cells(table, skipped);
+        if rows.is_empty() && all_rows(table).next().is_none() {
+            return out;
+        }
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 rows.iter()
@@ -231,13 +242,15 @@ impl Context {
     fn cells(self, table: &Table, skipped: usize) -> Vec<Vec<String>> {
         let count = table.columns.len();
         let mut result: Vec<Vec<String>> = Vec::new();
-        let rows: Vec<&Row> = all_rows(table).skip(skipped).collect();
-        for row in full_rows(count, rows) {
-            result.push(
-                row.into_iter()
-                    .map(|cell| cell.map_or_else(String::new, |cell| self.cell(&cell.blocks)))
-                    .collect(),
-            );
+        for (index, section) in row_sections(table).into_iter().enumerate() {
+            let skip = if index == 0 { skipped } else { 0 };
+            for row in full_rows(count, section.iter().skip(skip)) {
+                result.push(
+                    row.into_iter()
+                        .map(|cell| cell.map_or_else(String::new, |cell| self.cell(&cell.blocks)))
+                        .collect(),
+                );
+            }
         }
         result
     }
@@ -290,7 +303,7 @@ impl Context {
             Inline::Math(MathType::InlineMath, source) => format!("${source}$"),
             Inline::Math(MathType::DisplayMath, source) => format!("$${source}$$"),
             Inline::RawInline(format, source) => {
-                if format == "html" {
+                if format.eq_ignore_ascii_case("html") {
                     format!("\"\"{source}\"\"")
                 } else {
                     String::new()
@@ -314,7 +327,7 @@ impl Context {
                 return format!("<{label}>");
             }
             if escape_uri(label) == target.url {
-                return label.clone();
+                return target.url.clone();
             }
         }
         let address = target.url.strip_prefix('/').unwrap_or(&target.url);
@@ -322,14 +335,7 @@ impl Context {
     }
 
     fn image(self, attr: &Attr, alt: &[Inline], target: &Target) -> String {
-        let size = |name: &str| {
-            attr.key_values
-                .iter()
-                .find(|(key, _)| key == name)
-                .and_then(|(_, value)| Dimension::parse(value))
-                .filter(|size| size.percent().is_none())
-                .map(Dimension::pixels)
-        };
+        let size = |name: &str| crate::wiki::pixels(attr, name);
         let size = match (size("width"), size("height")) {
             (Some(width), Some(height)) => format!("?{width}x{height}"),
             (Some(width), None) => format!("?{width}"),
@@ -341,7 +347,11 @@ impl Context {
         } else {
             target.title.clone()
         };
-        let separator = if label.is_empty() { "" } else { "|" };
+        let separator = if alt.is_empty() && target.title.is_empty() {
+            ""
+        } else {
+            "|"
+        };
         format!("[{}{size}{separator}{label}]", target.url)
     }
 }
@@ -369,7 +379,7 @@ fn heading_inlines(inlines: &[Inline], preserve_breaks: bool) -> String {
     for inline in inlines {
         match inline {
             Inline::Str(source) => out.push_str(&escape(source)),
-            Inline::Code(_, source) | Inline::Math(_, source) => out.push_str(source),
+            Inline::Code(_, source) | Inline::Math(_, source) => out.push_str(&escape(source)),
             Inline::SoftBreak if preserve_breaks => out.push('\n'),
             Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
             Inline::Cite(citations, inner) => {

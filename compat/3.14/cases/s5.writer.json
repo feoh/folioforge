@@ -278,5 +278,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /36/1: reference \"tbody\", Folioforge \"thead\""
+  },
+  {
+    "id": "s5-writer-gfm-writer-code-class-capital-alias",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "s5-writer-gfm-writer-code-class-capital-alias"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1/1: reference \"pre\", Folioforge \"div\""
+  },
+  {
+    "id": "s5-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "s5-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /29/1: reference \"tbody\", Folioforge \"thead\""
   }
 ]

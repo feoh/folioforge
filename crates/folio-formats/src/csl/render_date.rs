@@ -55,11 +55,11 @@ impl Evaluator<'_> {
             ([], _) => return Node::Empty,
             ([only], _) => {
                 let node = self.single(only, date, &parts, &localized.delimiter);
-                self.with_year_suffix(node, &element.variable, year)
+                self.with_year_suffix(node, &element.variable)
             }
             ([start, end, ..], _) => {
                 let node = self.range(start, end, date, &parts, &localized.delimiter);
-                self.with_year_suffix(node, &element.variable, None)
+                self.with_year_suffix(node, &element.variable)
             }
         };
         let mut outer = format.clone();
@@ -106,6 +106,12 @@ impl Evaluator<'_> {
                 format.vertical = own.format.vertical.or(format.vertical);
                 format.text_case = own.format.text_case.or(format.text_case);
                 format.strip_periods |= own.format.strip_periods;
+                if !own.format.prefix.is_empty() {
+                    format.prefix.clone_from(&own.format.prefix);
+                }
+                if !own.format.suffix.is_empty() {
+                    format.suffix.clone_from(&own.format.suffix);
+                }
                 part
             })
             .collect();
@@ -120,7 +126,7 @@ impl Evaluator<'_> {
         Node::Join(delimiter.to_owned(), nodes)
     }
 
-    fn with_year_suffix(&mut self, node: Node, variable: &str, at: Option<usize>) -> Node {
+    fn with_year_suffix(&mut self, node: Node, variable: &str) -> Node {
         if self.explicit_year_suffix && variable == "issued" {
             return node.tagged(Tag::Year);
         }
@@ -132,20 +138,13 @@ impl Evaluator<'_> {
             return node.tagged(Tag::Year);
         }
         self.year_suffix_done = true;
+        // The suffix is one more part behind the whole date.
         match node {
-            Node::Join(delimiter, mut nodes) => {
-                match at.and_then(|at| nodes.get_mut(at)) {
-                    Some(year) => insert_after_text(year, suffix),
-                    None => {
-                        return Node::Join(
-                            String::new(),
-                            vec![Node::Join(delimiter, nodes).tagged(Tag::Year), suffix],
-                        );
-                    }
-                }
-                Node::Join(delimiter, nodes)
-            }
-            node => node,
+            Node::Join(delimiter, nodes) => Node::Join(
+                delimiter.clone(),
+                vec![Node::Join(delimiter, nodes).tagged(Tag::Year), suffix],
+            ),
+            node => Node::Join(String::new(), vec![node.tagged(Tag::Year), suffix]),
         }
     }
 
@@ -168,6 +167,9 @@ impl Evaluator<'_> {
         if end.is_empty() || end.iter().all(|part| *part == 0) {
             // An open range.
             let start = self.single(start, date, parts, delimiter);
+            if start.is_empty() {
+                return Node::Empty;
+            }
             return Node::Join(String::new(), vec![start, Node::text("–")]);
         }
         let shown = |value: &[i64], part: &DatePart| {
@@ -310,17 +312,6 @@ impl Evaluator<'_> {
                 format!("{day}{}", self.locales.ordinal_suffix(day, None))
             }
             _ => day.to_string(),
-        }
-    }
-}
-
-/// Put a year suffix behind the year itself, before the affixes around it.
-fn insert_after_text(node: &mut Node, suffix: Node) {
-    match node {
-        Node::Format(_, child) => insert_after_text(child, suffix),
-        node => {
-            let year = std::mem::take(node).tagged(Tag::Year);
-            *node = Node::Join(String::new(), vec![year, suffix]);
         }
     }
 }

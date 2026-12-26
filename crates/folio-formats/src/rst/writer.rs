@@ -61,13 +61,29 @@ impl Writer for RstWriter {
         } else {
             None
         };
-        let mut parts = vec![if variables.is_some() {
+        let body = if variables.is_some() {
             let mut blocks = document.blocks.clone();
             close_level_gaps(&mut blocks);
             state.blocks(&blocks, true)
         } else {
             state.blocks(&document.blocks, true)
-        }];
+        };
+        let has_trailing_definitions =
+            !state.notes.is_empty() || !state.links.is_empty() || !state.images.is_empty();
+        let extra_trailing_newlines = if variables.is_none() && !has_trailing_definitions {
+            trailing_block_source(&document.blocks)
+                .map(|code| {
+                    code.chars()
+                        .rev()
+                        .take_while(|character| *character == '\n')
+                        .count()
+                        .saturating_sub(2)
+                })
+                .unwrap_or_default()
+        } else {
+            0
+        };
+        let mut parts = vec![body];
         parts.push(state.note_definitions());
         parts.push(state.link_definitions());
         parts.push(state.image_definitions());
@@ -80,7 +96,8 @@ impl Writer for RstWriter {
             variables.define("toc-depth", options.toc_depth.to_string());
             variables.define("number-sections", options.number_sections);
         }
-        let output = template::finish("rst", options, variables, vsep(parts))?;
+        let mut output = template::finish("rst", options, variables, vsep(parts))?;
+        output.push_str(&"\n".repeat(extra_trailing_newlines));
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
     }
@@ -126,6 +143,20 @@ fn close_level_gaps(blocks: &mut [Block]) {
             open.push(*level);
             *level = i64::try_from(open.len()).unwrap_or(i64::MAX);
         }
+    }
+}
+
+/// The final code or raw block whose trailing newlines can be lost by the template.
+fn trailing_block_source(blocks: &[Block]) -> Option<&str> {
+    let block = blocks
+        .iter()
+        .rev()
+        .find(|block| !matches!(block, Block::Para(inlines) if inlines.is_empty()))?;
+    match block {
+        Block::CodeBlock(_, source) | Block::RawBlock(_, source) => Some(source),
+        Block::BlockQuote(inner) | Block::Div(_, inner) => trailing_block_source(inner),
+        Block::BulletList(items) => items.last().and_then(|item| trailing_block_source(item)),
+        _ => None,
     }
 }
 
@@ -217,7 +248,7 @@ impl State<'_> {
                 image.target.url.clone(),
                 image.link.clone(),
             );
-            let attributes = attribute_options(&image.attr, "class");
+            let attributes = image_attribute_options(&image.attr);
             index += 1;
             let label = self.written(&label);
             let mut lines = vec![cat![".. |", label, "| image:: ", target]];
@@ -337,20 +368,34 @@ impl State<'_> {
                 }
                 cat![blankline(), vcat(contents), blankline()]
             }
-            Block::Div(attr, blocks) => self.div(attr, blocks),
+            Block::Div(attr, blocks) => self.div(attr, blocks, true, false),
             Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
             Block::Table(table) => self.table(table),
         }
     }
 
     fn item(&mut self, marker: &str, blocks: &[Block]) -> Doc {
+        let starts_plain_and_ends_with_plain_definition = match (blocks.first(), blocks.last()) {
+            (Some(Block::Plain(_)), Some(Block::DefinitionList(items))) => items
+                .last()
+                .and_then(|(_, definitions)| definitions.last())
+                .is_some_and(|definition| definition_ends_with_plain(definition)),
+
+            _ => false,
+        };
         let mut contents = self.blocks(blocks, false);
+        if starts_plain_and_ends_with_plain_definition {
+            contents = contents.chomp();
+        }
         if matches!(blocks.first(), Some(Block::BlockQuote(_))) {
             contents = cat!["..", blankline(), contents];
         }
         cat![
             hang(marker.len(), marker, contents),
-            if blocks.is_empty() || ends_with_plain(blocks) {
+            if blocks.is_empty()
+                || ends_with_plain(blocks)
+                || starts_plain_and_ends_with_plain_definition
+            {
                 cr()
             } else {
                 blankline()
@@ -428,12 +473,20 @@ impl State<'_> {
         cat![head, blankline(), nest(3, text(code)), blankline()]
     }
 
-    fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
+    fn div(
+        &mut self,
+        attr: &Attr,
+        blocks: &[Block],
+        quote_comment: bool,
+        figure_width_space: bool,
+    ) -> Doc {
         if attr.identifier.is_empty() && attr.classes == ["title"] {
             return Doc::default();
         }
-        let head = match attr.classes.first() {
-            Some(class) if ADMONITIONS.contains(&class.as_str()) => format!(".. {class}::"),
+        let (head, empty_container_classes) = match attr.classes.first() {
+            Some(class) if ADMONITIONS.contains(&class.as_str()) => {
+                (format!(".. {class}::"), false)
+            }
             _ => {
                 let classes = attr
                     .classes
@@ -441,16 +494,22 @@ impl State<'_> {
                     .filter(|class| *class != "container")
                     .cloned()
                     .collect::<Vec<_>>();
-                format!(".. container:: {}", classes.join(" "))
-                    .trim_end()
-                    .to_owned()
+                if classes.is_empty() {
+                    (".. container::".to_owned(), true)
+                } else {
+                    (format!(".. container:: {}", classes.join(" ")), false)
+                }
             }
         };
         let mut contents = self.blocks(blocks, false);
-        if matches!(blocks.first(), Some(Block::BlockQuote(_))) {
+        if quote_comment && matches!(blocks.first(), Some(Block::BlockQuote(_))) {
             contents = cat!["..", blankline(), contents];
         }
-        let mut whole = cat![blankline(), head, cr()];
+        let mut whole = cat![blankline(), head];
+        if empty_container_classes || figure_width_space {
+            whole.push(space());
+        }
+        whole.push(cr());
         if !attr.identifier.is_empty() {
             whole.push(format!("   :name: {}", attr.identifier));
         }
@@ -484,13 +543,14 @@ impl State<'_> {
                 blankline(),
             ];
         }
+        let figure_width_space = attr.classes.is_empty();
         let mut classes = vec!["float".to_owned()];
         classes.extend(attr.classes.iter().cloned());
         let attr = Attr {
             classes,
             ..attr.clone()
         };
-        self.div(&attr, content)
+        self.div(&attr, content, false, figure_width_space)
     }
 
     fn table(&mut self, table: &Table) -> Doc {
@@ -508,6 +568,14 @@ impl State<'_> {
             .then(|| self.simple_table(table))
             .filter(|contents| contents.offset() <= self.columns)
             .unwrap_or_else(|| {
+                if table.columns.is_empty() {
+                    // Every row is an empty line between two bars.
+                    let mut rows = Doc::default();
+                    for _ in all_rows(table) {
+                        rows.push(cat!["|  |", cr()]);
+                    }
+                    return rows.chomp();
+                }
                 let options = GridOptions {
                     columns: self.columns,
                     unwrapped: self.options.wrap == WrapMode::None,
@@ -596,25 +664,7 @@ impl State<'_> {
                     .collect(),
             );
         }
-        let mut widths = vec![0; table.columns.len()];
-        for row in &rows {
-            let mut column = 0;
-            for (contents, span) in row {
-                if let Some(size) = widths.get_mut(column) {
-                    *size = contents.offset().max(*size);
-                }
-                column += span;
-            }
-        }
-        let rule = widths
-            .iter()
-            .filter(|size| **size > 0)
-            .map(|size| "=".repeat(*size))
-            .collect::<Vec<_>>()
-            .join(" ");
         let (head, body) = rows.split_at_mut(table.head.rows.len());
-        let mut whole = cat![rule.as_str(), cr()];
-
         for section in [&mut *head, &mut *body] {
             // A row that starts with blanks would continue the rule above it.
             if let Some((first, _)) = section.first_mut().and_then(|row| row.first_mut())
@@ -629,6 +679,31 @@ impl State<'_> {
             .iter()
             .flat_map(|row| &row.cells)
             .all(|cell| cell.blocks.is_empty());
+        let mut widths = vec![0; table.columns.len()];
+        let mut measure = |row: &[(Doc, usize)]| {
+            let mut column = 0;
+            for (contents, span) in row {
+                if let Some(size) = widths.get_mut(column) {
+                    *size = contents.offset().max(*size);
+                }
+                column += span;
+            }
+        };
+        if !headless {
+            for row in head.iter() {
+                measure(row);
+            }
+        }
+        for row in body.iter() {
+            measure(row);
+        }
+        let rule = widths
+            .iter()
+            .filter(|size| **size > 0)
+            .map(|size| "=".repeat(*size))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut whole = cat![rule.as_str(), cr()];
         if !headless {
             whole.push(simple_rows(head, &widths));
             whole.push(rule.as_str());
@@ -807,6 +882,16 @@ fn zero_width_characters(inlines: &[Inline]) -> usize {
         .sum()
 }
 
+fn definition_ends_with_plain(blocks: &[Block]) -> bool {
+    match blocks.last() {
+        Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => items
+            .last()
+            .is_some_and(|item| definition_ends_with_plain(item)),
+        _ => false,
+    }
+}
+
 fn items_of(block: &Block) -> &[Vec<Block>] {
     match block {
         Block::BulletList(items) | Block::OrderedList(_, items) => items,
@@ -884,6 +969,40 @@ fn attribute_options(attr: &Attr, class_option: &str) -> Doc {
         }
     }
     vcat(lines)
+}
+
+#[derive(Clone, Copy)]
+enum ImageAlignment {
+    Discard,
+    Emit(&'static str),
+}
+
+fn image_attribute_options(attr: &Attr) -> Doc {
+    let alignment = match attr.classes.as_slice() {
+        [class] => match class.as_str() {
+            "align-left" | "align-center" | "align-right" => Some(ImageAlignment::Discard),
+            "align-top" => Some(ImageAlignment::Emit("top")),
+            "align-middle" => Some(ImageAlignment::Emit("middle")),
+            "align-bottom" => Some(ImageAlignment::Emit("bottom")),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut attr = attr.clone();
+    if alignment.is_some() {
+        attr.classes.clear();
+    }
+    let attributes = attribute_options(&attr, "class");
+    match alignment {
+        Some(ImageAlignment::Emit(value)) => {
+            let mut lines = vec![text(&format!(":align: {value}"))];
+            if !attributes.is_empty() {
+                lines.push(attributes);
+            }
+            vcat(lines)
+        }
+        Some(ImageAlignment::Discard) | None => attributes,
+    }
 }
 
 fn is_marked(inline: &Inline) -> bool {
@@ -993,11 +1112,18 @@ fn has_contents(inline: &Inline) -> bool {
 fn transform(inlines: &[Inline]) -> Vec<Inline> {
     let mut result = Vec::with_capacity(inlines.len());
     let mut after_display_math = false;
+    let mut display_math_count = 0;
     for inline in inlines {
         if after_display_math && *inline == Inline::Space {
+            if display_math_count > 1 {
+                result.push(Inline::Space);
+            }
             continue;
         }
         after_display_math = matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        if after_display_math {
+            display_math_count += 1;
+        }
         let mut inline = inline.clone();
         if let Inline::Note(blocks) = &mut inline {
             edit_inline_lists(blocks, &mut |inlines| *inlines = transform(inlines));
@@ -1071,13 +1197,20 @@ fn flatten(outer: Inline) -> Vec<Inline> {
     let mut result: Vec<Inline> = Vec::new();
     let mut open: Vec<Inline> = Vec::new();
     for part in inner {
+        let same_link = matches!(
+            (&outer, &part),
+            (
+                Inline::Link(outer_attr, _, outer_target),
+                Inline::Link(inner_attr, _, inner_target)
+            ) if outer_attr == inner_attr && outer_target == inner_target
+        );
         let keep = matches!(outer, Inline::Quoted(..))
             || matches!(part, Inline::Quoted(..))
             || plain_span(&outer)
             || plain_span(&part)
             || matches!((&outer, &part), (Inline::Link(..), Inline::Image(..)));
         let emerge = !keep
-            && (matches!(part, Inline::Link(..))
+            && ((matches!(part, Inline::Link(..)) && !same_link)
                 || matches!((&outer, &part), (Inline::Emph(_), Inline::Strong(_))));
         if keep {
             open.push(part);
@@ -1152,6 +1285,137 @@ fn unsmart(source: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_alignment_classes_match_rst_directive_options() {
+        let image_attr = |classes: &[&str]| {
+            let mut attr = Attr::empty();
+            attr.classes = classes.iter().map(|class| (*class).to_owned()).collect();
+            attr
+        };
+        for class in ["align-left", "align-center", "align-right"] {
+            assert_eq!(
+                image_attribute_options(&image_attr(&[class])).render(None),
+                ""
+            );
+        }
+        for (class, alignment) in [
+            ("align-top", "top"),
+            ("align-middle", "middle"),
+            ("align-bottom", "bottom"),
+        ] {
+            assert_eq!(
+                image_attribute_options(&image_attr(&[class])).render(None),
+                format!(":align: {alignment}")
+            );
+        }
+        assert_eq!(
+            image_attribute_options(&image_attr(&["align-right", "custom"])).render(None),
+            ":class: align-right custom"
+        );
+    }
+
+    #[test]
+    fn nested_links_merge_only_when_attributes_and_targets_match() {
+        let target = Target {
+            url: "https://example.org/".into(),
+            title: String::new(),
+        };
+        let attr = Attr::empty();
+        let inner = Inline::Link(attr.clone(), vec![Inline::Str("b".into())], target.clone());
+        let outer = Inline::Link(attr.clone(), vec![inner, Inline::Space], target.clone());
+        assert_eq!(
+            flatten(outer),
+            vec![Inline::Link(
+                attr,
+                vec![Inline::Str("b".into()), Inline::Space],
+                target
+            )]
+        );
+
+        let inner_target = Target {
+            url: "https://inner.example/".into(),
+            title: String::new(),
+        };
+        let outer_target = Target {
+            url: "https://outer.example/".into(),
+            title: String::new(),
+        };
+        let inner = Inline::Link(
+            Attr::empty(),
+            vec![Inline::Str("b".into())],
+            inner_target.clone(),
+        );
+        let outer = Inline::Link(
+            Attr::empty(),
+            vec![inner.clone(), Inline::Space],
+            outer_target.clone(),
+        );
+        assert_eq!(
+            flatten(outer),
+            vec![
+                inner,
+                Inline::Link(Attr::empty(), vec![Inline::Space], outer_target),
+            ]
+        );
+
+        let same_target = Target {
+            url: "https://same.example/".into(),
+            title: String::new(),
+        };
+        let inner = Inline::Link(
+            Attr::empty(),
+            vec![Inline::Str("b".into())],
+            same_target.clone(),
+        );
+        let mut outer_attr = Attr::empty();
+        outer_attr.identifier = "outer".into();
+        let outer = Inline::Link(
+            outer_attr.clone(),
+            vec![inner.clone(), Inline::Space],
+            same_target.clone(),
+        );
+        assert_eq!(
+            flatten(outer),
+            vec![
+                inner,
+                Inline::Link(outer_attr, vec![Inline::Space], same_target),
+            ]
+        );
+    }
+
+    #[test]
+    fn later_display_math_spaces_do_not_create_rst_separators() {
+        let display = |source: &str| Inline::Math(MathType::DisplayMath, source.into());
+        assert_eq!(
+            transform(&[display("a"), display("b"), Inline::Space, display("c")]),
+            vec![
+                display("a"),
+                Inline::RawInline("rst".into(), "\\ ".into()),
+                display("b"),
+                Inline::Space,
+                display("c"),
+            ]
+        );
+        assert_eq!(
+            transform(&[
+                display("a"),
+                Inline::Str("w".into()),
+                display("b"),
+                Inline::Space,
+                display("c"),
+            ]),
+            vec![
+                display("a"),
+                Inline::RawInline("rst".into(), "\\ ".into()),
+                Inline::Str("w".into()),
+                Inline::RawInline("rst".into(), "\\ ".into()),
+                display("b"),
+                Inline::Space,
+                display("c"),
+            ]
+        );
+    }
 
     #[test]
     fn only_characters_that_could_delimit_markup_are_escaped() {

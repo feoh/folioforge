@@ -283,7 +283,6 @@
     "id": "markdown-strict-writer-sweep-01ad103e",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-strict-writer-sweep-01ad103e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-strict-writer-sweep-01ad103e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_strict"
   },
@@ -299,7 +298,6 @@
     "id": "markdown-strict-writer-sweep-d3c482f8",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-strict-writer-sweep-d3c482f8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-strict-writer-sweep-d3c482f8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_strict"
   },
@@ -341,13 +339,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-strict-writer-commonmark-x-writer-dash-after-leading-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"-\", Folioforge \"\\\\-\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-strict-writer-table-cells",
@@ -364,5 +360,53 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 26: reference \"<tbody>\", Folioforge \"<thead>\""
+  },
+  {
+    "id": "markdown-strict-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-strict-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 29: reference \"<tbody>\", Folioforge \"<thead>\""
+  },
+  {
+    "id": "markdown-strict-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-strict-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+  },
+  {
+    "id": "markdown-strict-writer-math-infix-symbols",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-strict-writer-math-infix-symbols"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
   }
 ]
