@@ -189,8 +189,9 @@ impl Context {
 
     fn table(self, table: &Table) -> String {
         let mut out = String::new();
-        if !table.caption.long.is_empty() {
-            out.push_str(&self.inlines(&crate::wiki::blocks_to_inlines(&table.caption.long)));
+        let caption = crate::wiki::blocks_to_inlines(&table.caption.long);
+        if !caption.is_empty() {
+            out.push_str(&self.inlines(&caption));
             out.push('\n');
         }
         if table.columns.is_empty() {

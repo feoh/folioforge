@@ -458,12 +458,10 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "t2t-writer-caption-list-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 22: reference \"|cell|\", Folioforge \"\""
+    "expected_warnings": []
   }
 ]
