@@ -287,12 +287,16 @@ impl Renderer {
     }
 
     fn paragraph(&self, inlines: &[Inline]) -> Doc {
+        self.inlines_with_anchor(inlines, Position::Inside)
+    }
+
+    fn inlines_with_anchor(&self, inlines: &[Inline], position: Position) -> Doc {
         // A label must have something before it to attach to.
         let anchor = match inlines.first() {
             Some(Inline::Span(attr, _)) if !attr.identifier.is_empty() => "\u{200b}",
             _ => "",
         };
-        Doc::from(anchor).then(self.inlines(inlines, Position::Inside))
+        Doc::from(anchor).then(self.inlines(inlines, position))
     }
 
     fn heading(&self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
@@ -425,7 +429,9 @@ impl Renderer {
         let separator = if tight { Doc::cr() } else { Doc::blank() };
         join(
             items.iter().map(|(term, definitions)| {
-                let term = self.inlines(term, Position::Term).inside("/ ", ": ");
+                let term = self
+                    .inlines_with_anchor(term, Position::Term)
+                    .inside("/ ", ": ");
                 if let [definition] = definitions.as_slice()
                     && let [Block::Plain(inlines)] = definition.as_slice()
                 {
@@ -683,7 +689,7 @@ impl Renderer {
     }
 
     fn function(&self, name: &str, children: &[Inline]) -> Doc {
-        self.inlines(children, Position::ContentStart)
+        self.inlines_with_anchor(children, Position::ContentStart)
             .inside(format!("#{name}["), "]")
     }
 
@@ -697,9 +703,9 @@ impl Renderer {
         let content = if has_mark {
             self.function("highlight", children)
         } else if text_options.is_empty() {
-            self.inlines(children, position)
+            self.inlines_with_anchor(children, position)
         } else {
-            self.inlines(children, Position::ContentStart)
+            self.inlines_with_anchor(children, Position::ContentStart)
                 .inside(format!("#text({})[", text_options.join(", ")), "]")
         };
         content.then(label(&attr.identifier))
