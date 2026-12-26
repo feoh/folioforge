@@ -193,5 +193,19 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
     "reader": "json",
     "writer": "tei"
+  },
+  {
+    "id": "tei-writer-image-fragment-address",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer-image-fragment-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

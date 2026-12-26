@@ -610,15 +610,10 @@ impl Jats<'_> {
             ],
         ));
         self.doc.open_block("table", &attributes);
-        let width_of = |width: Option<f64>| width.filter(|width| *width != 0.0);
-        if table
-            .columns
-            .iter()
-            .any(|column| width_of(column.width).is_some())
-        {
+        if table.columns.iter().any(|column| column.width.is_some()) {
             self.doc.open_block("colgroup", &[]);
             for column in &table.columns {
-                let width = width_of(column.width).map(|width| {
+                let width = column.width.map(|width| {
                     attribute("width", format!("{}%", (width * 100.0).round_ties_even()))
                 });
                 self.doc.fresh_line();

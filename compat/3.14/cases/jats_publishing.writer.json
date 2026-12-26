@@ -203,5 +203,35 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "jats-publishing-writer-zero-column-widths",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-publishing-writer-zero-column-widths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-publishing-writer-image-fragment-address",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "jats-publishing-writer-image-fragment-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /27/2/0/1: reference \"x-molconn-Z\", Folioforge \"\""
   }
 ]

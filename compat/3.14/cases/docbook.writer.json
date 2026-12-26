@@ -280,5 +280,33 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "docbook-writer-image-fragment-address",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer-image-fragment-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook-writer-space-after-zero-width-text",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/xml/writer/space-after-zero-width-text.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/space-after-zero-width-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer-space-after-zero-width-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
