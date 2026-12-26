@@ -482,12 +482,17 @@ impl Renderer<'_> {
                     );
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
+                let opens_conditional_break = self.variant == Variant::Markua
+                    && matches!(contents.nodes().first(), Some(Node::Cr));
                 let contents = if opens_plain_blank {
                     cat![Node::Text(String::new()), contents]
                 } else if opens_header {
                     cat![Node::Text(String::new()), Node::NewLine, contents]
                 } else if opens_blank {
                     cat![Node::Text(String::new()), contents]
+                } else if opens_conditional_break {
+                    // A quote prefix does not make the image's conditional break visible.
+                    cat![Node::Text(String::new()), Node::NewLine, contents]
                 } else {
                     open_container(contents, inner)
                 };
