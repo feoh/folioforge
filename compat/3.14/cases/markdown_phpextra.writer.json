@@ -528,5 +528,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-writer-raw-html-declarations",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/epub/writer/raw-html-declarations.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/raw-html-declarations.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-phpextra-writer-raw-html-declarations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"<?p markdown=\\\"1\\\" ?>\", Folioforge \"<?p\""
+  },
+  {
+    "id": "markdown-phpextra-writer-image-fragment-leading-newline",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-phpextra-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 4: reference \"<embed src=\\\"\", Folioforge \"<img src=\\\"\""
   }
 ]

@@ -678,5 +678,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-writer-image-fragment-leading-newline",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-x-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 4: reference \"<embed src=\\\"\", Folioforge \"<img src=\\\"\""
   }
 ]

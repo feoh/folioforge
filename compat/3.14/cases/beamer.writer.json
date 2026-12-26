@@ -841,5 +841,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-heading-language-section",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/docx/writer/heading-language-section.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/heading-language-section.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-heading-language-section"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 3: reference \"\\\\begin{otherlanguage}{french}\", Folioforge \"ordinary text after the heading\""
+  },
+  {
+    "id": "beamer-writer-image-fragment-leading-newline",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={i}]{\", Folioforge \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={i}]{\\\\%0A\\\\#.b}}\""
   }
 ]

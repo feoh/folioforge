@@ -1470,5 +1470,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-csl-hanging-heading-section",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/docx/writer/csl-hanging-heading-section.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/csl-hanging-heading-section.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-csl-hanging-heading-section"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\begin{CSLReferences}{1}{1}\", Folioforge \"\\\\section{Bibliography}\\\\label{bibliography}\""
+  },
+  {
+    "id": "latex-writer-image-fragment-leading-newline",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={i}]{\", Folioforge \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={i}]{\\\\%0A\\\\#.b}}\""
   }
 ]

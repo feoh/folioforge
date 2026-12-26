@@ -128,25 +128,6 @@ fn is_invisible_math_character(character: char) -> bool {
         )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::escape_content;
-
-    #[test]
-    fn escapes_invisible_math_content_as_decimal_references() {
-        assert_eq!(
-            escape_content("<mi>\u{00AD}\u{200B}\u{2060}\u{2061}\u{2062}\u{FEFF}\u{0085}</mi>"),
-            "<mi>&#173;&#8203;&#8288;&#8289;&#8290;&#65279;&#133;</mi>"
-        );
-    }
-
-    #[test]
-    fn leaves_visible_math_content_and_variation_selectors_unchanged() {
-        let mathml = "<mi>\u{00A0}\u{FE0F}\u{0301}</mi>";
-        assert_eq!(escape_content(mathml), mathml);
-    }
-}
-
 fn dollars(display: bool) -> (&'static str, &'static str) {
     if display { ("$$", "$$") } else { ("$", "$") }
 }
@@ -169,4 +150,23 @@ fn tex_span(source: &str, display: bool, (open, close): (&str, &str), out: &mut 
     out.text(source);
     out.text(close);
     out.close("span");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_content;
+
+    #[test]
+    fn escapes_invisible_math_content_as_decimal_references() {
+        assert_eq!(
+            escape_content("<mi>\u{00AD}\u{200B}\u{2060}\u{2061}\u{2062}\u{FEFF}\u{0085}</mi>"),
+            "<mi>&#173;&#8203;&#8288;&#8289;&#8290;&#65279;&#133;</mi>"
+        );
+    }
+
+    #[test]
+    fn leaves_visible_math_content_and_variation_selectors_unchanged() {
+        let mathml = "<mi>\u{00A0}\u{FE0F}\u{0301}</mi>";
+        assert_eq!(escape_content(mathml), mathml);
+    }
 }
