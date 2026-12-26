@@ -404,12 +404,6 @@ impl Locales {
     /// terms of the style do not count.
     pub(super) fn locator_words(&self) -> Vec<(String, &'static str)> {
         let mut words = Vec::new();
-        // Pandoc accepts these common English chapter locators although the
-        // default CSL short term is “chap.”.
-        if base(&self.language).eq_ignore_ascii_case("en") {
-            words.push(("ch.".to_owned(), "chapter"));
-            words.push(("chs.".to_owned(), "chapter"));
-        }
         let mut add = |label: &'static str| {
             for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
                 if let Some(term) = Self::find_term(&self.chain[self.styled..], label, form) {

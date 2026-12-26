@@ -351,11 +351,11 @@
     "id": "citations-empty-before-locator",
     "reader": "markdown",
     "writer": "json",
-    "input": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
-    "json_document": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
+    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-before-locator.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-before-locator.md",
     "writer_options": [
       "--citeproc",
-      "--csl=empty-before-locator.csl"
+      "--csl=citeproc-empty-before-locator.csl"
     ],
     "compare_as": "json",
     "feature_ids": [
