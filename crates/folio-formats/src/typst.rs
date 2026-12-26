@@ -436,7 +436,7 @@ impl Renderer {
                 if let [definition] = definitions.as_slice()
                     && let [Block::Plain(inlines)] = definition.as_slice()
                 {
-                    return term.then(self.inlines(inlines, Position::AfterSpace).nest(4));
+                    return term.then(self.inlines(inlines, Position::Inside).nest(4));
                 }
                 let content = definitions
                     .iter()
