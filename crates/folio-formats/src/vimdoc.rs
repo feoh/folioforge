@@ -741,6 +741,11 @@ fn capitalized(inlines: &[Inline]) -> Vec<Inline> {
             | Inline::Cite(_, children)
             | Inline::Link(_, children, _)
             | Inline::Span(_, children) => *children = capitalized(children),
+            Inline::Note(blocks) => crate::walk::blocks(blocks, &mut |part| {
+                if let crate::walk::Part::Inline(Inline::Str(text)) = part {
+                    *text = text.to_uppercase();
+                }
+            }),
             _ => {}
         }
     }
