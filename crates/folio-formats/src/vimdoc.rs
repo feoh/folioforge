@@ -334,9 +334,10 @@ impl Renderer {
     }
 
     fn definition_term(&mut self, inlines: &[Inline]) -> Doc {
+        let edge_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let leading = inlines
             .iter()
-            .take_while(|inline| matches!(inline, Inline::Space))
+            .take_while(|inline| edge_space(inline))
             .count();
         if leading == inlines.len() {
             return Doc::text(&" ".repeat(leading));
@@ -344,7 +345,7 @@ impl Renderer {
         let trailing = inlines
             .iter()
             .rev()
-            .take_while(|inline| matches!(inline, Inline::Space))
+            .take_while(|inline| edge_space(inline))
             .count();
         let mut term = self.inlines(&inlines[leading..inlines.len() - trailing]);
         if leading > 0 {
