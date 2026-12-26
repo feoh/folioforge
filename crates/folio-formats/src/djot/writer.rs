@@ -166,7 +166,11 @@ impl State<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         vsep(blocks.iter().map(|block| {
             let contents = self.block(block);
-            self.plus_bullet = matches!(block, Block::BulletList(_)) && !self.plus_bullet;
+            self.plus_bullet = match block {
+                Block::BulletList(_) => !self.plus_bullet,
+                Block::Table(table) if !simple_table(table) => !self.plus_bullet,
+                _ => false,
+            };
             contents
         }))
     }
@@ -234,9 +238,7 @@ impl State<'_> {
                 cat![
                     block_attributes(attr),
                     fence.as_str(),
-                    language.map_or(Doc::default(), |language| {
-                        cat![space(), text(language)]
-                    }),
+                    language.map_or(Doc::default(), |language| { cat![space(), text(language)] }),
                     cr(),
                     text(code),
                     cr(),
@@ -430,15 +432,7 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        // A cell that the spans leave no column for is not printed.
-        let simple = row_sections(table).into_iter().all(|rows| {
-            full_rows(table.columns.len(), rows)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .all(is_simple_cell)
-        });
-        if simple {
+        if simple_table(table) {
             self.pipe_table(table)
         } else {
             self.list_table(table)
@@ -573,7 +567,8 @@ impl State<'_> {
                 rows.push(vec![Block::BulletList(cells)]);
             }
         }
-        let marker = if self.plus_bullet { "+" } else { "-" };
+        let starting_plus_bullet = self.plus_bullet;
+        let marker = if starting_plus_bullet { "+" } else { "-" };
         let mut contents = Vec::new();
         for row in &rows {
             let [Block::BulletList(cells)] = row.as_slice() else {
@@ -777,6 +772,17 @@ impl State<'_> {
             }
         }
     }
+}
+
+fn simple_table(table: &Table) -> bool {
+    // A cell that the spans leave no column for is not printed.
+    row_sections(table).into_iter().all(|rows| {
+        full_rows(table.columns.len(), rows)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .all(is_simple_cell)
+    })
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
