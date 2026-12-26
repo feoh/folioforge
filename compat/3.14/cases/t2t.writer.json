@@ -406,7 +406,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"||\", Folioforge \"|\""
+    "known_gap": "two investigations: the direct Pandoc/Folioforge conversion of the pinned fixture agrees on its zero-column `||` rows and differs by one extra blank line before the final paragraph, while xtask reports a first-row `||` versus `|` mismatch. The 378 generated variants did not isolate a stable table-row rule. Defer until the conversion and xtask reproduction can be reconciled."
   },
   {
     "id": "t2t-writer-plain-writer-final-table-without-columns",
