@@ -48,12 +48,45 @@ impl Writer for TypstWriter {
         if let Some(error) = writer.error.take() {
             return Err(FormatError::new("typst", error));
         }
+        let body = if options.wrap == WrapMode::Auto
+            && begins_with_leading_space_before_wide_word(&document.blocks, options.columns)
+        {
+            Doc::text("\n").then(body)
+        } else {
+            body
+        };
         let ending = body.trailing_blank_line();
         let body = body.render(wrap_columns(options));
         let output = template::finish_text("typst", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
     }
+}
+
+fn begins_with_leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
+    let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.first() else {
+        return false;
+    };
+    let leading_spaces = inlines
+        .iter()
+        .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        .count();
+    if leading_spaces == 0 {
+        return false;
+    }
+    let text = crate::layout::blocks::stringify(inlines);
+    let first_word_start = text
+        .find(|character: char| !character.is_whitespace())
+        .unwrap_or(text.len());
+    let leading_text = &text[..first_word_start];
+    if !leading_text.chars().all(|character| character == ' ') {
+        return false;
+    }
+    let first_word = text[first_word_start..]
+        .split_whitespace()
+        .next()
+        .unwrap_or_default();
+    crate::layout::width(first_word) + crate::layout::width(leading_text) > columns
 }
 
 fn define_variables(variables: &mut TemplateContext, document: &Document, options: &FormatOptions) {
