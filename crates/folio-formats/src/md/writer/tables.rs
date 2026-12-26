@@ -23,6 +23,45 @@ fn has_spans(table: &Table) -> bool {
         .any(|cell| cell.row_span > 1 || cell.column_span > 1)
 }
 
+fn has_simple_visible_cells(table: &Table) -> bool {
+    let columns = table.columns.len();
+    let mut covered = vec![0i64; columns];
+    for row in shape::all_rows(table) {
+        let mut column = 0;
+        let mut covering = Vec::new();
+        // Ignore cells covered by an earlier span, matching the row renderer.
+        for cell in &row.cells {
+            while column < columns && covered[column] > 0 {
+                column += 1;
+            }
+            if column == columns {
+                break;
+            }
+            let simple = match cell.blocks.as_slice() {
+                [] => true,
+                [Block::Plain(inlines) | Block::Para(inlines)] => {
+                    !shape::contains_line_break(inlines)
+                }
+                _ => false,
+            };
+            if !simple {
+                return false;
+            }
+            let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+            let end = column.saturating_add(width).min(columns);
+            covering.push((column..end, cell.row_span.max(1)));
+            column = end;
+        }
+        for (range, height) in covering {
+            covered[range].fill(height);
+        }
+        for left in &mut covered {
+            *left = (*left - 1).max(0);
+        }
+    }
+    true
+}
+
 /// Continue each multiline cell on its own indented lines, then start the next cell.
 fn markua_pipe_row(
     cells: &[String],
@@ -143,9 +182,12 @@ impl Renderer<'_> {
             return Ok(cat![self.grid(table)?, caption, blankline()]);
         }
         let spans_expand = markua || !self.on("raw_html");
-        if (simple || (spans_expand && shape::has_simple_cells(table)))
-            && (markua || self.on("pipe_tables"))
-        {
+        let pipe_cells = if markua {
+            has_simple_visible_cells(table)
+        } else {
+            simple || (spans_expand && shape::has_simple_cells(table))
+        };
+        if pipe_cells && (markua || self.on("pipe_tables")) {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
         if !markua && self.on("raw_html") {

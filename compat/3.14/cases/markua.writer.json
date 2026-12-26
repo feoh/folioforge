@@ -855,13 +855,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"|     |     |\", Folioforge \"[TABLE]\""
+    "expected_warnings": []
   },
   {
     "id": "markua-writer-trailing-spaces",
