@@ -34,9 +34,7 @@ impl Writer for LatexWriter {
         let document = document.as_ref();
         let mut engine = Engine::new(options, None);
         let mut variables = template::begin(document, options, &mut engine)?;
-        let body = engine
-            .sections(&document.blocks)
-            .render_with_leading_space_breaks(wrap_columns(options));
+        let body = engine.sections(&document.blocks);
         if let Some(variables) = &mut variables {
             if let Some(title) = &bibliography_title {
                 let title = template::FragmentWriter::inlines(&mut engine, title)?;
@@ -45,7 +43,13 @@ impl Writer for LatexWriter {
             variables::define(variables, document, options, &engine);
         }
         engine.finish()?;
-        let output = template::finish_text("latex", options, variables, &body, Default::default())?;
+        let output = match variables {
+            Some(variables) => template::finish("latex", options, Some(variables), body.into())?,
+            None => {
+                let body = body.render_with_leading_space_breaks(wrap_columns(options));
+                template::finish_text("latex", options, None, &body, Default::default())?
+            }
+        };
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("latex", format!("failed writing output: {error}")))
     }
