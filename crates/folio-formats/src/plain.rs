@@ -71,7 +71,7 @@ pub(crate) fn subscript(ch: char) -> Option<char> {
 mod tests {
     use super::*;
     use crate::registry::SyntaxHighlighting;
-    use folio_core::model::{Block, Inline, MathType};
+    use folio_core::model::{Block, Inline, MathType, MetaValue};
 
     const CODE: &str = "\x1b[22m\x1b[23m\x1b[31m\x1b[49m\x1b[24m\x1b[29m";
     use crate::registry::BufferedOutput;
@@ -431,6 +431,23 @@ mod tests {
             convert("plain", &document, Default::default()),
             "\u{200a}\u{2001}\n"
         );
+    }
+
+    #[test]
+    fn standalone_plain_writer_preserves_an_empty_paragraph_line_end() {
+        let mut document = Document::empty();
+        document.metadata.insert(
+            "identifier".into(),
+            MetaValue::Inlines(vec![Inline::Str("urn:test:percent".into())]),
+        );
+        document
+            .blocks
+            .push(Block::Para(vec![Inline::Span(Attr::empty(), Vec::new())]));
+        let options = FormatOptions {
+            standalone: true,
+            ..FormatOptions::default()
+        };
+        assert_eq!(convert("plain", &document, options), "\n");
     }
 
     #[test]
