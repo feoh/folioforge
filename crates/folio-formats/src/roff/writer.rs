@@ -639,7 +639,11 @@ impl<'a> Roff<'a> {
     fn table(&mut self, table: &Table) -> Doc {
         let caption = crate::wiki::blocks_to_inlines(&table.caption.long);
         let caption = self.line(&caption);
-        let has_widths = table.columns.iter().any(|column| column.width.is_some());
+        let has_widths = table.columns.iter().any(|column| {
+            column
+                .width
+                .is_some_and(|width| self.is_man() || width > 0.0)
+        });
         let widths: Vec<Option<String>> = table
             .columns
             .iter()
@@ -658,7 +662,9 @@ impl<'a> Roff<'a> {
                     Alignment::Left | Alignment::Default => "l",
                 };
                 match width {
-                    Some(width) if self.is_man() || column.width.is_some() => {
+                    Some(width)
+                        if self.is_man() || column.width.is_some_and(|width| width > 0.0) =>
+                    {
                         format!("{letter}w({width})")
                     }
                     _ => letter.to_owned(),
