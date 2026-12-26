@@ -1270,6 +1270,7 @@ impl<'a> ContentWriter<'a> {
 
     fn span(&mut self, attr: &Attr, children: &[Inline]) -> Result<Doc, FormatError> {
         let outer = self.marks.clone();
+        let has_language_attribute = attribute(attr, "lang").is_some();
         self.set_language(attr);
         let content = self.inlines(children);
         self.marks = outer;
@@ -1281,10 +1282,15 @@ impl<'a> ContentWriter<'a> {
                 "</text:span>"
             ];
         };
-        if let Some(name) = attribute(attr, "custom-style") {
+        let custom_style = attribute(attr, "custom-style");
+        if let Some(name) = custom_style {
             wrap(&encode_style_name(name));
         }
-        if attr.classes.iter().any(|class| class == "mark") {
+        // Explicit style and language attributes take precedence over `mark`.
+        if custom_style.is_none()
+            && !has_language_attribute
+            && attr.classes.iter().any(|class| class == "mark")
+        {
             wrap("Highlighted");
         }
         let is_point = content.is_empty();
