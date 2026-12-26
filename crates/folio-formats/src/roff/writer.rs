@@ -954,10 +954,15 @@ impl<'a> Roff<'a> {
 
     fn inline_code(&mut self, attr: &Attr, text: &str) -> Doc {
         let content = match self.tokens(attr, text) {
-            Some(tokens) if !self.is_man() => tokens
+            Some(tokens) if !self.is_man() => token_lines(Some(tokens), text)
                 .iter()
-                .map(|token| ms_token(token.kind, &self.escape(&token.text)))
-                .collect(),
+                .map(|line| {
+                    line.iter()
+                        .map(|token| ms_token(token.kind, &self.escape(&token.text)))
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
             _ => self.escape(text),
         };
         let outer = self.font;

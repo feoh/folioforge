@@ -1121,13 +1121,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\\\f[CR]\\\\*[NormalTok \\\"a \\\"]\\\\f[R] then\", Folioforge \"\\\\f[CR]\\\\*[NormalTok \\\"a \""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-zero-column-widths",

@@ -6,6 +6,8 @@ const FIELD_NOTES: &[u8] = include_bytes!("compat/ms/writer/field-notes.json");
 const EMPTY: &[u8] = include_bytes!("compat/ms/writer/empty.json");
 const RAW_HTML: &[u8] = include_bytes!("compat/ms/writer/raw-html.json");
 const LEADING_PLAIN: &[u8] = include_bytes!("compat/ms/writer/leading-plain.json");
+const HIGHLIGHTED_CODE_LINE_ENDS: &[u8] =
+    include_bytes!("compat/odf/writer/highlighted-code-line-ends.json");
 
 fn context() -> ConversionContext {
     ConversionContext::new(ResourceOptions {
@@ -63,6 +65,13 @@ fn ms_escapes_roff_requests_at_the_start_of_plain_lines() {
         write(LEADING_PLAIN, false, None),
         "\\&.leading request\n\\(aqapostrophe request\n"
     );
+}
+
+#[test]
+fn ms_highlighted_inline_code_splits_at_line_ends() {
+    let output = write(HIGHLIGHTED_CODE_LINE_ENDS, false, None);
+    assert!(output.contains("\\f[CR]\\*[NormalTok \"a \"]\\f[R] then"));
+    assert!(output.contains("\\f[CR]\\*[NormalTok \"a\"]\n\\*[NormalTok \" b\"]\\f[R] then"));
 }
 
 #[test]
