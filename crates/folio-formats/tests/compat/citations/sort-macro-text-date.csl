@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>Sort macro with text date</title>
+    <id>https://example.org/styles/sort-macro-text-date</id>
+    <link href="https://example.org/styles/sort-macro-text-date" rel="self"/>
+  </info>
+  <macro name="year"><date variable="issued" form="numeric"/></macro>
+  <citation><layout delimiter="; "><text variable="title"/></layout></citation>
+  <bibliography>
+    <sort><key variable="title"/><key macro="year"/></sort>
+    <layout><group delimiter=" | "><text variable="title"/><text macro="year"/></group></layout>
+  </bibliography>
+</style>

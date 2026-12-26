@@ -304,7 +304,12 @@ impl Evaluator<'_> {
                     delimiter: String::new(),
                     ..format.clone()
                 };
-                self.styled(node, &outer).tagged(Tag::Names)
+                let node = self.styled(node, &outer);
+                if node.is_empty() && !names.substitute.is_empty() {
+                    Node::Tagged(Tag::Names, Box::new(node))
+                } else {
+                    node.tagged(Tag::Names)
+                }
             }
         }
     }

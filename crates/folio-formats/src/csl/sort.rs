@@ -100,6 +100,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
             (text, false)
         }
         SortTarget::Macro(name) => {
+            evaluator.sorts_macro = true;
             let element = Element {
                 kind: Kind::Macro(name.clone()),
                 format: Format::default(),

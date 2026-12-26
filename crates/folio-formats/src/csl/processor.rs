@@ -102,14 +102,14 @@ enum GroupKey {
     Substitute(String),
     /// The text apart from the year, where nothing stands in for names.
     Text(String),
-    /// A reference without a creator group, which only groups with itself.
-    Unattributed(usize),
 }
 
 /// A citation item on its way into the citation.
 struct Piece<'i> {
     item: &'i CitationItem,
     node: Node,
+    /// Whether evaluation produced a names element before citation mode changes it.
+    has_names: bool,
     /// Any of these groups the item with others. Items with neither names nor
     /// a year stay apart.
     groups: Vec<GroupKey>,
@@ -321,10 +321,11 @@ impl<'a> Processor<'a> {
             budget.inlines(&item.suffix);
             budget.check()?;
             let mut groups = Vec::new();
-            let (node, number) = match item.entry {
+            let (node, number, has_names) = match item.entry {
                 Some(entry) => {
                     keys.push(Rc::clone(&self.citation_keys[entry]));
                     let (node, named) = self.evaluate_citation(entry, &item.cite, None)?;
+                    let has_names = node.find(Tag::Names).is_some();
                     self.warnings.extend(named.warnings);
                     if let Some(names) = node.find(Tag::Names) {
                         let count = count_names(names);
@@ -339,37 +340,29 @@ impl<'a> Processor<'a> {
                                 variable: named.listed_as,
                             };
                             groups.push(GroupKey::Shown(plain(names), ids, look));
-                        } else if self.entries[entry].disambiguation.year_suffix.is_some()
-                            && self.entries[entry].item.date("issued").is_none()
-                        {
-                            groups.push(GroupKey::Unattributed(entry));
                         } else {
                             let compared = Some(Compared::Text);
                             let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;
                             let text = raw.find(Tag::Names).map(plain).unwrap_or_default();
                             groups.push(GroupKey::Substitute(text));
                         }
-                    } else if node.find(Tag::Year).is_some() {
-                        if self.entries[entry].disambiguation.year_suffix.is_some()
-                            && self.entries[entry].item.date("issued").is_none()
-                        {
-                            groups.push(GroupKey::Unattributed(entry));
-                        } else {
-                            let mut rest = node.clone();
-                            for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
-                                rest.take(tag);
-                            }
-                            groups.push(GroupKey::Text(plain(&rest)));
+                    } else if node.find(Tag::Year).is_some()
+                        && self.entries[entry].item.date("issued").is_some()
+                    {
+                        let mut rest = node.clone();
+                        for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
+                            rest.take(tag);
                         }
+                        groups.push(GroupKey::Text(plain(&rest)));
                     }
                     let number = node.find(Tag::CitationNumber);
                     let number = number.map(|_| self.entries[entry].number);
-                    (node, number)
+                    (node, number, has_names)
                 }
                 None => {
                     keys.push(vec![None; self.style.citation.sort.len()].into());
                     let text = Inline::Str(format!("{}?", item.id));
-                    (Node::Text(vec![Inline::Strong(vec![text])]), None)
+                    (Node::Text(vec![Inline::Strong(vec![text])]), None, false)
                 }
             };
             pieces.push(Piece {
@@ -378,6 +371,7 @@ impl<'a> Processor<'a> {
                 year: String::new(),
                 unprinted: node.is_empty(),
                 node,
+                has_names,
                 number,
             });
         }
@@ -431,6 +425,7 @@ impl<'a> Processor<'a> {
                 item: pieces[0].item,
                 groups: pieces[0].groups.clone(),
                 year: String::new(),
+                has_names: true,
                 number: None,
                 unprinted: false,
             };
@@ -590,20 +585,10 @@ impl<'a> Processor<'a> {
             .as_deref()
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
-        // Without any date nothing stands between items in one creator group.
         let groups = grouped(pieces);
-        let no_dates = by_year
-            && groups.len() == 1
-            && groups.iter().flatten().all(|piece| {
-                piece.year.is_empty()
-                    && self.year_suffix(piece).is_none()
-                    && !self.has_text_date(piece)
-            });
         let mut previous_size = 0;
         for mut group in groups {
-            let between = if no_dates {
-                ""
-            } else if by_year || (previous_size > 1 && collapse) {
+            let between = if by_year || (previous_size > 1 && collapse) {
                 after
             } else {
                 layout
@@ -630,15 +615,11 @@ impl<'a> Processor<'a> {
                 // Dates given as text count here, although they do not collapse.
                 group.windows(2).any(same_year)
             } else {
-                collapse && group.iter().any(|piece| !piece.is_plain())
+                collapse
+                    && group.iter().any(|piece| piece.has_names)
+                    && group.iter().any(|piece| !piece.is_plain())
             };
-            let between_years = if no_dates {
-                ""
-            } else if apart {
-                after
-            } else {
-                within
-            };
+            let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
                 if position > 0 || !is_first {

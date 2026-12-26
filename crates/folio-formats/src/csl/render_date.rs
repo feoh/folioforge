@@ -16,6 +16,16 @@ impl Evaluator<'_> {
         let Some(date) = self.entry.item.date(&element.variable) else {
             return Node::Empty;
         };
+        if self.mode == Mode::Sort && self.sorts_macro && date.literal.is_some() {
+            let original_mode = self.mode;
+            let original_explicit_year_suffix = self.explicit_year_suffix;
+            self.mode = Mode::Bibliography;
+            self.explicit_year_suffix = true;
+            let node = self.date(element, format);
+            self.mode = original_mode;
+            self.explicit_year_suffix = original_explicit_year_suffix;
+            return node;
+        }
         let localized = element.localized.and_then(|form| self.locales.date(form));
         if !localized.is_none_or(|localized| self.budget.copy(localized.text)) {
             return Node::Empty;

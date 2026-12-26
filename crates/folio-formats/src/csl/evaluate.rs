@@ -123,6 +123,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) sort_names: NameOptions,
     /// Whether a sort key is a variable with names rather than a macro.
     pub(super) sorts_variable: bool,
+    /// Whether date output is part of a macro sort key.
+    pub(super) sorts_macro: bool,
     pub(super) links: bool,
     /// Whether the output only serves to tell references apart. Text case
     /// does not do that.
@@ -209,6 +211,7 @@ impl<'a> Evaluator<'a> {
             names: area.names.clone(),
             sort_names: NameOptions::default(),
             sorts_variable: false,
+            sorts_macro: false,
             links: false,
             comparing: None,
             explicit_year_suffix: false,
@@ -277,8 +280,12 @@ impl<'a> Evaluator<'a> {
         self.depth += 1;
         let node = self.evaluate(element);
         self.depth -= 1;
-        // Parts without output are not looked at again from further out.
-        if node.is_empty() { Node::Empty } else { node }
+        // Empty names with substitutes still mark a group; other empty parts do not.
+        if node.is_empty() && node.find(Tag::Names).is_none() {
+            Node::Empty
+        } else {
+            node
+        }
     }
 
     /// Text of the style, a locale or a variable.

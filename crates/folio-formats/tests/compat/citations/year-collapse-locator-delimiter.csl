@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>Year-collapse locator delimiter probe</title>
+    <id>https://example.org/styles/year-collapse-locator-delimiter</id>
+    <link href="https://example.org/styles/year-collapse-locator-delimiter" rel="self"/>
+  </info>
+  <citation
+    collapse="year"
+    cite-group-delimiter=" G "
+    after-collapse-delimiter=" A "
+    year-suffix-delimiter=" Y "
+    disambiguate-add-year-suffix="true">
+    <layout delimiter=" L " prefix="(" suffix=")">
+      <group delimiter=" X ">
+        <names variable="author">
+          <name/>
+          <substitute><text variable="title"/></substitute>
+        </names>
+        <date variable="issued"><date-part name="year"/></date>
+        <text variable="locator"/>
+      </group>
+    </layout>
+  </citation>
+</style>

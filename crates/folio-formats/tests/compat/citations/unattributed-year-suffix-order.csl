@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>Unattributed year-suffix order probe</title>
+    <id>https://example.org/styles/unattributed-year-suffix-order</id>
+    <link href="https://example.org/styles/unattributed-year-suffix-order" rel="self"/>
+  </info>
+  <citation
+    collapse="year-suffix"
+    cite-group-delimiter=" G "
+    after-collapse-delimiter=" A "
+    year-suffix-delimiter=" Y "
+    disambiguate-add-year-suffix="true">
+    <layout delimiter=" L " prefix="(" suffix=")">
+      <text variable="genre"/>
+      <text term="no date" form="short"/>
+    </layout>
+  </citation>
+</style>
