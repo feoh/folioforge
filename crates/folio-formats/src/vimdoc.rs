@@ -347,7 +347,18 @@ impl Renderer {
             .rev()
             .take_while(|inline| edge_space(inline))
             .count();
-        let mut term = self.inlines(&inlines[leading..inlines.len() - trailing]);
+        let content = &inlines[leading..inlines.len() - trailing];
+        let mut term = match content {
+            [Inline::Span(attr, children)] if !attr.identifier.is_empty() => {
+                let title = self.inlines(children).render(None);
+                let tag = format!("*{}{}*", self.prefix, attr.identifier);
+                let gap = (self.columns + HIDDEN_MARKS)
+                    .saturating_sub(title.chars().count() + tag.chars().count())
+                    .max(1);
+                Doc::text(&format!("{title}{}{tag}", " ".repeat(gap)))
+            }
+            _ => self.inlines(content),
+        };
         if leading > 0 {
             term = Doc::text(&" ".repeat(leading)).then(term);
         }
