@@ -6,8 +6,8 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext};
 use crate::writer::WrapMode;
 use crate::xml_doc::{
-    Attributes, XmlDoc, attribute, blocks_to_inlines, haskell_double, key_value, parse_dimension,
-    quotation_marks, short_decimal, simple_table, xml_id,
+    Attributes, XmlDoc, attribute, blocks_to_inlines, haskell_double, image_address, key_value,
+    parse_dimension, quotation_marks, short_decimal, simple_table, xml_id,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
@@ -548,7 +548,7 @@ impl Icml<'_> {
         let source = if has_scheme(&target.url) {
             target.url.clone()
         } else {
-            format!("file:{}", target.url)
+            format!("file:{}", image_address(&target.url))
         };
         let attributes = self.character_attributes(styles);
         if styles.is_empty() {
@@ -764,18 +764,16 @@ fn character_style(doc: &mut XmlDoc, name: &str) {
         (false, false) => None,
     };
     attributes.extend(font_style.map(|style| attribute("FontStyle", style)));
-    for (part, name, value) in [
-        ("Strikeout", "StrikeThru", "true"),
-        ("SmallCaps", "Capitalization", "SmallCaps"),
-    ] {
-        if attributes[1].1.contains(part) {
-            attributes.push(attribute(name, value));
-        }
+    if attributes[1].1.contains("Strikeout") {
+        attributes.push(attribute("StrikeThru", "true"));
     }
     if attributes[1].1.contains("Subscript") {
         attributes.push(attribute("Position", "Subscript"));
     } else if attributes[1].1.contains("Superscript") {
         attributes.push(attribute("Position", "Superscript"));
+    }
+    if attributes[1].1.contains("SmallCaps") {
+        attributes.push(attribute("Capitalization", "SmallCaps"));
     }
     doc.open_block("CharacterStyle", &attributes);
     doc.open_block("Properties", &[]);

@@ -910,6 +910,38 @@
     "known_gap": "shown by a new test document, not by a change: line 4: reference \"==   \", Folioforge \"==  \""
   },
   {
+    "id": "typst-writer-figure-image-empty-description",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-figure-image-empty-description"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"#figure(image(\\\"1.png\\\", alt: \\\"\\\"),\", Folioforge \"#figure(image(\\\"1.png\\\"),\""
+  },
+  {
+    "id": "typst-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+  },
+  {
     "compare_as": "text",
     "expected_errors": [],
     "expected_exit": 0,

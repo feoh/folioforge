@@ -246,13 +246,11 @@
     "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "docbook5-writer-display-math-paragraph-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /68/1: reference \"\\n\\n    \", Folioforge \"\\n    \""
+    "expected_warnings": []
   },
   {
     "id": "docbook5-writer-rtl-nested-list-styles",
@@ -262,12 +260,117 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "docbook5-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-leading-space-before-wide-word-standalone",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer-leading-space-before-wide-word-standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1/2: array length differs (reference 0, Folioforge 1)"
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "docbook5-writer-compact-nested-lists",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer-compact-nested-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-compact-nested-lists-standalone",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer-compact-nested-lists-standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "docbook5-writer-figure-image-empty-description",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer-figure-image-empty-description"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-figure-image-empty-description-standalone",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer-figure-image-empty-description-standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "docbook5-writer-image-fragment-address",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer-image-fragment-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
