@@ -588,7 +588,7 @@ impl Renderer {
                 let content = self
                     .inlines(children)
                     .trim_start_layout()
-                    .chomp_layout()
+                    .chomp()
                     .nowrap()
                     .render(None);
                 let content = Doc::text(&content);
