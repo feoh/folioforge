@@ -181,7 +181,16 @@ impl Renderer<'_> {
                     contents
                 }
             }
-            _ => self.blocks(&cell.blocks)?,
+            _ => {
+                let contents = self.blocks(&cell.blocks)?;
+                if self.variant == Variant::Markua
+                    && matches!(contents.nodes().first(), Some(Node::Cr))
+                {
+                    cat![Node::Text(String::new()), contents]
+                } else {
+                    contents
+                }
+            }
         };
         Ok(contents.chomp_breaks().nestle())
     }
