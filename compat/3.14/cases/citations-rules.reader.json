@@ -287,5 +287,26 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "In a CSL year-suffix collapse, a suffix-only item inherits date-level text-case in Folioforge (B) while Pandoc leaves it lowercase (b). Rebuilding suffix-only items from raw letters fixes this but loses outer group-level text-case; skipping suffix case globally also changes the first full citation. Defer until formatting scope survives collapse."
+  },
+  {
+    "id": "citations-year-suffix-suppressed-author-mode",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-suppressed-author-mode.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-suppressed-author-mode.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-suppressed-author-mode.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-suppressed-author-mode"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a note-style citation, a suppressed-author first cite of one same-author/year item does not get year suffixes alongside a normally cited peer in Pandoc. Splitting suffix groups by suppression mode matched this reproduction but made five random variants worse; the current disambiguation use model does not preserve mode-specific ambiguity."
+
   }
 ]
