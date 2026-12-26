@@ -1021,7 +1021,15 @@ impl<'a> Roff<'a> {
             } else {
                 (".UR", ".UE", target)
             };
-            let is_bare = matches!(children, [Inline::Str(text)] if text == address);
+            let decoded_address = crate::latex::escape::percent_decode(address);
+            let is_bare = matches!(
+                children,
+                [Inline::Str(text)]
+                    if text == address
+                        || (address.is_ascii()
+                            && decoded_address.is_ascii()
+                            && text.as_str() == decoded_address.as_str())
+            );
             let content = if is_bare {
                 Doc::empty()
             } else {

@@ -39,6 +39,30 @@ fn man_writer_formats_content_and_escapes_request_injection() {
 }
 
 #[test]
+fn man_writer_omits_percent_decoded_bare_link_text() {
+    let document = folio_formats::json::decode(include_bytes!(
+        "compat/sweep/man-writer-sweep-0622d609.json"
+    ))
+    .unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let text = String::from_utf8(output.main).unwrap();
+    assert!(text.contains(".UR http://example.org/%7Bid%7D%7Craw\n.UE \\c"));
+    assert!(!text.contains("http://example.org/{id}|raw"));
+}
+
+#[test]
 fn man_writer_uses_the_bundled_standalone_template() {
     let fixture = include_bytes!("compat/man/writer/field-notes.json");
     let document = folio_formats::json::decode(fixture).unwrap();
