@@ -572,6 +572,15 @@ impl ConversionContext {
         })?;
         let (encoded_payload, fragment) = split_fragment(encoded_payload);
         let (mime, base64) = parse_data_metadata(metadata);
+        let encoded_payload = if base64
+            && let Some((payload, _)) =
+                encoded_payload.split_once(|ch: char| ch.is_ascii_whitespace())
+            && payload.ends_with('=')
+        {
+            payload
+        } else {
+            encoded_payload
+        };
         let maximum_encoded = if base64 {
             (self.quotas.max_resource_bytes.saturating_add(2) / 3).saturating_mul(4)
         } else {

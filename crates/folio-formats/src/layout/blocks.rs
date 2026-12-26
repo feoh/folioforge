@@ -17,7 +17,20 @@ pub fn is_tight_list(items: &[Vec<Block>]) -> bool {
 
 /// Whether the blocks end in text that does not close its own paragraph.
 pub fn ends_with_plain(blocks: &[Block]) -> bool {
-    matches!(blocks.last(), Some(Block::Plain(_)))
+    match blocks.last() {
+        Some(Block::Plain(_)) => true,
+        Some(Block::DefinitionList(items))
+            if blocks[..blocks.len() - 1]
+                .iter()
+                .all(|block| matches!(block, Block::Plain(_))) =>
+        {
+            items
+                .last()
+                .and_then(|(_, definitions)| definitions.last())
+                .is_some_and(|definition| ends_with_plain(definition))
+        }
+        _ => false,
+    }
 }
 
 /// Whether a tight list goes on right after the item.

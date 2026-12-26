@@ -389,5 +389,35 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"|  |\", Folioforge \"p\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "haddock-writer-sweep-cb454265"
+    ],
+    "id": "haddock-writer-sweep-cb454265",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-cb454265.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-cb454265.json",
+    "reader": "json",
+    "writer": "haddock"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "haddock-writer-sweep-46a62fe4"
+    ],
+    "id": "haddock-writer-sweep-46a62fe4",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-46a62fe4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-46a62fe4.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "haddock"
   }
 ]

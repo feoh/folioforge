@@ -173,5 +173,23 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
     "reader": "json",
     "writer": "docbook"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-sweep-80acc123"
+    ],
+    "id": "docbook-writer-sweep-80acc123",
+    "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-80acc123.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-80acc123.json",
+    "reader": "json",
+    "writer": "docbook",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

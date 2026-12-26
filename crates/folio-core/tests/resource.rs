@@ -1,3 +1,4 @@
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use folio_core::model::{Attr, Block, DiagnosticCode, Document, Inline};
 use folio_core::resource::{
     ConversionContext, RemoteReference, ResolvedResource, ResourceOptions, ResourceQuotas,
@@ -328,6 +329,37 @@ fn malformed_data_and_unsafe_media_names_fail_closed() {
         assert!(
             validate_media_name(bad).is_err(),
             "accepted unsafe name {bad:?}"
+        );
+    }
+}
+
+#[test]
+fn base64_data_uris_ignore_junk_after_trailing_whitespace() {
+    let tree = TempTree::new();
+    let mut ctx = context(tree.path(), quotas());
+    let payload = "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+    let expected = STANDARD.decode(payload).unwrap();
+
+    for suffix in [" ", "\n", " x"] {
+        let uri = format!("data:image/gif;base64,{payload}{suffix}");
+        let ResolvedResource::Embedded { asset, .. } = ctx.resolve(&uri).unwrap() else {
+            panic!("data URI should resolve: {uri:?}");
+        };
+        assert_eq!(asset.media_type.as_deref(), Some("image/gif"));
+        assert_eq!(asset.bytes.as_ref(), expected.as_slice());
+    }
+
+    for uri in [
+        format!("data:image/gif;base64,{payload}x"),
+        format!(
+            "data:image/gif;base64,{} {}",
+            &payload[..16],
+            &payload[16..]
+        ),
+    ] {
+        assert_eq!(
+            ctx.resolve(&uri).unwrap_err().code,
+            DiagnosticCode::DataUriInvalid
         );
     }
 }

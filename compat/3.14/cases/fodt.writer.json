@@ -845,5 +845,47 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-sweep-0c0d9d3e"
+    ],
+    "id": "fodt-writer-sweep-0c0d9d3e",
+    "input": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-0c0d9d3e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-0c0d9d3e.json",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "fodt",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-sweep-064e8e6a"
+    ],
+    "id": "fodt-writer-sweep-064e8e6a",
+    "input": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-064e8e6a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-064e8e6a.json",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "fodt",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]
