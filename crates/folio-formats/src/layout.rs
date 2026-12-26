@@ -429,11 +429,14 @@ impl Doc {
             newlines: 2,
             line_has_text: false,
         };
-        let leading = self
-            .0
-            .iter()
-            .take_while(|node| **node == Node::Space)
-            .count();
+        let leading = if columns.is_some() {
+            0
+        } else {
+            self.0
+                .iter()
+                .take_while(|node| **node == Node::Space)
+                .count()
+        };
         state.run(&self.0[leading..]);
         state.output
     }

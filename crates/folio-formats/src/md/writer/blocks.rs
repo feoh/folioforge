@@ -1008,6 +1008,8 @@ impl Renderer<'_> {
                 && inlines.get(start + 1).is_some_and(|inline| blank(&inline));
             return Ok(if marker {
                 cat![text(" "), contents]
+            } else if leading > 0 {
+                cat![space(), contents]
             } else {
                 contents
             });
