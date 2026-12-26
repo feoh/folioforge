@@ -450,7 +450,8 @@ pub(crate) fn reference_language(class: &str) -> Option<&'static str> {
         ".desktop" => ".desktop",
         "as" => "actionscript 2.0",
         "a" => "ada",
-        "ad" | "adoc" => "asciidoc",
+        "ad" if class == "ad" => "asciidoc",
+        "adoc" if class == "adoc" => "asciidoc",
         "asn" | "asn.1" => "asn.1",
         "dats" | "hats" | "sats" => "ats",
         "ebuild" | "eclass" | "exlib" => "bash",
@@ -824,7 +825,7 @@ fn kind_for(
 
 #[cfg(test)]
 mod tests {
-    use super::{TokenKind, start_line, tokenize};
+    use super::{TokenKind, highlighter_language, start_line, tokenize};
     use folio_core::model::Attr;
 
     #[test]
@@ -853,6 +854,14 @@ mod tests {
                 .iter()
                 .any(|token| token.kind == TokenKind::Comment && token.text.contains("note"))
         );
+    }
+
+    #[test]
+    fn asciidoc_short_aliases_are_lowercase_only() {
+        assert_eq!(highlighter_language("ad"), Some("asciidoc"));
+        assert_eq!(highlighter_language("adoc"), Some("asciidoc"));
+        assert_eq!(highlighter_language("AD"), None);
+        assert_eq!(highlighter_language("ADOC"), None);
     }
 
     #[test]

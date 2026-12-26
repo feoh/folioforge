@@ -945,13 +945,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"    \\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29ma\\u{1b}[0m\\u{1b}]8;;\\u{1b}\\\\\", Folioforge \"    \\u{1b}[0m\\u{1b}[0m\\u{1b}[22;23;24m\\u{1b}[0m\\u{1b}[22;23;24ma\\u{1b}[0m\\u{1b}[22;23;24m\\u{1b"
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-table-literal-space-cell",
