@@ -5,12 +5,12 @@
 use crate::latex::engine::{attribute, has_class, short_decimal};
 use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::roff::writer::expand_spans;
+use crate::roff::writer::{expand_after_head, expand_spans};
 use crate::template;
 use crate::tex_layout::{Doc, stack};
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, QuoteType, Row, Table,
+    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -358,26 +358,17 @@ impl Renderer {
     }
 
     fn table(&mut self, table: &Table, caption: &Caption) -> Doc {
-        let has_head = table
-            .head
-            .rows
+        // Spans end with their section of the table.
+        let columns = table.columns.len();
+        let head = expand_spans(&table.head.rows, columns);
+        let has_head = head
             .iter()
-            .any(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
-        let head_rows: &[Row] = if has_head { &table.head.rows } else { &[] };
-        let rows: Vec<Row> = head_rows
-            .iter()
-            .chain(
-                table
-                    .bodies
-                    .iter()
-                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-            )
-            .chain(&table.foot.rows)
-            .cloned()
-            .collect();
+            .any(|cells| cells.iter().any(|blocks| !blocks.is_empty()));
+        let mut rows = if has_head { head } else { Vec::new() };
+        rows.extend(expand_after_head(table));
         let mut body = Doc::empty();
         let mut widest = vec![String::new(); table.columns.len()];
-        for (index, cells) in expand_spans(&rows, table.columns.len()).iter().enumerate() {
+        for (index, cells) in rows.iter().enumerate() {
             let is_head = has_head && index == 0;
             body = body.above(if is_head { "@headitem " } else { "@item " });
             let mut row = Doc::empty();
@@ -425,7 +416,7 @@ impl Renderer {
                 .collect();
             format!("@multitable @columnfractions {fractions}")
         } else {
-            let samples: String = if widest.iter().all(String::is_empty) && rows.is_empty() {
+            let samples: String = if rows.is_empty() && table.head.rows.is_empty() {
                 String::new()
             } else {
                 widest.iter().map(|text| format!("{{{text}}} ")).collect()

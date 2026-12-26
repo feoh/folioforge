@@ -450,7 +450,6 @@
       "known-gap",
       "vimdoc-writer-heading-leading-space"
     ],
-    "known_gap": "a space that starts a heading is written",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -487,7 +486,6 @@
       "known-gap",
       "vimdoc-writer-code-trailing-blank-lines"
     ],
-    "known_gap": "one blank line too many after a code block that ends in blank lines",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -556,7 +554,6 @@
     "id": "vimdoc-writer-sweep-203a3a96",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-203a3a96.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-203a3a96.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -588,7 +585,6 @@
     "id": "vimdoc-writer-sweep-87840624",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-87840624.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-87840624.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -635,7 +631,6 @@
     "id": "vimdoc-writer-sweep-b70726d3",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-b70726d3.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-b70726d3.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -651,7 +646,6 @@
     "id": "vimdoc-writer-sweep-f404cebe",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-f404cebe.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-f404cebe.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -731,7 +725,6 @@
     "id": "vimdoc-writer-sweep-2699d477",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-2699d477.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-2699d477.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -843,7 +836,6 @@
     "id": "vimdoc-writer-sweep-00a8fcce",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-00a8fcce.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-00a8fcce.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -875,7 +867,6 @@
     "id": "vimdoc-writer-sweep-3278d75c",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-3278d75c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-3278d75c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -907,7 +898,6 @@
     "id": "vimdoc-writer-sweep-0622d609",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-0622d609.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-0622d609.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -923,7 +913,6 @@
     "id": "vimdoc-writer-sweep-6ace9116",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-6ace9116.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-6ace9116.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -954,7 +943,6 @@
     "id": "vimdoc-writer-sweep-cfef9dc7",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-cfef9dc7.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-cfef9dc7.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -1096,7 +1084,6 @@
     "id": "vimdoc-writer-sweep-f673ecbb",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-f673ecbb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-f673ecbb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -1112,7 +1099,6 @@
     "id": "vimdoc-writer-sweep-3acfe763",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-3acfe763.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-3acfe763.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -1440,8 +1426,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"long.address+tag@example.org\", Folioforge \"mailto:long.address+tag@example.org long.address+tag@example.org\""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-markdown-caption-blocks",
@@ -1470,8 +1455,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference end of output, Folioforge \" * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *\""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-empty-first-header-row",
@@ -1486,8 +1470,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"    x\", Folioforge \"     ~\""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-empty-ordered-items",
@@ -1502,8 +1485,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"2. 1.\", Folioforge \"2. 1. \""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-combining-heading-width",
@@ -1518,8 +1500,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\u{301}                                                                         \", Folioforge \" \\u{301}                                                                        \""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-autolink-classes",
@@ -1529,13 +1510,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/autolink-classes.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-autolink-classes"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"http://x a@b.c t http://x a@b http://x a@b.c t http://x a@b\", Folioforge \"http://x a@b.c t http://x mailto:a@b a@b http://x a@b.c t http://x\""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-trailing-spaces",
@@ -1545,13 +1524,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 37: reference \"a                                                                         \", Folioforge \" a                                                                        \""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-plain-writer-final-table-without-columns",

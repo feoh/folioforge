@@ -635,7 +635,6 @@
     "id": "context-writer-sweep-2a1588ca",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-2a1588ca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-2a1588ca.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -651,7 +650,6 @@
     "id": "context-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -667,7 +665,6 @@
     "id": "context-writer-sweep-a3878e9e",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-a3878e9e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-a3878e9e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -791,13 +788,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/list-caption-followed-by-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-list-caption-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\startplacefigure[title={r\\\\crlf\", Folioforge \"\\\\startplacefigure[title={rs}]\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-rowspan-header",
@@ -903,13 +898,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-figure-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"\\\\startplacefigure[title={term: text}]\", Folioforge \"\\\\startplacefigure[]\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-highlighted-code-line-ends",

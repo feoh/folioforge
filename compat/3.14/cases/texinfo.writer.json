@@ -80,7 +80,9 @@
       "unsupported-raw-html",
       "lossy-construct"
     ],
-    "reference_loss_text": ["unsupported"],
+    "reference_loss_text": [
+      "unsupported"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -1028,8 +1030,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"@item \", Folioforge \"n@footnote{fn}\""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-empty-first-header-row",
@@ -1074,8 +1075,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 10: reference \"@item \", Folioforge \" @tab b\""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-div-table-caption-content",
@@ -1100,13 +1100,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"@item \", Folioforge \"@itemize\""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-trailing-spaces",
@@ -1132,13 +1130,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"@multitable {x} {x} \", Folioforge \"@multitable {a} {x} \""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-tables-without-columns",
@@ -1148,13 +1144,11 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 23: reference \"@item \", Folioforge \"@headitem \""
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-caption-list-blocks",

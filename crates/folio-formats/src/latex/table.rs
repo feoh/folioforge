@@ -4,8 +4,8 @@ use super::engine::{Engine, Feature, braces};
 use super::escape::label;
 use crate::registry::CaptionPosition;
 use crate::tex_layout::{Doc, join, stack};
-use crate::xml_doc::grid_rows;
-use folio_core::model::{Alignment, Block, Cell, Inline, Row, Table};
+use folio_core::model::{Alignment, Attr, Block, Cell, Inline, Row, Table};
+use std::collections::BTreeMap;
 
 struct Column {
     alignment: Alignment,
@@ -14,8 +14,6 @@ struct Column {
 
 struct Columns {
     specs: Vec<Column>,
-    /// How many columns the table itself has.
-    declared: usize,
     /// Columns are sized by their content rather than to a given width.
     natural: bool,
     /// Whether cells are set as paragraphs of a fixed width.
@@ -25,6 +23,7 @@ struct Columns {
 impl Engine<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Doc {
         self.features.insert(Feature::Tables);
+        let table = &fitted(table);
         let columns = columns_of(table);
         let (short, caption) = self.caption(&table.caption);
         let has_caption = !caption.is_empty() || !table.attr.identifier.is_empty();
@@ -104,31 +103,32 @@ impl Engine<'_> {
 
     fn rows(&mut self, rows: &[Row], columns: &Columns, is_head: bool) -> Doc {
         let mut result = Doc::empty();
-        let grid = match grid_rows(rows, columns.declared) {
-            Ok(grid) => grid,
-            Err(message) => {
-                self.fail(message);
-                return result;
-            }
-        };
-        for (_, placed_cells) in grid {
+        // Columns still covered by a cell from an earlier row.
+        let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
+        for (index, row) in rows.iter().enumerate() {
+            // A span ends with the head, body or foot it is in.
+            let rows_left = i64::try_from(rows.len() - index).unwrap_or(i64::MAX);
             let mut cells = Vec::new();
             let mut position = 0;
-            for placed in placed_cells {
-                // A column that a cell from above covers is an empty slot.
-                while position < placed.column {
+            for cell in &row.cells {
+                let row_span = cell.row_span.min(rows_left);
+                while covered.contains_key(&position) {
                     cells.push(Doc::empty());
                     position += 1;
                 }
-                cells.push(match placed.cell {
-                    Some(cell) => {
-                        let spans = (placed.column_span, placed.row_span);
-                        self.cell(cell, position, spans, columns, is_head)
+                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                cells.push(self.cell(cell, position, (span, row_span), columns, is_head));
+                for column in position..(position + span).min(columns.specs.len()) {
+                    if row_span > 1 {
+                        covered.insert(column, row_span);
                     }
-                    None => Doc::empty(),
-                });
-                position += placed.column_span;
+                }
+                position += span;
             }
+            covered.retain(|_, rows| {
+                *rows -= 1;
+                *rows > 0
+            });
             let mut line = Doc::empty();
             for (index, cell) in cells.into_iter().enumerate() {
                 if index > 0 {
@@ -154,7 +154,7 @@ impl Engine<'_> {
         &mut self,
         cell: &Cell,
         position: usize,
-        (span, row_span): (usize, usize),
+        (span, row_span): (usize, i64),
         columns: &Columns,
         is_head: bool,
     ) -> Doc {
@@ -193,7 +193,8 @@ impl Engine<'_> {
             .above("\\end{minipage}");
         }
         if row_span > 1 {
-            let width = if columns.paragraphs { "=" } else { "*" };
+            // A given column width is one that the spanning cell can take.
+            let width = if columns.natural { "*" } else { "=" };
             let align = match column.map(|column| column.alignment) {
                 Some(Alignment::Right) => "\\raggedright\\arraybackslash ",
                 Some(Alignment::Center) => "\\centering\\arraybackslash ",
@@ -256,6 +257,69 @@ impl Engine<'_> {
     }
 }
 
+/// The table as Pandoc's annotated table lays it out: a span stops short of a
+/// column that a cell above covers and ends with its group of rows, a cell
+/// without a free column is dropped, and empty cells fill a short row.
+fn fitted(table: &Table) -> Table {
+    let count = table.columns.len();
+    let mut table = table.clone();
+    fit_rows(&mut table.head.rows, count);
+    // A table without columns has no heading to set.
+    if count == 0 {
+        table.head.rows.clear();
+    }
+    for body in &mut table.bodies {
+        fit_rows(&mut body.intermediate_head, count);
+        fit_rows(&mut body.body_rows, count);
+    }
+    fit_rows(&mut table.foot.rows, count);
+    table
+}
+
+fn fit_rows(rows: &mut [Row], count: usize) {
+    // Rows for which each column is still covered from above.
+    let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
+    let row_count = rows.len();
+    for (index, row) in rows.iter_mut().enumerate() {
+        let rows_left = i64::try_from(row_count - index).unwrap_or(i64::MAX);
+        let mut cells = Vec::new();
+        let mut position = 0;
+        let mut asked_cells = std::mem::take(&mut row.cells).into_iter();
+        while position < count {
+            if covered.contains_key(&position) {
+                position += 1;
+                continue;
+            }
+            let mut cell = asked_cells.next().unwrap_or_else(|| Cell {
+                attr: Attr::empty(),
+                alignment: Alignment::Default,
+                row_span: 1,
+                column_span: 1,
+                blocks: Vec::new(),
+            });
+            let asked = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+            let span = (position..count)
+                .take(asked)
+                .take_while(|column| !covered.contains_key(column))
+                .count();
+            cell.column_span = i64::try_from(span).unwrap_or(1);
+            cell.row_span = cell.row_span.min(rows_left);
+            if cell.row_span > 1 {
+                for column in position..position + span {
+                    covered.insert(column, cell.row_span);
+                }
+            }
+            position += span;
+            cells.push(cell);
+        }
+        row.cells = cells;
+        covered.retain(|_, rows| {
+            *rows -= 1;
+            *rows > 0
+        });
+    }
+}
+
 fn columns_of(table: &Table) -> Columns {
     let natural = table.columns.iter().all(|column| column.width.is_none());
     let rows = table
@@ -276,7 +340,8 @@ fn columns_of(table: &Table) -> Columns {
                 [] | [Block::Plain(_) | Block::Para(_)]
             ) && !cell.blocks.iter().any(has_line_break)
         });
-    let even = 1.0 / table.columns.len().max(1) as f64;
+    let count = table.columns.len().max(1);
+    let even = 1.0 / count as f64;
     let mut specs = table
         .columns
         .iter()
@@ -292,16 +357,12 @@ fn columns_of(table: &Table) -> Columns {
             },
         })
         .collect::<Vec<_>>();
-    // A table without columns still has the one that LaTeX needs.
-    if specs.is_empty() {
-        specs.push(Column {
-            alignment: Alignment::Left,
-            width: even,
-        });
-    }
+    specs.resize_with(count, || Column {
+        alignment: Alignment::Left,
+        width: even,
+    });
     Columns {
         specs,
-        declared: table.columns.len(),
         natural,
         paragraphs: !simple,
     }
