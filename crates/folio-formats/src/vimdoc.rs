@@ -516,8 +516,14 @@ impl Renderer {
                 {
                     return Doc::text(address);
                 }
-                let content = self.inlines(children).nowrap();
-                content.then(Doc::space()).then(Doc::text(address))
+                let content = self.inlines(children).nowrap().render(None);
+                let content = Doc::text(content.trim_matches(' '));
+                let content = content.then(Doc::space());
+                if address.is_empty() {
+                    content
+                } else {
+                    content.then(Doc::text(address))
+                }
             }
             Inline::Note(content) => {
                 // The number is taken before the notes inside this one, which
