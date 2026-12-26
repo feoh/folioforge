@@ -148,7 +148,8 @@ pub(super) fn office_meta(document: &Document) -> String {
         Some(MetaValue::List(values)) => plain_list(Some(&MetaValue::List(
             values
                 .iter()
-                .filter(|value| !matches!(value, MetaValue::Bool(_)))
+                // Pandoc skips map-valued authors but keeps empty inline entries.
+                .filter(|value| !matches!(value, MetaValue::Bool(_) | MetaValue::Map(_)))
                 .cloned()
                 .collect(),
         )))
