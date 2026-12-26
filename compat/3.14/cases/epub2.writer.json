@@ -410,5 +410,27 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "epub2-writer-sweep-33379194"
+    ],
+    "id": "epub2-writer-sweep-33379194",
+    "input": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-33379194.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-33379194.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "reader": "json",
+    "writer": "epub2",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
   }
 ]

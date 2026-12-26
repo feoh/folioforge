@@ -48,11 +48,6 @@ pub(crate) trait Objects {
         false
     }
 
-    /// Whether this writer produces a single-file Flat OpenDocument.
-    fn is_flat_document(&self) -> bool {
-        false
-    }
-
     /// The name to write for an element identifier.
     fn identifier(&self, identifier: &str) -> String {
         identifier.to_owned()
@@ -290,7 +285,6 @@ enum ParagraphStyle {
 
 struct TableStyle {
     columns: Vec<Option<f64>>,
-    flat_document: bool,
 }
 
 /// Paragraph styles of a table's columns.
@@ -849,7 +843,6 @@ impl<'a> ContentWriter<'a> {
     fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         self.tables.push(TableStyle {
             columns: table.columns.iter().map(|column| column.width).collect(),
-            flat_document: self.objects.is_flat_document(),
         });
         let name = format!("Table{}", self.tables.len());
         let mut column_styles = |base: &str| -> Vec<String> {
@@ -1354,13 +1347,12 @@ impl<'a> ContentWriter<'a> {
 impl TableStyle {
     fn write(&self, number: usize, out: &mut String) {
         let total: f64 = self.columns.iter().flatten().sum();
-        let width =
-            if (total <= 1.0 || self.flat_document) && self.columns.iter().any(Option::is_some) {
-                let percentage = (total * 100.0).round_ties_even();
-                format!(" style:rel-width=\"{percentage}%\"")
-            } else {
-                String::new()
-            };
+        let width = if total <= 1.0 && self.columns.iter().any(Option::is_some) {
+            let percentage = (total * 100.0).round_ties_even();
+            format!(" style:rel-width=\"{percentage}%\"")
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             out,
             "    <style:style style:name=\"Table{number}\" style:family=\"table\">\n      <style:table-properties table:align=\"center\"{width} />\n    </style:style>"

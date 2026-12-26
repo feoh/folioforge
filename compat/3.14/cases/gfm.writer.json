@@ -401,5 +401,70 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "gfm-writer-sweep-b8614e28"
+    ],
+    "id": "gfm-writer-sweep-b8614e28",
+    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-b8614e28.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-b8614e28.json",
+    "reader": "json",
+    "writer": "gfm"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "gfm-writer-sweep-05a7fcd5"
+    ],
+    "id": "gfm-writer-sweep-05a7fcd5",
+    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05a7fcd5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05a7fcd5.json",
+    "reader": "json",
+    "writer": "gfm"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "gfm-writer-sweep-2bed7b2a"
+    ],
+    "id": "gfm-writer-sweep-2bed7b2a",
+    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-2bed7b2a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-2bed7b2a.json",
+    "known_gap": "found by xtask sweep in 10 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "gfm",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "gfm-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "gfm-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
   }
 ]

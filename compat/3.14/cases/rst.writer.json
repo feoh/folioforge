@@ -463,7 +463,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-d07096e9"
     ],
     "id": "rst-writer-sweep-d07096e9",
@@ -553,7 +552,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-d62cd383"
     ],
     "id": "rst-writer-sweep-d62cd383",
@@ -644,7 +642,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-961ac885"
     ],
     "id": "rst-writer-sweep-961ac885",
@@ -659,7 +656,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-1b1bd4c1"
     ],
     "id": "rst-writer-sweep-1b1bd4c1",
@@ -674,7 +670,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-c7fa650c"
     ],
     "id": "rst-writer-sweep-c7fa650c",
@@ -689,7 +684,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-013ceb27"
     ],
     "id": "rst-writer-sweep-013ceb27",
@@ -906,5 +900,113 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rst-writer-sweep-38849944"
+    ],
+    "id": "rst-writer-sweep-38849944",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-38849944.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-38849944.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rst-writer-sweep-5bbdb272"
+    ],
+    "id": "rst-writer-sweep-5bbdb272",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5bbdb272.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5bbdb272.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rst-writer-sweep-c7b4cff5"
+    ],
+    "id": "rst-writer-sweep-c7b4cff5",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c7b4cff5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c7b4cff5.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-sweep-62cdf4bc"
+    ],
+    "id": "rst-writer-sweep-62cdf4bc",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-62cdf4bc.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-62cdf4bc.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-sweep-c2aa2341"
+    ],
+    "id": "rst-writer-sweep-c2aa2341",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c2aa2341.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c2aa2341.json",
+    "reader": "json",
+    "writer": "rst",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "rst-writer-figure-image-empty-description",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-figure-image-empty-description"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"   :alt:\", Folioforge \"\""
+  },
+  {
+    "id": "rst-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
   }
 ]

@@ -338,7 +338,6 @@
     "id": "fb2-writer-data-uri-trailing-junk",
     "input": "crates/folio-formats/tests/compat/sweep/data-uri-trailing-junk.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/data-uri-trailing-junk.json",
-    "known_gap": "The resource resolver rejects a base64 data URI with spaces or line ends after the data; Pandoc decodes it and embeds the image.",
     "reader": "json",
     "writer": "fb2"
   }

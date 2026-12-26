@@ -157,12 +157,16 @@ impl DocBook<'_> {
             doc.element_text("surname", &[], surname);
         } else {
             let words = name.split_whitespace().collect::<Vec<_>>();
-            let (surname, first) = words
-                .split_last()
-                .map_or(("", &[][..]), |(last, first)| (*last, first));
-            doc.element_text("firstname", &[], &first.join(" "));
-            doc.fresh_line();
-            doc.element_text("surname", &[], surname);
+            if words.len() < 2 {
+                doc.element_text("firstname", &[], "");
+                doc.fresh_line();
+                doc.element_text("surname", &[], name);
+            } else {
+                let (surname, first) = words.split_last().unwrap();
+                doc.element_text("firstname", &[], &first.join(" "));
+                doc.fresh_line();
+                doc.element_text("surname", &[], surname);
+            }
         }
         doc.close_block("personname");
         doc.into_doc()
@@ -497,7 +501,12 @@ impl DocBook<'_> {
             {
                 self.doc.open_block("mediaobject", &[]);
                 self.image_object(attr, &target.url, "");
-                if !alternate.is_empty() {
+                let undescribed = match alternate.as_slice() {
+                    [] => true,
+                    [Inline::Str(text)] => text.is_empty(),
+                    _ => false,
+                };
+                if !undescribed {
                     self.doc.fresh_line();
                     self.doc.open("textobject", &[]);
                     self.doc.open("phrase", &[]);

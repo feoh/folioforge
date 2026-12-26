@@ -173,8 +173,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /41/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "id": "jats-publishing-writer-table-cells",
@@ -189,8 +188,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /73/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "id": "jats-publishing-writer-tables-without-columns",
@@ -200,12 +198,10 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "jats-publishing-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /65/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   }
 ]

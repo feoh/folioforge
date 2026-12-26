@@ -1010,5 +1010,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[47m\\u{1b}[24m\\u{1b}[29m a \\u{1b}[0m then\", Folioforge \"\\u{1b}[22m\\u{1b}[23m\\u{1b}[31m\\u{1b}[47m\\u{1b}[24m\\u{1b}[29m a  \\u{1b}[0m then\""
+  },
+  {
+    "id": "ansi-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
   }
 ]

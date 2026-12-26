@@ -212,6 +212,7 @@ impl XmlDoc {
         type Close = fn(Doc) -> Node;
         let mut closed: Vec<(Close, Doc)> = Vec::new();
         let mut current = Doc::default();
+        let mut flush_depth: usize = 0;
         let mut tokens = self.tokens;
         let mut rest = self.text.as_str();
         while tokens.last() == Some(&Token::FreshLine) {
@@ -230,11 +231,15 @@ impl XmlDoc {
                 }
                 Token::Space => current.push(Node::Space),
                 Token::FreshLine => current.push(Node::Cr),
+                Token::Newline if flush_depth > 0 => {
+                    current.push(Node::Lines("\n".into()));
+                }
                 Token::Newline => current.push(Node::NewLine),
                 Token::Indent => {
                     // A break beside nested content belongs to the text around
                     // it, which ends there when lines are filled.
-                    if tokens.peek() == Some(&Token::FreshLine) {
+                    // Inside, it would swallow a space that starts the content.
+                    if tokens.next_if_eq(&Token::FreshLine).is_some() {
                         current.push(Node::Cr);
                     }
                     closed.push((
@@ -242,8 +247,22 @@ impl XmlDoc {
                         std::mem::take(&mut current),
                     ));
                 }
-                Token::FlushStart => closed.push((Node::Flush, std::mem::take(&mut current))),
-                Token::Dedent | Token::FlushEnd => {
+                Token::FlushStart => {
+                    flush_depth += 1;
+                    closed.push((Node::Flush, std::mem::take(&mut current)));
+                }
+                Token::Dedent => {
+                    if let Some((close, outer)) = closed.pop() {
+                        let inner = std::mem::replace(&mut current, outer);
+                        let ends_line = inner.nodes().last() == Some(&Node::Cr);
+                        current.push(close(inner));
+                        if ends_line {
+                            current.push(Node::Cr);
+                        }
+                    }
+                }
+                Token::FlushEnd => {
+                    flush_depth = flush_depth.saturating_sub(1);
                     if let Some((close, outer)) = closed.pop() {
                         let inner = std::mem::replace(&mut current, outer);
                         let ends_line = inner.nodes().last() == Some(&Node::Cr);
@@ -269,6 +288,8 @@ impl XmlDoc {
         let mut indent = 0usize;
         let mut flush = 0usize;
         let mut index = 0;
+        // Whether the line was started by a line end of the text itself.
+        let mut after_newline = false;
         let mut rest = self.text.as_str();
         while let Some(token) = self.tokens.get(index) {
             index += 1;
@@ -282,6 +303,7 @@ impl XmlDoc {
                     }
                     output.push_str(text);
                     column += UnicodeWidthStr::width(text);
+                    after_newline = false;
                 }
                 Token::Space => {
                     let next = self.tokens[index..].iter().find(|token| {
@@ -294,11 +316,22 @@ impl XmlDoc {
                                 | Token::FlushEnd
                         )
                     });
-                    if matches!(next, None | Some(Token::FreshLine | Token::Newline)) || column == 0
-                    {
+                    if matches!(next, None | Some(Token::FreshLine | Token::Newline)) {
                         continue;
                     }
                     if matches!(self.tokens.get(index), Some(Token::Space)) {
+                        continue;
+                    }
+                    if column == 0 {
+                        // A space that starts a line is dropped, but it still
+                        // breaks the line before a word that is too wide.
+                        if !after_newline
+                            && self.columns.is_some_and(|columns| {
+                                1 + self.width_to_break(index, rest) > columns
+                            })
+                        {
+                            output.push('\n');
+                        }
                         continue;
                     }
                     if self.columns.is_some_and(|columns| {
@@ -320,6 +353,7 @@ impl XmlDoc {
                 Token::Newline => {
                     output.push('\n');
                     column = 0;
+                    after_newline = true;
                 }
                 Token::Indent => indent += 2,
                 Token::Dedent => indent = indent.saturating_sub(2),
@@ -1047,22 +1081,18 @@ pub(crate) fn rows_are_empty(rows: &[Row]) -> bool {
 }
 
 /// Whether list items are set without space between them: they start with plain
-/// text, or with a list that does.
+/// text, or hold nothing but a bullet or ordered list that does.
 pub(crate) fn is_tight<'a>(items: impl IntoIterator<Item = &'a Vec<Block>>) -> bool {
     items.into_iter().all(|item| starts_tight(item))
 }
 
 fn starts_tight(item: &[Block]) -> bool {
-    match item.first() {
-        None | Some(Block::Plain(_)) => true,
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+    match item {
+        [] | [Block::Plain(_), ..] => true,
+        [Block::BulletList(items) | Block::OrderedList(_, items)] => {
             items.iter().all(|item| starts_tight(item))
         }
-        Some(Block::DefinitionList(items)) => items
-            .iter()
-            .flat_map(|(_, definitions)| definitions)
-            .all(|definition| starts_tight(definition)),
-        Some(_) => false,
+        _ => false,
     }
 }
 
@@ -1077,12 +1107,26 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::short_decimal;
+    use super::{XmlDoc, short_decimal};
 
     #[test]
     fn short_decimal_formats_non_finite_values_like_pandoc() {
         assert_eq!(short_decimal(f64::INFINITY), "Infinity");
         assert_eq!(short_decimal(f64::NEG_INFINITY), "-Infinity");
         assert_eq!(short_decimal(f64::NAN), "NaN");
+    }
+
+    #[test]
+    fn layout_render_keeps_verbatim_line_ends_before_following_markup() {
+        let options = crate::registry::FormatOptions::default();
+        let mut xml = XmlDoc::new(&options);
+        xml.open("Content", &[]);
+        xml.verbatim("1\n\n\n");
+        xml.close("Content");
+        xml.fresh_line();
+        xml.element_text("After", &[], "text");
+
+        let expected = xml.render();
+        assert_eq!(xml.into_doc().render(None), expected.trim_end_matches('\n'));
     }
 }
