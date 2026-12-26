@@ -506,17 +506,7 @@ impl Renderer {
             .iter()
             // A table without columns for them drops the other cells.
             .take(columns)
-            .map(|cell| {
-                let content = self.blocks(&cell.blocks);
-                let space_only = !cell.blocks.is_empty()
-                    && cell.blocks.iter().all(|block| match block {
-                        Block::Plain(inlines) | Block::Para(inlines) => {
-                            inlines.iter().all(|inline| matches!(inline, Inline::Space))
-                        }
-                        _ => false,
-                    });
-                if space_only { content } else { content.chomp() }
-            })
+            .map(|cell| self.blocks(&cell.blocks))
             .collect()
     }
 
@@ -638,7 +628,9 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
                 cells.get(index).map_or_else(
                     || vec![String::new()],
                     |cell| {
-                        cell.render(has_widths.then_some(*width))
+                        cell.clone()
+                            .chomp()
+                            .render(has_widths.then_some(*width))
                             .split('\n')
                             .map(str::to_owned)
                             .collect()
