@@ -1140,7 +1140,7 @@
     "id": "vimdoc-writer-sweep-49dde868",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-49dde868.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-49dde868.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "The body cell ends with a SoftBreak in a separate Plain block after Code; Pandoc inserts a blank row separator, but treating SoftBreak or multiple cell blocks as multiline also changes otherwise-matched variants.",
     "reader": "json",
     "writer": "vimdoc"
   },
