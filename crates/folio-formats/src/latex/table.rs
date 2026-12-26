@@ -166,7 +166,8 @@ impl Engine<'_> {
         };
         let has_breaks = cell.blocks.iter().any(has_line_break);
         let needs_minipage = !columns.natural
-            && (is_head
+            && ((is_head
+                && (cell.blocks.is_empty() || column.is_some_and(|column| column.width > 0.0)))
                 || has_breaks
                 || cell.blocks.iter().any(|block| {
                     !matches!(block, Block::Plain(_) | Block::Para(_))
