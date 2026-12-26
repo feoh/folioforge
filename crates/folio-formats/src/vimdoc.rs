@@ -613,8 +613,11 @@ impl Renderer {
 
 fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
     let has_widths = table.columns.iter().any(|column| column.width.is_some());
-    let empty_unheaded_body_row =
-        !has_widths && head.is_empty() && body.len() == 1 && body[0].iter().all(Doc::is_empty);
+    let empty_unheaded_body_row = !has_widths
+        && table.columns.len() == 1
+        && head.is_empty()
+        && body.len() == 1
+        && body[0].iter().all(Doc::is_empty);
     let count = table.columns.len();
     let widths: Vec<usize> = table
         .columns
