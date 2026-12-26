@@ -62,6 +62,7 @@ impl Writer for PptxWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::highlight::validate_style(&options.syntax_highlighting, FORMAT)?;
         let bytes = encode(document, options, context).map_err(|error| FormatError {
             // An absolute path is opened as it stands, as in `missing_resource`.
             resource_missing: error.ends_with(NOT_FOUND) && !error.starts_with("file '/"),

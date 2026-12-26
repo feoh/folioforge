@@ -8,7 +8,7 @@ pub(crate) mod table;
 pub(crate) mod variables;
 
 use crate::layout::blocks::wrap_columns;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use engine::Engine;
 use escape::decompose_text;
@@ -52,14 +52,7 @@ impl Writer for LatexWriter {
 }
 
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
-    if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting
-        && !crate::highlight::is_supported_style(style)
-    {
-        return Err(FormatError::new(
-            "latex",
-            format!("unsupported syntax-highlighting style {style:?}"),
-        ));
-    }
+    crate::highlight::validate_style(&options.syntax_highlighting, "latex")?;
     if options.pdf_engine.is_some() {
         return Err(FormatError::new(
             "latex",

@@ -7,6 +7,7 @@ Differences from the pinned Pandoc 3.14 that probes of every option on every tex
 | Route | Command | Difference |
 | --- | --- | --- |
 | Syntax definitions | `P --syntax-definition=FILE.xml` where a rule enters or includes `##Python` or `##C` | Pandoc uses its own definition of that language; Folioforge leaves the text plain |
+| Syntax-highlighting theme files | `P --syntax-highlighting=FILE.theme` for `docx`, `pptx`, `latex`, `beamer`, `typst`, `context`, `ms`, `ansi`, `odt` and `fodt` | Pandoc applies the theme; Folioforge reports that theme files are unsupported by these writers (exit 1) |
 | Syntax definitions, jats | `P -t jats --syntax-definition=FILE.xml`, code of the defined language | Pandoc writes `code` with `language`; Folioforge writes `preformat` |
 | docx templates | `P guide.json -t docx -B before.html`, also `-A`, `--template` and `default.openxml` in a data directory | Pandoc fills them in; Folioforge ignores them |
 | docx, odt, fodt language | `P guide.json -t docx -V lang=de` | Pandoc takes the language from the variable; Folioforge only from the metadata |

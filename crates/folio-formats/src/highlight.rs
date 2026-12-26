@@ -1,5 +1,6 @@
 //! Bounded language-aware code tokenization shared by native writers.
 
+use crate::registry::{FormatError, SyntaxHighlighting};
 use folio_core::model::Attr;
 use std::sync::OnceLock;
 use two_face::re_exports::syntect::parsing::{
@@ -11,6 +12,9 @@ mod definition;
 mod lexers;
 pub(crate) mod looks;
 pub(crate) mod preamble;
+mod theme;
+
+pub use theme::{HighlightTheme, parse_theme};
 
 pub use definition::{
     CustomSyntaxDefinition, find_custom_syntax, parse_custom_syntax, tokenize_custom_definitions,
@@ -567,6 +571,23 @@ pub(crate) fn reference_language(class: &str) -> Option<&'static str> {
 
 pub fn is_supported_style(style: &str) -> bool {
     BUILT_IN_STYLES.contains(&style)
+}
+
+pub(crate) fn validate_style(
+    highlighting: &SyntaxHighlighting,
+    format: &str,
+) -> Result<(), FormatError> {
+    match highlighting {
+        SyntaxHighlighting::Style(style) if !is_supported_style(style) => Err(FormatError::new(
+            format,
+            format!("unsupported syntax-highlighting style {style:?}"),
+        )),
+        SyntaxHighlighting::Theme(_) => Err(FormatError::new(
+            format,
+            "syntax-highlighting theme files are not supported by this writer",
+        )),
+        _ => Ok(()),
+    }
 }
 
 pub fn start_line(attr: &Attr) -> Result<usize, String> {

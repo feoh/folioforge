@@ -1,5 +1,33 @@
 [
  {
+  "id": "options-values-missing-highlighting-theme",
+  "reader": "json",
+  "writer": "markdown",
+  "input": "compat/3.14/reader-inputs/theme-markdown.json",
+  "json_document": "compat/3.14/reader-inputs/theme-markdown.json",
+  "writer_options": ["--syntax-highlighting=missing.theme"],
+  "compare_as": "text",
+  "feature_ids": ["option-values", "syntax-highlighting-theme-file"],
+  "expected_exit": 1,
+  "expected_errors": [
+   "missing.theme: openBinaryFile: does not exist (No such file or directory)"
+  ],
+  "expected_warnings": []
+ },
+ {
+  "id": "options-values-broken-highlighting-theme",
+  "reader": "json",
+  "writer": "markdown",
+  "input": "compat/3.14/reader-inputs/theme-markdown.json",
+  "json_document": "compat/3.14/reader-inputs/theme-markdown.json",
+  "writer_options": ["--syntax-highlighting=broken.theme"],
+  "compare_as": "text",
+  "feature_ids": ["option-values", "syntax-highlighting-theme-file"],
+  "expected_exit": 6,
+  "expected_errors": ["Could not read highlighting theme broken.theme"],
+  "expected_warnings": []
+ },
+ {
   "id": "options-values-columns-spaced",
   "reader": "json",
   "writer": "plain",

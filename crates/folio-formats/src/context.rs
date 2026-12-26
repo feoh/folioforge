@@ -27,6 +27,7 @@ impl Writer for ContextWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::highlight::validate_style(&options.syntax_highlighting, "context")?;
         let mut renderer = Renderer {
             options,
             extensions: Extensions::of_writer("context", options),

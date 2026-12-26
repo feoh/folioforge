@@ -1,6 +1,8 @@
 //! Stylesheets for highlighted code in HTML.
 
+use crate::highlight::HighlightTheme;
 use crate::opendocument::highlight_token_colors;
+use std::collections::HashMap;
 
 // The fixed rules are from skylighting-format-blaze-html 0.1.3 (BSD-3-Clause,
 // see LICENSES.md).
@@ -147,32 +149,48 @@ pub(super) fn style_named(name: &str) -> &'static Style {
         .unwrap_or(&STYLES[0])
 }
 
-/// The rules for one of the built-in styles, or for the default one.
+/// The rules for a built-in style, or for the default style.
 pub(crate) fn rules(name: &str) -> String {
-    let style = style_named(name);
-    let mut css = format!("{LAYOUT}\n");
-    for (property, color) in [
-        ("background-color", style.line_number_background),
-        ("color", style.line_number),
-    ] {
-        if let Some(color) = color {
-            css.push_str(&format!("    {property}: {color};\n"));
+    built_in_rules(name)
+}
+
+/// The rules for a parsed KDE theme file.
+pub(crate) fn theme_rules(theme: &HighlightTheme) -> String {
+    let mut styles = HashMap::new();
+    for (name, style) in &theme.text_styles {
+        let (class, token) = theme_token(name);
+        styles
+            .entry(class)
+            .or_insert((token, style.css_declarations()));
+    }
+    let mut css = base_rules_with(
+        theme.text_color.as_deref(),
+        theme.background_color.as_deref(),
+        theme.line_number_color.as_deref(),
+        theme.line_number_background_color.as_deref(),
+    );
+    for (class, token) in TOKENS {
+        if let Some((_, declarations)) = styles.get(class) {
+            let dot = if class.is_empty() { "" } else { "." };
+            css.push_str(&format!(
+                "code span{dot}{class} {{{declarations} }} /* {token} */\n"
+            ));
         }
     }
-    let border = style
-        .line_number
-        .map(|color| format!(" border-left: 1px solid {color};"))
-        .unwrap_or_default();
-    let declaration = |property: &str, color: Option<&str>| {
-        color
-            .map(|color| format!("{property}: {color};"))
-            .unwrap_or_default()
-    };
-    css.push_str(&format!(
-        "  }}\npre.numberSource {{ margin-left: 3em;{border}  padding-left: 4px; }}\ndiv.sourceCode\n  {{ {} {} }}\n{LINE_ANCHORS}\n",
-        declaration("color", style.text),
-        declaration("background-color", style.background),
-    ));
+    css
+}
+
+fn theme_token(name: &str) -> (&'static str, &'static str) {
+    TOKENS
+        .iter()
+        .find(|(_, token)| *token == name)
+        .copied()
+        .unwrap_or(("ot", "Other"))
+}
+
+fn built_in_rules(name: &str) -> String {
+    let style = style_named(name);
+    let mut css = base_rules(style);
     for (class, token) in TOKENS {
         let entry = highlight_token_colors(style.name, token).unwrap_or_default();
         let entry = match style.text {
@@ -188,6 +206,46 @@ pub(crate) fn rules(name: &str) -> String {
             "code span{dot}{class} {{{declarations} }} /* {token} */\n"
         ));
     }
+    css
+}
+
+fn base_rules(style: &Style) -> String {
+    base_rules_with(
+        style.text,
+        style.background,
+        style.line_number,
+        style.line_number_background,
+    )
+}
+
+fn base_rules_with(
+    text: Option<&str>,
+    background: Option<&str>,
+    line_number: Option<&str>,
+    line_number_background: Option<&str>,
+) -> String {
+    let mut css = format!("{LAYOUT}\n");
+    for (property, color) in [
+        ("background-color", line_number_background),
+        ("color", line_number),
+    ] {
+        if let Some(color) = color {
+            css.push_str(&format!("    {property}: {color};\n"));
+        }
+    }
+    let border = line_number
+        .map(|color| format!(" border-left: 1px solid {color};"))
+        .unwrap_or_default();
+    let declaration = |property: &str, color: Option<&str>| {
+        color
+            .map(|color| format!("{property}: {color};"))
+            .unwrap_or_default()
+    };
+    css.push_str(&format!(
+        "  }}\npre.numberSource {{ margin-left: 3em;{border}  padding-left: 4px; }}\ndiv.sourceCode\n  {{ {} {} }}\n{LINE_ANCHORS}\n",
+        declaration("color", text),
+        declaration("background-color", background),
+    ));
     css
 }
 

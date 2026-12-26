@@ -20,6 +20,9 @@ impl Writer for PlainWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if self.ansi {
+            crate::highlight::validate_style(&options.syntax_highlighting, "ansi")?;
+        }
         let format = if self.ansi { "ansi" } else { "plain" };
         let output = if self.ansi {
             crate::ansi::render(document, options)?
