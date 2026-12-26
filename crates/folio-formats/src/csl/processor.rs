@@ -585,20 +585,10 @@ impl<'a> Processor<'a> {
             .as_deref()
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
-        // Without any date nothing stands between items in one creator group.
         let groups = grouped(pieces);
-        let no_dates = by_year
-            && groups.len() == 1
-            && groups.iter().flatten().all(|piece| {
-                piece.year.is_empty()
-                    && self.year_suffix(piece).is_none()
-                    && !self.has_text_date(piece)
-            });
         let mut previous_size = 0;
         for mut group in groups {
-            let between = if no_dates {
-                ""
-            } else if by_year || (previous_size > 1 && collapse) {
+            let between = if by_year || (previous_size > 1 && collapse) {
                 after
             } else {
                 layout
@@ -629,13 +619,7 @@ impl<'a> Processor<'a> {
                     && group.iter().any(|piece| piece.has_names)
                     && group.iter().any(|piece| !piece.is_plain())
             };
-            let between_years = if no_dates {
-                ""
-            } else if apart {
-                after
-            } else {
-                within
-            };
+            let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
                 if position > 0 || !is_first {
