@@ -883,13 +883,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"| x   | x   |\", Folioforge \"|     | x   |\""
+    "expected_warnings": []
   },
   {
     "id": "markua-writer-definition-leading-softbreak",

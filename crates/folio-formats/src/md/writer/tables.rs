@@ -25,38 +25,40 @@ fn has_spans(table: &Table) -> bool {
 
 fn has_simple_visible_cells(table: &Table) -> bool {
     let columns = table.columns.len();
-    let mut covered = vec![0i64; columns];
-    for row in shape::all_rows(table) {
-        let mut column = 0;
-        let mut covering = Vec::new();
-        // Ignore cells covered by an earlier span, matching the row renderer.
-        for cell in &row.cells {
-            while column < columns && covered[column] > 0 {
-                column += 1;
-            }
-            if column == columns {
-                break;
-            }
-            let simple = match cell.blocks.as_slice() {
-                [] => true,
-                [Block::Plain(inlines) | Block::Para(inlines)] => {
-                    !shape::contains_line_break(inlines)
+    for section in shape::row_sections(table) {
+        let mut covered = vec![0i64; columns];
+        for row in section {
+            let mut column = 0;
+            let mut covering = Vec::new();
+            // Ignore cells covered by an earlier span, matching the row renderer.
+            for cell in &row.cells {
+                while column < columns && covered[column] > 0 {
+                    column += 1;
                 }
-                _ => false,
-            };
-            if !simple {
-                return false;
+                if column == columns {
+                    break;
+                }
+                let simple = match cell.blocks.as_slice() {
+                    [] => true,
+                    [Block::Plain(inlines) | Block::Para(inlines)] => {
+                        !shape::contains_line_break(inlines)
+                    }
+                    _ => false,
+                };
+                if !simple {
+                    return false;
+                }
+                let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let end = column.saturating_add(width).min(columns);
+                covering.push((column..end, cell.row_span.max(1)));
+                column = end;
             }
-            let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
-            let end = column.saturating_add(width).min(columns);
-            covering.push((column..end, cell.row_span.max(1)));
-            column = end;
-        }
-        for (range, height) in covering {
-            covered[range].fill(height);
-        }
-        for left in &mut covered {
-            *left = (*left - 1).max(0);
+            for (range, height) in covering {
+                covered[range].fill(height);
+            }
+            for left in &mut covered {
+                *left = (*left - 1).max(0);
+            }
         }
     }
     true
@@ -240,33 +242,35 @@ impl Renderer<'_> {
     /// Every row's cells by column; positions covered by a span stay empty.
     fn rows(&mut self, table: &Table) -> Result<Vec<Vec<Doc>>, FormatError> {
         let columns = table.columns.len();
-        // Rows for which each column is still covered from above.
-        let mut covered = vec![0i64; columns];
         let mut rows = Vec::new();
-        for row in shape::all_rows(table) {
-            let mut cells = vec![Doc::default(); columns];
-            let mut column = 0;
-            let mut covering = Vec::new();
-            for cell in &row.cells {
-                while column < columns && covered[column] > 0 {
-                    column += 1;
+        for section in shape::row_sections(table) {
+            // Rows for which each column is still covered from above.
+            let mut covered = vec![0i64; columns];
+            for row in section {
+                let mut cells = vec![Doc::default(); columns];
+                let mut column = 0;
+                let mut covering = Vec::new();
+                for cell in &row.cells {
+                    while column < columns && covered[column] > 0 {
+                        column += 1;
+                    }
+                    if column == columns {
+                        break;
+                    }
+                    cells[column] = self.cell(cell)?;
+                    let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                    let end = column.saturating_add(width).min(columns);
+                    covering.push((column..end, cell.row_span.max(1)));
+                    column = end;
                 }
-                if column == columns {
-                    break;
+                for (range, height) in covering {
+                    covered[range].fill(height);
                 }
-                cells[column] = self.cell(cell)?;
-                let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
-                let end = column.saturating_add(width).min(columns);
-                covering.push((column..end, cell.row_span.max(1)));
-                column = end;
+                for left in &mut covered {
+                    *left = (*left - 1).max(0);
+                }
+                rows.push(cells);
             }
-            for (range, height) in covering {
-                covered[range].fill(height);
-            }
-            for left in &mut covered {
-                *left = (*left - 1).max(0);
-            }
-            rows.push(cells);
         }
         Ok(rows)
     }
