@@ -1,0 +1,18 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "_j"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after a subscript without a base"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "^j"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after a superscript without a base"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "_j^k"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after combined scripts without a base"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "x_j"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after a script with a base"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "{}_{j}"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after an empty group base"}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "\\text{}_{j}"]}]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after an empty text base"}]}
+  ]
+}

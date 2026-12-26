@@ -1,0 +1,14 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t": "RawBlock", "c": ["html", "<?p"]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after the unclosed processing instruction"}]},
+    {"t": "RawBlock", "c": ["html", "<?p payload?>"]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after the processing instruction"}]},
+    {"t": "RawBlock", "c": ["html", "<!-- comment"]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after the unclosed comment"}]},
+    {"t": "RawBlock", "c": ["html", "<!-- comment -->"]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after the comment"}]}
+  ]
+}

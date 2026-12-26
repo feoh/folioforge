@@ -1,0 +1,12 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t": "Header", "c": [1, ["bibliography", ["csl-bib-body", "hanging-indent"], []], [{"t": "Str", "c": "Bibliography"}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text in the bibliography section"}]},
+    {"t": "Header", "c": [2, ["nested", [], []], [{"t": "Str", "c": "Nested heading"}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text below the nested heading"}]},
+    {"t": "Header", "c": [1, ["next", [], []], [{"t": "Str", "c": "Next section"}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after the section reset"}]}
+  ]
+}

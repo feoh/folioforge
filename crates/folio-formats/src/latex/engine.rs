@@ -637,6 +637,11 @@ impl<'a> Engine<'a> {
                 inlines.drain(..2);
             }
         }
+        let leading_space = matches!(
+            content.first(),
+            Some(Block::Plain(inlines) | Block::Para(inlines))
+                if matches!(inlines.first(), Some(Inline::Space))
+        );
         let mut start = Doc::from("\\item");
         if let Some(mark) = task {
             start.push(format!("[{mark}]"));
@@ -646,7 +651,15 @@ impl<'a> Engine<'a> {
             start.push(" ~");
         }
         let content = self.blocks(&content);
-        start.above(content.nest(2))
+        if leading_space
+            && content.starts_with_overwide_leading_space(crate::layout::blocks::wrap_columns(
+                self.options,
+            ))
+        {
+            start.above_blank(content.nest(2))
+        } else {
+            start.above(content.nest(2))
+        }
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
@@ -1011,6 +1024,7 @@ impl<'a> Engine<'a> {
                 };
                 phantom_label(&attr.identifier).then(link)
             }
+            Inline::Image(_, _, target) if target.url.starts_with("data:") => Doc::empty(),
             Inline::Image(attr, alt, target) => {
                 self.features.insert(Feature::Graphics);
                 let has_alt = attribute(attr, "alt").is_some() || !alt.is_empty();

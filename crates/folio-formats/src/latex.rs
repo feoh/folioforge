@@ -12,7 +12,7 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighti
 use crate::template;
 use engine::Engine;
 use escape::decompose_text;
-use folio_core::model::Document;
+use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 
 pub struct LatexWriter;
@@ -34,9 +34,16 @@ impl Writer for LatexWriter {
         let document = document.as_ref();
         let mut engine = Engine::new(options, None);
         let mut variables = template::begin(document, options, &mut engine)?;
-        let body = engine
-            .sections(&document.blocks)
-            .render(wrap_columns(options));
+        let has_leading_space = matches!(
+            document.blocks.first(),
+            Some(Block::Plain(inlines) | Block::Para(inlines))
+                if matches!(inlines.first(), Some(Inline::Space))
+        );
+        let mut body = engine.sections(&document.blocks);
+        if has_leading_space {
+            body.break_initial_overwide_leading_space(wrap_columns(options));
+        }
+        let body = body.render(wrap_columns(options));
         if let Some(variables) = &mut variables {
             if let Some(title) = &bibliography_title {
                 let title = template::FragmentWriter::inlines(&mut engine, title)?;

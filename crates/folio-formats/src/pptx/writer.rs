@@ -63,8 +63,7 @@ impl Writer for PptxWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let bytes = encode(document, options, context).map_err(|error| FormatError {
-            // An absolute path is opened as it stands, as in `missing_resource`.
-            resource_missing: error.ends_with(NOT_FOUND) && !error.starts_with("file '/"),
+            resource_missing: is_missing_resource(&error),
             ..FormatError::new(FORMAT, error)
         })?;
         sink.write_main(&bytes)
@@ -78,6 +77,12 @@ impl Writer for PptxWriter {
 
 /// How the message about a missing picture ends.
 const NOT_FOUND: &str = " not found in resource path";
+
+fn is_missing_resource(error: &str) -> bool {
+    error.ends_with(NOT_FOUND)
+        && !error.starts_with("file '/")
+        && !error.starts_with("file 'file:///")
+}
 
 struct Media {
     source: String,
