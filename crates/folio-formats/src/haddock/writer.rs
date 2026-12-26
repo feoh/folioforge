@@ -1,8 +1,6 @@
 //! Native writer for Haddock documentation markup.
 
-use crate::layout::blocks::{
-    ends_in_line, escape_uri, is_tight_list, is_uri, list_markers, soft_break, stringify,
-};
+use crate::layout::blocks::{escape_uri, is_uri, list_markers, soft_break, stringify};
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -101,23 +99,40 @@ impl State<'_> {
             Block::BlockQuote(blocks) => self.blocks(blocks),
             Block::Div(_, blocks) => cat![self.blocks(blocks), blankline()],
             Block::BulletList(items) => {
-                let contents = items.iter().map(|item| self.item("-   ", item)).collect();
-                finish_list(contents, is_tight_list(items))
+                let contents = items
+                    .iter()
+                    .enumerate()
+                    .map(|(index, item)| {
+                        self.item(
+                            "-   ",
+                            item,
+                            items.get(index + 1).is_some_and(Vec::is_empty),
+                        )
+                    })
+                    .collect();
+                finish_list(contents, list_is_tight(items))
             }
             Block::OrderedList(attributes, items) => {
                 let markers = list_markers(plain_style(*attributes), items.len());
                 let contents = items
                     .iter()
                     .zip(markers)
-                    .map(|(item, marker)| self.item(&format!("{marker:3} "), item))
+                    .enumerate()
+                    .map(|(index, (item, marker))| {
+                        self.item(
+                            &format!("{marker:3} "),
+                            item,
+                            items.get(index + 1).is_some_and(Vec::is_empty),
+                        )
+                    })
                     .collect();
-                finish_list(contents, is_tight_list(items))
+                finish_list(contents, list_is_tight(items))
             }
             Block::DefinitionList(items) => {
                 let mut contents = Vec::new();
                 for (term, definitions) in items {
                     let label = self.inlines(term).nowrap();
-                    let tight = is_tight_list(definitions);
+                    let tight = list_is_tight(definitions);
                     let mut definition = Vec::new();
                     for blocks in definitions {
                         let contents = self.blocks(blocks);
@@ -128,11 +143,19 @@ impl State<'_> {
                     } else {
                         vsep(definition)
                     };
+                    let term_break = if !tight
+                        && definitions.len() > 1
+                        && definitions.first().is_some_and(Vec::is_empty)
+                    {
+                        blankline()
+                    } else {
+                        cr()
+                    };
                     contents.push(cat![
                         "[",
                         label,
                         "]",
-                        cr(),
+                        term_break,
                         nest(4, definition),
                         if tight { cr() } else { blankline() },
                     ]);
@@ -147,9 +170,11 @@ impl State<'_> {
         }
     }
 
-    fn item(&mut self, marker: &str, blocks: &[Block]) -> Doc {
+    fn item(&mut self, marker: &str, blocks: &[Block], next_item_is_empty: bool) -> Doc {
         let contents = hang(4, marker, self.blocks(blocks));
-        if ends_in_line(blocks) {
+        if next_item_is_empty && ends_with_definition_list(blocks) {
+            cat![contents, blankline()]
+        } else if blocks_end_in_line(blocks) {
             cat![contents, cr()]
         } else {
             cat![contents, blankline()]
@@ -269,9 +294,37 @@ fn plain_style(attributes: ListAttributes) -> ListAttributes {
     }
 }
 
+fn list_is_tight(items: &[Vec<Block>]) -> bool {
+    items.iter().all(|item| match item.first() {
+        None | Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(inner)) | Some(Block::OrderedList(_, inner)) => {
+            item.len() == 1 && list_is_tight(inner)
+        }
+        _ => false,
+    })
+}
+
 fn finish_list(items: Vec<Doc>, tight: bool) -> Doc {
     let contents = if tight { vcat(items) } else { vsep(items) };
     cat![contents, blankline()]
+}
+
+fn blocks_end_in_line(blocks: &[Block]) -> bool {
+    match blocks.last() {
+        Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+            items.last().is_none_or(|item| blocks_end_in_line(item))
+        }
+        Some(Block::DefinitionList(items)) => items
+            .last()
+            .and_then(|(_, definitions)| definitions.last())
+            .is_some_and(|definition| blocks_end_in_line(definition)),
+        _ => false,
+    }
+}
+
+fn ends_with_definition_list(blocks: &[Block]) -> bool {
+    matches!(blocks.last(), Some(Block::DefinitionList(_)))
 }
 
 fn escape(source: &str) -> String {
