@@ -2,7 +2,8 @@
 use super::html;
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::layout::{
-    Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
+    Doc, Node, before_non_blank, blankline, blanklines, blocks as shape, cat, cr, hang, nest,
+    prefixed, space, text,
 };
 use crate::registry::FormatError;
 use crate::writer::{WrapMode, sanitize_terminal_text};
@@ -1064,6 +1065,8 @@ impl Renderer<'_> {
                 && inlines.get(start + 1).is_some_and(|inline| blank(&inline));
             return Ok(if marker {
                 cat![text(" "), contents]
+            } else if leading > 0 {
+                cat![before_non_blank(Doc::default()), space(), contents]
             } else {
                 contents
             });
