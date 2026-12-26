@@ -989,7 +989,7 @@
     "id": "vimdoc-writer-sweep-e0ff1a6e",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-e0ff1a6e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-e0ff1a6e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Pandoc emits [TABLE] for this explicit-width table with a Para body cell; default widths or removing that Para changes the output, but broad width/Para fallback probes caused unrelated Vimdoc table text loss and sweep regressions.",
     "reader": "json",
     "writer": "vimdoc"
   },
