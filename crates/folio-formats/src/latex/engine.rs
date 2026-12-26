@@ -843,7 +843,13 @@ impl<'a> Engine<'a> {
         if is_subfigure {
             return body;
         }
-        Doc::cr().then(environment("figure", body)).then(Doc::cr())
+        let begin = match attribute(attr, "latex-placement") {
+            Some(placement) => format!("\\begin{{figure}}[{placement}]"),
+            None => "\\begin{figure}".to_owned(),
+        };
+        Doc::cr()
+            .then(Doc::from(begin).above(body).above("\\end{figure}"))
+            .then(Doc::cr())
     }
 
     fn side_by_side(&mut self, content: &[Block]) -> Doc {

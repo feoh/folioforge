@@ -285,6 +285,17 @@ fn latex_writer_preserves_figure_caption_and_label() {
 }
 
 #[test]
+fn latex_writer_preserves_figure_float_placement() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-b62e63d6.json"),
+            &FormatOptions::default(),
+        ),
+        "\\begin{figure}[htb]\n\\centering\n\\pandocbounded{\\includegraphics[keepaspectratio]{p}}\n\\caption{A}\\label{fig:gull}\n\\end{figure}\n"
+    );
+}
+
+#[test]
 fn latex_writer_preserves_ordered_list_numbering() {
     let output = render(
         include_bytes!("compat/latex/writer/ordered-list-attributes.json"),
