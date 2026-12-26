@@ -4,13 +4,13 @@
 //! written as HTML, inside which paragraphs need tags too.
 
 use crate::extensions::Extensions;
-use crate::layout::blocks::{Dimension, all_rows, body_rows, full_rows};
+use crate::layout::blocks::{all_rows, body_rows, full_rows, row_sections};
 use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
-    QuoteType, Row, Table, Target,
+    QuoteType, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -63,17 +63,34 @@ struct State {
 
 impl State {
     fn keeps_raw(&self, format: &str) -> bool {
-        match format {
-            "html" | "textile" => true,
-            "latex" | "tex" => self.keeps_tex,
-            _ => false,
+        if format.eq_ignore_ascii_case("html") || format.eq_ignore_ascii_case("textile") {
+            true
+        } else {
+            matches!(format, "latex" | "tex") && self.keeps_tex
         }
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> String {
+        self.blocks_with_empty_table_elision(blocks, blocks.len() > 1)
+    }
+
+    fn html_container_blocks(&mut self, blocks: &[Block]) -> String {
+        self.blocks_with_empty_table_elision(blocks, true)
+    }
+
+    fn blocks_with_empty_table_elision(
+        &mut self,
+        blocks: &[Block],
+        elide_empty_tables: bool,
+    ) -> String {
         blocks
             .iter()
-            .map(|block| self.block(block))
+            .map(|block| match block {
+                Block::Table(table) if elide_empty_tables && is_empty_simple_table(table) => {
+                    String::new()
+                }
+                _ => self.block(block),
+            })
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -104,7 +121,7 @@ impl State {
                 self.paragraph(contents)
             }
             Block::RawBlock(format, source) => {
-                if matches!(format.as_str(), "html" | "textile") {
+                if format.eq_ignore_ascii_case("html") || format.eq_ignore_ascii_case("textile") {
                     source.clone()
                 } else {
                     String::new()
@@ -155,7 +172,7 @@ impl State {
                 format!("<dl>\n{}\n</dl>\n", lines.join("\n"))
             }
             Block::Div(attr, blocks) => {
-                let contents = self.blocks(blocks);
+                let contents = self.html_container_blocks(blocks);
                 format!("<div{}>\n\n{contents}\n\n</div>\n", html_attributes(attr))
             }
             Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
@@ -184,29 +201,34 @@ impl State {
         }
         self.markers
             .push(if attributes.is_some() { '#' } else { '*' });
-        self.start = attributes
-            .map(|attributes| attributes.start)
-            .filter(|start| *start > 1);
+        let inherited_start = self.start.take();
+        self.start = match attributes {
+            Some(attributes) => (attributes.start > 1).then_some(attributes.start),
+            None => inherited_start,
+        };
         let lines: Vec<String> = items
             .iter()
             .map(|item| {
+                let contents = self.blocks(item);
                 let start = self
                     .start
                     .take()
                     .map_or_else(String::new, |start| start.to_string());
                 let marker = format!("{}{start} ", self.markers);
-                format!("{marker}{}", self.blocks(item))
+                format!("{marker}{contents}")
             })
             .collect();
+        self.start = None;
         self.markers.pop();
         let end = if self.markers.is_empty() { "\n" } else { "" };
         lines.join("\n") + end
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> String {
-        let label = self.caption(&caption.long);
-        let contents = self.blocks(content);
-        let label = if caption.long.is_empty() {
+        let caption_inlines = crate::wiki::blocks_to_inlines(&caption.long);
+        let label = self.inlines(&caption_inlines);
+        let contents = self.html_container_blocks(content);
+        let label = if caption_inlines.is_empty() {
             label
         } else {
             format!("<figcaption>\n\n{label}\n\n</figcaption>\n\n")
@@ -215,17 +237,6 @@ impl State {
             "<figure{}>\n\n{label}{contents}\n\n</figure>\n",
             html_attributes(attr)
         )
-    }
-
-    fn caption(&mut self, blocks: &[Block]) -> String {
-        blocks
-            .iter()
-            .map(|block| match block {
-                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
-                other => self.block(other).trim_end().to_owned(),
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
     }
 
     fn table_caption(&mut self, blocks: &[Block]) -> String {
@@ -241,11 +252,12 @@ impl State {
             .rows
             .first()
             .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
-        let head_rows = full_rows(table.columns.len(), table.head.rows.iter());
-        let data_rows = full_rows(
-            table.columns.len(),
-            body_rows(table).chain(&table.foot.rows),
-        );
+        let sections = row_sections(table);
+        let head_rows = full_rows(table.columns.len(), sections[0].iter());
+        let data_rows: Vec<_> = sections[1..]
+            .iter()
+            .flat_map(|section| full_rows(table.columns.len(), section.iter()))
+            .collect();
         let simple = table.caption.long.is_empty()
             && table.columns.iter().all(|column| column.width.is_none());
         if simple {
@@ -277,40 +289,17 @@ impl State {
         out
     }
 
+    /// No column holds a cell: each row after the first head row is bare.
     fn table_without_columns(&mut self, table: &Table) -> String {
-        let has_head = table
-            .head
-            .rows
-            .iter()
-            .flat_map(|row| &row.cells)
-            .any(|cell| !cell.blocks.is_empty());
-        let head: &[Row] = if has_head { &table.head.rows } else { &[] };
-        let simple = table.caption.long.is_empty()
-            && table.columns.iter().all(|column| column.width.is_none());
-        if simple {
-            return self.simple_table(table, head);
+        let rows = all_rows(table).count() - usize::from(!table.head.rows.is_empty());
+        if table.caption.long.is_empty() {
+            return "||\n".repeat(rows);
         }
-        let mut out = String::from("<table>\n");
-        if !table.caption.long.is_empty() {
-            out.push_str(&format!(
-                "<caption>{}</caption>\n",
-                self.table_caption(&table.caption.long)
-            ));
-        }
-        if has_head {
-            out.push_str("<thead>\n");
-            self.html_rows(table, "th", head.iter(), &mut out);
-            out.push_str("</thead>\n");
-        }
-        out.push_str("<tbody>\n");
-        self.html_rows(
-            table,
-            "td",
-            body_rows(table).chain(&table.foot.rows),
-            &mut out,
-        );
-        out.push_str("</tbody>\n</table>\n");
-        out
+        format!(
+            "<table>\n<caption>{}</caption>\n<tbody>\n{}</tbody>\n</table>\n",
+            self.table_caption(&table.caption.long),
+            "<tr>\n</tr>\n".repeat(rows)
+        )
     }
 
     fn simple_table_rows(
@@ -367,56 +356,6 @@ impl State {
             }
             out.push_str("</tr>\n");
         }
-    }
-
-    fn html_rows<'a>(
-        &mut self,
-        table: &Table,
-        tag: &str,
-        rows: impl Iterator<Item = &'a Row>,
-        out: &mut String,
-    ) {
-        for row in full_rows(table.columns.len(), rows) {
-            out.push_str("<tr>\n");
-            for (cell, column) in row.iter().zip(&table.columns) {
-                let side = match column.alignment {
-                    Alignment::Right => "right",
-                    Alignment::Center => "center",
-                    Alignment::Left | Alignment::Default => "left",
-                };
-                let contents = cell.map_or_else(String::new, |cell| self.blocks(&cell.blocks));
-                out.push_str(&format!("<{tag} align=\"{side}\">{contents}</{tag}>\n"));
-            }
-            out.push_str("</tr>\n");
-        }
-    }
-
-    fn simple_table(&mut self, table: &Table, head: &[Row]) -> String {
-        let count = table.columns.len();
-        let rows = all_rows(table).skip(table.head.rows.len());
-        let mut lines = Vec::new();
-        for (heading, rows) in [
-            (true, full_rows(count, head)),
-            (false, full_rows(count, rows)),
-        ] {
-            for row in rows {
-                let mut line = String::from("|");
-                for (cell, column) in row.iter().zip(&table.columns) {
-                    let contents = cell.map_or_else(String::new, |cell| self.blocks(&cell.blocks));
-                    line.push_str(match column.alignment {
-                        _ if heading => "_. ",
-                        Alignment::Left => "<. ",
-                        Alignment::Right => ">. ",
-                        Alignment::Center => "=. ",
-                        Alignment::Default => "",
-                    });
-                    line.push_str(contents.trim_end_matches('\n'));
-                    line.push('|');
-                }
-                lines.push(line);
-            }
-        }
-        lines.join("\n") + "\n"
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> String {
@@ -484,7 +423,7 @@ impl State {
     }
 
     fn link(&mut self, attr: &Attr, inner: &[Inline], target: &Target) -> String {
-        if let [Inline::Str(label)] = inner
+        if let [Inline::Str(label) | Inline::Code(_, label)] = inner
             && *label == target.url
         {
             let classes = if attr.classes == ["uri"] {
@@ -511,10 +450,9 @@ impl State {
         };
         let classes = class_mark(attr);
         let size = |name: &str| {
-            let size = Dimension::parse(value(attr, name)?)?;
-            Some(match size.percent() {
-                Some(percent) => format!("{percent:?}%"),
-                None => format!("{}px", size.pixels()),
+            crate::wiki::image_size(attr, name).map(|size| match size {
+                crate::wiki::Size::Percent(percent) => format!("{percent:?}%"),
+                crate::wiki::Size::Pixels(pixels) => format!("{pixels}px"),
             })
         };
         let style = match (size("width"), size("height")) {
@@ -629,10 +567,25 @@ fn html_attributes(attr: &Attr) -> String {
     out
 }
 
-/// Attributes that HTML allows on block elements.
+fn is_empty_simple_table(table: &Table) -> bool {
+    let has_head = table
+        .head
+        .rows
+        .first()
+        .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
+    let head_body_rows = table.head.rows.len().saturating_sub(1);
+    table.caption.long.is_empty()
+        && table.columns.iter().all(|column| column.width.is_none())
+        && !has_head
+        && head_body_rows == 0
+        && body_rows(table).next().is_none()
+        && table.foot.rows.is_empty()
+}
+
+/// Attributes Pandoc preserves without a `data-` prefix on block containers.
 const HTML_ATTRIBUTES: &[&str] = &[
+    "abbr",
     "accesskey",
-    "align",
     "alt",
     "autocapitalize",
     "autofocus",
@@ -659,13 +612,14 @@ const HTML_ATTRIBUTES: &[&str] = &[
     "itemref",
     "itemscope",
     "itemtype",
-    "label",
     "lang",
     "loading",
+    "markdown",
     "media",
     "name",
     "nonce",
     "popover",
+    "prefix",
     "rel",
     "role",
     "rows",
@@ -679,13 +633,13 @@ const HTML_ATTRIBUTES: &[&str] = &[
     "srcset",
     "start",
     "style",
-    "summary",
     "tabindex",
     "target",
     "title",
     "translate",
     "type",
     "value",
+    "vocab",
     "width",
     "wrap",
 ];

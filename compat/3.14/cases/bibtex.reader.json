@@ -330,5 +330,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "bibtex-reader-today",
+    "reader": "bibtex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-today.bib",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/bibtex-reader-today.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "bibtex-reader-today"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

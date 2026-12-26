@@ -347,7 +347,6 @@
     "id": "rst-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 10 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -363,7 +362,7 @@
     "id": "rst-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc 3.14's RST writer panics with a negative index on Header(0) (RST.hs:303); Folioforge emits a safe plain-text fallback rather than reproducing a process failure.",
     "reader": "json",
     "writer": "rst"
   },
@@ -394,7 +393,6 @@
     "id": "rst-writer-sweep-7c71995c",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7c71995c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7c71995c.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -410,7 +408,7 @@
     "id": "rst-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc 3.14 writes a leading asterisk-space as an empty RST bullet, and its own reader parses the paragraph as an empty BulletList; Folioforge escapes the asterisk to preserve the literal paragraph text.",
     "reader": "json",
     "writer": "rst"
   },
@@ -426,7 +424,6 @@
     "id": "rst-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -442,7 +439,6 @@
     "id": "rst-writer-sweep-43e23590",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-43e23590.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-43e23590.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -473,7 +469,6 @@
     "id": "rst-writer-sweep-d07096e9",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-d07096e9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-d07096e9.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -519,7 +514,6 @@
     "id": "rst-writer-sweep-90de2e2b",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-90de2e2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-90de2e2b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -535,7 +529,6 @@
     "id": "rst-writer-sweep-7278b7cb",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7278b7cb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7278b7cb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -551,7 +544,6 @@
     "id": "rst-writer-sweep-7f9421ba",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7f9421ba.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-7f9421ba.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -567,7 +559,6 @@
     "id": "rst-writer-sweep-d62cd383",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-d62cd383.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-d62cd383.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -583,7 +574,7 @@
     "id": "rst-writer-sweep-afece801",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-afece801.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-afece801.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc 3.14 emits `:literal:`` \\``` for the code span containing two backticks separated by a space, and its own RST reader parses that output as a single backslash; Folioforge's escaped form also fails the same round-trip, so this malformed inline-literal encoding is not copied.",
     "reader": "json",
     "writer": "rst"
   },
@@ -659,7 +650,6 @@
     "id": "rst-writer-sweep-961ac885",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-961ac885.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-961ac885.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -675,7 +665,6 @@
     "id": "rst-writer-sweep-1b1bd4c1",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-1b1bd4c1.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-1b1bd4c1.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -691,7 +680,6 @@
     "id": "rst-writer-sweep-c7fa650c",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c7fa650c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c7fa650c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -707,7 +695,6 @@
     "id": "rst-writer-sweep-013ceb27",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-013ceb27.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-013ceb27.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -753,7 +740,6 @@
     "id": "rst-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -807,13 +793,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/jira-standalone-line-ends.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-jira-standalone-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 7: reference \"\", Folioforge end of output"
+    "expected_warnings": []
   },
   {
     "id": "rst-writer-zimwiki-header-cell-text",
@@ -823,13 +807,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-zimwiki-header-cell-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"+-----------------------+\", Folioforge \"+----------------------+\""
+    "expected_warnings": []
   },
   {
     "compare_as": "text",
@@ -889,13 +871,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"|  |\", Folioforge \".. table:: C\""
+    "expected_warnings": []
   },
   {
     "id": "rst-writer-table-cells",
@@ -912,5 +892,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 7: reference \"= === =\", Folioforge \"=\""
+  },
+  {
+    "id": "rst-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

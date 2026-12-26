@@ -707,7 +707,7 @@ impl<'a> Processor<'a> {
             let end = if end > index { end } else { index };
             let piece = &mut group[end];
             piece.node.take_all_names();
-            if !piece.year.is_empty() {
+            if !piece.year.is_empty() && !piece.node.keep_year_suffix() {
                 piece.node.take(Tag::Year);
             }
             if self.is_shown(piece) {

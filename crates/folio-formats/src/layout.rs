@@ -712,6 +712,17 @@ mod tests {
     }
 
     #[test]
+    fn control_characters_do_not_take_columns_when_wrapping() {
+        let control = '\u{7}';
+        let doc = cat!["x".repeat(67), control, space(), "word"];
+        assert_eq!(
+            doc.render(Some(72)),
+            format!("{}\u{7} word", "x".repeat(67))
+        );
+        assert_eq!(width("a\u{9}\u{85}界"), width("a界"));
+    }
+
+    #[test]
     fn prefixes_reach_wrapped_and_blank_lines() {
         let doc = prefixed("> ", cat!["one", space(), "two", blankline(), "three"]);
         assert_eq!(doc.render(Some(5)), "> one\n> two\n>\n> three");

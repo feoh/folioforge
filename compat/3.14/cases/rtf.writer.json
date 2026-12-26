@@ -317,5 +317,21 @@
     "known_gap": "With one given dimension Pandoc takes the aspect ratio from the pixels; the RTF writer takes it from the two densities (see pixel_aspect_ratio in docx/writer/pictures.rs).",
     "reader": "json",
     "writer": "rtf"
+  },
+  {
+    "id": "rtf-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 35: reference \"{\\\\pard \\\\ql \\\\f0 \\\\fs24 \\\\sa180 \\\\li0 \\\\fi0 \\\\par}\", Folioforge \"{\""
   }
 ]

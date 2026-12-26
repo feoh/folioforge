@@ -168,7 +168,6 @@
     "id": "t2t-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 8 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -184,7 +183,6 @@
     "id": "t2t-writer-sweep-05d59dca",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-05d59dca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-05d59dca.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -200,7 +198,6 @@
     "id": "t2t-writer-sweep-3cb0222c",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-3cb0222c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-3cb0222c.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -216,7 +213,6 @@
     "id": "t2t-writer-sweep-17735964",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-17735964.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-17735964.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -232,7 +228,6 @@
     "id": "t2t-writer-sweep-a665bdba",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-a665bdba.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-a665bdba.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -248,7 +243,6 @@
     "id": "t2t-writer-sweep-cee04d98",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-cee04d98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-cee04d98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -264,7 +258,6 @@
     "id": "t2t-writer-sweep-70763310",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-70763310.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-70763310.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -280,7 +273,6 @@
     "id": "t2t-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -296,7 +288,6 @@
     "id": "t2t-writer-sweep-03354e57",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-03354e57.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-03354e57.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -312,7 +303,6 @@
     "id": "t2t-writer-sweep-0622d609",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-0622d609.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-0622d609.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -328,7 +318,6 @@
     "id": "t2t-writer-sweep-d4a706d2",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-d4a706d2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-d4a706d2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -344,7 +333,6 @@
     "id": "t2t-writer-sweep-3a991a92",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-3a991a92.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-3a991a92.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -360,7 +348,6 @@
     "id": "t2t-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -376,7 +363,6 @@
     "id": "t2t-writer-sweep-97276280",
     "input": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-97276280.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/t2t-writer-sweep-97276280.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "t2t"
   },
@@ -403,7 +389,6 @@
     "id": "t2t-empty-first-header-row",
     "input": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
-    "known_gap": "T2T emits an empty header slot for an empty first table-header row; Pandoc omits that row.",
     "reader": "json",
     "writer": "t2t"
   },
@@ -431,13 +416,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/plain-writer-final-table-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "t2t-writer-plain-writer-final-table-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference end of output, Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "t2t-writer-table-cells",
@@ -447,12 +430,24 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "t2t-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"|x|x|\", Folioforge \"| |x|\""
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "t2t",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "t2t-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

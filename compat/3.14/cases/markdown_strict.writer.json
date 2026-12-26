@@ -360,5 +360,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 26: reference \"<tbody>\", Folioforge \"<thead>\""
+  },
+  {
+    "id": "markdown-strict-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-strict-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 29: reference \"<tbody>\", Folioforge \"<thead>\""
   }
 ]

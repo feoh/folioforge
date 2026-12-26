@@ -913,5 +913,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /1/1: reference \"a\", Folioforge \"\\n\""
+  },
+  {
+    "id": "opendocument-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /58/1: reference \"\\n    \", Folioforge \"\\n      \""
   }
 ]

@@ -204,6 +204,32 @@ impl Node {
         while self.take(Tag::Names).is_some() {}
     }
 
+    /// Reduce a date to its year suffix, without the formatting around both.
+    /// Tells whether there was one.
+    pub(super) fn keep_year_suffix(&mut self) -> bool {
+        let mut inner = &*self;
+        while let Self::Format(_, child) = inner {
+            inner = child;
+        }
+        if let Self::Join(_, children) = inner
+            && let [
+                Self::Tagged(Tag::Year, _),
+                suffix @ Self::Tagged(Tag::YearSuffix, _),
+            ] = children.as_slice()
+        {
+            *self = suffix.clone();
+            return true;
+        }
+        match self {
+            Self::Join(_, children) => children.iter_mut().any(Self::keep_year_suffix),
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::NoCase(child) => child.keep_year_suffix(),
+            Self::Empty | Self::Text(_) => false,
+        }
+    }
+
     /// Take the first part with a tag out of the output.
     pub(super) fn take(&mut self, tag: Tag) -> Option<Self> {
         self.find_mut(tag).map(std::mem::take)

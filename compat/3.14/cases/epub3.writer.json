@@ -285,5 +285,24 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "epub3-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub3-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/83/1: reference \"tbody\", Folioforge \"thead\"",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]

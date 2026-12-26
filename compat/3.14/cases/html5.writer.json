@@ -188,5 +188,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /0/1: reference \"pre\", Folioforge \"div\""
+  },
+  {
+    "id": "html5-writer-tables-without-columns",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "html5-writer-tables-without-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /28/1: reference \"tbody\", Folioforge \"thead\""
   }
 ]

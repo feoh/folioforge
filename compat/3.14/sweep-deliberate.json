@@ -18,5 +18,10 @@
     "writer": "html",
     "contains": "Para(Span(Str))",
     "reason": "The only mismatch with this shape is the span attribute name `a b`; following Pandoc would emit invalid HTML `data-a b=\"1\"`, so the writer keeps filtering whitespace in attribute names."
+  },
+  {
+    "writer": "rst",
+    "contains": "Header(0",
+    "reason": "Pandoc 3.14 crashes on Header(0) in its RST writer with a negative index; matching the oracle would require the converter to fail instead of emit a document."
   }
 ]

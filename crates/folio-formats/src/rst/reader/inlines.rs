@@ -401,7 +401,9 @@ impl Parser<'_, '_> {
         if matches!(ch, ' ' | '\n' | '\r') {
             Vec::new()
         } else {
-            self.last_str_end = Some(self.pos);
+            if !OPENERS.contains(ch) {
+                self.last_str_end = Some(self.pos);
+            }
             vec![Inline::Str(ch.to_string())]
         }
     }

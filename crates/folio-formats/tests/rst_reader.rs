@@ -122,6 +122,7 @@ fn rst_fixtures_match_pinned_reference_json() {
         "tables",
         "inline",
         "interpreted-suffix",
+        "escaped-opening-quote-link",
         "blocks",
         "truncated",
         "embedded-image",
