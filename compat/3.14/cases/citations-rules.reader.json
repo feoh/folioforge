@@ -460,5 +460,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-sort-macro-text-date",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sort-macro-text-date.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sort-macro-text-date.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sort-macro-text-date.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sort-macro-text-date"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
