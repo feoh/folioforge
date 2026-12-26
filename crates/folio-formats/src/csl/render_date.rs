@@ -105,6 +105,7 @@ impl Evaluator<'_> {
                 format.underline = own.format.underline.or(format.underline);
                 format.vertical = own.format.vertical.or(format.vertical);
                 format.text_case = own.format.text_case.or(format.text_case);
+                format.quotes |= own.format.quotes;
                 format.strip_periods |= own.format.strip_periods;
                 if !own.format.prefix.is_empty() {
                     format.prefix.clone_from(&own.format.prefix);

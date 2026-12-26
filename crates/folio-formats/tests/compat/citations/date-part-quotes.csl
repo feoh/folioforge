@@ -1,0 +1,17 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>Quoted localized date parts</title>
+    <id>date-part-quotes</id>
+    <updated>2020-01-01T00:00:00Z</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true">
+    <layout delimiter="; ">
+      <group delimiter=" ">
+        <names variable="author"><name form="short"/></names>
+        <date variable="issued" form="numeric" date-parts="year">
+          <date-part name="year" quotes="true"/>
+        </date>
+      </group>
+    </layout>
+  </citation>
+</style>

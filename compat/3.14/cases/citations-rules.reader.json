@@ -248,5 +248,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-date-part-quotes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/date-part-quotes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/date-part-quotes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=date-part-quotes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-date-part-quotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
