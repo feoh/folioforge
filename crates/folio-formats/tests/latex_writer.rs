@@ -210,6 +210,22 @@ fn latex_writer_wraps_csl_bib_body_headers() {
 }
 
 #[test]
+fn latex_writer_enables_verbatim_footnotes_for_idiomatic_inline_code() {
+    let document = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"x"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Space"},{"t":"Code","c":[["",[],[]],"b"]}]}]}]}]}"#;
+    let output = render(
+        document,
+        &FormatOptions {
+            standalone: true,
+            syntax_highlighting: SyntaxHighlighting::Idiomatic,
+            ..FormatOptions::default()
+        },
+    );
+    assert!(output.contains("\\usepackage{fancyvrb}"));
+    assert!(output.contains("\\VerbatimFootnotes"));
+    assert!(output.contains("\\lstinline!b!"));
+}
+
+#[test]
 fn latex_writer_omits_empty_definition_lists() {
     assert_eq!(
         render(

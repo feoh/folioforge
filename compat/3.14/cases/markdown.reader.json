@@ -781,10 +781,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-idiomatic-code-in-note.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-idiomatic-code-in-note"
     ],
-    "known_gap": "fancyvrb is not loaded and \\VerbatimFootnotes not set for code in a note",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

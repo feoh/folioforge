@@ -1238,6 +1238,9 @@ impl<'a> Engine<'a> {
             return plain();
         }
         if self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic {
+            if self.in_note {
+                self.features.insert(Feature::VerbatimInNote);
+            }
             let mut options = String::new();
             if let Some(language) = attr
                 .classes
