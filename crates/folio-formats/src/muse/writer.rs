@@ -740,16 +740,28 @@ impl State<'_> {
                 image_title.to_owned()
             })
         };
-        let size = attr
+        let mut options = Vec::new();
+        if let Some(percent) = attr
             .key_values
             .iter()
             .find(|(key, _)| self.amuse && key == "width")
             .and_then(|(_, value)| Dimension::parse(value))
             .and_then(Dimension::percent)
-            .map(|percent| format!(" {}", percent.round() as i64))
-            .unwrap_or_default();
+        {
+            options.push((percent.round() as i64).to_string());
+        }
+        for (class, marker) in [("align-left", "l"), ("align-right", "r")] {
+            if attr.classes.iter().any(|value| value == class) {
+                options.push(marker.to_owned());
+            }
+        }
+        let options = if options.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", options.join(" "))
+        };
         let address = target.url.replace(']', "%5D");
-        let mut whole = text(&format!("[[{address}{size}]"));
+        let mut whole = text(&format!("[[{address}{options}]"));
         if !image_title.is_empty() || !alt.is_empty() {
             whole.push(cat!["[", label, "]"]);
         }
