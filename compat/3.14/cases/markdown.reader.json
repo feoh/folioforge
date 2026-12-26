@@ -987,10 +987,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-data-uri-image.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-data-uri-image"
     ],
-    "known_gap": "the image is left out in Pandoc",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

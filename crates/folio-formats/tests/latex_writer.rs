@@ -110,6 +110,27 @@ fn latex_writer_keeps_image_dimensions_and_flattens_formatted_alt_text() {
 }
 
 #[test]
+fn latex_writer_omits_lowercase_data_uri_images() {
+    let render_image = |target: &str| {
+        let input = format!(
+            r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{{"t":"Para","c":[{{"t":"Image","c":[["",[],[]],[{{"t":"Str","c":"alt"}}],["{target}",""]]}}]}}]}}"#
+        );
+        render(input.as_bytes(), &FormatOptions::default())
+    };
+
+    assert_eq!(render_image("data:im"), "\n");
+    assert_eq!(render_image("data:image/png;base64,aGVsbG8="), "\n");
+    assert_eq!(
+        render_image("DATA:image/png;base64,aGVsbG8="),
+        "\\pandocbounded{\\includegraphics[keepaspectratio,alt={alt}]{DATA:image/png;base64,aGVsbG8=}}\n"
+    );
+    assert_eq!(
+        render_image("https://example.invalid/image.png"),
+        "\\pandocbounded{\\includegraphics[keepaspectratio,alt={alt}]{https://example.invalid/image.png}}\n"
+    );
+}
+
+#[test]
 fn latex_writer_wraps_long_image_alt_text_like_pandoc() {
     let output = render(
         include_bytes!("compat/latex/writer/long-alt.json"),
