@@ -818,7 +818,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 10: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell \\\\startitemize[packed]\""
+    "known_gap": "deliberate: Pandoc omits the row overlapping a prior rowspan, dropping nested list text and the following cell; matching would lose content."
   },
   {
     "id": "context-writer-table-cells",
