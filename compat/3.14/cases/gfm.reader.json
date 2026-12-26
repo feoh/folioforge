@@ -263,7 +263,6 @@
     "id": "gfm-reader-sweep-1247f856",
     "input": "crates/folio-formats/tests/compat/sweep/gfm-reader-sweep-1247f856.md",
     "json_document": "crates/folio-formats/tests/compat/sweep/gfm-reader-sweep-1247f856.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "gfm",
     "writer": "json"
   }
