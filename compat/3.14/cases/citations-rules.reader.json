@@ -212,6 +212,25 @@
     "expected_warnings": []
   },
   {
+    "id": "citations-unnamed-year-suffix-delimiter",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/unnamed-year-suffix-delimiter.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/unnamed-year-suffix-delimiter.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=unnamed-year-suffix-delimiter.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-unnamed-year-suffix-delimiter"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "citations-open-range-without-year",
     "reader": "markdown",
     "writer": "json",
@@ -327,5 +346,62 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "Year suffix order should follow each reference's first author-shown citation, not its earlier suppressed-author cite. Reordering all processor items to that order matched this case but made 74 of 1,200 baseline random variants worse; suffix order must be separated from citation/reference indexing first."
+  },
+  {
+    "id": "citations-empty-before-locator",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-before-locator.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-before-locator"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-prefix-flush",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-prefix-flush.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-prefix-flush.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-prefix-flush.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-prefix-flush"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-style-locator-term",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/style-locator-term.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/style-locator-term.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=style-locator-term.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-style-locator-term"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

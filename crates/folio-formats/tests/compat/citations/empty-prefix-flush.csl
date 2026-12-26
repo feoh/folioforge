@@ -1,0 +1,6 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+<info><title>prefix test</title><id>urn:test:prefix</id><updated>2026-12-26T00:00:00Z</updated></info>
+<macro name="access"><group prefix=". " delimiter=". "><date variable="issued" form="text" prefix="Epub ahead of print "/><text variable="DOI" prefix="DOI: "/></group></macro>
+<citation><layout vertical-align="sup"><text variable="citation-number"/></layout></citation>
+<bibliography second-field-align="flush"><layout suffix="."><text variable="citation-number" suffix=". "/><text variable="title"/><text macro="access"/></layout></bibliography>
+</style>

@@ -245,6 +245,11 @@ impl Locales {
         if base != language {
             wanted.push(Some(base));
         }
+        if let Some(dialect) = primary_dialect(&base.to_ascii_lowercase())
+            && !language.eq_ignore_ascii_case(dialect)
+        {
+            wanted.push(Some(dialect));
+        }
         wanted.push(None);
         let mut chain = Vec::new();
         for wanted in wanted {
@@ -400,12 +405,30 @@ impl Locales {
         ]
     }
 
-    /// Locator labels with the words that name them, for reading locators. The
-    /// terms of the style do not count.
+    /// Locator labels with the words that name them, for reading locators.
     pub(super) fn locator_words(&self) -> Vec<(String, &'static str)> {
         let mut words = Vec::new();
+        let style_forms = [
+            TermForm::Long,
+            TermForm::Short,
+            TermForm::Symbol,
+            TermForm::Verb,
+            TermForm::VerbShort,
+        ];
+        let locale_forms = [TermForm::Long, TermForm::Short, TermForm::Symbol];
         let mut add = |label: &'static str| {
-            for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
+            for locale in &self.chain[..self.styled] {
+                for form in style_forms {
+                    if let Some(terms) = locale.terms.get(&(label.to_owned(), form)) {
+                        for term in terms {
+                            for word in [&term.single, &term.multiple] {
+                                words.push((word.to_lowercase(), label));
+                            }
+                        }
+                    }
+                }
+            }
+            for form in locale_forms {
                 if let Some(term) = Self::find_term(&self.chain[self.styled..], label, form) {
                     for word in [&term.single, &term.multiple] {
                         words.push((word.to_lowercase(), label));
