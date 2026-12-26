@@ -898,7 +898,6 @@
     "id": "vimdoc-writer-sweep-6ace9116",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-6ace9116.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-6ace9116.json",
-    "known_gap": "At columns=72, Pandoc keeps the Unicode/control-character paragraph on one line while Folioforge wraps before the final Unicode segment; columns=30 matches, and noncharacter or single-column-wide-glyph width probes did not change the wrap.",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -1523,13 +1522,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/mediawiki-writer-link-label-trailing-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "vimdoc-writer-mediawiki-writer-link-label-trailing-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"gemini://a.b gemini://a.b\", Folioforge \"gemini://a.b  gemini://a.b\""
+    "expected_warnings": []
   },
   {
     "id": "vimdoc-writer-table-literal-space-cell",

@@ -378,7 +378,6 @@
     "id": "ansi-writer-sweep-eee2d312",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-eee2d312.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-eee2d312.json",
-    "known_gap": "empty header emits the Pandoc newline but this writer adds a terminal reset; skipped after two mismatching attempts",
     "reader": "json",
     "writer": "ansi"
   },

@@ -645,7 +645,6 @@
     "id": "beamer-writer-sweep-b2c7fe98",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b2c7fe98.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b2c7fe98.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "beamer"
   },
@@ -673,13 +672,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/zimwiki-header-cell-text.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-zimwiki-header-cell-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\begin{figure}\", Folioforge \"\\\\begin{center}\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-markdown-caption-blocks",
@@ -703,13 +700,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-space-only-image-alt"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={}]{image.png}}\", Folioforge \"\\\\pandocbounded{\\\\includegraphics[keepaspectratio,alt={ }]{image.png}}\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-span-2x2",
@@ -803,12 +798,10 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
+    "expected_warnings": []
   }
 ]
