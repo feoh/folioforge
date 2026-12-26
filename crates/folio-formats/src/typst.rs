@@ -707,14 +707,18 @@ impl Renderer {
         }
         text_options.extend(typst_attributes(attr).1);
         let has_mark = attr.classes.iter().any(|class| class == "mark");
-        let content = if has_mark {
-            self.function("highlight", children)
-        } else if text_options.is_empty() {
-            self.inlines_with_anchor(children, position)
+        let start = if has_mark || !text_options.is_empty() {
+            Position::ContentStart
         } else {
-            self.inlines_with_anchor(children, Position::ContentStart)
-                .inside(format!("#text({})[", text_options.join(", ")), "]")
+            position
         };
+        let mut content = self.inlines_with_anchor(children, start);
+        if !text_options.is_empty() {
+            content = content.inside(format!("#text({})[", text_options.join(", ")), "]");
+        }
+        if has_mark {
+            content = content.inside("#highlight[", "]");
+        }
         content.then(label(&attr.identifier))
     }
 
