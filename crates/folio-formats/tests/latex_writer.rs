@@ -337,6 +337,17 @@ fn latex_writer_preserves_nested_ordered_list_counters() {
 }
 
 #[test]
+fn latex_writer_sanitizes_internal_link_labels_like_pandoc() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-738fccff.json"),
+            &FormatOptions::default(),
+        ),
+        "\\hyperref[aux20bux5cux2520uxe9ux3c]{}\n"
+    );
+}
+
+#[test]
 fn latex_writer_preserves_safe_header_labels() {
     let output = render(
         include_bytes!("compat/latex/writer/header-label.json"),

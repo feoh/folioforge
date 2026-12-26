@@ -312,6 +312,11 @@ pub(crate) fn label(identifier: &str) -> String {
     out
 }
 
+/// Internal links normalize URL separators and escape literal percent signs before labeling.
+pub(crate) fn link_label(identifier: &str) -> String {
+    label(&identifier.replace('\\', "/").replace('%', "\\%"))
+}
+
 /// The `babel` name of an element's `lang` attribute.
 pub(crate) fn babel_language(attr: &Attr) -> Option<&'static str> {
     let (_, tag) = attr.key_values.iter().find(|(key, _)| key == "lang")?;

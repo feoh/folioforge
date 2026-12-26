@@ -1226,7 +1226,7 @@ impl<'a> Engine<'a> {
     fn link(&mut self, children: &[Inline], target: &str) -> Doc {
         if let Some(identifier) = target.strip_prefix('#') {
             let content = self.inlines(children);
-            let identifier = label(identifier);
+            let identifier = escape::link_label(identifier);
             if self.in_citation && identifier.starts_with("ref-") {
                 return content.inside(format!("\\citeproc{{{identifier}}}{{"), "}");
             }
