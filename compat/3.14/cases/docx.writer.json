@@ -1880,7 +1880,7 @@
     "id": "docx-writer-sweep-5a8f4a56",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5a8f4a56.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5a8f4a56.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc inserts include-after MetaInlines as raw w:r children directly under w:body (this fixture has two values), which is invalid WordprocessingML. Folioforge preserves the included text in valid paragraphs instead.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
