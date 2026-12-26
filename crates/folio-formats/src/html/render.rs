@@ -1521,7 +1521,12 @@ fn media_kind(url: &str) -> MediaKind {
             _ => MediaKind::Other,
         };
     }
-    let path = url.split(['?', '#']).next().unwrap_or_default();
+    // Pandoc classifies a target beginning with a line ending from the raw suffix.
+    let path = if url.starts_with('\n') || url.starts_with('\r') {
+        url
+    } else {
+        url.split(['?', '#']).next().unwrap_or_default()
+    };
     let name = match path.split_once("://") {
         Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
         None => path,
@@ -1535,8 +1540,8 @@ fn media_kind(url: &str) -> MediaKind {
         | "webm" | "wmv" => MediaKind::Video,
         "aac" | "aif" | "aiff" | "flac" | "m4a" | "mid" | "midi" | "mp3" | "mpga" | "oga"
         | "ogg" | "opus" | "spx" | "wav" | "weba" => MediaKind::Audio,
-        "com" | "css" | "csv" | "doc" | "docx" | "eps" | "epub" | "gz" | "htm" | "html" | "js"
-        | "json" | "ogx" | "org" | "pdf" | "ps" | "swf" | "tex" | "ts" | "txt" | "xhtml"
+        "b" | "com" | "css" | "csv" | "doc" | "docx" | "eps" | "epub" | "gz" | "htm" | "html"
+        | "js" | "json" | "ogx" | "org" | "pdf" | "ps" | "swf" | "tex" | "ts" | "txt" | "xhtml"
         | "xml" | "zip" => MediaKind::Other,
         _ => MediaKind::Image,
     }
