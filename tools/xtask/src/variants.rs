@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Variants that one run compares at most.
 const MAX_VARIANTS: usize = 400;
@@ -197,6 +197,20 @@ fn variants(document: &Value) -> Vec<Value> {
     all.into_iter().step_by(step).collect()
 }
 
+/// The options of a case for documents outside its directory: a value that
+/// names a file beside the case becomes an absolute path.
+fn portable_options(options: &[String], directory: &Path) -> Vec<String> {
+    options
+        .iter()
+        .map(|option| match option.split_once('=') {
+            Some((name, value)) if !value.is_empty() && directory.join(value).is_file() => {
+                format!("{name}={}", directory.join(value).display())
+            }
+            _ => option.clone(),
+        })
+        .collect()
+}
+
 pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let mut rest = Vec::new();
     let mut against = None;
@@ -251,10 +265,20 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
             pdf_engine: None,
             pdf_tools_dir: None,
         });
-    let runner = Runner::new(&config, &home, &scratch, false);
+    let options = fs::canonicalize(&case.input)
+        .ok()
+        .and_then(|input| {
+            let directory = input.parent()?;
+            Some(portable_options(&case.writer_options, directory))
+        })
+        .unwrap_or_else(|| case.writer_options.clone());
+    if !options.is_empty() {
+        println!("OPTIONS {}", case.writer_options.join(" "));
+    }
+    let runner = Runner::new(&config, &home, &scratch, false).with_options(options.clone());
     let earlier = before
         .as_ref()
-        .map(|config| Runner::new(config, &home, &scratch, false));
+        .map(|config| Runner::new(config, &home, &scratch, false).with_options(options.clone()));
 
     let writers = writers.unwrap_or_else(|| vec![base_format(&case.writer).to_owned()]);
     let directory = scratch.0.join("variants");
@@ -341,8 +365,19 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::variants;
+    use super::{portable_options, variants};
     use serde_json::json;
+
+    #[test]
+    fn options_that_name_a_file_beside_the_case_become_absolute() {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let options = ["--standalone", "--csl=Cargo.toml", "--wrap=none"].map(str::to_owned);
+        let expected = format!("--csl={}", directory.join("Cargo.toml").display());
+        assert_eq!(
+            portable_options(&options, directory),
+            ["--standalone", expected.as_str(), "--wrap=none"]
+        );
+    }
 
     #[test]
     fn variants_change_one_place_and_keep_the_document_well_formed() {

@@ -334,9 +334,7 @@
   ],
   "json>haddock": [
     "crates/folio-formats/tests/compat/mediawiki/reader/mixed-lists.expected.json",
-    "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
-    "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+gfm_auto_identifiers+ascii_identifiers.expected.json",
-    "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+smart+ascii_identifiers+east_asian_line_breaks.expected.json"
+    "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json"
   ],
   "json>html": [
     "crates/folio-formats/tests/compat/haddock/reader/identifiers.expected.json",

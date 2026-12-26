@@ -842,10 +842,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/asciidoc-writer-non-ascii-bare-url.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoc-writer-non-ascii-bare-url"
     ],
-    "known_gap": "a URL with non-ASCII characters is written without link:, which Pandoc adds",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -858,13 +856,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoc-writer-caption-list-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 17: reference \"[cols=\\\"\\\",]\", Folioforge \".\""
+    "expected_warnings": []
   },
   {
     "id": "asciidoc-writer-leading-space-before-wide-word",
@@ -874,12 +870,10 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoc-writer-leading-space-before-wide-word"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+    "expected_warnings": []
   }
 ]
