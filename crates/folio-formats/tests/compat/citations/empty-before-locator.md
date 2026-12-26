@@ -1,7 +1,7 @@
 ---
 references:
 - id: a
-  type: thesis
+  type: webpage
 ---
 
 @a [ch. 3].

@@ -351,11 +351,11 @@
     "id": "citations-empty-before-locator",
     "reader": "markdown",
     "writer": "json",
-    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-before-locator.md",
-    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-before-locator.md",
+    "input": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
     "writer_options": [
       "--citeproc",
-      "--csl=citeproc-empty-before-locator.csl"
+      "--csl=empty-before-locator.csl"
     ],
     "compare_as": "json",
     "feature_ids": [
@@ -364,7 +364,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "When the author-short portion of an author-in-text citation emits no text, Pandoc suppresses the delimiter before its locator; Folioforge keeps it in MLA styles. Similar empty-leading output leaves an extra separator in IEEE citations and SAGE Vancouver bibliography entries. Whitespace-only Node normalization did not change these outputs, so the unresolved cause is in citation/style-node composition."
+    "expected_warnings": []
   }
 ]
