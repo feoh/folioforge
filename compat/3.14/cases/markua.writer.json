@@ -427,7 +427,6 @@
     "id": "markua-writer-sweep-166fcbd8",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-166fcbd8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-166fcbd8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -934,6 +933,42 @@
     "writer_options": ["--wrap=preserve"],
     "compare_as": "text",
     "feature_ids": ["markua-writer", "definition-leading-softbreak-space"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-quote-leading-header",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header.json",
+    "compare_as": "text",
+    "feature_ids": ["markua-writer", "quote-leading-header"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-quote-leading-header-code",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-code.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-code.json",
+    "compare_as": "text",
+    "feature_ids": ["markua-writer", "quote-leading-header-code"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-quote-leading-header-text",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-text.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-text.json",
+    "compare_as": "text",
+    "feature_ids": ["markua-writer", "quote-leading-header-text"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

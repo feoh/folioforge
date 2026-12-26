@@ -373,6 +373,11 @@ impl Renderer<'_> {
                         Some(Block::CodeBlock(_, code))
                             if code.starts_with('\n') && !code.trim_matches('\n').is_empty()
                     );
+                let opens_header = self.variant == Variant::Markua
+                    && matches!(
+                        inner.first(),
+                        Some(Block::Header(_, attr, _)) if is_empty_attr(attr)
+                    );
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
                 let contents = if leading_code_breaks > 0 {
@@ -384,6 +389,8 @@ impl Renderer<'_> {
                     quoted
                 } else if opens_plain_blank {
                     cat![Node::Text(String::new()), contents]
+                } else if opens_header {
+                    cat![Node::Text(String::new()), Node::NewLine, contents]
                 } else if opens_blank {
                     cat![Node::Text(String::new()), contents]
                 } else {
