@@ -474,6 +474,13 @@ impl State<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
+        let leading = inlines
+            .iter()
+            .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+            .count();
+        if leading > 0 && matches!(inlines.get(leading), Some(Inline::Str(dash)) if dash == "-") {
+            return cat![" ", self.inlines(&inlines[leading..])];
+        }
         for (index, inline) in inlines.iter().enumerate() {
             let before_note = matches!(inlines.get(index + 1), Some(Inline::Note(_)));
             if before_note && matches!(inline, Inline::Space | Inline::SoftBreak) {
