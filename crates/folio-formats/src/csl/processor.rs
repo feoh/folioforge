@@ -339,7 +339,9 @@ impl<'a> Processor<'a> {
                                 variable: named.listed_as,
                             };
                             groups.push(GroupKey::Shown(plain(names), ids, look));
-                        } else if self.entries[entry].disambiguation.year_suffix.is_some() {
+                        } else if self.entries[entry].disambiguation.year_suffix.is_some()
+                            && self.entries[entry].item.date("issued").is_none()
+                        {
                             groups.push(GroupKey::Unattributed(entry));
                         } else {
                             let compared = Some(Compared::Text);
@@ -348,7 +350,9 @@ impl<'a> Processor<'a> {
                             groups.push(GroupKey::Substitute(text));
                         }
                     } else if node.find(Tag::Year).is_some() {
-                        if self.entries[entry].disambiguation.year_suffix.is_some() {
+                        if self.entries[entry].disambiguation.year_suffix.is_some()
+                            && self.entries[entry].item.date("issued").is_none()
+                        {
                             groups.push(GroupKey::Unattributed(entry));
                         } else {
                             let mut rest = node.clone();
