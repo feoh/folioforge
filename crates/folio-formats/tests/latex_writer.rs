@@ -131,6 +131,35 @@ fn latex_writer_omits_lowercase_data_uri_images() {
 }
 
 #[test]
+fn latex_writer_braces_top_level_equals_in_definition_terms() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-99b5a91d.json"),
+            &FormatOptions::default(),
+        ),
+        "\\begin{description}\n\\item[{=}]\na\n\\end{description}\n"
+    );
+
+    let embedded = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"DefinitionList","c":[[[{"t":"Str","c":"a=b"}],[[{"t":"Para","c":[{"t":"Str","c":"definition"}]}]]]]}]}"#;
+    assert_eq!(
+        render(embedded, &FormatOptions::default()),
+        "\\begin{description}\n\\item[{a=b}]\ndefinition\n\\end{description}\n"
+    );
+
+    let emphasized = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"DefinitionList","c":[[[{"t":"Emph","c":[{"t":"Str","c":"a=b"}]}],[[{"t":"Para","c":[{"t":"Str","c":"definition"}]}]]]]}]}"#;
+    assert_eq!(
+        render(emphasized, &FormatOptions::default()),
+        "\\begin{description}\n\\item[\\emph{a=b}]\ndefinition\n\\end{description}\n"
+    );
+
+    let code = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"DefinitionList","c":[[[{"t":"Code","c":[["",[],[]],"a=b"]}],[[{"t":"Para","c":[{"t":"Str","c":"definition"}]}]]]]}]}"#;
+    assert_eq!(
+        render(code, &FormatOptions::default()),
+        "\\begin{description}\n\\item[\\texttt{a=b}]\ndefinition\n\\end{description}\n"
+    );
+}
+
+#[test]
 fn latex_writer_wraps_long_image_alt_text_like_pandoc() {
     let output = render(
         include_bytes!("compat/latex/writer/long-alt.json"),

@@ -688,7 +688,11 @@ impl<'a> Engine<'a> {
                 content = content.above_blank(rendered);
             }
             let first = definitions.first().and_then(|blocks| blocks.first());
-            let mut label = term.inside("\\item[", "]");
+            let mut label = if Self::contains_unbraced_equals(&term.render(None)) {
+                term.inside("\\item[{", "}]")
+            } else {
+                term.inside("\\item[", "]")
+            };
             match first {
                 Some(Block::Header(..) | Block::CodeBlock(..)) => label.push(" ~ "),
                 Some(Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)) => {
@@ -703,6 +707,26 @@ impl<'a> Engine<'a> {
             return result;
         }
         self.deferred_notes.drain(..).fold(result, Doc::above)
+    }
+
+    // Pandoc groups top-level equals signs inside `\item[...]` labels.
+    fn contains_unbraced_equals(text: &str) -> bool {
+        let mut depth = 0usize;
+        let mut escaped = false;
+        for ch in text.chars() {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            match ch {
+                '\\' => escaped = true,
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                '=' if depth == 0 => return true,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// An item label: its notes are held back until after the list.
