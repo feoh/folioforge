@@ -608,16 +608,18 @@ impl<'a> Processor<'a> {
                 });
             }
             let runs = self.suffix_runs(&group);
+            let same_year = |pair: &[Piece<'_>]| !pair[0].is_name() && pair[0].year == pair[1].year;
             let suffixes = matches!(
                 options.collapse,
                 Some(Collapse::YearSuffix | Collapse::YearSuffixRanged)
             );
             let apart = if suffixes {
-                runs.iter().any(|run| run.len() > 1)
+                // Dates given as text count here, although they do not collapse.
+                group.windows(2).any(same_year)
             } else {
                 collapse && group.iter().any(|piece| !piece.is_plain())
             };
-            let within = if no_dates {
+            let between_years = if no_dates {
                 ""
             } else if apart {
                 after
@@ -630,7 +632,11 @@ impl<'a> Processor<'a> {
                     let delimiter = match position {
                         0 => between,
                         _ if group[run.start - 1].is_name() => layout.as_str(),
-                        _ => within,
+                        // Items of one year that did not collapse stay together.
+                        _ if suffixes && same_year(&group[run.start - 1..=run.start]) => {
+                            self.suffix_delimiter()
+                        }
+                        _ => between_years,
                     };
                     self.append_delimiter(&mut output, delimiter, &next);
                 }
@@ -677,6 +683,16 @@ impl<'a> Processor<'a> {
         runs
     }
 
+    /// What stands between items of one year when year suffixes collapse.
+    fn suffix_delimiter(&self) -> &str {
+        let options = &self.style.citation_options;
+        options
+            .year_suffix_delimiter
+            .as_deref()
+            .or(options.cite_group_delimiter.as_deref())
+            .unwrap_or(&self.style.citation.format.delimiter)
+    }
+
     /// Append the items of a run after the first with only their suffixes.
     fn append_suffixes(
         &self,
@@ -685,11 +701,7 @@ impl<'a> Processor<'a> {
         output: &mut Vec<Inline>,
     ) {
         let options = &self.style.citation_options;
-        let delimiter = options
-            .year_suffix_delimiter
-            .as_deref()
-            .or(options.cite_group_delimiter.as_deref())
-            .unwrap_or(&self.style.citation.format.delimiter);
+        let delimiter = self.suffix_delimiter();
         let ranged = options.collapse == Some(Collapse::YearSuffixRanged);
         let mut index = run.start + 1;
         while index < run.end {

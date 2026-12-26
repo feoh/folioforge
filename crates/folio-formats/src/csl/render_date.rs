@@ -167,6 +167,9 @@ impl Evaluator<'_> {
         if end.is_empty() || end.iter().all(|part| *part == 0) {
             // An open range.
             let start = self.single(start, date, parts, delimiter);
+            if start.is_empty() {
+                return Node::Empty;
+            }
             return Node::Join(String::new(), vec![start, Node::text("–")]);
         }
         let shown = |value: &[i64], part: &DatePart| {
