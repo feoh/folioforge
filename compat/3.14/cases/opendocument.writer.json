@@ -916,13 +916,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Highlighted inline code with a line end: Pandoc drops or styles the white space around it inside the token spans, Folioforge leaves a bare space between them."
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-table-rows",

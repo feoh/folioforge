@@ -1153,7 +1153,8 @@ impl<'a> ContentWriter<'a> {
                         .iter()
                         .map(|line| Self::token_spans(line))
                         .collect::<Vec<_>>()
-                        .join(" "),
+                        // Inline code drops line breaks but keeps its original spaces and tabs.
+                        .join(""),
                     None => escape_spaces(source),
                 };
                 Ok(cat![

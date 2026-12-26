@@ -1295,13 +1295,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/33/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
