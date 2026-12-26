@@ -4,6 +4,8 @@ Known differences in the `ipynb`, `bibtex`, `biblatex`, `csljson`, `ris`, `endno
 
 ## Citation processing
 
+Owned by `tk-match-pandoc-s-citation-processing-citeproc-on-r-c90ca5`, not by the bibliography task.
+
 `--citeproc` uses Folioforge's own CSL 1.0.2 processor in `crates/folio-formats/src/csl`. Each command starts with `printf`, whose output goes to `P` or `F` with `-f markdown -t plain -C`. `HEAD` stands for `---\nreferences: [{id: a, title: A},{id: b, title: B}]\n---\n`.
 
 | Input and options | Pandoc | Folioforge | Classification |
