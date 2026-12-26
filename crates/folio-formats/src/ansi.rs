@@ -956,7 +956,11 @@ impl Renderer<'_> {
             }
             Inline::Code(_, text) => {
                 let text = self.text(text);
-                let text = if text.trim().is_empty() { "" } else { &text };
+                let text = if text.trim().is_empty() {
+                    ""
+                } else {
+                    text.trim_end()
+                };
                 let mut content = Doc::from(" ");
                 for (index, word) in text.split([' ', '\n']).enumerate() {
                     if index > 0 {
