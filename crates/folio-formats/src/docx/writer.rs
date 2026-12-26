@@ -402,26 +402,35 @@ impl DocumentWriter<'_> {
     fn blocks(&mut self, blocks: &[Block], format: &BlockFormat, run: &RunFormat) -> Vec<String> {
         let mut output = Vec::new();
         let mut follows_table = false;
-        // A top-level CSL hanging-indent heading scopes its format through that section.
-        let mut section_formats: Vec<(i64, BlockFormat)> = Vec::new();
+        // Heading attributes can scope language and CSL hanging indentation through a section.
+        let mut section_contexts: Vec<(i64, BlockFormat, RunFormat)> = Vec::new();
         let mut current_format = (*format).clone();
+        let mut current_run = (*run).clone();
         for block in blocks {
             if let Block::Header(level, attr, _) = block {
-                while section_formats
+                while section_contexts
                     .last()
-                    .is_some_and(|(section_level, _)| *section_level >= *level)
+                    .is_some_and(|(section_level, _, _)| *section_level >= *level)
                 {
-                    section_formats.pop();
+                    section_contexts.pop();
                 }
-                current_format = section_formats
+                current_format = section_contexts
                     .last()
-                    .map_or_else(|| (*format).clone(), |(_, parent)| (*parent).clone());
+                    .map_or_else(|| (*format).clone(), |(_, parent, _)| (*parent).clone());
+                current_run = section_contexts
+                    .last()
+                    .map_or_else(|| (*run).clone(), |(_, _, parent)| (*parent).clone());
                 let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
                 if self.containers == 0 && has_class("csl-bib-body") && has_class("hanging-indent")
                 {
                     current_format.hanging = true;
                 }
-                section_formats.push((*level, current_format.clone()));
+                if self.containers == 0 {
+                    if let Some(language) = attribute(attr, "lang") {
+                        current_run.language = Some(language.to_owned());
+                    }
+                }
+                section_contexts.push((*level, current_format.clone(), current_run.clone()));
             }
             let is_table = matches!(block, Block::Table(_));
             if is_table && follows_table {
@@ -432,7 +441,7 @@ impl DocumentWriter<'_> {
             // and notes.
             let holds_sections = matches!(block, Block::Div(..) | Block::Header(..));
             self.containers += usize::from(!holds_sections);
-            self.block(block, &current_format, run, &mut output);
+            self.block(block, &current_format, &current_run, &mut output);
             self.containers -= usize::from(!holds_sections);
         }
         output
@@ -656,9 +665,6 @@ impl DocumentWriter<'_> {
     ) -> String {
         let mut heading_format = format.clone();
         let mut heading_run = run.clone();
-        if let Some(language) = attribute(attr, "lang") {
-            heading_run.language = Some(language.to_owned());
-        }
         match attribute(attr, "dir") {
             Some("rtl") => {
                 heading_format.right_to_left = Some(true);

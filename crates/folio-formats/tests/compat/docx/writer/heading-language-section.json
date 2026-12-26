@@ -1,0 +1,22 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t": "Header", "c": [1, ["french", [], [["lang", "fr"]]], [{"t": "Str", "c": "French section"}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text after the heading"}]},
+    {"t": "Header", "c": [2, ["nested", [], []], [{"t": "Str", "c": "Nested heading"}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary text below the nested heading"}]},
+    {"t": "Header", "c": [2, ["german", [], [["lang", "de"]]], [{"t": "Str", "c": "German subsection"}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "ordinary German subsection text"}]},
+    {"t": "Header", "c": [1, ["next", [], []], [{"t": "Str", "c": "Next section"}]]},
+    {"t": "Para", "c": [
+      {"t": "Str", "c": "ordinary "},
+      {"t": "Span", "c": [["", [], [["lang", "de"]]], [{"t": "Str", "c": "inline German"}]]},
+      {"t": "Str", "c": " text after reset"}
+    ]},
+    {"t": "BlockQuote", "c": [
+      {"t": "Header", "c": [1, ["quoted", [], [["lang", "fr"]]], [{"t": "Str", "c": "Quoted French heading"}]]},
+      {"t": "Para", "c": [{"t": "Str", "c": "ordinary text in the quote"}]}
+    ]}
+  ]
+}
