@@ -351,11 +351,11 @@
     "id": "citations-empty-before-locator",
     "reader": "markdown",
     "writer": "json",
-    "input": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-before-locator.md",
-    "json_document": "crates/folio-formats/tests/compat/known-gaps/citeproc-empty-before-locator.md",
+    "input": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-before-locator.md",
     "writer_options": [
       "--citeproc",
-      "--csl=citeproc-empty-before-locator.csl"
+      "--csl=empty-before-locator.csl"
     ],
     "compare_as": "json",
     "feature_ids": [
@@ -380,6 +380,25 @@
     "feature_ids": [
       "citeproc",
       "citations-empty-prefix-flush"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-style-locator-term",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/style-locator-term.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/style-locator-term.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=style-locator-term.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-style-locator-term"
     ],
     "expected_exit": 0,
     "expected_errors": [],

@@ -1,0 +1,5 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+<info><title>Style locator term probe</title><id>urn:test:style-locator-term</id><updated>2026-12-26T00:00:00Z</updated></info>
+<locale xml:lang="en"><terms><term name="chapter" form="short"><single>ch.</single><multiple>chs.</multiple></term><term name="page" form="short">zz.</term></terms></locale>
+<citation><layout prefix="(" suffix=")"><group delimiter=", "><text variable="title"/><group delimiter=" "><label variable="locator" form="short"/><text variable="locator"/></group></group></layout></citation>
+</style>
