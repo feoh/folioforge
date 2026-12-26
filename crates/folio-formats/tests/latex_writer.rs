@@ -201,6 +201,15 @@ fn latex_writer_uses_ref_ids_for_bibliography_items() {
 }
 
 #[test]
+fn latex_writer_wraps_csl_bib_body_headers() {
+    let document = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[1,["weir",["csl-bib-body","hanging-indent"],[]],[{"t":"Str","c":"Weir"}]]},{"t":"Para","c":[{"t":"Str","c":"text"}]},{"t":"Header","c":[2,["child",[],[]],[{"t":"Str","c":"Child"}]]},{"t":"Para","c":[{"t":"Str","c":"subtext"}]},{"t":"Header","c":[1,["next",[],[]],[{"t":"Str","c":"Next"}]]},{"t":"Para","c":[{"t":"Str","c":"outside"}]}]}"#;
+    assert_eq!(
+        render(document, &FormatOptions::default()),
+        "\\begin{CSLReferences}{1}{1}\n\\section{Weir}\\label{weir}\n\ntext\n\n\\subsection{Child}\\label{child}\n\nsubtext\n\n\\end{CSLReferences}\n\n\\section{Next}\\label{next}\n\noutside\n"
+    );
+}
+
+#[test]
 fn latex_writer_omits_empty_definition_lists() {
     assert_eq!(
         render(

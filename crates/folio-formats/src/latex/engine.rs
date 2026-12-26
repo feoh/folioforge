@@ -284,9 +284,40 @@ impl<'a> Engine<'a> {
         let mut result = Doc::empty();
         let mut index = 0;
         while let Some(block) = blocks.get(index) {
+            let start = index;
             index += 1;
             let pending_notes = self.deferred_notes.len();
+            let mut consumed_section = false;
             let mut rendered = match block {
+                Block::Header(level, attr, _) if has_class(attr, "csl-bib-body") => {
+                    let end = blocks[index..]
+                        .iter()
+                        .position(|next| {
+                            matches!(next, Block::Header(next_level, ..) if next_level <= level)
+                        })
+                        .map_or(blocks.len(), |length| index + length);
+                    let language = escape::babel_language(attr);
+                    let mut section = blocks[start..end].to_vec();
+                    if let Some(Block::Header(_, header_attr, _)) = section.first_mut() {
+                        header_attr.classes.retain(|class| class != "csl-bib-body");
+                        if language.is_some() {
+                            header_attr.key_values.retain(|(key, _)| key != "lang");
+                        }
+                    }
+                    let mut reference_attr = attr.clone();
+                    reference_attr.identifier.clear();
+                    index = end;
+                    consumed_section = true;
+                    let content = self.sections(&section);
+                    let content = self.reference_content(&reference_attr, content);
+                    if let Some(language) = language {
+                        Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
+                            .above_blank(content)
+                            .above_blank("\\end{otherlanguage}")
+                    } else {
+                        content
+                    }
+                }
                 Block::Div(attr, children)
                     if self.slides.is_none()
                         && !attr.identifier.is_empty()
@@ -305,7 +336,8 @@ impl<'a> Engine<'a> {
                 }
                 _ => self.block(block),
             };
-            if let Block::Header(level, attr, _) = block
+            if !consumed_section
+                && let Block::Header(level, attr, _) = block
                 && let Some(language) = escape::babel_language(attr)
             {
                 let end = blocks[index..]
@@ -544,6 +576,10 @@ impl<'a> Engine<'a> {
 
     fn reference_list(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         let content = self.blocks(children);
+        self.reference_content(attr, content)
+    }
+
+    fn reference_content(&mut self, attr: &Attr, content: Doc) -> Doc {
         let target = phantom_label(&attr.identifier);
         if content.is_empty() {
             return target;
