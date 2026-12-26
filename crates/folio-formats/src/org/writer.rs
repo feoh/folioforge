@@ -3,7 +3,7 @@
 use crate::extensions::Extensions;
 use crate::layout::Node;
 use crate::layout::blocks::{
-    ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
+    body_rows, ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
 };
 use crate::layout::{
     Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text,
@@ -376,6 +376,17 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
+        if table.columns.is_empty() {
+            let rows = body_rows(table)
+                .chain(&table.foot.rows)
+                .map(|_| text("|  |"));
+            let mut whole = vcat(rows);
+            if !table.caption.long.is_empty() {
+                whole.push(cr());
+                whole.push(self.caption(&table.caption.long));
+            }
+            return cat![whole, blankline()];
+        }
         let caption = (!table.caption.long.is_empty()).then(|| self.caption(&table.caption.long));
         let head_rows = table.head.rows.as_slice();
         let mut head = self.rows(table, head_rows);

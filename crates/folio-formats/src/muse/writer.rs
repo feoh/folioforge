@@ -534,14 +534,25 @@ impl State<'_> {
     fn prepared(&mut self, inlines: &[Inline], start: Position) -> Doc {
         let mut whole = Doc::default();
         let mut position = start;
+        let mut previous_ends_in_word = false;
         for (index, inline) in inlines.iter().enumerate() {
-            let before = index.checked_sub(1).map(|index| &inlines[index]);
             let after = inlines.get(index + 1);
             if position.line_start && needs_guard(inline, position.after_space) {
                 whole.push(GUARD);
             }
-            self.tags = before.is_some_and(ends_in_word) || after.is_some_and(starts_word);
+            self.tags = previous_ends_in_word || after.is_some_and(starts_word);
+            let tagged_style = match inline {
+                Inline::Emph(inner) | Inline::Strong(inner) | Inline::SmallCaps(inner) => {
+                    Self::marked_uses_tags(inner, self.tags)
+                }
+                _ => false,
+            };
             whole.push(self.inline(inline));
+            previous_ends_in_word = if tagged_style {
+                false
+            } else {
+                ends_in_word(inline)
+            };
             let breaks = matches!(inline, Inline::LineBreak)
                 || (*inline == Inline::SoftBreak && self.options.wrap == WrapMode::Preserve);
             position = Position {
@@ -573,6 +584,14 @@ impl State<'_> {
 
     /// Emphasis marks work only around words, not inside them.
     fn marked(&mut self, mark: &str, tag: &str, inner: &[Inline]) -> Doc {
+        if Self::marked_uses_tags(inner, self.tags) {
+            self.tagged(&format!("<{tag}>"), inner, &format!("</{tag}>"))
+        } else {
+            self.tagged(mark, inner, mark)
+        }
+    }
+
+    fn marked_uses_tags(inner: &[Inline], tags: bool) -> bool {
         let starts_at_edge = |inline: Option<&Inline>| {
             inline.is_none_or(|inline| match inline {
                 Inline::Space | Inline::SoftBreak => true,
@@ -591,11 +610,7 @@ impl State<'_> {
                 _ => false,
             })
         };
-        if self.tags || starts_at_edge(inner.first()) || ends_at_edge(inner.last()) {
-            self.tagged(&format!("<{tag}>"), inner, &format!("</{tag}>"))
-        } else {
-            self.tagged(mark, inner, mark)
-        }
+        tags || starts_at_edge(inner.first()) || ends_at_edge(inner.last())
     }
 
     fn inline(&mut self, inline: &Inline) -> Doc {
@@ -817,17 +832,19 @@ fn ends_in_word(inline: &Inline) -> bool {
         Inline::Str(text) => {
             !needs_verbatim(text, false) && text.chars().next_back().is_some_and(is_alpha_num)
         }
-        Inline::Strong(inner) => {
-            !inner.is_empty()
-                && inner.last().is_none_or(|last| match last {
-                    Inline::Space | Inline::SoftBreak => false,
-                    Inline::Str(text) => !text.chars().next_back().is_some_and(haskell_is_space),
-                    _ => true,
-                })
-        }
-        Inline::Emph(_) | Inline::Underline(_) | Inline::SmallCaps(_) => true,
+        Inline::Emph(inner) | Inline::Strong(inner) => ends_in_word_content(inner),
+        Inline::Underline(_) | Inline::SmallCaps(_) => true,
         _ => false,
     }
+}
+
+fn ends_in_word_content(inlines: &[Inline]) -> bool {
+    !inlines.is_empty()
+        && inlines.last().is_none_or(|last| match last {
+            Inline::Space | Inline::SoftBreak => false,
+            Inline::Str(text) => !text.chars().next_back().is_some_and(haskell_is_space),
+            _ => true,
+        })
 }
 
 fn needs_guard(inline: &Inline, after_space: bool) -> bool {

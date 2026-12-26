@@ -243,7 +243,6 @@
     "id": "haddock-writer-sweep-7e236b2b",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-7e236b2b.json",
-    "known_gap": "nested-list spacing depends on whether the enclosing list is loose: suppressing the item's trailing blank line fixes this case but breaks 11 of 113 variants; skip until Haddock list item and list separators can share the outer tightness rule",
     "reader": "json",
     "writer": "haddock"
   },
@@ -259,7 +258,6 @@
     "id": "haddock-writer-sweep-da256944",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-da256944.json",
-    "known_gap": "a blank line before a code block in a definition list matches this case, but broad and code-block-specific spacing changes regress 6 prior Haddock matches in sweep; defer until definition nesting can preserve block content",
     "reader": "json",
     "writer": "haddock"
   },
@@ -275,8 +273,6 @@
     "id": "haddock-writer-sweep-de7f2443",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-de7f2443.json",
-    "known_gap": "nested Haddock lists add a redundant blank line before the next outer item; removing it globally breaks tight-list variants, and passing outer tightness through the item printer did not improve the variant match rate; skip pending tighter list semantics",
-
     "reader": "json",
     "writer": "haddock"
   },
@@ -292,8 +288,6 @@
     "id": "haddock-writer-sweep-d62cd383",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-d62cd383.json",
-    "known_gap": "nested definition-list items add a blank line before the next outer list item; passing outer tightness and suppressing the item break failed to improve the variant baseline, so defer alongside the related Haddock nested-list separator cases",
-
     "reader": "json",
     "writer": "haddock"
   },
@@ -350,13 +344,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "haddock-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 10: reference \"|  |\", Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "haddock-writer-table-cells",
@@ -366,13 +358,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "haddock-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 12: reference \"|  |\", Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "haddock-writer-tables-without-columns",
@@ -382,13 +372,11 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "haddock-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"|  |\", Folioforge \"p\""
+    "expected_warnings": []
   },
   {
     "compare_as": "text",
