@@ -55,7 +55,50 @@ impl Writer for MuseWriter {
         if !notes.is_empty() {
             notes.push(blankline());
         }
-        let output = template::finish("muse", options, variables, vsep([body, notes]))?;
+        let body = vsep([body, notes]);
+        let has_data_template = options
+            .template
+            .data_dir
+            .as_deref()
+            .is_some_and(|directory| directory.join("templates/default.muse").is_file())
+            || std::env::var_os("PANDOC_DATA_DIRS").is_some_and(|directories| {
+                std::env::split_paths(&directories)
+                    .any(|directory| directory.join("templates/default.muse").is_file())
+            });
+        let only_empty_zero_column_tables = matches!(
+            document.blocks.as_slice(),
+            [Block::Table(table)]
+                if table.attr == Attr::empty()
+                    && table.caption.short.is_none()
+                    && table.caption.long.is_empty()
+                    && table.columns.is_empty()
+                    && table.head.attr == Attr::empty()
+                    && table.head.rows.is_empty()
+                    && table.bodies.is_empty()
+                    && table.foot.attr == Attr::empty()
+                    && table.foot.rows.is_empty()
+        );
+        let empty_default_table_document = options.standalone
+            && only_empty_zero_column_tables
+            && body.render(None).trim().is_empty()
+            && document.metadata.is_empty()
+            && options.template.metadata.is_empty()
+            && options.template.variables.fields().keys().all(|name| {
+                matches!(
+                    name.as_str(),
+                    "curdir" | "outputfile" | "pandoc-version" | "sourcefile"
+                )
+            })
+            && options.template.template.is_none()
+            && !has_data_template
+            && options.template.language.is_none()
+            && options.template.in_header.is_empty()
+            && options.template.before_body.is_empty()
+            && options.template.after_body.is_empty();
+        let mut output = template::finish("muse", options, variables, body)?;
+        if empty_default_table_document && output.trim().is_empty() {
+            output.clear();
+        }
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("muse", format!("failed writing output: {error}")))
     }
@@ -378,24 +421,11 @@ impl State<'_> {
     }
 
     fn table_caption(&mut self, blocks: &[Block]) -> Doc {
-        let paragraphs = blocks
-            .iter()
-            .map(|block| match block {
-                Block::Plain(inlines) | Block::Para(inlines) => Some(inlines),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>();
-        let Some(paragraphs) = paragraphs else {
-            return self.blocks(blocks).chomp();
-        };
-        let mut caption = Doc::default();
-        for (index, inlines) in paragraphs.iter().enumerate() {
-            if index > 0 {
-                caption.push(cat!["<br>", cr()]);
-            }
-            caption.push(self.inlines(inlines));
+        let inlines = crate::wiki::blocks_to_inlines(blocks);
+        if inlines.is_empty() {
+            return Doc::default();
         }
-        caption.chomp()
+        self.inlines(&inlines).chomp()
     }
 
     fn simple_table(&mut self, table: &Table) -> Doc {
@@ -740,16 +770,28 @@ impl State<'_> {
                 image_title.to_owned()
             })
         };
-        let size = attr
+        let mut options = Vec::new();
+        if let Some(percent) = attr
             .key_values
             .iter()
             .find(|(key, _)| self.amuse && key == "width")
             .and_then(|(_, value)| Dimension::parse(value))
             .and_then(Dimension::percent)
-            .map(|percent| format!(" {}", percent.round() as i64))
-            .unwrap_or_default();
+        {
+            options.push((percent.round() as i64).to_string());
+        }
+        for (class, marker) in [("align-left", "l"), ("align-right", "r")] {
+            if attr.classes.iter().any(|value| value == class) {
+                options.push(marker.to_owned());
+            }
+        }
+        let options = if options.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", options.join(" "))
+        };
         let address = target.url.replace(']', "%5D");
-        let mut whole = text(&format!("[[{address}{size}]"));
+        let mut whole = text(&format!("[[{address}{options}]"));
         if !image_title.is_empty() || !alt.is_empty() {
             whole.push(cat!["[", label, "]"]);
         }
@@ -805,10 +847,16 @@ fn merge(inlines: Vec<Inline>) -> Vec<Inline> {
             (Some(Inline::Str(first)), Inline::Str(second)) => first.push_str(&second),
             (Some(Inline::Emph(first)), Inline::Emph(second))
             | (Some(Inline::Strong(first)), Inline::Strong(second))
-            | (Some(Inline::Strikeout(first)), Inline::Strikeout(second))
+            | (Some(Inline::SmallCaps(first)), Inline::SmallCaps(second)) => {
+                if empty_marked_content(first) {
+                    *first = second;
+                } else if !empty_marked_content(&second) {
+                    first.extend(second);
+                }
+            }
+            (Some(Inline::Strikeout(first)), Inline::Strikeout(second))
             | (Some(Inline::Superscript(first)), Inline::Superscript(second))
-            | (Some(Inline::Subscript(first)), Inline::Subscript(second))
-            | (Some(Inline::SmallCaps(first)), Inline::SmallCaps(second)) => first.extend(second),
+            | (Some(Inline::Subscript(first)), Inline::Subscript(second)) => first.extend(second),
             (Some(Inline::Code(_, first)), Inline::Code(_, second)) => first.push_str(&second),
             (Some(Inline::RawInline(format, first)), Inline::RawInline(other, second))
                 if format.eq_ignore_ascii_case(&other) =>
@@ -819,6 +867,12 @@ fn merge(inlines: Vec<Inline>) -> Vec<Inline> {
         }
     }
     result
+}
+
+fn empty_marked_content(inlines: &[Inline]) -> bool {
+    inlines
+        .iter()
+        .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty()))
 }
 
 fn starts_word(inline: &Inline) -> bool {

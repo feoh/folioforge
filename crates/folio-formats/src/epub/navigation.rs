@@ -4,6 +4,7 @@ use super::{
     chapters::FileIndex,
     metadata::Version,
     page::PageStyle,
+    walk::{self, Rewrite},
     xml::{Node, element, parse, text_element},
 };
 use crate::html::{contents::Entry, markup::escape_text};
@@ -39,7 +40,10 @@ impl Contents<'_> {
         for entry in entries {
             *next += 1;
             let id = format!("toc-li-{next}");
-            let label_inlines = without_links_and_notes(&entry.title);
+            let mut label_inlines = without_links_and_notes(&entry.title);
+            if style.version == Version::Epub2 {
+                walk::inlines(&mut label_inlines, &mut OmitWrapper);
+            }
             let mut label = style.inlines(&label_inlines);
             if trailing_line_break_needs_newline(&label_inlines) {
                 label.push('\n');
@@ -197,6 +201,20 @@ fn trailing_line_break_needs_newline(inlines: &[Inline]) -> bool {
         && inlines[..end - 1]
             .iter()
             .any(|inline| !is_navigation_whitespace(inline))
+}
+
+struct OmitWrapper;
+
+impl Rewrite for OmitWrapper {
+    fn inline(&mut self, inline: &mut Inline) {
+        if let Inline::Code(attr, _)
+        | Inline::Link(attr, _, _)
+        | Inline::Image(attr, _, _)
+        | Inline::Span(attr, _) = inline
+        {
+            attr.key_values.retain(|(name, _)| name != "wrapper");
+        }
+    }
 }
 
 fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {

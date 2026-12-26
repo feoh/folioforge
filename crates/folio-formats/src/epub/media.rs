@@ -156,7 +156,15 @@ impl<'a> Media<'a> {
     fn replacement(&mut self, url: &str) -> String {
         match self.file(url) {
             Ok(Some(index)) => format!("../{}", self.files[index].path),
-            Ok(None) => format!("../{url}"),
+            Ok(None) => {
+                let address = match url.strip_prefix('#') {
+                    Some(fragment) => {
+                        format!("#{}", crate::html::output_identifier(fragment, false))
+                    }
+                    None => url.to_owned(),
+                };
+                format!("../{address}")
+            }
             Err(error) => {
                 self.error.get_or_insert(error);
                 url.to_owned()

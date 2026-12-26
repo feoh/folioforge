@@ -749,22 +749,34 @@ impl Parser<'_, '_> {
         Some(link(text(&name), format!("##REF##{key}")))
     }
 
-    /// Inline internal target `` _`name` ``.
+    /// An inline target `_name` or ``_`name` ``.
     fn inline_target(&mut self) -> Option<Inline> {
         let start = self.pos;
-        if !self.eat_str("_`") || self.peek() == Some('`') {
+        let name = if self.eat_str("_`") {
+            if self.peek() == Some('`') {
+                self.pos = start;
+                return None;
+            }
+            let name_start = self.pos;
+            while self.peek().is_some_and(|ch| ch != '`') {
+                self.pos += 1;
+            }
+            if !self.eat('`') {
+                self.pos = start;
+                return None;
+            }
+            self.c[name_start..self.pos - 1].iter().collect()
+        } else {
             self.pos = start;
-            return None;
-        }
-        let name_start = self.pos;
-        while self.peek().is_some_and(|ch| ch != '`') {
-            self.pos += 1;
-        }
-        if !self.eat('`') {
-            self.pos = start;
-            return None;
-        }
-        let name: String = self.c[name_start..self.pos - 1].iter().collect();
+            if !self.eat('_') {
+                return None;
+            }
+            let Some(name) = self.simple_reference_name() else {
+                self.pos = start;
+                return None;
+            };
+            name
+        };
         let label = text(&name);
         let options = crate::tiki::identifiers::IdentifierOptions {
             auto: true,

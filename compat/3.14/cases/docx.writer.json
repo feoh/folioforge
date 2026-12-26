@@ -1293,6 +1293,28 @@
     "expected_warnings": []
   },
   {
+    "id": "docx-writer-math-empty-script-base",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/math-empty-script-base.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/math-empty-script-base.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "omml",
+      "empty-script-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
     "id": "docx-writer-math-primes-without-base",
     "reader": "json",
     "writer": "docx",
@@ -1384,6 +1406,74 @@
     "compare_as": "zip",
     "feature_ids": [
       "docx-writer-markdown-script-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-empty-ordered-lists-numbering",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/empty-ordered-lists-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/empty-ordered-lists-numbering.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "empty-ordered-list",
+      "numbering-instance-reservations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-heading-language-section",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/heading-language-section.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/heading-language-section.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "heading-language",
+      "section-scope",
+      "inline-language-overrides"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-csl-hanging-heading-section",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/csl-hanging-heading-section.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/csl-hanging-heading-section.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "csl-bib-body",
+      "hanging-indent",
+      "heading-section-boundaries"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -1577,13 +1667,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-zero-column-widths"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/9/2/0/1: reference \"auto\", Folioforge \"pct\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1597,13 +1685,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "docx-writer-sweep-971ffb62"
     ],
     "id": "docx-writer-sweep-971ffb62",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-971ffb62.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-971ffb62.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1625,7 +1711,7 @@
     "id": "docx-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes the XML 1.0-disallowed U+0001 control from author metadata raw into docProps/core.xml, making the package member invalid XML and preventing timestamp normalization. Folioforge filters the control and preserves the surrounding author text.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1647,7 +1733,6 @@
     "id": "docx-writer-sweep-22a3a9e6-2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-22a3a9e6-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-22a3a9e6-2.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1669,7 +1754,6 @@
     "id": "docx-writer-sweep-6f8684f4",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-6f8684f4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-6f8684f4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1691,7 +1775,6 @@
     "id": "docx-writer-sweep-b70726d3",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b70726d3.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b70726d3.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1734,7 +1817,6 @@
     "id": "docx-writer-sweep-082648a0-2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1798,7 +1880,7 @@
     "id": "docx-writer-sweep-5a8f4a56",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5a8f4a56.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5a8f4a56.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc inserts include-after MetaInlines as raw w:r children directly under w:body (this fixture has two values), which is invalid WordprocessingML. Folioforge preserves the included text in valid paragraphs instead.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

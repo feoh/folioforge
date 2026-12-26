@@ -311,12 +311,26 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "s5-writer-image-fragment-address"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "s5-writer-image-fragment-leading-newline",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "s5-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /2/2/1/1: reference \"#id_1\", Folioforge \"#1\""
+    "known_gap": "A leading newline before a fragment-only image target makes Pandoc write an embed element while Folioforge writes an image element."
   }
 ]

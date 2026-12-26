@@ -44,8 +44,11 @@ impl DocumentWriter<'_> {
             self.table_caption(table, format, run, output);
         }
         let has_any_widths = table.columns.iter().any(|column| column.width.is_some());
-        let has_widths =
-            table.columns.is_empty() || table.columns.iter().all(|column| column.width.is_some());
+        let has_widths = table.columns.is_empty()
+            || table
+                .columns
+                .iter()
+                .all(|column| column.width.is_some_and(|width| width != 0.0));
         let layout = if has_any_widths {
             "<w:tblLayout w:type=\"fixed\" />"
         } else {

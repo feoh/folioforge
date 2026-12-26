@@ -381,10 +381,15 @@ fn add_images(
             .find(|reference| reference.logical_path == *url || reference.logical_path == path)
             .and_then(|reference| document.media.get(&reference.digest))
             .cloned();
+        let resolve_url = if url.starts_with('#') {
+            Cow::Owned(url.replace('#', "%23"))
+        } else {
+            Cow::Borrowed(url.as_str())
+        };
         let asset = match stored {
             Some(asset) => asset,
             None if has_scheme(url) => continue,
-            None => match context.resolve(url) {
+            None => match context.resolve(&resolve_url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => asset,
                 Ok(ResolvedResource::Remote(_)) => continue,
                 Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceNotFound => {

@@ -1,0 +1,15 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>Unnamed year suffix delimiters</title>
+    <id>unnamed-year-suffix-delimiter</id>
+    <updated>2020-01-01T00:00:00Z</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true" collapse="year">
+    <layout prefix="(" suffix=")" delimiter="; ">
+      <text term="no date" form="short"/>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout><text variable="title"/></layout>
+  </bibliography>
+</style>

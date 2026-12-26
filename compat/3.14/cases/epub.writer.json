@@ -59,6 +59,30 @@
     "expected_warnings": []
   },
   {
+    "id": "epub-writer-raw-html-declarations",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/raw-html-declarations.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/raw-html-declarations.json",
+    "writer_options": [
+      "--css=book.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer",
+      "raw-html",
+      "processing-instructions",
+      "comments",
+      "xhtml-validity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "epub-writer-metadata-fields",
     "reader": "json",
     "writer": "epub",
@@ -656,7 +680,6 @@
     "id": "epub-writer-sweep-3cb0222c-2",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-3cb0222c-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-3cb0222c-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -674,13 +697,30 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub-writer-image-fragment-address"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/34/2/1/1: reference \"../#id_1\", Folioforge \"../#1\"",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub-writer-image-fragment-leading-newline",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A leading newline before a fragment-only image target makes Pandoc write an embed element while Folioforge writes an image element.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]

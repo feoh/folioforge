@@ -352,6 +352,22 @@ impl Doc {
             .unwrap_or(0)
     }
 
+    pub(crate) fn starts_with_overwide_leading_space(&self, columns: Option<usize>) -> bool {
+        columns.is_some_and(|columns| {
+            self.tokens.first() == Some(&Token::Space)
+                && 1 + unbreakable_width(&self.tokens[1..]) > columns
+        })
+    }
+
+    pub(crate) fn break_initial_overwide_leading_space(&mut self, columns: Option<usize>) -> bool {
+        if self.starts_with_overwide_leading_space(columns) {
+            self.tokens[0] = Token::NewLine;
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn render(&self, columns: Option<usize>) -> String {
         self.render_with(columns, "", "")
     }
@@ -632,6 +648,29 @@ mod tests {
         let doc = Doc::space().then("longword");
         assert_eq!(doc.render(Some(4)), "longword");
         assert_eq!(doc.render_with_leading_space_breaks(Some(4)), "\nlongword");
+    }
+
+    #[test]
+    fn detects_overwide_words_after_a_leading_layout_space() {
+        let mut initial = Doc::space().then("longword");
+        assert!(initial.break_initial_overwide_leading_space(Some(4)));
+        assert_eq!(initial.render(Some(4)), "\nlongword");
+        assert!(
+            Doc::space()
+                .then("longword")
+                .starts_with_overwide_leading_space(Some(4))
+        );
+        assert!(
+            !Doc::space()
+                .then("word")
+                .starts_with_overwide_leading_space(Some(5))
+        );
+        assert!(!Doc::from("longword").starts_with_overwide_leading_space(Some(4)));
+        assert!(
+            !Doc::space()
+                .then("longword")
+                .starts_with_overwide_leading_space(None)
+        );
     }
 
     #[test]

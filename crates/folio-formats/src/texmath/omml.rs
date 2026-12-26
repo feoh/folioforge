@@ -149,7 +149,8 @@ impl Writer {
     fn slot(&self, name: &str, content: Option<&Expr>, style: Option<Style>, output: &mut String) {
         output.push_str(&format!("<m:{name}>"));
         let sequence = content.map(Expr::sequence).unwrap_or_default();
-        if sequence.is_empty() {
+        let empty_identifier = matches!(content, Some(Expr::Identifier(text)) if text.is_empty());
+        if sequence.is_empty() || empty_identifier {
             run("", EMPTY, output);
         } else {
             self.sequence(sequence, style, output);

@@ -190,7 +190,6 @@
     "id": "djot-reader-sweep-18e6ec91",
     "input": "crates/folio-formats/tests/compat/sweep/djot-reader-sweep-18e6ec91.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-reader-sweep-18e6ec91.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "djot",
     "writer": "json"
   }

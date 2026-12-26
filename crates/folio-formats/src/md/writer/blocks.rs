@@ -2,8 +2,7 @@
 use super::html;
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::layout::{
-    Doc, Node, before_non_blank, blankline, blanklines, blocks as shape, cat, cr, hang, nest,
-    prefixed, space, text,
+    Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
 };
 use crate::registry::FormatError;
 use crate::writer::{WrapMode, sanitize_terminal_text};
@@ -1066,24 +1065,13 @@ impl Renderer<'_> {
             return Ok(if marker {
                 cat![text(" "), contents]
             } else if leading > 0 {
-                cat![before_non_blank(Doc::default()), space(), contents]
+                cat![space(), contents]
             } else {
                 contents
             });
         }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
-        let starts_block_marker = {
-            let mut chars = first_line.chars();
-            let first = chars.next();
-            let alone = chars.next().is_none_or(|ch| ch == ' ');
-            alone && first.is_some_and(|first| self.starts_block(&first.to_string()))
-        };
-        if matches!(paragraph_inlines.first(), Some(Inline::Math(..)))
-            && (escape::ordered_marker_length(first_line).is_some() || starts_block_marker)
-        {
-            return Ok(contents);
-        }
         let marker = escape::ordered_marker_length(first_line);
         let keep_markua_csl_marker = self.variant == Variant::Markua
             && marker.is_some_and(|length| {
@@ -1501,7 +1489,7 @@ impl Renderer<'_> {
         let native = self.on("definition_lists") || self.variant == Variant::Markua;
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
-        for (item_index, (term, definitions)) in items.iter().enumerate() {
+        for (term, definitions) in items {
             let leading_softbreak = self.options.wrap == WrapMode::Preserve
                 && matches!(term.first(), Some(Inline::SoftBreak))
                 && (matches!(term.get(1), Some(Inline::Space))
@@ -1604,11 +1592,7 @@ impl Renderer<'_> {
                     );
                     out.push(blankline());
                 }
-                if (self.variant == Variant::CommonMark
-                    && definitions.is_empty()
-                    && item_index + 1 < items.len())
-                    || (term.is_empty() && definitions.iter().all(Vec::is_empty))
-                {
+                if term.is_empty() && definitions.iter().all(Vec::is_empty) {
                     out.push(blankline());
                 }
             }

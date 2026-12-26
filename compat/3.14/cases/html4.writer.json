@@ -364,5 +364,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /1/2/1/1: reference \"#id_1\", Folioforge \"#1\""
+  },
+  {
+    "id": "html4-writer-image-fragment-leading-newline",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "html4-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1/2/1/1: reference \"#id_1\", Folioforge \"#1\""
   }
 ]

@@ -75,6 +75,25 @@ fn markup<'s>(
         output.push_str(&escape_raw_text(text));
         return rest;
     }
+    if let Some(comment) = source.strip_prefix("<!--") {
+        let (content, rest) = comment.split_once("-->").unwrap_or((comment, ""));
+        output.push_str("<!--");
+        output.push_str(content);
+        output.push_str("-->");
+        return rest;
+    }
+    if let Some(instruction) = source.strip_prefix("<?")
+        && instruction
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_alphabetic() || matches!(character, ':' | '_'))
+    {
+        let (content, rest) = instruction.split_once("?>").unwrap_or((instruction, ""));
+        output.push_str("<?");
+        output.push_str(content.trim_end());
+        output.push_str(" ?>");
+        return rest;
+    }
     if let Some(length) = declaration_length(source) {
         output.push_str(&source[..length]);
         return &source[length..];
@@ -224,6 +243,20 @@ mod tests {
             ("a &lt; \"b\" <3", "a &lt; &quot;b&quot; &lt;3"),
             ("<style>a > b</style>", "<style>a > b</style>"),
             ("<!-- <img src=a> -->", "<!-- <img src=a> -->"),
+        ] {
+            assert_eq!(moved(source), expected);
+        }
+    }
+
+    #[test]
+    fn comments_and_processing_instructions_are_closed_and_serialized_like_pandoc() {
+        for (source, expected) in [
+            ("<!-- comment", "<!-- comment-->"),
+            ("<!-- comment -->", "<!-- comment -->"),
+            ("<?p", "<?p ?>"),
+            ("<?p payload", "<?p payload ?>"),
+            ("<?p?>", "<?p ?>"),
+            ("<?p payload?>", "<?p payload ?>"),
         ] {
             assert_eq!(moved(source), expected);
         }

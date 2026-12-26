@@ -17,6 +17,7 @@ const TASK_WIKI_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-wiki-and-f
 const TASK_TEX_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae";
 const TASK_XML_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-docbook-jats--081e88";
 const TASK_BIB_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-bibliography--6c4dfb";
+const TASK_CITATIONS: &str = "tk-match-pandoc-s-citation-processing-citeproc-on-r-c90ca5";
 const TASK_CROSS_FORMAT_OPTIONS: &str =
     "tk-close-remaining-cross-format-option-gaps-for-tem-36526b";
 
@@ -31,6 +32,7 @@ const OWNERS: &[&str] = &[
     TASK_TEX_FAMILY,
     TASK_XML_FAMILY,
     TASK_BIB_FAMILY,
+    TASK_CITATIONS,
     TASK_CROSS_FORMAT_OPTIONS,
     TASK_PACKAGE_WRITERS,
     TASK_PDF,
@@ -49,7 +51,7 @@ fn feature_task(feature: &str) -> Option<&'static str> {
     match feature {
         "embedded-media" => Some(TASK_CROSS_FORMAT_OPTIONS),
         "citations" | "citeproc" | "repeated-and-missing-citations" | "nocite-wildcard" => {
-            Some(TASK_BIB_FAMILY)
+            Some(TASK_CITATIONS)
         }
         _ => None,
     }
@@ -59,10 +61,10 @@ fn feature_task(feature: &str) -> Option<&'static str> {
 fn option_task(option: &str) -> Option<&'static str> {
     Some(match option {
         "--reference-doc/--track-changes" => TASK_PACKAGE_WRITERS,
-        "--citeproc/--csl"
-        | "--citation-abbreviations/--natbib/--biblatex"
-        | "--bibliography"
-        | "--ipynb-output" => TASK_BIB_FAMILY,
+        "--citeproc/--csl" | "--citation-abbreviations/--natbib/--biblatex" | "--bibliography" => {
+            TASK_CITATIONS
+        }
+        "--ipynb-output" => TASK_BIB_FAMILY,
         "--pdf-engine" | "--pdf-engine-opt" => TASK_PDF,
         "--toc/--table-of-contents/--toc-depth"
         | "--math-method/--mathml/--webtex/--katex/--mathjax/--gladtex" => TASK_MARKDOWN_FAMILY,
@@ -176,9 +178,20 @@ fn route_task(reader: &str, writer: &str) -> Result<&'static str, String> {
 /// The one task that owns a case's row: a cross-cutting feature's task, or the
 /// task for the case's route.
 fn case_task(case: &Case, reader: &str, writer: &str) -> Result<&'static str, String> {
+    let cites = |option: &String| {
+        ["--citeproc", "--csl=", "--citation-abbreviations="]
+            .iter()
+            .any(|name| option.starts_with(name))
+    };
     case.features
         .iter()
         .find_map(|feature| feature_task(feature))
+        .or_else(|| {
+            case.writer_options
+                .iter()
+                .any(cites)
+                .then_some(TASK_CITATIONS)
+        })
         .map_or_else(|| route_task(reader, writer), Ok)
 }
 
@@ -1101,7 +1114,7 @@ pub(super) fn run(
 mod tests {
     use super::{
         Completeness, EXIT_STATUS_CAUSE, Finding, REQUIRED_CASE_IDS, Results, Status,
-        TASK_BIB_FAMILY, TASK_CROSS_FORMAT_OPTIONS, TASK_PACKAGE_WRITERS, TASK_PDF,
+        TASK_BIB_FAMILY, TASK_CITATIONS, TASK_CROSS_FORMAT_OPTIONS, TASK_PACKAGE_WRITERS, TASK_PDF,
         TASK_WIKI_FAMILY, TASK_XML_FAMILY, direction_owner, feature_task, name_task,
         option_evidence, option_spellings, option_status, option_task, outstanding_summary,
         owner_for_cause, require_case_references, route_task,
@@ -1151,8 +1164,8 @@ mod tests {
             feature_task("syntax-highlighting-python"),
             Some(TASK_CROSS_FORMAT_OPTIONS)
         );
-        assert_eq!(feature_task("citations"), Some(TASK_BIB_FAMILY));
-        assert_eq!(feature_task("citeproc"), Some(TASK_BIB_FAMILY));
+        assert_eq!(feature_task("citations"), Some(TASK_CITATIONS));
+        assert_eq!(feature_task("citeproc"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("unmapped-feature"), None);
     }
 

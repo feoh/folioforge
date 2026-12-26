@@ -71,7 +71,7 @@ struct State<'a> {
 }
 impl template::FragmentWriter for State<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        let content = State::inlines(self, inlines);
+        let content = State::inlines(self, inlines, false);
         Ok(vsep([content, self.definitions().chomp()]))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
@@ -166,7 +166,11 @@ impl State<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         vsep(blocks.iter().map(|block| {
             let contents = self.block(block);
-            self.plus_bullet = matches!(block, Block::BulletList(_)) && !self.plus_bullet;
+            self.plus_bullet = match block {
+                Block::BulletList(_) => !self.plus_bullet,
+                Block::Table(table) if !simple_table(table) => !self.plus_bullet,
+                _ => false,
+            };
             contents
         }))
     }
@@ -174,7 +178,7 @@ impl State<'_> {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                cat![self.inlines(inlines), blankline()]
+                cat![self.inlines(inlines, self.outermost), blankline()]
             }
             Block::LineBlock(lines) => {
                 let mut contents = Doc::default();
@@ -182,7 +186,7 @@ impl State<'_> {
                     if index > 0 {
                         contents.push(cat!["\\", cr()]);
                     }
-                    contents.push(self.inlines(line));
+                    contents.push(self.inlines(line, false));
                 }
                 cat![contents, blankline()]
             }
@@ -206,7 +210,7 @@ impl State<'_> {
                 if self.outermost {
                     self.look_at_title(inlines);
                 }
-                let contents = self.inlines(inlines);
+                let contents = self.inlines(inlines, false);
                 if self.outermost && !attr.identifier.is_empty() {
                     self.headings
                         .entry(stringify(inlines))
@@ -225,9 +229,16 @@ impl State<'_> {
             }
             Block::CodeBlock(attr, code) => {
                 let fence = "`".repeat(longest_run(code).max(2) + 1);
+                let language = attr
+                    .key_values
+                    .iter()
+                    .find(|(key, _)| key == "lang")
+                    .map(|(_, language)| language)
+                    .filter(|language| !language.is_empty());
                 cat![
                     block_attributes(attr),
                     fence.as_str(),
+                    language.map_or(Doc::default(), |language| { cat![space(), text(language)] }),
                     cr(),
                     text(code),
                     cr(),
@@ -264,10 +275,16 @@ impl State<'_> {
                 let mut tight = true;
                 let mut contents = Vec::new();
                 for (term, definitions) in items {
-                    tight &= is_tight_list(&definitions[..definitions.len().min(1)]);
+                    let empty_leading_definition = !term.is_empty()
+                        && definitions.first().is_some_and(Vec::is_empty)
+                        && !is_tight_list(definitions);
+                    tight &= !empty_leading_definition
+                        && definitions.first().is_none_or(|definition| {
+                            is_tight_list(std::slice::from_ref(definition))
+                        });
                     let mut parts = Vec::new();
                     if !term.is_empty() {
-                        parts.push(self.inlines(term));
+                        parts.push(self.inlines(term, false));
                     }
                     for definition in definitions {
                         parts.push(self.inner_blocks(definition));
@@ -300,7 +317,9 @@ impl State<'_> {
                 (!tight || !inlines.is_empty())
                     && inlines.iter().all(|inline| matches!(inline, Inline::Space))
             };
-            if matches!(blocks.as_slice(), [Block::Plain(inlines)] if is_blank(inlines)) {
+            if matches!(blocks.as_slice(), [Block::Para(inlines)] if inlines.is_empty())
+                || matches!(blocks.as_slice(), [Block::Plain(inlines)] if is_blank(inlines))
+            {
                 contents.push(text(&format!("{marker} ")));
             } else {
                 contents.push(item(marker, body));
@@ -313,7 +332,7 @@ impl State<'_> {
     /// uses up the numbers of its notes and links.
     fn look_at_title(&mut self, title: &[Inline]) {
         let earlier = self.notes.len();
-        self.inlines(title);
+        self.inlines(title, false);
         self.title_notes.extend(self.notes.drain(earlier..));
     }
 
@@ -413,15 +432,7 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        // A cell that the spans leave no column for is not printed.
-        let simple = row_sections(table).into_iter().all(|rows| {
-            full_rows(table.columns.len(), rows)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .all(is_simple_cell)
-        });
-        if simple {
+        if simple_table(table) {
             self.pipe_table(table)
         } else {
             self.list_table(table)
@@ -444,7 +455,7 @@ impl State<'_> {
         body.extend(self.pipe_rows(table, &table.foot.rows));
         let notes_after_rows = self.notes.len();
         let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
-        let caption = self.inlines(&caption_inlines);
+        let caption = self.inlines(&caption_inlines, false);
         let notes_after_caption = self.notes.len();
         if notes_after_rows < notes_after_caption {
             let mut notes = self.notes[notes_after_rows..notes_after_caption].to_vec();
@@ -529,7 +540,7 @@ impl State<'_> {
                         cell.map_or_else(String::new, |cell| match cell.blocks.as_slice() {
                             [Block::Plain(inlines) | Block::Para(inlines)] => {
                                 let end = Doc::from(Node::Text(String::new()));
-                                cat![self.inlines(inlines), end].render(None)
+                                cat![self.inlines(inlines, false), end].render(None)
                             }
                             blocks => self.blocks(blocks).chomp().render(None),
                         })
@@ -556,7 +567,8 @@ impl State<'_> {
                 rows.push(vec![Block::BulletList(cells)]);
             }
         }
-        let marker = if self.plus_bullet { "+" } else { "-" };
+        let starting_plus_bullet = self.plus_bullet;
+        let marker = if starting_plus_bullet { "+" } else { "-" };
         let mut contents = Vec::new();
         for row in &rows {
             let [Block::BulletList(cells)] = row.as_slice() else {
@@ -565,7 +577,12 @@ impl State<'_> {
             let bullet = if self.plus_bullet { "+" } else { "-" };
             let mut inner = Vec::new();
             for cell in cells {
-                inner.push(item(bullet, self.inner_blocks(cell).chomp()));
+                let contents = self.inner_blocks(cell).chomp();
+                if is_empty_table_cell(cell) {
+                    inner.push(text(&format!("{bullet} ")));
+                } else {
+                    inner.push(item(bullet, contents));
+                }
             }
             self.plus_bullet = !self.plus_bullet;
             let body = vsep(inner);
@@ -584,7 +601,7 @@ impl State<'_> {
 
     /// Adjacent text and spaces are one string, as they are one node in
     /// Djot. A hard break takes the spaces off the inline right before it.
-    fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+    fn inlines(&mut self, inlines: &[Inline], paragraph_start: bool) -> Doc {
         let mut whole = Doc::default();
         let mut run = String::new();
         for (index, inline) in inlines.iter().enumerate() {
@@ -612,7 +629,15 @@ impl State<'_> {
                     } else {
                         source
                     };
-                    run.push_str(&escape(source, around, true));
+                    if paragraph_start
+                        && index == 0
+                        && source.chars().any(|ch| ch.is_control() && ch != '\n')
+                    {
+                        let normalized = normalize_space_after_control(source);
+                        run.push_str(&escape(&normalized, around, true));
+                    } else {
+                        run.push_str(&escape(source, around, true));
+                    }
                 }
                 Inline::Space if breaks => {}
                 Inline::Space => run.push(' '),
@@ -631,7 +656,7 @@ impl State<'_> {
     fn styled(&mut self, mark: &'static str, inner: &[Inline]) -> Doc {
         let nested = self.open_marks.contains(&mark);
         self.open_marks.push(mark);
-        let contents = self.inlines(inner);
+        let contents = self.inlines(inner, false);
         self.open_marks.pop();
         // A space at either end of the contents, or a break at its end.
         let blank = |ch: char| ch == ' ' || ch == '\t';
@@ -654,12 +679,12 @@ impl State<'_> {
     }
 
     fn enclosed(&mut self, open: &str, inner: &[Inline], close: &str) -> Doc {
-        cat![open, self.inlines(inner), close]
+        cat![open, self.inlines(inner, false), close]
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Doc {
         if let Some(attr) = without_wrapper_marker(attr) {
-            let contents = self.inlines(inner);
+            let contents = self.inlines(inner, false);
             return if attr == Attr::empty() {
                 contents
             } else {
@@ -689,7 +714,7 @@ impl State<'_> {
             Inline::SmallCaps(inner) => self.span(&class_attr("smallcaps"), inner),
             Inline::Quoted(QuoteType::SingleQuote, inner) => self.styled("'", inner),
             Inline::Quoted(QuoteType::DoubleQuote, inner) => self.styled("\"", inner),
-            Inline::Cite(_, inner) => self.inlines(inner),
+            Inline::Cite(_, inner) => self.inlines(inner, false),
             Inline::Code(attr, code) => {
                 cat![verbatim(code), attributes(attr, None)]
             }
@@ -752,6 +777,27 @@ impl State<'_> {
             }
         }
     }
+}
+
+fn is_empty_table_cell(blocks: &[Block]) -> bool {
+    !blocks.is_empty()
+        && blocks.iter().all(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => inlines
+                .iter()
+                .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty())),
+            _ => false,
+        })
+}
+
+fn simple_table(table: &Table) -> bool {
+    // A cell that the spans leave no column for is not printed.
+    row_sections(table).into_iter().all(|rows| {
+        full_rows(table.columns.len(), rows)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .all(is_simple_cell)
+    })
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
@@ -954,23 +1000,28 @@ fn braced(parts: Vec<String>, indent: usize) -> Doc {
 
 /// Text whose single spaces may become line breaks.
 /// The first space after a word may break the line; any further one is kept.
-/// Text that starts with a space gets `{}` at the start of a line, which
+/// Text that starts with a space gets `{}` at the start of each line, which
 /// counts as a word.
 fn breakable(source: &str) -> Doc {
     let mut whole = Doc::default();
-    let starts_blank = source.starts_with(' ');
-    if starts_blank {
-        whole.push(after_break("{}"));
-    }
-    let mut word_before = starts_blank;
-    for (index, word) in source.split(' ').enumerate() {
-        if index > 0 && word_before {
-            whole.push(space());
-        } else if index > 0 {
-            whole.push(" ");
+    for (line_index, line) in source.split('\n').enumerate() {
+        if line_index > 0 {
+            whole.push(Node::NewLine);
         }
-        word_before = !word.is_empty() || (index == 0 && starts_blank);
-        whole.push(word);
+        let starts_blank = line.starts_with(' ');
+        if starts_blank {
+            whole.push(after_break("{}"));
+        }
+        let mut word_before = starts_blank;
+        for (index, word) in line.split(' ').enumerate() {
+            if index > 0 && word_before {
+                whole.push(space());
+            } else if index > 0 {
+                whole.push(" ");
+            }
+            word_before = !word.is_empty() || (index == 0 && starts_blank);
+            whole.push(word);
+        }
     }
     whole
 }
@@ -983,6 +1034,24 @@ struct Surroundings {
     /// Text that directly continues this piece.
     following: String,
     before_space: bool,
+}
+
+fn normalize_space_after_control(source: &str) -> String {
+    let mut normalized = String::with_capacity(source.len());
+    let mut leading_controls = true;
+    let mut has_control = false;
+    for ch in source.chars() {
+        if leading_controls && ch.is_control() && ch != '\n' {
+            has_control = true;
+            normalized.push(ch);
+        } else if leading_controls && has_control && ch == ' ' {
+            leading_controls = false;
+        } else {
+            leading_controls = false;
+            normalized.push(ch);
+        }
+    }
+    normalized
 }
 
 fn escape(source: &str, around: Surroundings, spell: bool) -> String {

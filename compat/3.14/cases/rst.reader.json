@@ -661,7 +661,6 @@
     "id": "rst-reader-sweep-bba09405",
     "input": "crates/folio-formats/tests/compat/sweep/rst-reader-sweep-bba09405.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-reader-sweep-bba09405.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "rst",
     "writer": "json"
   }
