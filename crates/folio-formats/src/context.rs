@@ -496,7 +496,9 @@ impl Renderer<'_> {
     }
 
     fn cell(&mut self, cell: &Cell, column: usize, table: &Table, row_span: i64) -> Doc {
-        let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+        let span = usize::try_from(cell.column_span)
+            .unwrap_or(1)
+            .clamp(1, table.columns.len().saturating_sub(column).max(1));
         let alignment = match cell.alignment {
             Alignment::Default => table
                 .columns
