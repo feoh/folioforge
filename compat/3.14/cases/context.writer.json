@@ -937,5 +937,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+  },
+  {
+    "id": "context-writer-zero-column-widths",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "context-writer-zero-column-widths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 8: reference \"\\\\startxcell[width={0.00\\\\textwidth}] a \\\\stopxcell\", Folioforge \"\\\\startxcell a \\\\stopxcell\""
   }
 ]

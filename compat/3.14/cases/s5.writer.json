@@ -308,5 +308,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /29/1: reference \"tbody\", Folioforge \"thead\""
+  },
+  {
+    "id": "s5-writer-image-fragment-address",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "s5-writer-image-fragment-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /2/2/1/1: reference \"#id_1\", Folioforge \"#1\""
   }
 ]

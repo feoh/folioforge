@@ -17,6 +17,21 @@ pub fn width(text: &str) -> usize {
         .sum()
 }
 
+/// Whether a space after this text at the start of a line is kept. Pandoc
+/// takes text that starts with a format character for no text at all, but not
+/// other text without width, such as a combining mark.
+pub(crate) fn holds_line(text: &str) -> bool {
+    text.chars().next().is_some_and(|ch| {
+        !matches!(ch,
+            '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}'
+            | '\u{890}'..='\u{891}' | '\u{8e2}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}'
+            | '\u{fe0f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{110bd}' | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}' | '\u{e0001}' | '\u{e0020}'..='\u{e007f}')
+    })
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Node {
     /// Text without line breaks.
@@ -681,7 +696,7 @@ impl Layout {
         self.output.push_str(text);
         self.column += width(text);
         self.newlines = 0;
-        self.line_has_text = true;
+        self.line_has_text |= holds_line(text);
     }
 
     fn newline(&mut self) {
