@@ -59,9 +59,23 @@ impl Writer for VimdocWriter {
                 template::fill("vimdoc", &wrapped, variables, body)?
             }
             None => {
-                // The shared layout drops a break that follows a blank line.
+                let trailing_empty_table = document.blocks.len() > 1
+                    && matches!(document.blocks.last(), Some(Block::Table(table))
+                        if table.columns.is_empty()
+                            && table.caption.short.is_none()
+                            && table.caption.long.is_empty()
+                            && table.head.rows.is_empty()
+                            && table.bodies.iter().all(|body| {
+                                body.intermediate_head.is_empty() && body.body_rows.is_empty()
+                            })
+                            && table.foot.rows.is_empty());
                 let body = crate::layout::Doc::from(body).render(wrap_columns(&wrapped));
-                template::finish_text("vimdoc", options, None, &body, Default::default())?
+                let mut output =
+                    template::finish_text("vimdoc", options, None, &body, Default::default())?;
+                if trailing_empty_table {
+                    output.push('\n');
+                }
+                output
             }
         };
         sink.write_main(output.as_bytes())
