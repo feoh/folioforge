@@ -129,6 +129,28 @@
     "expected_warnings": []
   },
   {
+    "id": "docx-writer-percentage-image-dimensions",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "json_document": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "image-size",
+      "percentage-dimensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "docx-writer-task-lists-and-metadata-links",
     "reader": "json",
     "writer": "docx",

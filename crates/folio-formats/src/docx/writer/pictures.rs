@@ -337,6 +337,9 @@ fn placed_size(attr: &Attr, natural: (f64, f64), text_width: f64) -> (i64, i64) 
     let width = attribute(attr, "width").and_then(length);
     let height = attribute(attr, "height").and_then(length);
     let (x, y) = match (width, height) {
+        (Some(Length::Percent(width)), Some(Length::Percent(height))) => {
+            (width / 100.0 * text_width, height / 100.0 * text_width)
+        }
         (Some(Length::Percent(percent)), _) => {
             let x = percent / 100.0 * text_width;
             (x, x * (natural.1 / natural.0))
