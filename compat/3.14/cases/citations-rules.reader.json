@@ -212,6 +212,25 @@
     "expected_warnings": []
   },
   {
+    "id": "citations-unnamed-year-suffix-delimiter",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/unnamed-year-suffix-delimiter.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/unnamed-year-suffix-delimiter.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=unnamed-year-suffix-delimiter.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-unnamed-year-suffix-delimiter"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "citations-open-range-without-year",
     "reader": "markdown",
     "writer": "json",

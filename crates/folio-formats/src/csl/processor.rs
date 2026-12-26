@@ -102,6 +102,8 @@ enum GroupKey {
     Substitute(String),
     /// The text apart from the year, where nothing stands in for names.
     Text(String),
+    /// A reference without a creator group, which only groups with itself.
+    Unattributed(usize),
 }
 
 /// A citation item on its way into the citation.
@@ -337,6 +339,8 @@ impl<'a> Processor<'a> {
                                 variable: named.listed_as,
                             };
                             groups.push(GroupKey::Shown(plain(names), ids, look));
+                        } else if self.entries[entry].disambiguation.year_suffix.is_some() {
+                            groups.push(GroupKey::Unattributed(entry));
                         } else {
                             let compared = Some(Compared::Text);
                             let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;
@@ -344,11 +348,15 @@ impl<'a> Processor<'a> {
                             groups.push(GroupKey::Substitute(text));
                         }
                     } else if node.find(Tag::Year).is_some() {
-                        let mut rest = node.clone();
-                        for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
-                            rest.take(tag);
+                        if self.entries[entry].disambiguation.year_suffix.is_some() {
+                            groups.push(GroupKey::Unattributed(entry));
+                        } else {
+                            let mut rest = node.clone();
+                            for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
+                                rest.take(tag);
+                            }
+                            groups.push(GroupKey::Text(plain(&rest)));
                         }
-                        groups.push(GroupKey::Text(plain(&rest)));
                     }
                     let number = node.find(Tag::CitationNumber);
                     let number = number.map(|_| self.entries[entry].number);
@@ -578,14 +586,15 @@ impl<'a> Processor<'a> {
             .as_deref()
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
-        // Without any date nothing stands between the items.
+        // Without any date nothing stands between items in one creator group.
+        let groups = grouped(pieces);
         let no_dates = by_year
-            && pieces.iter().all(|piece| {
+            && groups.len() == 1
+            && groups.iter().flatten().all(|piece| {
                 piece.year.is_empty()
                     && self.year_suffix(piece).is_none()
                     && !self.has_text_date(piece)
             });
-        let groups = grouped(pieces);
         let mut previous_size = 0;
         for mut group in groups {
             let between = if no_dates {
