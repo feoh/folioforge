@@ -273,7 +273,7 @@
     "id": "pptx-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-disallowed control characters (such as U+0001) raw into docProps/core.xml, making the package XML invalid. Folioforge filters these characters while retaining surrounding metadata text, so the package intentionally differs.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -316,7 +316,7 @@
     "id": "pptx-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-disallowed control characters from document text raw into ppt/slides/slide1.xml, making the slide XML invalid. Folioforge filters these characters while retaining surrounding text, so the package intentionally differs.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -382,7 +382,7 @@
     "id": "pptx-writer-sweep-966a4b85",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-966a4b85.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-966a4b85.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-disallowed control characters from document text raw into ppt/slides/slide1.xml, making the slide XML invalid. Folioforge filters these characters while retaining surrounding text, so the package intentionally differs.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],

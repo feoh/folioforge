@@ -266,7 +266,7 @@
     "id": "chunkedhtml-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-2ada62fc.json",
-    "known_gap": "Whitespace/control characters in a Str differ in chunkedhtml and html: Pandoc collapses one tab-following space that Folioforge preserves. This is shared HTML text whitespace formatting, not chunk packaging.", 
+    "known_gap": "Whitespace/control characters in a Str differ: Pandoc collapses the ASCII space after a vertical tab, while Folioforge preserves it. This is shared HTML text formatting, deferred until the existing shared-HTML TEXT LOST reports are traced to their cause.",
     "reader": "json",
     "writer": "chunkedhtml"
   },
