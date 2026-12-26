@@ -151,6 +151,29 @@
     "expected_warnings": []
   },
   {
+    "id": "docx-writer-pixel-aspect-ratio",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "image-size",
+      "pixel-aspect-ratio",
+      "nonuniform-dpi"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "docx-writer-task-lists-and-metadata-links",
     "reader": "json",
     "writer": "docx",
@@ -787,13 +810,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "docx-writer-sweep-19a2e604"
     ],
     "id": "docx-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/odf/writer/images.json",
     "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
-    "known_gap": "This image-heavy case still differs across requested dimensions, implicit DPI sizing, SVG embedding and generated relationships; these are separate image packaging and sizing paths rather than one safe size adjustment.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

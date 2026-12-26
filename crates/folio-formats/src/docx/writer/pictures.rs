@@ -331,26 +331,34 @@ pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
 }
 
 /// Size on the page in EMU: what the attributes ask for, no wider than the text.
-/// The order of operations decides how a length is cut off.
-fn placed_size(attr: &Attr, natural: (f64, f64), text_width: f64) -> (i64, i64) {
-    let ratio = natural.0 / natural.1;
+/// Percentages take precedence over physical lengths; physical-only sizing uses pixel aspect ratio.
+fn placed_size(attr: &Attr, natural: (f64, f64), pixel_ratio: f64, text_width: f64) -> (i64, i64) {
+    let natural_ratio = natural.0 / natural.1;
     let width = attribute(attr, "width").and_then(length);
     let height = attribute(attr, "height").and_then(length);
     let (x, y) = match (width, height) {
         (Some(Length::Percent(width)), Some(Length::Percent(height))) => {
             (width / 100.0 * text_width, height / 100.0 * text_width)
         }
-        (Some(Length::Percent(percent)), _) => {
+        (Some(Length::Percent(percent)), Some(Length::Points(_))) => {
+            let x = percent / 100.0 * text_width;
+            (x, x / pixel_ratio)
+        }
+        (Some(Length::Points(_)), Some(Length::Percent(percent))) => {
+            let y = percent / 100.0 * text_width;
+            (y * pixel_ratio, y)
+        }
+        (Some(Length::Percent(percent)), None) => {
             let x = percent / 100.0 * text_width;
             (x, x * (natural.1 / natural.0))
         }
-        (Some(Length::Points(x)), Some(Length::Points(y))) => (x, y),
-        (Some(Length::Points(x)), _) => (x, x / ratio),
-        (None, Some(Length::Points(y))) => (y * ratio, y),
         (None, Some(Length::Percent(percent))) => {
             let y = percent / 100.0 * text_width;
-            (y * ratio, y)
+            (y * natural_ratio, y)
         }
+        (Some(Length::Points(x)), Some(Length::Points(y))) => (x, y),
+        (Some(Length::Points(x)), None) => (x, x / pixel_ratio),
+        (None, Some(Length::Points(y))) => (y * pixel_ratio, y),
         (None, None) => natural,
     };
     let (x, y) = (x * EMU_PER_POINT, y * EMU_PER_POINT);
@@ -430,7 +438,8 @@ impl DocumentWriter<'_> {
         let natural = natural_size(&picture.bytes, self.options.markup.dpi).unwrap_or(UNKNOWN_SIZE);
         let is_vector = picture.media_type == "image/svg+xml";
         let picture_id = picture.id;
-        let (cx, cy) = placed_size(attr, natural, self.reference.text_width());
+        let pixel_ratio = pixel_aspect_ratio(&picture.bytes).unwrap_or(natural.0 / natural.1);
+        let (cx, cy) = placed_size(attr, natural, pixel_ratio, self.reference.text_width());
         let blip = if is_vector {
             // Word reads vector images from an extension of the raster slot.
             format!(
