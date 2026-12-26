@@ -267,5 +267,25 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-collapse-date-case",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-collapse-date-case.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-collapse-date-case.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-collapse-date-case.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-collapse-date-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a CSL year-suffix collapse, a suffix-only item inherits date-level text-case in Folioforge (B) while Pandoc leaves it lowercase (b). Rebuilding suffix-only items from raw letters fixes this but loses outer group-level text-case; skipping suffix case globally also changes the first full citation. Defer until formatting scope survives collapse."
   }
 ]

@@ -1,0 +1,17 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>Text case on collapsed year suffixes</title>
+    <id>year-suffix-collapse-date-case</id>
+    <updated>2020-01-01T00:00:00Z</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true" collapse="year-suffix">
+    <layout delimiter="; ">
+      <group delimiter=" ">
+        <names variable="author"><name form="short"/></names>
+        <date variable="issued" text-case="uppercase" suffix="x">
+          <date-part name="year"/>
+        </date>
+      </group>
+    </layout>
+  </citation>
+</style>
