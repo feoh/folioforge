@@ -938,7 +938,13 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
     };
     let mut margin = output::style_text(&format.prefix);
     append(&mut margin, first.render(budget));
-    let left = output::last_character(&margin);
+    let boundary = output::last_character(&margin);
+    // Only a repeated period should cross the alignment seam after its space.
+    let preceding = if boundary == Some(' ') {
+        output::last_character(&trimmed(margin.clone()))
+    } else {
+        boundary
+    };
     append(&mut margin, vec![Inline::Space]);
     let mut body = Node::Join(String::new(), rest)
         .formatted(
@@ -949,7 +955,15 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
             budget,
         )
         .render(budget);
-    output::meet_across(left, &mut body);
+    let boundary = if boundary == Some(' ')
+        && preceding == Some('.')
+        && output::first_character(&body) == Some('.')
+    {
+        Some('.')
+    } else {
+        boundary
+    };
+    output::meet_across(boundary, &mut body);
     if !has_margin {
         margin.clear();
     }
