@@ -255,6 +255,20 @@ mod tests {
     }
 
     #[test]
+    fn plain_leading_space_before_wide_word_keeps_blank_line() {
+        let mut document = Document::empty();
+        document.blocks.push(Block::Para(vec![
+            Inline::Space,
+            Inline::Str("w".repeat(80)),
+        ]));
+
+        let output = convert("plain", &document, FormatOptions::default());
+        let word = "w".repeat(80);
+        assert!(output.starts_with('\n'));
+        assert_eq!(output.lines().nth(1), Some(word.as_str()));
+    }
+
+    #[test]
     fn plain_dashed_table_preserves_trailing_space_in_cell() {
         let cell = |inlines| Cell {
             attr: Attr::empty(),

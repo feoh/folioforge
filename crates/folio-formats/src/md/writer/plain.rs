@@ -4,7 +4,7 @@ use crate::layout::{Doc, Node, cat, cr};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{BlockPosition, FormatError, FormatOptions};
 use crate::template::{self, TemplateContext};
-use folio_core::model::{Block, Document};
+use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 
 const WRITER: MarkdownWriter = MarkdownWriter {
@@ -49,6 +49,32 @@ fn trailing_code_line_breaks(blocks: &[Block]) -> usize {
     })
 }
 
+fn begins_with_leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
+    let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.first() else {
+        return false;
+    };
+    let leading_spaces = inlines
+        .iter()
+        .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        .count();
+    if leading_spaces == 0 {
+        return false;
+    }
+    let text = crate::layout::blocks::stringify(inlines);
+    let first_word_start = text
+        .find(|character: char| !character.is_whitespace())
+        .unwrap_or(text.len());
+    let leading_text = &text[..first_word_start];
+    if !leading_text.chars().all(|character| character == ' ') {
+        return false;
+    }
+    let first_word = text[first_word_start..]
+        .split_whitespace()
+        .next()
+        .unwrap_or_default();
+    crate::layout::width(first_word) + crate::layout::width(leading_text) > columns
+}
+
 /// A document as plain text.
 pub(crate) fn render(
     document: &Document,
@@ -79,6 +105,12 @@ pub(crate) fn render(
     let metadata_has_notes = renderer.has_pending();
     let blocks = renderer.without_bibliography(&document.blocks);
     let mut body = renderer.blocks_and_notes(blocks)?;
+    if options.wrap == crate::writer::WrapMode::Auto
+        && begins_with_leading_space_before_wide_word(blocks, options.columns)
+        && matches!(body.nodes().first(), Some(Node::Space))
+    {
+        body.nodes_mut()[0] = Node::NewLine;
+    }
     if renderer.ends_with_links && position == BlockPosition::Document {
         body = body.chomp();
     }
