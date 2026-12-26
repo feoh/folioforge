@@ -71,7 +71,7 @@ pub(crate) fn subscript(ch: char) -> Option<char> {
 mod tests {
     use super::*;
     use crate::registry::SyntaxHighlighting;
-    use folio_core::model::{Block, Inline};
+    use folio_core::model::{Block, Inline, MathType};
 
     const CODE: &str = "\x1b[22m\x1b[23m\x1b[31m\x1b[49m\x1b[24m\x1b[29m";
     use crate::registry::BufferedOutput;
@@ -418,6 +418,19 @@ mod tests {
         let plain_output = convert("plain", &document, FormatOptions::default());
         assert!(!plain_output.contains('\u{001b}'));
         assert!(plain_output.contains("fn answer() { 42 }"));
+    }
+
+    #[test]
+    fn plain_writer_renders_tex_spacing_math_as_unicode() {
+        let mut document = Document::empty();
+        document.blocks.push(Block::Para(vec![Inline::Math(
+            MathType::InlineMath,
+            "\\quad".into(),
+        )]));
+        assert_eq!(
+            convert("plain", &document, Default::default()),
+            "\u{200a}\u{2001}\n"
+        );
     }
 
     #[test]
