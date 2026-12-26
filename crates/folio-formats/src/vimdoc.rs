@@ -513,7 +513,7 @@ impl Renderer {
                 self.inlines(children).inside(mark, mark)
             }
             Inline::Code(_, text) => Doc::text(&format!("`{text}`")),
-            Inline::Math(_, source) => Doc::text(&format!("`${}$`", source.trim())),
+            Inline::Math(_, source) => Doc::text(&format!("`${source}$`")),
             Inline::RawInline(format, text) if format == "vimdoc" => Doc::text(text),
             Inline::RawInline(..) | Inline::Image(..) => Doc::empty(),
             Inline::Link(_, children, target) => {
