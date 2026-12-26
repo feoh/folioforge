@@ -28,7 +28,12 @@ impl Engine<'_> {
         let columns = columns_of(table);
         let (short, caption) = self.caption(&table.caption);
         let has_caption = !caption.is_empty() || !table.attr.identifier.is_empty();
-        let head = self.rows(&table.head.rows, &columns, true);
+        // Pandoc drops table header rows that have no declared columns.
+        let head = if columns.declared == 0 {
+            Doc::empty()
+        } else {
+            self.rows(&table.head.rows, &columns, true)
+        };
         let rule = |name: &str| Doc::from(format!("\\{name}\\noalign{{}}"));
 
         let below = self.options.markup.table_caption_position == Some(CaptionPosition::Below);
@@ -258,24 +263,13 @@ impl Engine<'_> {
 
 fn columns_of(table: &Table) -> Columns {
     let natural = table.columns.iter().all(|column| column.width.is_none());
-    let rows = table
-        .head
-        .rows
-        .iter()
-        .chain(
-            table
-                .bodies
-                .iter()
-                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-        )
-        .chain(&table.foot.rows);
     let simple = natural
-        && rows.flat_map(|row| &row.cells).all(|cell| {
-            matches!(
-                cell.blocks.as_slice(),
-                [] | [Block::Plain(_) | Block::Para(_)]
-            ) && !cell.blocks.iter().any(has_line_break)
-        });
+        && section_is_simple(&table.head.rows, table.columns.len())
+        && table.bodies.iter().all(|body| {
+            section_is_simple(&body.intermediate_head, table.columns.len())
+                && section_is_simple(&body.body_rows, table.columns.len())
+        })
+        && section_is_simple(&table.foot.rows, table.columns.len());
     let even = 1.0 / table.columns.len().max(1) as f64;
     let mut specs = table
         .columns
@@ -305,6 +299,19 @@ fn columns_of(table: &Table) -> Columns {
         natural,
         paragraphs: !simple,
     }
+}
+
+fn section_is_simple(rows: &[Row], columns: usize) -> bool {
+    grid_rows(rows, columns).is_ok_and(|grid| {
+        grid.into_iter().flat_map(|(_, cells)| cells).all(|placed| {
+            placed.cell.map_or(true, |cell| {
+                matches!(
+                    cell.blocks.as_slice(),
+                    [] | [Block::Plain(_) | Block::Para(_)]
+                ) && !cell.blocks.iter().any(has_line_break)
+            })
+        })
+    })
 }
 
 fn column_spec(columns: &Columns) -> Doc {
