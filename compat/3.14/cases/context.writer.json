@@ -772,7 +772,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 10: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell n\\\\footnote{fn} \\\\stopxcell\""
+    "known_gap": "deliberate: Pandoc suppresses the two cells overlapping the preceding 2x2 rowspan, including a footnote and text; matching would lose content.""
   },
   {
     "id": "context-writer-list-caption-followed-by-text",
