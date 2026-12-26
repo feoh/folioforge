@@ -160,6 +160,37 @@ fn latex_writer_braces_top_level_equals_in_definition_terms() {
 }
 
 #[test]
+fn latex_writer_uses_ref_ids_for_bibliography_items() {
+    let render_div = |identifier: &str, classes: &str| {
+        let input = format!(
+            r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{{"t":"Div","c":[["{identifier}",{classes},[]],[{{"t":"Para","c":[{{"t":"Str","c":"A"}}]}}]]}}]}}"#
+        );
+        render(input.as_bytes(), &FormatOptions::default())
+    };
+
+    assert_eq!(
+        render_div("ref-a", "[]"),
+        "\\bibitem[\\citeproctext]{ref-a}\nA\n"
+    );
+    assert_eq!(
+        render_div("ref-a", "[\"other\"]"),
+        "\\bibitem[\\citeproctext]{ref-a}\nA\n"
+    );
+    assert_eq!(
+        render_div("ref-", "[]"),
+        "\\bibitem[\\citeproctext]{ref-}\nA\n"
+    );
+    assert_eq!(
+        render_div("entry-a", "[\"csl-entry\"]"),
+        "\\protect\\phantomsection\\label{entry-a}\nA\n"
+    );
+    assert_eq!(
+        render_div("Ref-a", "[]"),
+        "\\protect\\phantomsection\\label{Ref-a}\nA\n"
+    );
+}
+
+#[test]
 fn latex_writer_wraps_long_image_alt_text_like_pandoc() {
     let output = render(
         include_bytes!("compat/latex/writer/long-alt.json"),

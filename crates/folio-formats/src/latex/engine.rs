@@ -415,7 +415,7 @@ impl<'a> Engine<'a> {
         if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
             return self.reference_list(attr, children);
         }
-        if has_class(attr, "csl-entry") {
+        if attr.identifier.starts_with("ref-") {
             let content = self.blocks(children);
             return Doc::from(format!(
                 "\\bibitem[\\citeproctext]{{{}}}",
