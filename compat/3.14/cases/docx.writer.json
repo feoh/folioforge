@@ -1396,6 +1396,28 @@
     ]
   },
   {
+    "id": "docx-writer-empty-ordered-lists-numbering",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/empty-ordered-lists-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/empty-ordered-lists-numbering.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "empty-ordered-list",
+      "numbering-instance-reservations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
     "id": "docx-writer-heading-language-section",
     "reader": "json",
     "writer": "docx",
@@ -1731,7 +1753,6 @@
     "id": "docx-writer-sweep-b70726d3",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b70726d3.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b70726d3.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

@@ -778,6 +778,10 @@ impl DocumentWriter<'_> {
         output: &mut Vec<String>,
     ) {
         if items.is_empty() {
+            // Pandoc reserves a numbering instance even for an empty ordered list.
+            if matches!(marker, Marker::Number(_)) {
+                self.lists.start(marker);
+            }
             self.item_starts = false;
             self.first_paragraph = true;
             return;
