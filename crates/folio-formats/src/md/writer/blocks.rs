@@ -192,49 +192,55 @@ const FURTHER_LANGUAGES: &[&str] = &[
     "yy",
 ];
 
-/// File name extensions by which the reference highlighter knows a language, as
-/// in the class `setup.py`. Their case matters.
+/// File name extensions and short aliases by which the reference highlighter knows a
+/// language, as in the class `setup.py`. Their case matters.
 const LANGUAGE_EXTENSIONS: &[&str] = &[
-    "1", "1m", "2", "3", "3x", "4", "5", "6", "7", "8", "ABC", "ADO", "C", "D", "DDL", "DEM", "DI",
-    "DO", "DOH", "F", "F03", "F08", "F90", "F95", "FOR", "FPP", "H", "HX", "Hx", "ILY", "INI",
-    "JSP", "LY", "LYI", "M", "MAC", "PL", "PL6", "QMD", "Qmd", "R", "RHTML", "RMD", "RNG", "Rd",
-    "Rmd", "S", "SAS", "SQL", "Sas", "V", "a", "abc", "abnf", "ad", "ada", "adb", "ado", "adoc",
-    "ads", "agda", "ai", "as", "asciidoc", "ashx", "asm", "asn", "asp", "aspx", "awk", "bash",
-    "bat", "bbx", "bib", "boo", "brd", "c", "c++", "cabal", "cast", "cbl", "cbx", "cc", "ccm",
-    "cf", "cfc", "cfg", "cfm", "cfml", "chs", "cjs", "cl", "clj", "cljc", "cljs", "cls", "cmake",
-    "cmd", "cnf", "cob", "coco", "coffee", "conf", "copy", "cpp", "cppm", "cpy", "cr", "cs", "csh",
-    "cson", "css", "csv", "cts", "ctx", "cu", "cuh", "cxx", "cxxm", "d", "dae", "daml", "dart",
-    "dats", "dbm", "dcg", "ddl", "def", "dem", "desktop", "di", "diff", "do", "doh", "dot", "dox",
-    "dtd", "dtx", "e", "ebuild", "eclass", "eex", "el", "elm", "eml", "emlx", "eps", "erb", "erl",
-    "ex", "exs", "f", "f03", "f08", "f90", "f95", "fasm", "fb2", "flex", "for", "fpp", "frag",
-    "fs", "fsi", "fsx", "g", "gd", "gemspec", "geom", "gi", "glsl", "gltf", "go", "gpr", "gradle",
-    "graphql", "groovy", "gs", "gvy", "h", "h++", "hX", "haml", "hats", "hbs", "hcc", "heex", "hh",
-    "hpp", "hs", "htm", "html", "hulk", "hx", "hxx", "i3", "idl", "idr", "ig", "ijs", "ijt", "ijx",
-    "ily", "inc", "ini", "inl", "ino", "ixx", "j2", "java", "jinja", "jira", "jl", "js", "json",
-    "jsp", "jsx", "k", "kcfg", "kdelnk", "ksy", "kt", "kts", "l", "lbx", "lex", "lhs", "lisp",
-    "ll", "log", "lsp", "lst", "ltx", "lua", "ly", "lyi", "m", "m3", "m4", "mac", "markdown",
-    "mbox", "mbx", "md", "meta", "mf", "mg", "mjs", "mk", "mkiv", "mklx", "mkvi", "mkxl", "ml",
-    "mli", "mll", "mly", "mm", "mmd", "moc", "mod", "mp", "mpp", "mps", "mts", "nb", "nginx",
-    "nim", "nimble", "nims", "nix", "nw", "odin", "org", "p", "p6", "page", "pas", "patch", "pb",
-    "pbi", "pco", "pde", "pgf", "pike", "pl", "pl6", "pls", "pm", "pm6", "pov", "pp", "pro",
-    "prolog", "ps", "ps1", "pure", "purs", "py", "pyi", "pyw", "q", "qmd", "qml", "qrc", "r",
-    "rake", "raku", "rb", "rc", "rdf", "rej", "rhtml", "rjs", "rkt", "rmd", "rnc", "rng",
-    "rockspec", "rq", "rs", "rss", "rst", "rtf", "rxml", "s", "sage", "sas", "sass", "sats", "sbt",
-    "scala", "scb", "sce", "sch", "scheme", "sci", "scm", "scss", "sed", "sgml", "sh", "shtm",
-    "shtml", "sml", "sqb", "sql", "ss", "stan", "sty", "sv", "svg", "svh", "swift", "tcl", "tcs",
-    "tcsh", "tes", "tex", "texi", "textile", "tf", "tikz", "tk", "tla", "tmac", "toml", "ts",
-    "txt", "typ", "ui", "v", "vb", "vert", "vhd", "vhdl", "vl", "vs", "vue", "w", "wsdl", "xbel",
-    "xbl", "xml", "xsd", "xsl", "xslt", "xspf", "xul", "y", "y++", "yaml", "yml", "ypp", "yy",
-    "zig", "zsh",
+    "1", "1m", "2", "3", "3x", "4", "5", "6", "7", "8", "ABC", "ADO", "C", "CS", "Cs", "D", "DDL",
+    "DEM", "DI", "DO", "DOH", "F", "F03", "F08", "F90", "F95", "FOR", "FPP", "GO", "Go", "H", "HX",
+    "Hx", "ILY", "INI", "J", "JSP", "K", "LY", "LYI", "M", "M4", "MAC", "PL", "PL6", "Q", "QMD",
+    "Qmd", "R", "RHTML", "RMD", "RNG", "Rd", "Rmd", "S", "SAS", "SQL", "Sas", "V", "a", "abc",
+    "abnf", "ad", "ada", "adb", "ado", "adoc", "ads", "agda", "ai", "as", "asciidoc", "ashx",
+    "asm", "asn", "asp", "aspx", "awk", "bash", "bat", "bbx", "bib", "boo", "brd", "c", "c++",
+    "cabal", "cast", "cbl", "cbx", "cc", "ccm", "cf", "cfc", "cfg", "cfm", "cfml", "chs", "cjs",
+    "cl", "clj", "cljc", "cljs", "cls", "cmake", "cmd", "cnf", "cob", "coco", "coffee", "conf",
+    "copy", "cpp", "cppm", "cpy", "cr", "cs", "csh", "cson", "css", "csv", "cts", "ctx", "cu",
+    "cuh", "cxx", "cxxm", "d", "dae", "daml", "dart", "dats", "dbm", "dcg", "ddl", "def", "dem",
+    "desktop", "di", "diff", "do", "doh", "dot", "dox", "dtd", "dtx", "e", "ebuild", "eclass",
+    "eex", "el", "elm", "eml", "emlx", "eps", "erb", "erl", "ex", "exs", "f", "f03", "f08", "f90",
+    "f95", "fasm", "fb2", "flex", "for", "fpp", "frag", "fs", "fsi", "fsx", "g", "gd", "gemspec",
+    "geom", "gi", "glsl", "gltf", "go", "gpr", "gradle", "graphql", "groovy", "gs", "gvy", "h",
+    "h++", "hX", "haml", "hats", "hbs", "hcc", "heex", "hh", "hpp", "hs", "htm", "html", "hulk",
+    "hx", "hxx", "i3", "idl", "idr", "ig", "ijs", "ijt", "ijx", "ily", "inc", "ini", "inl", "ino",
+    "ixx", "j2", "java", "jinja", "jira", "jl", "js", "json", "jsp", "jsx", "k", "kcfg", "kdelnk",
+    "ksy", "kt", "kts", "l", "lbx", "lex", "lhs", "lisp", "ll", "log", "lsp", "lst", "ltx", "lua",
+    "ly", "lyi", "m", "m3", "m4", "mac", "markdown", "mbox", "mbx", "md", "meta", "mf", "mg",
+    "mjs", "mk", "mkiv", "mklx", "mkvi", "mkxl", "ml", "mli", "mll", "mly", "mm", "mmd", "moc",
+    "mod", "mp", "mpp", "mps", "mts", "nb", "nginx", "nim", "nimble", "nims", "nix", "nw", "odin",
+    "org", "p", "p6", "page", "pas", "patch", "pb", "pbi", "pco", "pde", "pgf", "pike", "pl",
+    "pl6", "pls", "pm", "pm6", "pov", "pp", "pro", "prolog", "ps", "ps1", "pure", "purs", "py",
+    "pyi", "pyw", "q", "qmd", "qml", "qrc", "r", "rake", "raku", "rb", "rc", "rdf", "rej", "rhtml",
+    "rjs", "rkt", "rmd", "rnc", "rng", "rockspec", "rq", "rs", "rss", "rst", "rtf", "rxml", "s",
+    "sage", "sas", "sass", "sats", "sbt", "scala", "scb", "sce", "sch", "scheme", "sci", "scm",
+    "scss", "sed", "sgml", "sh", "shtm", "shtml", "sml", "sqb", "sql", "ss", "stan", "sty", "sv",
+    "svg", "svh", "swift", "tcl", "tcs", "tcsh", "tes", "tex", "texi", "textile", "tf", "tikz",
+    "tk", "tla", "tmac", "toml", "ts", "txt", "typ", "ui", "v", "vb", "vert", "vhd", "vhdl", "vl",
+    "vs", "vue", "w", "wsdl", "xbel", "xbl", "xml", "xsd", "xsl", "xslt", "xspf", "xul", "y",
+    "y++", "yaml", "yml", "ypp", "yy", "zig", "zsh",
 ];
 
 fn is_known_language(class: &str) -> bool {
     let name = class.to_lowercase();
-    crate::highlight::reference_language(&name).is_some()
-        || FURTHER_LANGUAGES.binary_search(&name.as_str()).is_ok()
+    let extension = LANGUAGE_EXTENSIONS.binary_search(&class).is_ok()
         || class
             .rsplit_once('.')
-            .is_some_and(|(_, extension)| LANGUAGE_EXTENSIONS.binary_search(&extension).is_ok())
+            .is_some_and(|(_, extension)| LANGUAGE_EXTENSIONS.binary_search(&extension).is_ok());
+    let short_class = class.len() <= 2 && class.chars().all(|ch| ch.is_ascii_alphanumeric());
+    let reference = crate::highlight::reference_language(&name).is_some_and(|language| {
+        class == name || !short_class && class.eq_ignore_ascii_case(language) || extension
+    });
+    let further = FURTHER_LANGUAGES.binary_search(&name.as_str()).is_ok()
+        && (!short_class || class == name || extension);
+    reference || further || extension
 }
 
 /// A task-list box at the start of an item, which here may stand alone.

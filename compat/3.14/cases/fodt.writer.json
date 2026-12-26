@@ -737,13 +737,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /984/1: reference \"a\", Folioforge \"\\n\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
