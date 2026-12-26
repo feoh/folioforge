@@ -23,6 +23,57 @@ fn has_spans(table: &Table) -> bool {
         .any(|cell| cell.row_span > 1 || cell.column_span > 1)
 }
 
+/// Continue each multiline cell on its own indented lines, then start the next cell.
+fn markua_pipe_row(
+    cells: &[String],
+    widths: &[usize],
+    alignments: &[Alignment],
+    aligned: bool,
+) -> Doc {
+    if cells.is_empty() {
+        return cat!["||", cr()];
+    }
+
+    let mut output = Doc::default();
+    let mut line = String::from("|");
+    for (column, cell) in cells.iter().enumerate() {
+        let cell_lines: Vec<&str> = cell.split('\n').collect();
+        let continuation_start = line.len().saturating_sub(1);
+        for (line_index, contents) in cell_lines.iter().enumerate() {
+            if line_index > 0 {
+                line = " ".repeat(continuation_start);
+            }
+            line.push(' ');
+            let missing = if aligned {
+                widths[column].saturating_sub(crate::layout::width(contents))
+            } else {
+                0
+            };
+            let before = match alignments[column] {
+                Alignment::Right => missing,
+                Alignment::Center => missing / 2,
+                Alignment::Default | Alignment::Left => 0,
+            };
+            line.push_str(&" ".repeat(before));
+            line.push_str(contents);
+            line.push_str(&" ".repeat(missing - before));
+
+            if line_index + 1 < cell_lines.len() {
+                line.push_str(if line_index == 0 { " " } else { "  " });
+                output.push(text(&line));
+                output.push(Node::NewLine);
+            } else if cell_lines.len() > 1 {
+                line.push_str("  |");
+            } else {
+                line.push_str(" |");
+            }
+        }
+    }
+    output.push(text(&line));
+    output.push(cr());
+    output
+}
+
 impl Renderer<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let outer = std::mem::replace(&mut self.in_list, false);
@@ -288,10 +339,18 @@ impl Renderer<'_> {
                 cells.map(|row| row[column].offset()).max().unwrap_or(0)
             })
             .collect();
+        let markua = self.variant == Variant::Markua;
         let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
             cells
                 .into_iter()
-                .map(|cell| cell.render(None).replace('\n', " "))
+                .map(|cell| {
+                    let rendered = cell.render(None);
+                    if markua {
+                        rendered
+                    } else {
+                        rendered.replace('\n', " ")
+                    }
+                })
                 .collect()
         };
         let head = escape_bars(head);
@@ -300,7 +359,17 @@ impl Renderer<'_> {
             .map(|column| {
                 std::iter::once(&head)
                     .chain(&rows)
-                    .map(|row| crate::layout::width(&row[column]))
+                    .map(|row| {
+                        if markua {
+                            row[column]
+                                .split('\n')
+                                .map(crate::layout::width)
+                                .max()
+                                .unwrap_or(0)
+                        } else {
+                            crate::layout::width(&row[column])
+                        }
+                    })
                     .max()
                     .unwrap_or(0)
                     .max(offsets[column])
@@ -339,7 +408,15 @@ impl Renderer<'_> {
         } else {
             widths.clone()
         };
+        let alignments: Vec<Alignment> = table
+            .columns
+            .iter()
+            .map(|column| column.alignment)
+            .collect();
         let line = |cells: &[String]| {
+            if markua {
+                return markua_pipe_row(cells, &widths, &alignments, aligned);
+            }
             let mut line = String::from("|");
             for (index, cell) in cells.iter().enumerate() {
                 let missing = if aligned {
