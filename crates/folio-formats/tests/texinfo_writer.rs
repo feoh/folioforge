@@ -31,6 +31,28 @@ fn write(bytes: &[u8], standalone: bool) -> String {
     String::from_utf8(out.main).unwrap()
 }
 #[test]
+fn texinfo_zero_width_columns_use_content_samples() {
+    let output = write(
+        include_bytes!("compat/xml/writer/zero-column-widths.json"),
+        false,
+    );
+    let tables: Vec<_> = output
+        .lines()
+        .filter(|line| line.starts_with("@multitable"))
+        .collect();
+
+    assert_eq!(
+        tables,
+        [
+            "@multitable {a} ",
+            "@multitable {a} {a} ",
+            "@multitable @columnfractions 0.00 0.50 ",
+            "@multitable {a} {a} ",
+        ]
+    );
+}
+
+#[test]
 fn texinfo_writer_emits_nodes_menu_links_and_texinfo_escaping() {
     let text = write(
         include_bytes!("compat/texinfo/writer/independent-probe.json"),

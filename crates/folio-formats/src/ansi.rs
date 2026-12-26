@@ -884,7 +884,7 @@ impl Renderer<'_> {
                 continue;
             };
             let outer = std::mem::replace(&mut self.in_cell, true);
-            let content = self.blocks(&cell.blocks).chomp();
+            let content = self.blocks(&cell.blocks).chomp_layout();
             self.in_cell = outer;
             let marked = content.render_with(Some(*width), PREFIX_START, PREFIX_END);
             let lines: Vec<String> = balanced_lines(&marked)
@@ -956,7 +956,11 @@ impl Renderer<'_> {
             }
             Inline::Code(_, text) => {
                 let text = self.text(text);
-                let text = if text.trim().is_empty() { "" } else { &text };
+                let text = if text.trim().is_empty() {
+                    ""
+                } else {
+                    text.trim_end()
+                };
                 let mut content = Doc::from(" ");
                 for (index, word) in text.split([' ', '\n']).enumerate() {
                     if index > 0 {

@@ -616,10 +616,11 @@ impl<'a> Renderer<'a> {
             (self.html5 && has_class("csl-entry")).then_some(("role", "listitem")),
             (notes == Some(crate::slides::SpeakerNotes::Div)).then_some(("role", "note")),
         ];
+        // EPUB2 omits the internal wrapper marker even when its Div remains a container.
         attributes.extend(key_values(
             borrow_pairs(attr)
                 .filter(|(name, _)| width.is_none() || *name != "width")
-                .filter(|(name, _)| !is_epub2 || *name != "entry-spacing")
+                .filter(|(name, _)| !is_epub2 || !matches!(*name, "entry-spacing" | "wrapper"))
                 .chain(computed.into_iter().flatten()),
             self.html5,
         ));

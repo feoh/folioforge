@@ -613,7 +613,6 @@
     "id": "beamer-writer-sweep-b8cce3a2",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b8cce3a2.json",
-    "known_gap": "wrapper-identifier case: the Div has an id and a class and wraps one Header with its own id. Pandoc emits separate targets for wrapper and heading; do not generalize this to ordinary sections, where the wrapper-id priority rule differs.", 
     "reader": "json",
     "writer": "beamer"
   },
@@ -629,7 +628,6 @@
     "id": "beamer-writer-sweep-b84012e9",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b84012e9.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-b84012e9.json",
-    "known_gap": "sibling-heading case: one Div contains two same-level Headers. It is not a single section wrapper; Pandoc keeps both as subsections. A fix must distinguish this shape from ordinary sections and wrappers with one heading.",
     "reader": "json",
     "writer": "beamer"
   },
@@ -656,13 +654,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-three-single-quotes.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-markdown-three-single-quotes.expected"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"x '\\\\,`'b'\\\\,'\\\\,' y\", Folioforge \"x '`'b''\\\\,' y\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-zimwiki-header-cell-text",
@@ -784,13 +780,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-compact-nested-lists",
@@ -800,13 +794,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-compact-nested-lists"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 13: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-leading-space-before-wide-word",
@@ -823,5 +815,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 11: reference \"\", Folioforge \"  wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+  },
+  {
+    "id": "beamer-writer-percentage-image-dimensions",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "json_document": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-percentage-image-dimensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"before after\", Folioforge \"before\""
+  },
+  {
+    "id": "beamer-writer-pixel-aspect-ratio",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-pixel-aspect-ratio"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"before after\", Folioforge \"before\""
   }
 ]

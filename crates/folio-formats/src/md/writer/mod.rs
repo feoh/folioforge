@@ -99,7 +99,27 @@ impl Writer for MarkdownWriter {
             variables = Some(context);
         }
         let blocks = renderer.without_bibliography(&document.blocks);
+        // Following blocks retain these line ends in `Renderer::body` already.
+        let leading_raw_html_newlines = if self.variant == Variant::Markdown && blocks.len() == 1 {
+            match blocks.first() {
+                Some(Block::RawBlock(format, raw))
+                    if blocks::is_html(format) && raw.trim_end_matches('\n').is_empty() =>
+                {
+                    raw.chars()
+                        .rev()
+                        .take_while(|character| *character == '\n')
+                        .count()
+                        + 1
+                }
+                _ => 0,
+            }
+        } else {
+            0
+        };
         let mut body = renderer.body(blocks)?;
+        if leading_raw_html_newlines > 0 {
+            body.insert_str(0, &"\n".repeat(leading_raw_html_newlines));
+        }
         // Notes of the metadata before the first heading start a paragraph.
         if options.markup.reference_location == BlockPosition::Section
             && metadata_has_notes

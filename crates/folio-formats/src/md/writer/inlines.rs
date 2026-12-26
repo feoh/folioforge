@@ -333,7 +333,29 @@ impl Renderer<'_> {
             self.inlines(inner)
         };
         self.escape_spaces = outer;
-        let contents = contents?;
+        let mut contents = contents?;
+        if self.variant == Variant::Plain && !native {
+            // The plain script fallback drops leading layout and trailing breakable spaces.
+            let leading = contents
+                .nodes()
+                .iter()
+                .take_while(|node| {
+                    matches!(
+                        **node,
+                        Node::Space | Node::Cr | Node::NewLine | Node::Blank(_)
+                    )
+                })
+                .count();
+            contents.nodes_mut().drain(..leading).for_each(drop);
+            let trailing = contents
+                .nodes()
+                .iter()
+                .rev()
+                .take_while(|node| matches!(**node, Node::Space))
+                .count();
+            let keep = contents.nodes().len() - trailing;
+            contents.nodes_mut().truncate(keep);
+        }
         if native || contents.is_empty() {
             return Ok(contents);
         }
@@ -366,7 +388,7 @@ impl Renderer<'_> {
                     crate::layout::blankline(),
                 ]
             } else {
-                cat![code_span(source), "$"]
+                cat!["`", text(source), "`$"]
             });
         }
         if let Some(MathMethod::WebTeX { url }) = &self.options.math_method {
@@ -672,7 +694,7 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.image_label(label)?;
             self.list_target(&contents, target, attr);
-            let contents = contents.render(None);
+            let contents = contents.render(Some(self.options.columns));
             let mut attr = attr.clone();
             let mut keys = Vec::new();
             if !contents.is_empty() {
@@ -755,6 +777,7 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
             return Ok(cat![
+                if csl_block { cr() } else { Doc::default() },
                 "`",
                 contents,
                 "`",

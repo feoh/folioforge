@@ -38,7 +38,8 @@ matched before differs now. `sweep --update-baseline` also removes from that fil
 run it when a branch is merged, not on the branch.
 
 Both `sweep --check` and `variants` print `TEXT LOST` with the words of the document that Pandoc writes
-and Folioforge does not. `variants` fails on a loss that the change caused. `sweep --check` lists every
+and Folioforge does not. `variants` fails on a loss that the change caused. `variants` passes the
+`writer_options` of the case to both programs and prints them after `OPTIONS`. `sweep --check` lists every
 loss, old ones too, without failing: fix those before differences in layout.
 
 What a sweep does not count as a gap:

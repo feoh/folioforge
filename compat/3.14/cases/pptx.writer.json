@@ -273,7 +273,7 @@
     "id": "pptx-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-d97973a4.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-disallowed control characters (such as U+0001) raw into docProps/core.xml, making the package XML invalid. Folioforge filters these characters while retaining surrounding metadata text, so the package intentionally differs.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -316,7 +316,7 @@
     "id": "pptx-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-disallowed control characters from document text raw into ppt/slides/slide1.xml, making the slide XML invalid. Folioforge filters these characters while retaining surrounding text, so the package intentionally differs.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -359,7 +359,7 @@
     "id": "pptx-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-b41ca391.json",
-    "known_gap": "The pinned fixture uses an unreachable remote image. Pandoc exits 61; Folioforge reports a missing resource and exits 99, so no comparable PPTX is produced. This is an error-status difference outside the writer's output shape.",
+    "known_gap": "Folioforge does not fetch network resources. Pandoc's result depends on whether the server answers: it exits 61 when the resource is unavailable and embeds the response when it is available. The conversion is not reliably pinned; track remote-resource behavior in the resource/options task.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],
@@ -381,7 +381,7 @@
     "id": "pptx-writer-sweep-966a4b85",
     "input": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-966a4b85.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/pptx-writer-sweep-966a4b85.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes XML 1.0-disallowed control characters from document text raw into ppt/slides/slide1.xml, making the slide XML invalid. Folioforge filters these characters while retaining surrounding text, so the package intentionally differs.",
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
     ],

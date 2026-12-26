@@ -303,13 +303,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/asciidoc-writer-non-ascii-bare-url.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoctor-writer-asciidoc-writer-non-ascii-bare-url"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"link:http://é.com/ü[t]\", Folioforge \"http://é.com/ü[t]\""
+    "expected_warnings": []
   },
   {
     "id": "asciidoctor-writer-caption-list-blocks",
@@ -319,13 +317,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoctor-writer-caption-list-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 17: reference \"[cols=\\\"\\\",]\", Folioforge \".\""
+    "expected_warnings": []
   },
   {
     "id": "asciidoctor-writer-leading-space-before-wide-word",

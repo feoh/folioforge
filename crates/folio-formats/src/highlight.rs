@@ -182,7 +182,21 @@ pub const BUILT_IN_STYLES: &[&str] = &[
 
 /// The language that highlights code of a class: its name, its short name as
 /// `--list-highlight-languages` gives it, or a file name such as `tide.py`.
+const CASE_SENSITIVE_SHORT_LANGUAGE_CLASSES: &[&str] = &[
+    "C", "CS", "Cs", "D", "DI", "DO", "F", "GO", "Go", "H", "HX", "Hx", "J", "K", "LY", "M", "M4",
+    "PL", "Q", "R", "S", "V",
+];
+
 pub(crate) fn highlighter_language(class: &str) -> Option<&'static str> {
+    let short_alphanumeric = class.len() <= 2 && class.chars().all(|ch| ch.is_ascii_alphanumeric());
+    if short_alphanumeric
+        && class != class.to_ascii_lowercase()
+        && CASE_SENSITIVE_SHORT_LANGUAGE_CLASSES
+            .binary_search(&class)
+            .is_err()
+    {
+        return None;
+    }
     reference_language(class)
         .or_else(|| short_name_language(class))
         .or_else(|| file_name_language(class))
@@ -450,7 +464,8 @@ pub(crate) fn reference_language(class: &str) -> Option<&'static str> {
         ".desktop" => ".desktop",
         "as" => "actionscript 2.0",
         "a" => "ada",
-        "ad" | "adoc" => "asciidoc",
+        "ad" if class == "ad" => "asciidoc",
+        "adoc" if class == "adoc" => "asciidoc",
         "asn" | "asn.1" => "asn.1",
         "dats" | "hats" | "sats" => "ats",
         "ebuild" | "eclass" | "exlib" => "bash",
@@ -824,7 +839,7 @@ fn kind_for(
 
 #[cfg(test)]
 mod tests {
-    use super::{TokenKind, start_line, tokenize};
+    use super::{TokenKind, highlighter_language, start_line, tokenize};
     use folio_core::model::Attr;
 
     #[test]
@@ -856,8 +871,27 @@ mod tests {
     }
 
     #[test]
+    fn asciidoc_short_aliases_are_lowercase_only() {
+        assert_eq!(highlighter_language("ad"), Some("asciidoc"));
+        assert_eq!(highlighter_language("adoc"), Some("asciidoc"));
+        assert_eq!(highlighter_language("AD"), None);
+        assert_eq!(highlighter_language("ADOC"), None);
+    }
+
+    #[test]
     fn unknown_languages_are_reported_without_changing_source() {
         assert!(tokenize("not-a-language", "unchanged\n").unwrap().is_none());
+    }
+
+    #[test]
+    fn short_language_aliases_keep_pandocs_case_rules() {
+        assert!(highlighter_language("ad").is_some());
+        assert!(highlighter_language("AD").is_none());
+        assert!(highlighter_language("Ad").is_none());
+        assert!(highlighter_language("js").is_some());
+        assert!(highlighter_language("JS").is_none());
+        assert!(highlighter_language("Cs").is_some());
+        assert!(highlighter_language("Go").is_some());
     }
 
     #[test]

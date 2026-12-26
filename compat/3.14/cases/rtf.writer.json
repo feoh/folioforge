@@ -310,7 +310,6 @@
     "id": "rtf-writer-jpeg-two-densities",
     "input": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rtf-jpeg-two-densities.json",
-    "known_gap": "With one given dimension Pandoc takes the aspect ratio from the pixels; the RTF writer takes it from the two densities (see pixel_aspect_ratio in docx/writer/pictures.rs).",
     "reader": "json",
     "writer": "rtf"
   },
@@ -336,12 +335,24 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rtf-writer-zero-column-widths"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"\\\\cellx8640\", Folioforge \"\\\\cellx0\""
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-writer-pixel-aspect-ratio",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rtf-writer-pixel-aspect-ratio"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

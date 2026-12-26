@@ -1,0 +1,23 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        { "t": "Str", "c": "before" },
+        { "t": "Space" },
+        {
+          "t": "Image",
+          "c": [
+            ["", [], [["width", "50%"], ["height", "30%"]]],
+            [{ "t": "Str", "c": "shell" }],
+            ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==", ""]
+          ]
+        },
+        { "t": "Space" },
+        { "t": "Str", "c": "after" }
+      ]
+    }
+  ]
+}

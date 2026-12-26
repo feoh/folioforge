@@ -8,13 +8,25 @@ pub mod blocks;
 pub mod grid;
 pub(crate) mod references;
 
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-/// Columns occupied by one line of text; control characters take none.
+/// Columns occupied by one line of text; control characters take none. A first
+/// character without width takes one, unless it is a format character.
 pub fn width(text: &str) -> usize {
-    text.split(char::is_control)
+    let columns: usize = text
+        .split(char::is_control)
         .map(UnicodeWidthStr::width)
-        .sum()
+        .sum();
+    columns + leading_mark_width(text)
+}
+
+/// The column that Pandoc counts for a first character without width.
+pub(crate) fn leading_mark_width(text: &str) -> usize {
+    let first = text.chars().next();
+    let counts = first.is_some_and(|ch| {
+        !ch.is_control() && UnicodeWidthChar::width(ch) == Some(0) && holds_line(text)
+    });
+    usize::from(counts)
 }
 
 /// Whether a space after this text at the start of a line is kept. Pandoc
@@ -429,15 +441,16 @@ impl Doc {
             newlines: 2,
             line_has_text: false,
         };
-        let leading = if columns.is_some() {
-            0
+        let leading = self
+            .0
+            .iter()
+            .take_while(|node| **node == Node::Space)
+            .count();
+        if columns.is_some() {
+            state.run(&self.0);
         } else {
-            self.0
-                .iter()
-                .take_while(|node| **node == Node::Space)
-                .count()
-        };
-        state.run(&self.0[leading..]);
+            state.run(&self.0[leading..]);
+        }
         state.output
     }
 }
@@ -560,7 +573,11 @@ fn leading_width(nodes: &[&Node]) -> usize {
                     break;
                 }
             }
-            Node::Rect(..) | Node::Fill(_) => break,
+            Node::Rect(_, lines) => {
+                total += lines.first().map_or(0, |line| width(line));
+                break;
+            }
+            Node::Fill(_) => break,
             Node::Prefixed(..) | Node::BeforeNonBlank(_) | Node::Flush(_) | Node::AfterBreak(_) => {
             }
         }
@@ -714,6 +731,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn control_characters_do_not_contribute_to_text_width() {
+        assert_eq!(width("\u{7}\u{8}\u{c}\r\t\u{b}"), 0);
+        assert_eq!(width("a\r\t\u{b}日"), 3);
+    }
+
+    #[test]
     fn breaks_collapse_and_spaces_wrap() {
         let doc = cat![
             "one",
@@ -727,6 +750,16 @@ mod tests {
         ];
         assert_eq!(doc.render(Some(7)), "one two\nthree\n\nx");
         assert_eq!(doc.render(None), "one two three\n\nx");
+    }
+
+    #[test]
+    fn leading_spaces_wrap_before_words_that_exceed_the_line() {
+        assert_eq!(cat![space(), space(), "word"].render(Some(72)), "word");
+        assert_eq!(
+            cat![space(), "w".repeat(72)].render(Some(72)),
+            format!("\n{}", "w".repeat(72))
+        );
+        assert_eq!(cat![space(), space(), "word"].render(None), "word");
     }
 
     #[test]
@@ -794,5 +827,25 @@ mod tests {
             rect(Justify::Right, 3, &cat!["x", cr(), "yy"]),
         ];
         assert_eq!(doc.render(None), "ab  |  x\n    | yy");
+    }
+
+    #[test]
+    fn wrapping_leaves_room_for_a_following_rectangle() {
+        let doc = cat![
+            "How",
+            space(),
+            "to",
+            space(),
+            "read",
+            space(),
+            "the",
+            space(),
+            "gauge.",
+            rect(Justify::Center, 30, &"Tide gauge".into()),
+        ];
+        assert_eq!(
+            doc.render(Some(30)),
+            "How to read the\ngauge.          Tide gauge"
+        );
     }
 }

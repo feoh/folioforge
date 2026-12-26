@@ -48,12 +48,45 @@ impl Writer for TypstWriter {
         if let Some(error) = writer.error.take() {
             return Err(FormatError::new("typst", error));
         }
+        let body = if options.wrap == WrapMode::Auto
+            && begins_with_leading_space_before_wide_word(&document.blocks, options.columns)
+        {
+            Doc::text("\n").then(body)
+        } else {
+            body
+        };
         let ending = body.trailing_blank_line();
         let body = body.render(wrap_columns(options));
         let output = template::finish_text("typst", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
     }
+}
+
+fn begins_with_leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
+    let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.first() else {
+        return false;
+    };
+    let leading_spaces = inlines
+        .iter()
+        .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        .count();
+    if leading_spaces == 0 {
+        return false;
+    }
+    let text = crate::layout::blocks::stringify(inlines);
+    let first_word_start = text
+        .find(|character: char| !character.is_whitespace())
+        .unwrap_or(text.len());
+    let leading_text = &text[..first_word_start];
+    if !leading_text.chars().all(|character| character == ' ') {
+        return false;
+    }
+    let first_word = text[first_word_start..]
+        .split_whitespace()
+        .next()
+        .unwrap_or_default();
+    crate::layout::width(first_word) + crate::layout::width(leading_text) > columns
 }
 
 fn define_variables(variables: &mut TemplateContext, document: &Document, options: &FormatOptions) {
@@ -287,12 +320,16 @@ impl Renderer {
     }
 
     fn paragraph(&self, inlines: &[Inline]) -> Doc {
+        self.inlines_with_anchor(inlines, Position::Inside)
+    }
+
+    fn inlines_with_anchor(&self, inlines: &[Inline], position: Position) -> Doc {
         // A label must have something before it to attach to.
         let anchor = match inlines.first() {
             Some(Inline::Span(attr, _)) if !attr.identifier.is_empty() => "\u{200b}",
             _ => "",
         };
-        Doc::from(anchor).then(self.inlines(inlines, Position::Inside))
+        Doc::from(anchor).then(self.inlines(inlines, position))
     }
 
     fn heading(&self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
@@ -309,29 +346,37 @@ impl Renderer {
                 options.push_str(", numbering: none");
             }
             title.inside(format!("#heading({options})["), "]")
+        } else if level == 0 {
+            Doc::from(" ").then(title.nowrap_preserving_spaces())
         } else {
             let marks = "=".repeat(usize::try_from(level).unwrap_or(1).clamp(1, 512));
             // The line end closes the heading.
-            Doc::from(format!("{marks} ")).then(title.nowrap())
+            Doc::from(format!("{marks} ")).then(title.nowrap_preserving_spaces())
         };
         heading.above(label(&attr.identifier))
     }
 
     fn div(&self, attr: &Attr, children: &[Block]) -> Doc {
-        // A section wrapper dissolves into the heading it starts with.
-        if !attr.identifier.is_empty()
+        let (block_options, text_options) = typst_attributes(attr);
+        // An unstyled section wrapper dissolves into the heading it starts with.
+        if block_options.is_empty()
+            && text_options.is_empty()
+            && language(attr).is_none()
             && let [Block::Header(level, heading, title), rest @ ..] = children
             && heading.identifier.is_empty()
         {
-            let heading = Attr {
-                identifier: attr.identifier.clone(),
-                ..heading.clone()
+            let heading = if attr.identifier.is_empty() {
+                heading.clone()
+            } else {
+                Attr {
+                    identifier: attr.identifier.clone(),
+                    ..heading.clone()
+                }
             };
             return self
                 .heading(*level, &heading, title)
                 .above(self.blocks(rest));
         }
-        let (block_options, text_options) = typst_attributes(attr);
         let options = if block_options.is_empty() {
             String::new()
         } else {
@@ -417,11 +462,14 @@ impl Renderer {
         let separator = if tight { Doc::cr() } else { Doc::blank() };
         join(
             items.iter().map(|(term, definitions)| {
-                let term = self.inlines(term, Position::Term).inside("/ ", ": ");
+                let term = self
+                    .inlines_with_anchor(term, Position::Term)
+                    .nowrap_preserving_spaces()
+                    .inside("/ ", ": ");
                 if let [definition] = definitions.as_slice()
                     && let [Block::Plain(inlines)] = definition.as_slice()
                 {
-                    return term.then(self.inlines(inlines, Position::AfterSpace).nest(4));
+                    return term.then(self.inlines(inlines, Position::Inside).nest(4));
                 }
                 let content = definitions
                     .iter()
@@ -545,7 +593,7 @@ impl Renderer {
     /// brackets.
     fn blocks_inline(&self, blocks: &[Block]) -> Doc {
         match blocks {
-            [Block::Plain(inlines)] => self.inlines(inlines, Position::Inside),
+            [Block::Plain(inlines)] => self.paragraph(inlines),
             _ => self.blocks(blocks),
         }
     }
@@ -581,6 +629,12 @@ impl Renderer {
         let mut content = self.blocks_inline(&cell.blocks);
         if !text_options.is_empty() {
             content = Doc::from(format!("#set text({}); ", text_options.join(" , "))).then(content);
+        }
+        if matches!(
+            cell.blocks.last(),
+            Some(Block::Header(_, attr, _)) if attr.identifier.is_empty()
+        ) {
+            content = content.then(Doc::cr());
         }
         let open = if arguments.is_empty() {
             "[".to_owned()
@@ -675,7 +729,7 @@ impl Renderer {
     }
 
     fn function(&self, name: &str, children: &[Inline]) -> Doc {
-        self.inlines(children, Position::ContentStart)
+        self.inlines_with_anchor(children, Position::ContentStart)
             .inside(format!("#{name}["), "]")
     }
 
@@ -686,14 +740,18 @@ impl Renderer {
         }
         text_options.extend(typst_attributes(attr).1);
         let has_mark = attr.classes.iter().any(|class| class == "mark");
-        let content = if has_mark {
-            self.function("highlight", children)
-        } else if text_options.is_empty() {
-            self.inlines(children, position)
+        let start = if has_mark || !text_options.is_empty() {
+            Position::ContentStart
         } else {
-            self.inlines(children, Position::ContentStart)
-                .inside(format!("#text({})[", text_options.join(", ")), "]")
+            position
         };
+        let mut content = self.inlines_with_anchor(children, start);
+        if !text_options.is_empty() {
+            content = content.inside(format!("#text({})[", text_options.join(", ")), "]");
+        }
+        if has_mark {
+            content = content.inside("#highlight[", "]");
+        }
         content.then(label(&attr.identifier))
     }
 
@@ -723,7 +781,8 @@ impl Renderer {
     fn citation(&self, citation: &Citation) -> Doc {
         let suffix = trim_leading_comma(&citation.suffix);
         let supplement = self.inlines(&suffix, Position::Inside);
-        let key = if is_plain_label(&citation.id) {
+        let plain_label = citation.id.is_empty() || is_plain_label(&citation.id);
+        let key = if plain_label {
             format!("<{}>", citation.id)
         } else {
             format!("label({})", string(&citation.id))
@@ -733,7 +792,7 @@ impl Renderer {
             CitationMode::AuthorInText => Some("prose"),
             CitationMode::SuppressAuthor => Some("year"),
         };
-        if form.is_none() && is_plain_label(&citation.id) {
+        if form.is_none() && plain_label {
             let cite = Doc::from(format!("@{}", citation.id));
             return if supplement.is_empty() {
                 cite
@@ -824,7 +883,9 @@ fn language(attr: &Attr) -> Option<&str> {
         .iter()
         .find(|(key, _)| key == "lang")
         .and_then(|(_, tag)| tag.split('-').next())
-        .filter(|tag| !tag.is_empty())
+        .filter(|tag| {
+            (2..=8).contains(&tag.len()) && tag.bytes().all(|byte| byte.is_ascii_alphabetic())
+        })
 }
 
 /// Arguments given as `typst:` attributes: those for the element itself and
@@ -884,15 +945,20 @@ fn label(identifier: &str) -> Doc {
 }
 
 fn typst_image_source(target: &str) -> String {
-    if let Some((metadata, encoded)) = target
-        .strip_prefix("data:")
-        .and_then(|data| data.split_once(','))
-        && metadata
+    if let Some(data) = target.strip_prefix("data:") {
+        let Some((metadata, payload)) = data.split_once(',') else {
+            return "bytes(())".to_owned();
+        };
+        let bytes = if metadata
             .split(';')
             .any(|parameter| parameter.eq_ignore_ascii_case("base64"))
-        && let Ok(bytes) =
-            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
-    {
+        {
+            decode_data_uri_base64(payload)
+        } else if let Some(bytes) = decode_data_uri_bytes(payload) {
+            bytes
+        } else {
+            return string(target);
+        };
         let bytes = bytes
             .iter()
             .map(u8::to_string)
@@ -908,6 +974,51 @@ fn typst_image_source(target: &str) -> String {
     string(&target)
 }
 
+fn decode_data_uri_base64(payload: &str) -> Vec<u8> {
+    let mut encoded: String = payload
+        .chars()
+        .filter(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '=')
+        })
+        .collect();
+    let padding = (4 - encoded.len() % 4) % 4;
+    encoded.push_str(&"=".repeat(padding));
+    let decoder = base64::engine::general_purpose::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        base64::engine::general_purpose::GeneralPurposeConfig::new()
+            .with_decode_allow_trailing_bits(true)
+            .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+    );
+    base64::Engine::decode(&decoder, encoded).unwrap_or_default()
+}
+
+fn decode_data_uri_bytes(payload: &str) -> Option<Vec<u8>> {
+    let encoded = payload.as_bytes();
+    let mut decoded = Vec::with_capacity(encoded.len());
+    let mut index = 0;
+    while index < encoded.len() {
+        if encoded[index] == b'%' {
+            let high = hex_digit(*encoded.get(index + 1)?)?;
+            let low = hex_digit(*encoded.get(index + 2)?)?;
+            decoded.push(high << 4 | low);
+            index += 3;
+        } else {
+            decoded.push(encoded[index]);
+            index += 1;
+        }
+    }
+    Some(decoded)
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
     let source = typst_image_source(target);
     let mut arguments = vec![source];
@@ -921,16 +1032,14 @@ fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
             arguments.push(format!("{name}: {value}"));
         }
     }
-    let alt = attr
-        .key_values
-        .iter()
-        .find(|(key, _)| key == "alt")
-        .map_or_else(
-            || crate::layout::blocks::stringify(alt),
-            |(_, value)| value.clone(),
-        );
-    if !alt.is_empty() {
-        arguments.push(format!("alt: {}", string(&alt)));
+    let alt_attribute = attr.key_values.iter().find(|(key, _)| key == "alt");
+    let alt_text = alt_attribute.map_or_else(
+        || crate::layout::blocks::stringify(alt),
+        |(_, value)| value.clone(),
+    );
+    let include_alt = alt_attribute.map_or(!alt.is_empty(), |(_, value)| !value.is_empty());
+    if include_alt {
+        arguments.push(format!("alt: {}", string(&alt_text)));
     }
     format!("image({})", arguments.join(", "))
 }

@@ -1,10 +1,10 @@
-//! EPUB 2 pages only have the attributes that HTML 4 defines.
+//! EPUB 2 output keeps HTML 4 attributes plus RDFa and XML attributes Pandoc preserves.
 
 use super::walk::Rewrite;
 use folio_core::model::{Attr, Block, Inline};
 
 #[rustfmt::skip]
-const HTML4_ATTRIBUTES: &[&str] = &[
+const EPUB2_ATTRIBUTES: &[&str] = &[
     "abbr", "accept", "accept-charset", "accesskey", "action", "align", "alink", "alt", "archive",
     "axis", "background", "bgcolor", "border", "cellpadding", "cellspacing", "char", "charoff",
     "charset", "checked", "cite", "class", "classid", "clear", "code", "codebase", "codetype",
@@ -15,10 +15,12 @@ const HTML4_ATTRIBUTES: &[&str] = &[
     "multiple", "name", "nohref", "noresize", "noshade", "nowrap", "object", "onblur", "onchange",
     "onclick", "ondblclick", "onfocus", "onkeydown", "onkeypress", "onkeyup", "onload",
     "onmousedown", "onmousemove", "onmouseout", "onmouseover", "onmouseup", "onreset", "onselect",
-    "onsubmit", "onunload", "profile", "prompt", "readonly", "rel", "rev", "rows", "rowspan",
+    "onsubmit", "onunload", "prefix", "profile", "prompt", "readonly", "rel", "rev", "rows",
+    "rowspan",
     "rules", "scheme", "scope", "scrolling", "selected", "shape", "size", "span", "src", "standby",
     "start", "style", "summary", "tabindex", "target", "text", "title", "usemap", "valign",
-    "value", "valuetype", "version", "vlink", "vspace", "width", "xml:lang",
+    "value", "valuetype", "version", "vlink", "vocab", "vspace", "width", "xml:base",
+    "xml:lang", "xml:space",
 ];
 
 /// Attributes that direct the HTML writer and are not written themselves.
@@ -28,7 +30,7 @@ pub(super) struct Html4Attributes;
 
 fn restrict(attr: &mut Attr) {
     attr.key_values.retain(|(name, _)| {
-        HTML4_ATTRIBUTES.binary_search(&name.as_str()).is_ok()
+        EPUB2_ATTRIBUTES.binary_search(&name.as_str()).is_ok()
             || DIRECTIVES.contains(&name.as_str())
     });
 }
@@ -97,10 +99,10 @@ impl Rewrite for Html4Attributes {
 
 #[cfg(test)]
 mod tests {
-    use super::HTML4_ATTRIBUTES;
+    use super::EPUB2_ATTRIBUTES;
 
     #[test]
     fn attribute_names_are_sorted() {
-        assert!(HTML4_ATTRIBUTES.is_sorted());
+        assert!(EPUB2_ATTRIBUTES.is_sorted());
     }
 }

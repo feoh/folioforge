@@ -1,0 +1,50 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        { "t": "Str", "c": "before" },
+        { "t": "Space" },
+        {
+          "t": "Image",
+          "c": [
+            ["", [], [["width", "1in"]]],
+            [{ "t": "Str", "c": "width" }],
+            ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAAA9hAAAXEgG+GH+UAAAAxElEQVR4nO3TQQ0AMAyAwEqv9FnoZ+FzSCAwizPDFVlfUBZZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrHh3nlHfptnYFyYSQAAAABJRU5ErkJggg==", ""]
+          ]
+        },
+        { "t": "Space" },
+        {
+          "t": "Image",
+          "c": [
+            ["", [], [["height", "1in"]]],
+            [{ "t": "Str", "c": "height" }],
+            ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAAA9hAAAXEgG+GH+UAAAAxElEQVR4nO3TQQ0AMAyAwEqv9FnoZ+FzSCAwizPDFVlfUBZZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrHh3nlHfptnYFyYSQAAAABJRU5ErkJggg==", ""]
+          ]
+        },
+        { "t": "Space" },
+        {
+          "t": "Image",
+          "c": [
+            ["", [], [["width", "1in"], ["height", "50%"]]],
+            [{ "t": "Str", "c": "mixed width" }],
+            ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAAA9hAAAXEgG+GH+UAAAAxElEQVR4nO3TQQ0AMAyAwEqv9FnoZ+FzSCAwizPDFVlfUBZZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrHh3nlHfptnYFyYSQAAAABJRU5ErkJggg==", ""]
+          ]
+        },
+        { "t": "Space" },
+        {
+          "t": "Image",
+          "c": [
+            ["", [], [["width", "50%"], ["height", "1in"]]],
+            [{ "t": "Str", "c": "mixed height" }],
+            ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAAA9hAAAXEgG+GH+UAAAAxElEQVR4nO3TQQ0AMAyAwEqv9FnoZ+FzSCAwizPDFVlfUBZZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrEhWcrKsSFZysqxIVnKyrHh3nlHfptnYFyYSQAAAABJRU5ErkJggg==", ""]
+          ]
+        },
+        { "t": "Space" },
+        { "t": "Str", "c": "after" }
+      ]
+    }
+  ]
+}

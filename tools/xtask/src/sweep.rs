@@ -126,6 +126,8 @@ pub(super) struct Runner<'a> {
     standalone: bool,
     /// Extra argument for both programs.
     extra: Option<&'static str>,
+    /// The options of a case, for both programs.
+    options: Vec<String>,
     next: AtomicU64,
     /// Route and document of the conversions that Pandoc did not finish.
     unanswered: Mutex<Vec<(String, PathBuf)>>,
@@ -146,10 +148,16 @@ impl<'a> Runner<'a> {
             scratch,
             standalone,
             extra: None,
+            options: Vec::new(),
             next: AtomicU64::new(0),
             unanswered: Mutex::default(),
             both_failed: AtomicU64::new(0),
         }
+    }
+
+    pub(super) fn with_options(mut self, options: Vec<String>) -> Self {
+        self.options = options;
+        self
     }
 }
 
@@ -162,7 +170,20 @@ impl Runner<'_> {
         }
         args.extend(self.extra.map(str::to_owned));
         let mut exceptions = Vec::new();
-        if let Some(setup) = matrix_fixtures::package_setup(writer) {
+        let setup = matrix_fixtures::package_setup(writer);
+        // The reference document of the setup takes the place of the case's.
+        let replaced = setup.as_ref().map(|setup| format!("{}=", setup.option));
+        args.extend(
+            self.options
+                .iter()
+                .filter(|option| {
+                    replaced
+                        .as_ref()
+                        .is_none_or(|name| !option.starts_with(name))
+                })
+                .cloned(),
+        );
+        if let Some(setup) = setup {
             let path = Path::new(ROOT).join("../../").join(setup.path);
             args.push(format!("{}={}", setup.option, path.display()));
             exceptions.extend(setup.exceptions.iter().map(|name| (*name).to_owned()));

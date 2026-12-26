@@ -993,13 +993,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/empty-first-header-row.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-empty-first-header-row"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"T{\", Folioforge \"_\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-list-caption-followed-by-text",
@@ -1081,13 +1079,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"a\", Folioforge \"\\\\*[NormalTok \\\"a\\\"]\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-tables-without-columns",
@@ -1125,13 +1121,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\\\f[CR]\\\\*[NormalTok \\\"a \\\"]\\\\f[R] then\", Folioforge \"\\\\f[CR]\\\\*[NormalTok \\\"a \""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-zero-column-widths",
@@ -1141,12 +1135,42 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-zero-column-widths"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-definition-leading-softbreak-space",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-definition-leading-softbreak-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \".TS\", Folioforge \".nr LLold \\\\n[LL]\""
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \".IP \\\"\\\\f[B]  t\\\\f[R]\\\" 3\", Folioforge \".IP \\\"\\\\f[B] t\\\\f[R]\\\" 3\""
+  },
+  {
+    "id": "ms-writer-combining-heading-width",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-combining-heading-width"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 12: reference \"\\u{200b}\\u{200b}a\", Folioforge \"\\u{200b}\\u{200b} a\""
   }
 ]

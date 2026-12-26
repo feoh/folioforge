@@ -885,7 +885,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 7: reference \"= === =\", Folioforge \"=\""
+    "known_gap": "two failed attempts: five Pandoc probes showed a row with three cells and two declared columns uses a simple table even when its first cell has a row span; expanding cell counts and relaxing the simple-table selection still did not reproduce the output. Defer until the RST writer's simple-table eligibility and width-fallback rules can be probed together."
   },
   {
     "id": "rst-writer-tables-without-columns",
@@ -955,7 +955,6 @@
     "id": "rst-writer-sweep-62cdf4bc",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-62cdf4bc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-62cdf4bc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
   },
@@ -985,13 +984,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-figure-image-empty-description"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"   :alt:\", Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "rst-writer-leading-space-before-wide-word",
@@ -1015,12 +1012,42 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-zero-column-widths"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-percentage-image-dimensions",
+    "reader": "json",
+    "writer": "rst",
+    "input": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "json_document": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-percentage-image-dimensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"= =\", Folioforge \"+---+---+\""
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"\", Folioforge \"   :height: 30.0%\""
+  },
+  {
+    "id": "rst-writer-pixel-aspect-ratio",
+    "reader": "json",
+    "writer": "rst",
+    "input": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-pixel-aspect-ratio"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \".. |mixed height| image:: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAAA9hAAAXEgG+GH+UAAAAxElEQVR4nO3TQQ0AMAyAwEqv9FnoZ+FzSCAw…\", Folioforge \"   :height: 50.0%\""
   }
 ]

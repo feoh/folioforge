@@ -159,7 +159,11 @@ fn symbol(text: &str) -> Piece {
         .iter()
         .find(|(symbol, _, _)| *symbol == text)
         .map_or_else(
-            || Piece::tight(text),
+            || Piece {
+                // Closing delimiters separate from words even when TeX has no whitespace.
+                word: matches!(text, ")" | "]" | "}" | "⟩" | "⌋" | "⌉"),
+                ..Piece::tight(text)
+            },
             |(_, name, apart)| Piece {
                 text: (*name).to_owned(),
                 apart: *apart,
@@ -202,11 +206,14 @@ impl StarMath {
         let mut out = String::new();
         let mut word = false;
         let mut operator = false;
+        let mut punctuation = false;
         let mut push = |piece: Piece| {
             if piece.text.is_empty() {
                 return;
             }
-            let continues = if operator {
+            let continues = if punctuation {
+                !piece.text.starts_with(')')
+            } else if operator {
                 !piece.text.starts_with([')', ',', ';'])
             } else {
                 word && piece.text.starts_with(|first: char| {
@@ -223,7 +230,8 @@ impl StarMath {
             }
             out.push_str(&piece.text);
             word = piece.word;
-            operator = piece.operator || piece.text.ends_with([',', ';']);
+            punctuation = piece.text.ends_with([',', ';']);
+            operator = piece.operator || punctuation;
         };
         let last = sequence.len().saturating_sub(1);
         let mut index = 0;
@@ -261,6 +269,17 @@ impl StarMath {
                 index += offset + 2;
                 continue;
             }
+            if let Expr::Symbol(_, open) = expression
+                && matches!(open.as_str(), "∣" | "∥")
+                && let Some(offset) = sequence[index + 1..].iter().position(
+                    |candidate| matches!(candidate, Expr::Symbol(_, text) if text == open),
+                )
+            {
+                let end = index + 1 + offset;
+                push(self.fenced(open, &sequence[index + 1..end], open));
+                index += offset + 2;
+                continue;
+            }
             let joins = matches!(expression, Expr::Symbol(Class::Binary | Class::Relation, _));
             let symbol_text = match expression {
                 Expr::Symbol(_, text) => text.as_str(),
@@ -295,10 +314,16 @@ impl StarMath {
     }
 
     fn fenced(self, open: &str, content: &[Expr], close: &str) -> Piece {
+        let content = match content {
+            [single] => self
+                .lone_operator_text(single)
+                .unwrap_or_else(|| self.sequence(content).trim_start().to_owned()),
+            _ => self.sequence(content).trim_start().to_owned(),
+        };
         Piece::word(format!(
             "left {} {} right {}",
             fence(open, true),
-            self.sequence(content).trim_start(),
+            content,
             fence(close, false)
         ))
     }
@@ -317,6 +342,38 @@ impl StarMath {
         }
     }
 
+    /// A lone operator stays bare in roots, accents and fences.
+    fn lone_operator_text(self, expression: &Expr) -> Option<String> {
+        match expression {
+            Expr::Symbol(class, name)
+                if class.is_spaced()
+                    || INFIX_SYMBOLS.contains(&name.as_str())
+                    || PREFIX_OR_INFIX_SYMBOLS.contains(&name.as_str()) =>
+            {
+                Some(self.piece(expression).text)
+            }
+            _ => None,
+        }
+    }
+
+    /// A lone operator used as a script or fraction part needs empty operands.
+    fn operator_operand(self, expression: &Expr) -> String {
+        let Some(text) = self.lone_operator_text(expression) else {
+            return self.operand(expression);
+        };
+        let content = if text.starts_with(char::is_alphabetic) {
+            format!("{{}} {text} {{}}")
+        } else {
+            format!("{{}}{text}{{}}")
+        };
+        format!("{{{content}}}")
+    }
+
+    fn root_content(self, expression: &Expr) -> String {
+        self.lone_operator_text(expression)
+            .map_or_else(|| self.group(expression), |text| format!(" {text} "))
+    }
+
     fn script(self, mark: &str, script: &Expr) -> String {
         if let Expr::Symbol(Class::Operator, primes) = script {
             match primes.as_str() {
@@ -328,7 +385,7 @@ impl StarMath {
         }
         let text = match script {
             Expr::Script { .. } => format!("{{{}}}", self.group(script)),
-            _ => self.operand(script),
+            _ => self.operator_operand(script),
         };
         format!("{mark}{text}")
     }
@@ -534,7 +591,10 @@ impl StarMath {
                         });
                     }
                 };
-                Piece::word(format!("{command} {}", self.operand(base)))
+                let base = self
+                    .lone_operator_text(base)
+                    .unwrap_or_else(|| self.operand(base));
+                Piece::word(format!("{command} {base}"))
             }
             Expr::Fraction(FractionKind::NoLine, numerator, denominator) => Piece::word(format!(
                 "binom{{{}}}{{{}}}",
@@ -550,17 +610,17 @@ impl StarMath {
                 Piece::tight(format!(
                     "{}{{{} over {}}}",
                     if small { "size*0.7 " } else { "" },
-                    self.operand(numerator),
-                    self.operand(denominator)
+                    self.operator_operand(numerator),
+                    self.operator_operand(denominator)
                 ))
             }
             Expr::Root(None, radicand) => {
-                Piece::tight(format!("sqrt {{{}}}", self.group(radicand)))
+                Piece::tight(format!("sqrt {{{}}}", self.root_content(radicand)))
             }
             Expr::Root(Some(index), radicand) => Piece::tight(format!(
                 "nroot {{{}}} {{{}}}",
                 self.group(index),
-                self.group(radicand)
+                self.root_content(radicand)
             )),
             Expr::Scaled(_, inner) => match inner.as_ref() {
                 Expr::Symbol(_, text) if text == "|" => Piece::tight("mline"),

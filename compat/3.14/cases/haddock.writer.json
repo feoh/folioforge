@@ -404,7 +404,6 @@
     "id": "haddock-writer-sweep-46a62fe4",
     "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-46a62fe4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-46a62fe4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "haddock"
   },

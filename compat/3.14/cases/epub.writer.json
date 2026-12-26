@@ -405,7 +405,6 @@
     "id": "epub-writer-sweep-57092cc2",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-57092cc2.json",
-    "known_gap": "Pandoc's EPUB navigation output handles leading/trailing whitespace around styled heading content differently from the chapter and NCX labels; variants show mixed preservation, so trimming the rendered label loses spaces that Pandoc keeps in other neighboring shapes. One sample is not enough to infer a safe inline-boundary rule; defer this EPUB navigation gap.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -421,13 +420,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "epub-writer-sweep-790a0cf6"
     ],
     "id": "epub-writer-sweep-790a0cf6",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-790a0cf6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-790a0cf6.json",
-    "known_gap": "Pandoc and Folioforge differ on trailing LineBreaks in EPUB navigation labels: variants vary between start/text/end nodes and label text. Dropping all trailing LineBreaks worsened 4 variants and left 58 differing; a general boundary rule is unresolved.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -553,13 +550,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/heading-whitespace.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub-writer-heading-whitespace"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/43/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -572,13 +567,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/tag-span-heading-followed-by-text.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub-writer-tag-span-heading-followed-by-text"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1nav.xhtml/38/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -591,13 +584,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/67/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -610,13 +601,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/91/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -629,13 +618,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/18/1: reference \"\\n  \", Folioforge \"\\n    /* CSS for syntax highlighting */\\n    html { -webkit-text-size-adjust: 100%; }\\n    pre > co…",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
@@ -648,13 +635,11 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "epub-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /EPUB~1text~1ch001.xhtml/83/1: reference \"tbody\", Folioforge \"thead\"",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]

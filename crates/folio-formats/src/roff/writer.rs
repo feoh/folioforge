@@ -639,7 +639,11 @@ impl<'a> Roff<'a> {
     fn table(&mut self, table: &Table) -> Doc {
         let caption = crate::wiki::blocks_to_inlines(&table.caption.long);
         let caption = self.line(&caption);
-        let has_widths = table.columns.iter().any(|column| column.width.is_some());
+        let has_widths = table.columns.iter().any(|column| {
+            column
+                .width
+                .is_some_and(|width| self.is_man() || width > 0.0)
+        });
         let widths: Vec<Option<String>> = table
             .columns
             .iter()
@@ -658,7 +662,9 @@ impl<'a> Roff<'a> {
                     Alignment::Left | Alignment::Default => "l",
                 };
                 match width {
-                    Some(width) if self.is_man() || column.width.is_some() => {
+                    Some(width)
+                        if self.is_man() || column.width.is_some_and(|width| width > 0.0) =>
+                    {
                         format!("{letter}w({width})")
                     }
                     _ => letter.to_owned(),
@@ -669,13 +675,17 @@ impl<'a> Roff<'a> {
         let mut content = Doc::from(format!("{}.", spec.join(" ")));
         let head_widths = vec![None; widths.len()];
         let mut head = expand_spans(&table.head.rows, table.columns.len());
+        let empty_first_head_row = head
+            .first()
+            .is_some_and(|row| row.iter().all(|cell| cell.is_empty()));
         head.retain(|row| row.iter().any(|cell| !cell.is_empty()));
         if !head.is_empty() {
             let rest = head.split_off(1);
-            content = content
-                .above(self.rows(&head, &head_widths))
-                .above("_")
-                .above(self.rows(&rest, if ruled { &widths } else { &head_widths }));
+            content = content.above(self.rows(&head, &head_widths));
+            if !empty_first_head_row {
+                content = content.above("_");
+            }
+            content = content.above(self.rows(&rest, if ruled { &widths } else { &head_widths }));
         }
         let body = expand_after_head(table);
         content = content.above(self.rows(&body, if ruled { &widths } else { &head_widths }));
@@ -950,10 +960,15 @@ impl<'a> Roff<'a> {
 
     fn inline_code(&mut self, attr: &Attr, text: &str) -> Doc {
         let content = match self.tokens(attr, text) {
-            Some(tokens) if !self.is_man() => tokens
+            Some(tokens) if !self.is_man() => token_lines(Some(tokens), text)
                 .iter()
-                .map(|token| ms_token(token.kind, &self.escape(&token.text)))
-                .collect(),
+                .map(|line| {
+                    line.iter()
+                        .map(|token| ms_token(token.kind, &self.escape(&token.text)))
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
             _ => self.escape(text),
         };
         let outer = self.font;

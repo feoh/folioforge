@@ -50,8 +50,14 @@ impl Writer for ContextWriter {
             return Err(error);
         }
         let ending = body.trailing_blank_line();
-        let body = body.render(wrap_columns(options));
-        let output = template::finish_text("context", options, variables, &body, ending)?;
+        let output = if let Some(variables) = variables {
+            let mut body = crate::layout::Doc::from(body.chomp());
+            body.push(ending);
+            template::finish("context", options, Some(variables), body)?
+        } else {
+            let body = body.render_with_leading_space_breaks(wrap_columns(options));
+            template::finish_text("context", options, None, &body, ending)?
+        };
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))
     }
@@ -387,7 +393,7 @@ impl Renderer<'_> {
         for (index, column) in table.columns.iter().enumerate() {
             let mut options = format!("align={}", natural_alignment(column.alignment));
             if let Some(width) = column.width {
-                options.push_str(&format!(",width={{{width:.2}\\textwidth}}"));
+                options.push_str(&format!(",width={{{}\\textwidth}}", table_width(width)));
             }
             let number = index + 1;
             result = result.above(format!("\\setupTABLE[column][{number}][{options}]"));
@@ -445,13 +451,15 @@ impl Renderer<'_> {
 
     /// The last row is grouped to keep it with the rule below.
     fn row_group(&mut self, rows: &[Row], table: &Table) -> Doc {
-        let positions = cell_columns(rows, table.columns.len());
+        // Cells that the columns have no room for are left out, as in Pandoc.
+        let mut rows = rows.to_vec();
+        crate::latex::table::fit_rows(&mut rows, table.columns.len());
+        let starts = cell_columns(&rows, table.columns.len());
         let mut result = Doc::empty();
-        for (index, (row, positions)) in rows.iter().zip(positions).enumerate() {
+        for (index, (row, starts)) in rows.iter().zip(starts).enumerate() {
             let mut content = Doc::from("\\startxrow");
-            for (cell, column) in row.cells.iter().zip(positions) {
-                let cell = self.cell(cell, column, table);
-                content = content.above(cell);
+            for (cell, column) in row.cells.iter().zip(starts) {
+                content = content.above(self.cell(cell, column, table, cell.row_span));
             }
             content = content.above("\\stopxrow");
             if index + 1 == rows.len() {
@@ -464,8 +472,10 @@ impl Renderer<'_> {
         result
     }
 
-    fn cell(&mut self, cell: &Cell, column: usize, table: &Table) -> Doc {
-        let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+    fn cell(&mut self, cell: &Cell, column: usize, table: &Table, row_span: i64) -> Doc {
+        let span = usize::try_from(cell.column_span)
+            .unwrap_or(1)
+            .clamp(1, table.columns.len().saturating_sub(column).max(1));
         let alignment = match cell.alignment {
             Alignment::Default => table
                 .columns
@@ -480,21 +490,16 @@ impl Renderer<'_> {
             Alignment::Center => options.push("align=middle".into()),
             Alignment::Default => {}
         }
-        let width: f64 = table
-            .columns
-            .iter()
-            .skip(column)
-            .take(span)
-            .filter_map(|column| column.width)
-            .sum();
-        if width > 0.0 {
-            options.push(format!("width={{{width:.2}\\textwidth}}"));
+        let mut columns = table.columns.iter().skip(column).take(span);
+        let width: f64 = columns.clone().filter_map(|column| column.width).sum();
+        if columns.any(|column| column.width.is_some()) {
+            options.push(format!("width={{{}\\textwidth}}", table_width(width)));
         }
         if span > 1 {
             options.push(format!("nc={span}"));
         }
-        if cell.row_span > 1 {
-            options.push(format!("nr={}", cell.row_span));
+        if row_span > 1 {
+            options.push(format!("nr={row_span}"));
         }
         let mut result = Doc::from("\\startxcell");
         if !options.is_empty() {
@@ -588,7 +593,10 @@ impl Renderer<'_> {
                     SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
                 ) && let Some(tokens) = self.tokens(attr, text)
                 {
-                    return Doc::text(&format!("\\highlight{{{}}}", highlighted_line(&tokens)));
+                    return Doc::text(&format!(
+                        "\\highlight{{{}}}",
+                        highlighted_inline(tokens, text)
+                    ));
                 }
                 Doc::text(&typed(text))
             }
@@ -767,19 +775,23 @@ fn references(blocks: &[Block]) -> Option<&Attr> {
 
 /// ConTeXt's name for a language tag.
 fn language(tag: &str) -> Option<String> {
-    let is_tag = !tag.is_empty()
-        && tag
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-');
-    if !is_tag {
+    let mut parts = tag.split(['-', '_']);
+    let primary = parts.next()?;
+    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
+    {
         return None;
     }
-    let mut parts = tag.split('-');
-    let primary = parts.next()?;
-    let rest: Vec<&str> = parts.collect();
+    let primary = primary.to_ascii_lowercase();
+    let rest: Vec<&str> = parts
+        .take_while(|part| {
+            !part.is_empty()
+                && part.len() <= 8
+                && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+        .collect();
     let has = |part: &str| rest.iter().any(|found| found.eq_ignore_ascii_case(part));
     let with_region = |region: &str| format!("{primary}-{}", region.to_ascii_lowercase());
-    Some(match primary {
+    Some(match primary.as_str() {
         "de" if has("1901") => "deo".into(),
         "de" => ["AT", "DE", "CH"]
             .into_iter()
@@ -800,7 +812,7 @@ fn language(tag: &str) -> Option<String> {
         "uk" => "ua".into(),
         "vi" => "vn".into(),
         "zh" => "cn".into(),
-        _ => primary.to_ascii_lowercase(),
+        _ => primary,
     })
 }
 
@@ -872,10 +884,10 @@ fn numbering(attributes: ListAttributes, tight: bool, depth: usize) -> String {
 }
 
 fn is_tight(item: &[Block]) -> bool {
-    match item.first() {
-        None | Some(Block::Plain(_)) => true,
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
-            items.iter().all(|item| is_tight(item))
+    match item.split_first() {
+        None | Some((Block::Plain(_), _)) => true,
+        Some((Block::BulletList(items) | Block::OrderedList(_, items), rest)) => {
+            rest.is_empty() && items.iter().all(|item| is_tight(item))
         }
         Some(_) => false,
     }
@@ -921,13 +933,13 @@ pub(crate) fn cell_columns(rows: &[Row], count: usize) -> Vec<Vec<usize>> {
     let mut covered: std::collections::BTreeMap<usize, i64> = std::collections::BTreeMap::new();
     let mut result = Vec::new();
     for row in rows {
-        let mut columns = Vec::new();
+        let mut starts = Vec::new();
         let mut column = 0;
         for cell in &row.cells {
             while covered.contains_key(&column) {
                 column += 1;
             }
-            columns.push(column);
+            starts.push(column);
             let span = usize::try_from(cell.column_span)
                 .unwrap_or(1)
                 .clamp(1, count.saturating_sub(column).max(1));
@@ -942,9 +954,17 @@ pub(crate) fn cell_columns(rows: &[Row], count: usize) -> Vec<Vec<usize>> {
             *rows -= 1;
             *rows > 0
         });
-        result.push(columns);
+        result.push(starts);
     }
     result
+}
+
+fn highlighted_inline(tokens: Vec<Token>, text: &str) -> String {
+    token_lines(Some(tokens), text)
+        .iter()
+        .map(|line| highlighted_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn highlighted_line(tokens: &[Token]) -> String {
@@ -1090,6 +1110,11 @@ fn natural_alignment(alignment: Alignment) -> &'static str {
     }
 }
 
+fn table_width(width: f64) -> String {
+    let hundredths = (width * 100.0).round_ties_even() / 100.0;
+    format!("{hundredths:.2}")
+}
+
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -1113,4 +1138,52 @@ fn escape(text: &str) -> String {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{highlighted_inline, language, table_width};
+    use crate::highlight::{Token, TokenKind};
+
+    #[test]
+    fn highlighted_inline_preserves_lines_and_trims_trailing_empty_line() {
+        let tokens = |text: &str| {
+            vec![Token {
+                kind: TokenKind::Normal,
+                text: text.into(),
+            }]
+        };
+        assert_eq!(
+            highlighted_inline(tokens("a \n b"), "a \n b"),
+            "/BTEX\\NormalTok{a }/ETEX\n/BTEX\\NormalTok{ b}/ETEX"
+        );
+        assert_eq!(
+            highlighted_inline(tokens("a \n"), "a \n"),
+            "/BTEX\\NormalTok{a }/ETEX"
+        );
+    }
+
+    #[test]
+    fn language_rejects_invalid_primary_subtags() {
+        assert_eq!(language("v35"), None);
+        assert_eq!(language("a"), None);
+        assert_eq!(language("abcdefghi"), None);
+        assert_eq!(language("x-foo"), None);
+    }
+
+    #[test]
+    fn language_normalizes_valid_tags_and_separators() {
+        assert_eq!(language("en-US"), Some("en-us".into()));
+        assert_eq!(language("EN_GB"), Some("en-gb".into()));
+        assert_eq!(language("de-1901"), Some("deo".into()));
+        assert_eq!(language("en--US"), Some("en".into()));
+    }
+
+    #[test]
+    fn table_width_rounds_ties_to_even() {
+        assert_eq!(table_width(0.225), "0.22");
+        assert_eq!(table_width(0.235), "0.24");
+        assert_eq!(table_width(0.245), "0.24");
+        assert_eq!(table_width(0.255), "0.26");
+    }
 }

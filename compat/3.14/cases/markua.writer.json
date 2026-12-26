@@ -303,7 +303,7 @@
     "id": "markua-writer-sweep-22e9947c",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22e9947c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-22e9947c.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
+    "known_gap": "Pandoc places a simple image Figure caption on the next line in a Markua list item; Folioforge inserts a blank line. Joining Markua figure content and caption with one line break first made 3 of 11 previously matching variants worse. Restricting the change to a single inline image with a one-block caption passed the variant check but the Markua writer sweep reported 43 regressions and 1 text loss. The separator rule depends on figure/list content shape and remains unresolved.",
     "reader": "json",
     "writer": "markua"
   },
@@ -349,7 +349,6 @@
     "id": "markua-writer-sweep-132b0b4d",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-132b0b4d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-132b0b4d.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -365,7 +364,6 @@
     "id": "markua-writer-sweep-70e7b4a0",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-70e7b4a0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-70e7b4a0.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -381,7 +379,6 @@
     "id": "markua-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -427,7 +424,6 @@
     "id": "markua-writer-sweep-166fcbd8",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-166fcbd8.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-166fcbd8.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -443,7 +439,6 @@
     "id": "markua-writer-sweep-564a639b",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-564a639b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-564a639b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -504,7 +499,6 @@
     "id": "markua-writer-sweep-75cb2f19",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-75cb2f19.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-75cb2f19.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -520,7 +514,7 @@
     "id": "markua-writer-sweep-c4578586",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-c4578586.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-c4578586.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "Same Markua figure-caption separator gap as markua-writer-sweep-22e9947c: a Figure in a list item has an extra blank line between its content and caption here, while Pandoc keeps them adjacent. Earlier separator attempts regressed variants and the Markua sweep, including text loss, so keep this case open with that root cause.",
     "reader": "json",
     "writer": "markua"
   },
@@ -536,7 +530,6 @@
     "id": "markua-writer-sweep-2035e81b",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-2035e81b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-2035e81b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -582,7 +575,6 @@
     "id": "markua-writer-sweep-75950f0a",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-75950f0a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-75950f0a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -643,7 +635,6 @@
     "id": "markua-writer-sweep-fac0b77b",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-fac0b77b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-fac0b77b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -659,7 +650,6 @@
     "id": "markua-writer-sweep-dba81d0f",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-dba81d0f.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-dba81d0f.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -675,7 +665,6 @@
     "id": "markua-writer-sweep-3466a6af",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-3466a6af.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-3466a6af.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -691,7 +680,6 @@
     "id": "markua-writer-sweep-a873a515",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-a873a515.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-a873a515.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -737,7 +725,6 @@
     "id": "markua-writer-sweep-4512dcc5",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-4512dcc5.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-4512dcc5.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -753,7 +740,6 @@
     "id": "markua-writer-sweep-31908433",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-31908433.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-31908433.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -769,7 +755,6 @@
     "id": "markua-writer-sweep-052ea2ed",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-052ea2ed.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-052ea2ed.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -785,7 +770,6 @@
     "id": "markua-writer-sweep-15148779",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-15148779.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-15148779.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -816,7 +800,6 @@
     "id": "markua-writer-sweep-91709577",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-91709577.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-91709577.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -847,7 +830,6 @@
     "id": "markua-writer-sweep-f4882e53",
     "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-f4882e53.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-f4882e53.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markua"
   },
@@ -873,13 +855,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"|     |     |\", Folioforge \"[TABLE]\""
+    "expected_warnings": []
   },
   {
     "id": "markua-writer-trailing-spaces",
@@ -903,13 +883,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markua-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"| x   | x   |\", Folioforge \"|     | x   |\""
+    "expected_warnings": []
   },
   {
     "id": "markua-writer-missing-image-alt-formatting",
@@ -940,5 +918,101 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+  },
+  {
+    "id": "markua-writer-definition-leading-softbreak",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-writer",
+      "definition-leading-softbreak"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-definition-leading-softbreak-space",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-writer",
+      "definition-leading-softbreak-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-quote-leading-header",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-writer",
+      "quote-leading-header"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-quote-leading-header-code",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-code.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-code.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-writer",
+      "quote-leading-header-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-quote-leading-header-text",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-text.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/markua-quote-leading-header-text.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-writer",
+      "quote-leading-header-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-list-leading-hash-period",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/md/writer/markua-list-leading-hash-period.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/markua-list-leading-hash-period.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markua-writer",
+      "list-leading-hash-period"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
