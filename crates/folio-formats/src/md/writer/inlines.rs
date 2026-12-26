@@ -672,7 +672,7 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.image_label(label)?;
             self.list_target(&contents, target, attr);
-            let contents = contents.render(None);
+            let contents = contents.render(Some(self.options.columns));
             let mut attr = attr.clone();
             let mut keys = Vec::new();
             if !contents.is_empty() {
