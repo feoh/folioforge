@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 struct Column {
     alignment: Alignment,
     width: f64,
+    span_width: f64,
 }
 
 struct Columns {
@@ -166,12 +167,12 @@ impl Engine<'_> {
         let has_breaks = cell.blocks.iter().any(has_line_break);
         let needs_minipage = !columns.natural
             && (is_head
-                || (!cell.blocks.is_empty()
-                    && (has_breaks
-                        || cell
-                            .blocks
-                            .iter()
-                            .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))))));
+                || has_breaks
+                || cell.blocks.iter().any(|block| {
+                    !matches!(block, Block::Plain(_) | Block::Para(_))
+                        && (!matches!(block, Block::HorizontalRule)
+                            || column.is_some_and(|column| column.width > 0.0))
+                }));
         let mut content = self.with_table_cell(|engine| {
             if columns.natural && has_breaks {
                 engine.boxed_lines(&cell.blocks)
@@ -214,7 +215,7 @@ impl Engine<'_> {
                     .iter()
                     .skip(position)
                     .take(span)
-                    .map(|column| column.width)
+                    .map(|column| column.span_width)
                     .sum();
                 format!(
                     ">{{\\{}\\arraybackslash}}p{{(\\linewidth - {}\\tabcolsep) * \\real{{{width:.4}}} + {}\\tabcolsep}}",
@@ -360,21 +361,27 @@ fn columns_of(table: &Table) -> Columns {
     let mut specs = table
         .columns
         .iter()
-        .map(|column| Column {
-            alignment: column.alignment,
-            width: if natural {
-                even
-            } else {
-                column
-                    .width
-                    .filter(|width| width.is_finite())
-                    .unwrap_or(0.0)
-            },
+        .map(|column| {
+            let explicit_width = column.width.filter(|width| width.is_finite());
+            Column {
+                alignment: column.alignment,
+                width: if natural {
+                    even
+                } else {
+                    explicit_width.unwrap_or(0.0)
+                },
+                span_width: if natural {
+                    even
+                } else {
+                    explicit_width.unwrap_or(even)
+                },
+            }
         })
         .collect::<Vec<_>>();
     specs.resize_with(count, || Column {
         alignment: Alignment::Left,
         width: even,
+        span_width: even,
     });
     Columns {
         specs,
