@@ -238,7 +238,8 @@ impl XmlDoc {
                 Token::Indent => {
                     // A break beside nested content belongs to the text around
                     // it, which ends there when lines are filled.
-                    if tokens.peek() == Some(&Token::FreshLine) {
+                    // Inside, it would swallow a space that starts the content.
+                    if tokens.next_if_eq(&Token::FreshLine).is_some() {
                         current.push(Node::Cr);
                     }
                     closed.push((
@@ -287,6 +288,8 @@ impl XmlDoc {
         let mut indent = 0usize;
         let mut flush = 0usize;
         let mut index = 0;
+        // Whether the line was started by a line end of the text itself.
+        let mut after_newline = false;
         let mut rest = self.text.as_str();
         while let Some(token) = self.tokens.get(index) {
             index += 1;
@@ -300,6 +303,7 @@ impl XmlDoc {
                     }
                     output.push_str(text);
                     column += UnicodeWidthStr::width(text);
+                    after_newline = false;
                 }
                 Token::Space => {
                     let next = self.tokens[index..].iter().find(|token| {
@@ -312,11 +316,22 @@ impl XmlDoc {
                                 | Token::FlushEnd
                         )
                     });
-                    if matches!(next, None | Some(Token::FreshLine | Token::Newline)) || column == 0
-                    {
+                    if matches!(next, None | Some(Token::FreshLine | Token::Newline)) {
                         continue;
                     }
                     if matches!(self.tokens.get(index), Some(Token::Space)) {
+                        continue;
+                    }
+                    if column == 0 {
+                        // A space that starts a line is dropped, but it still
+                        // breaks the line before a word that is too wide.
+                        if !after_newline
+                            && self.columns.is_some_and(|columns| {
+                                1 + self.width_to_break(index, rest) > columns
+                            })
+                        {
+                            output.push('\n');
+                        }
                         continue;
                     }
                     if self.columns.is_some_and(|columns| {
@@ -338,6 +353,7 @@ impl XmlDoc {
                 Token::Newline => {
                     output.push('\n');
                     column = 0;
+                    after_newline = true;
                 }
                 Token::Indent => indent += 2,
                 Token::Dedent => indent = indent.saturating_sub(2),
@@ -1065,22 +1081,18 @@ pub(crate) fn rows_are_empty(rows: &[Row]) -> bool {
 }
 
 /// Whether list items are set without space between them: they start with plain
-/// text, or with a list that does.
+/// text, or hold nothing but a bullet or ordered list that does.
 pub(crate) fn is_tight<'a>(items: impl IntoIterator<Item = &'a Vec<Block>>) -> bool {
     items.into_iter().all(|item| starts_tight(item))
 }
 
 fn starts_tight(item: &[Block]) -> bool {
-    match item.first() {
-        None | Some(Block::Plain(_)) => true,
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+    match item {
+        [] | [Block::Plain(_), ..] => true,
+        [Block::BulletList(items) | Block::OrderedList(_, items)] => {
             items.iter().all(|item| starts_tight(item))
         }
-        Some(Block::DefinitionList(items)) => items
-            .iter()
-            .flat_map(|(_, definitions)| definitions)
-            .all(|definition| starts_tight(definition)),
-        Some(_) => false,
+        _ => false,
     }
 }
 

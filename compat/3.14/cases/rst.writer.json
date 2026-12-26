@@ -976,5 +976,37 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "rst-writer-figure-image-empty-description",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-figure-image-empty-description"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"   :alt:\", Folioforge \"\""
+  },
+  {
+    "id": "rst-writer-leading-space-before-wide-word",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-leading-space-before-wide-word"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
   }
 ]

@@ -501,7 +501,12 @@ impl DocBook<'_> {
             {
                 self.doc.open_block("mediaobject", &[]);
                 self.image_object(attr, &target.url, "");
-                if !alternate.is_empty() {
+                let undescribed = match alternate.as_slice() {
+                    [] => true,
+                    [Inline::Str(text)] => text.is_empty(),
+                    _ => false,
+                };
+                if !undescribed {
                     self.doc.fresh_line();
                     self.doc.open("textobject", &[]);
                     self.doc.open("phrase", &[]);

@@ -764,18 +764,16 @@ fn character_style(doc: &mut XmlDoc, name: &str) {
         (false, false) => None,
     };
     attributes.extend(font_style.map(|style| attribute("FontStyle", style)));
-    for (part, name, value) in [
-        ("Strikeout", "StrikeThru", "true"),
-        ("SmallCaps", "Capitalization", "SmallCaps"),
-    ] {
-        if attributes[1].1.contains(part) {
-            attributes.push(attribute(name, value));
-        }
+    if attributes[1].1.contains("Strikeout") {
+        attributes.push(attribute("StrikeThru", "true"));
     }
     if attributes[1].1.contains("Subscript") {
         attributes.push(attribute("Position", "Subscript"));
     } else if attributes[1].1.contains("Superscript") {
         attributes.push(attribute("Position", "Superscript"));
+    }
+    if attributes[1].1.contains("SmallCaps") {
+        attributes.push(attribute("Capitalization", "SmallCaps"));
     }
     doc.open_block("CharacterStyle", &attributes);
     doc.open_block("Properties", &[]);
