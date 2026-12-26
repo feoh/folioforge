@@ -780,6 +780,7 @@ fn resolve(pieces: Vec<Piece>) -> Vec<Inline> {
                         if !word.is_empty() {
                             out.push(Inline {
                                 attr,
+                                source_pos: last.source_pos,
                                 kind: InlineKind::Str(word),
                             });
                         }

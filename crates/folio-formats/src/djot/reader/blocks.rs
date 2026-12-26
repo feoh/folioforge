@@ -799,7 +799,11 @@ impl BlockParser {
     fn add_leaf(&mut self, kind: BlockKind) {
         self.note_block_start(false);
         let attr = self.take_attr();
-        self.push_child(Block { attr, kind });
+        self.push_child(Block {
+            attr,
+            source_pos: None,
+            kind,
+        });
     }
 
     /// A list container stays open only for another item.
@@ -1065,6 +1069,7 @@ impl BlockParser {
                 .insert(inlines::normalize_label(&text), format!("#{id}"));
             let block = Block {
                 attr,
+                source_pos: None,
                 kind: BlockKind::Section(section.blocks),
             };
             match open.sections.last_mut() {
@@ -1103,6 +1108,7 @@ impl BlockParser {
                 for run in runs {
                     self.push_child(Block {
                         attr: attr.take().unwrap_or_default(),
+                        source_pos: None,
                         kind: finish_list(run),
                     });
                 }
@@ -1121,7 +1127,11 @@ impl BlockParser {
             Kind::Attributes { lines, .. } => {
                 let attr = self.take_attr();
                 let kind = BlockKind::Para(self.inlines(&join_lines(&lines)));
-                self.push_child(Block { attr, kind });
+                self.push_child(Block {
+                    attr,
+                    source_pos: None,
+                    kind,
+                });
                 return;
             }
             Kind::Heading { level, lines } => {
@@ -1133,6 +1143,7 @@ impl BlockParser {
                     attr,
                     blocks: vec![Block {
                         attr: Attr::default(),
+                        source_pos: None,
                         kind: BlockKind::Heading(level, content),
                     }],
                 });
@@ -1163,6 +1174,7 @@ impl BlockParser {
                 {
                     *slot = Some(vec![Block {
                         attr: Attr::default(),
+                        source_pos: None,
                         kind: BlockKind::Para(caption),
                     }]);
                 }
@@ -1171,6 +1183,7 @@ impl BlockParser {
         };
         self.push_child(Block {
             attr,
+            source_pos: None,
             kind: block_kind,
         });
     }
