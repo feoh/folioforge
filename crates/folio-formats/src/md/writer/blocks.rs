@@ -1038,6 +1038,13 @@ impl Renderer<'_> {
                 out.push(if tight { cr() } else { blankline() });
                 for definition in definitions {
                     let contents = self.blocks(definition)?.chomp();
+                    let opens_header = self.variant == Variant::Markua
+                        && matches!(definition.first(), Some(Block::Header(_, attr, _)) if is_empty_attr(attr));
+                    let contents = if opens_header {
+                        cat![cr(), contents]
+                    } else {
+                        contents
+                    };
                     out.push(if plain && contents.is_empty() {
                         Doc::from(mark.as_str())
                     } else if plain {
