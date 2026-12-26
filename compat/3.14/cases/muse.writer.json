@@ -456,7 +456,6 @@
     "id": "muse-writer-sweep-93083a14",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-93083a14.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-93083a14.json",
-    "known_gap": "empty Emph before Strong incorrectly affects the strong markup boundary; two attempted boundary fixes made whitespace/empty Strong variants worse, so defer this case",
     "reader": "json",
     "writer": "muse"
   },
@@ -517,7 +516,6 @@
     "id": "muse-writer-sweep-082648a0",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-082648a0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-082648a0.json",
-    "known_gap": "math-generated emphasis before/after strong uses HTML tags where Pandoc uses Muse markers; treating emphasis boundaries as non-word improved variants but caused an unusual-trees regression, so defer",
     "reader": "json",
     "writer": "muse"
   },
@@ -578,7 +576,6 @@
     "id": "muse-writer-sweep-7775c87c",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-7775c87c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-7775c87c.json",
-    "known_gap": "code after an emphasized word uses HTML tags instead of Muse code delimiters; changing markup-boundary handling risks adjacent emphasis regressions, so defer",
     "reader": "json",
     "writer": "muse"
   },
@@ -609,7 +606,6 @@
     "id": "muse-writer-sweep-992d185a",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-992d185a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-992d185a.json",
-    "known_gap": "adjacent strong/emphasis boundaries choose HTML versus Muse markers based on neighboring words; making Strong a non-word boundary fixed this case but regressed multiple adjacent-style variants, so defer",
     "reader": "json",
     "writer": "muse"
   },
@@ -910,7 +906,6 @@
     "id": "muse-writer-sweep-b70a854b",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-b70a854b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-b70a854b.json",
-    "known_gap": "adjacent strong/emphasis markup uses HTML where Pandoc uses Muse markers; a global boundary change regressed related style variants, so defer with muse-writer-sweep-992d185a",
     "reader": "json",
     "writer": "muse"
   },
@@ -1051,7 +1046,6 @@
     "id": "muse-writer-sweep-81132ae4-2",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
