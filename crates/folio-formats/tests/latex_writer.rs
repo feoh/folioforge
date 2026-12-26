@@ -573,6 +573,16 @@ fn latex_writer_omits_linebreak_only_table_cells() {
 }
 
 #[test]
+fn latex_writer_joins_figure_table_cells_without_trailing_break() {
+    let output = render(
+        include_bytes!("compat/sweep/latex-writer-sweep-68258ca2.json"),
+        &FormatOptions::default(),
+    );
+    assert!(output.contains("\\end{figure} &\n\\pandocbounded{"));
+    assert!(!output.contains("\\end{figure}\n&"));
+}
+
+#[test]
 fn latex_writer_matches_pinned_table_cell_span() {
     let output = render(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Table","c":[["measurements",[],[]],[[{"t":"Str","c":"Values"}],[{"t":"Plain","c":[{"t":"Str","c":"Measured"},{"t":"Space"},{"t":"Str","c":"values"}]}]],[[{"t":"AlignLeft"},{"t":"ColWidthDefault"}],[{"t":"AlignRight"},{"t":"ColWidthDefault"}]],[["",[],[]],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"Item"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"Value"}]}]]]]]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},2,1,[{"t":"Plain","c":[{"t":"Str","c":"Sample"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"42"}]}]]]]]]],[["",[],[]],[]]]}]}"####.as_bytes(), &FormatOptions::default());
     assert_eq!(

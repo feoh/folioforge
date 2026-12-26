@@ -172,13 +172,15 @@ impl Engine<'_> {
                     .blocks
                     .iter()
                     .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))));
-        let mut content = if columns.natural && has_breaks {
-            self.boxed_lines(&cell.blocks)
-        } else if needs_minipage {
-            self.minipage(|engine| engine.blocks(&cell.blocks))
-        } else {
-            self.blocks(&cell.blocks)
-        };
+        let mut content = self.with_table_cell(|engine| {
+            if columns.natural && has_breaks {
+                engine.boxed_lines(&cell.blocks)
+            } else if needs_minipage {
+                engine.minipage(|engine| engine.blocks(&cell.blocks))
+            } else {
+                engine.blocks(&cell.blocks)
+            }
+        });
         if needs_minipage {
             let mut body = content.chomp();
             if has_breaks {

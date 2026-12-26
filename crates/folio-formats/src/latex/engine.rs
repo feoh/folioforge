@@ -51,6 +51,8 @@ pub(crate) struct Engine<'a> {
     in_quote: bool,
     in_note: bool,
     in_citation: bool,
+    /// Figure endings omit their terminal break inside a table cell.
+    in_table_cell: bool,
     /// Floats are not allowed here.
     in_minipage: bool,
     in_subfigure: bool,
@@ -190,6 +192,7 @@ impl<'a> Engine<'a> {
             in_quote: false,
             in_note: false,
             in_citation: false,
+            in_table_cell: false,
             in_minipage: false,
             in_subfigure: false,
             in_soul: false,
@@ -234,6 +237,13 @@ impl<'a> Engine<'a> {
         let outer = std::mem::replace(&mut self.in_minipage, true);
         let result = render(self);
         self.in_minipage = outer;
+        result
+    }
+
+    pub(super) fn with_table_cell<T>(&mut self, render: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.in_table_cell, true);
+        let result = render(self);
+        self.in_table_cell = outer;
         result
     }
 
@@ -858,9 +868,14 @@ impl<'a> Engine<'a> {
             Some(placement) => format!("\\begin{{figure}}[{placement}]"),
             None => "\\begin{figure}".to_owned(),
         };
+        let trailing_break = if self.in_table_cell {
+            Doc::empty()
+        } else {
+            Doc::cr()
+        };
         Doc::cr()
             .then(Doc::from(begin).above(body).above("\\end{figure}"))
-            .then(Doc::cr())
+            .then(trailing_break)
     }
 
     fn side_by_side(&mut self, content: &[Block]) -> Doc {
