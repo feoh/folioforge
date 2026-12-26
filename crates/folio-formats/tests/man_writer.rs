@@ -39,6 +39,28 @@ fn man_writer_formats_content_and_escapes_request_injection() {
 }
 
 #[test]
+fn man_writer_ignores_unrendered_metadata_notes() {
+    let document = folio_formats::json::decode(include_bytes!(
+        "compat/sweep/man-writer-sweep-7ceacd2a.json"
+    ))
+    .unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(output.main, b"\n");
+}
+
+#[test]
 fn man_writer_omits_percent_decoded_bare_link_text() {
     let document = folio_formats::json::decode(include_bytes!(
         "compat/sweep/man-writer-sweep-0622d609.json"

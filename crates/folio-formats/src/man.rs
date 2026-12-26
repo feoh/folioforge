@@ -19,11 +19,11 @@ impl Writer for ManWriter {
         let mut writer = Roff::new(options, Dialect::Man);
         let title = template::line_field(document, "title");
         let title = FragmentWriter::inlines(&mut writer, &title)?;
-        writer.forget_notes();
-        // The notes of the metadata are written even if the rest is not.
-        let mut metadata = template::metadata_context(document, options, &mut writer)?;
+        let template_wanted = template::is_wanted(options);
         let mut variables = None;
-        if template::is_wanted(options) {
+        if template_wanted {
+            writer.forget_notes();
+            let mut metadata = template::metadata_context(document, options, &mut writer)?;
             // What the title gives is not part of `meta-json`.
             let mut fields = TemplateContext::new();
             if metadata.remove("title").is_some() {
