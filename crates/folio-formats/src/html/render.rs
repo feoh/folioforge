@@ -1513,6 +1513,12 @@ enum MediaKind {
 /// How a link target is embedded, judged by its MIME type or extension.
 /// Unknown extensions count as images.
 fn media_kind(url: &str) -> MediaKind {
+    let tail = url.rsplit('/').next().unwrap_or(url);
+    let trimmed = tail.trim_start_matches(|character: char| {
+        character.is_ascii_whitespace() || character == '\u{000b}'
+    });
+    let leading_whitespace_before_fragment =
+        trimmed.len() != tail.len() && trimmed.starts_with('#');
     if let Some(mime) = url.strip_prefix("data:") {
         return match mime.split('/').next() {
             Some("video") => MediaKind::Video,
@@ -1521,7 +1527,11 @@ fn media_kind(url: &str) -> MediaKind {
             _ => MediaKind::Other,
         };
     }
-    let path = url.split(['?', '#']).next().unwrap_or_default();
+    let path = if leading_whitespace_before_fragment {
+        url
+    } else {
+        url.split(['?', '#']).next().unwrap_or_default()
+    };
     let name = match path.split_once("://") {
         Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
         None => path,
@@ -1535,9 +1545,9 @@ fn media_kind(url: &str) -> MediaKind {
         | "webm" | "wmv" => MediaKind::Video,
         "aac" | "aif" | "aiff" | "flac" | "m4a" | "mid" | "midi" | "mp3" | "mpga" | "oga"
         | "ogg" | "opus" | "spx" | "wav" | "weba" => MediaKind::Audio,
-        "com" | "css" | "csv" | "doc" | "docx" | "eps" | "epub" | "gz" | "htm" | "html" | "js"
-        | "json" | "ogx" | "org" | "pdf" | "ps" | "swf" | "tex" | "ts" | "txt" | "xhtml"
-        | "xml" | "zip" => MediaKind::Other,
+        "b" | "com" | "css" | "csv" | "doc" | "docx" | "eps" | "epub" | "gz" | "htm" | "html"
+        | "js" | "json" | "ogx" | "org" | "pdf" | "ps" | "swf" | "tex" | "ts" | "txt" | "xhtml"
+        | "xml" | "xyz" | "zip" => MediaKind::Other,
         _ => MediaKind::Image,
     }
 }
@@ -1563,4 +1573,24 @@ fn is_math_environment(format: &str, source: &str) -> bool {
                         | "multline"
                 )
             })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MediaKind, media_kind};
+
+    #[test]
+    fn fragment_targets_with_leading_ascii_whitespace_use_path_media_types() {
+        assert!(matches!(media_kind("#.b"), MediaKind::Image));
+        assert!(matches!(media_kind("\n#b"), MediaKind::Image));
+        assert!(matches!(media_kind("\n#.b\n"), MediaKind::Image));
+        assert!(matches!(media_kind("../\n#.b"), MediaKind::Other));
+        assert!(matches!(media_kind("\n#.png"), MediaKind::Image));
+        assert!(matches!(media_kind("\n#.txt"), MediaKind::Other));
+        assert!(matches!(media_kind("\n#.mp3"), MediaKind::Audio));
+        assert!(matches!(media_kind("\n#.mp4"), MediaKind::Video));
+        for target in ["\n#.b", " #.b", "\t#.b", "\r#.b", "\x0b#.b", "\x0c#.b"] {
+            assert!(matches!(media_kind(target), MediaKind::Other), "{target:?}");
+        }
+    }
 }
