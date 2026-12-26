@@ -296,6 +296,32 @@ fn latex_writer_preserves_figure_float_placement() {
 }
 
 #[test]
+fn latex_writer_separates_hyphens_before_smart_dashes() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-2ada62fc.json"),
+            &FormatOptions::default(),
+        ),
+        "-\\/---\n"
+    );
+
+    let en_dash = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"-–"}]}]}"#;
+    assert_eq!(
+        render(en_dash.as_bytes(), &FormatOptions::default()),
+        "-\\/--\n"
+    );
+
+    let two_hyphens_then_em_dash = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"--—"}]}]}"#;
+    assert_eq!(
+        render(
+            two_hyphens_then_em_dash.as_bytes(),
+            &FormatOptions::default()
+        ),
+        "-\\/-\\/---\n"
+    );
+}
+
+#[test]
 fn latex_writer_formats_task_markers_only_in_bullet_lists() {
     assert_eq!(
         render(
