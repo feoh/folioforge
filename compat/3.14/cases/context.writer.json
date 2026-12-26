@@ -902,13 +902,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\highlight{/BTEX\\\\NormalTok{a }/ETEX} then\", Folioforge \"\\\\highlight{/BTEX\\\\NormalTok{a \""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-compact-nested-lists",

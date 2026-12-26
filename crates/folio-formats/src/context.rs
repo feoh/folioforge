@@ -621,7 +621,10 @@ impl Renderer<'_> {
                     SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
                 ) && let Some(tokens) = self.tokens(attr, text)
                 {
-                    return Doc::text(&format!("\\highlight{{{}}}", highlighted_line(&tokens)));
+                    return Doc::text(&format!(
+                        "\\highlight{{{}}}",
+                        highlighted_inline(tokens, text)
+                    ));
                 }
                 Doc::text(&typed(text))
             }
@@ -1002,6 +1005,14 @@ fn cell_column_layouts(rows: &[Row], count: usize) -> Vec<CellColumnLayout> {
     result
 }
 
+fn highlighted_inline(tokens: Vec<Token>, text: &str) -> String {
+    token_lines(Some(tokens), text)
+        .iter()
+        .map(|line| highlighted_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn highlighted_line(tokens: &[Token]) -> String {
     let mut out = String::new();
     let mut rest = tokens;
@@ -1177,7 +1188,26 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{language, table_width};
+    use super::{highlighted_inline, language, table_width};
+    use crate::highlight::{Token, TokenKind};
+
+    #[test]
+    fn highlighted_inline_preserves_lines_and_trims_trailing_empty_line() {
+        let tokens = |text: &str| {
+            vec![Token {
+                kind: TokenKind::Normal,
+                text: text.into(),
+            }]
+        };
+        assert_eq!(
+            highlighted_inline(tokens("a \n b"), "a \n b"),
+            "/BTEX\\NormalTok{a }/ETEX\n/BTEX\\NormalTok{ b}/ETEX"
+        );
+        assert_eq!(
+            highlighted_inline(tokens("a \n"), "a \n"),
+            "/BTEX\\NormalTok{a }/ETEX"
+        );
+    }
 
     #[test]
     fn language_rejects_invalid_primary_subtags() {
