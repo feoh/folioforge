@@ -343,9 +343,21 @@ impl Renderer {
             .map(|(term, definitions)| {
                 let term = self.inlines(term);
                 let mut content = Doc::empty();
+                let mut previous_tight = None;
                 for blocks in definitions {
                     let rendered = self.blocks(blocks);
-                    content = content.above(rendered);
+                    let definition_tight = is_tight(blocks);
+                    if content.is_empty() {
+                        content = rendered;
+                    } else {
+                        let separator = if previous_tight == Some(true) && definition_tight {
+                            Doc::cr()
+                        } else {
+                            Doc::blank()
+                        };
+                        content = content.then(separator).then(rendered);
+                    }
+                    previous_tight = Some(definition_tight);
                 }
                 term.above(content.chomp().nest(4))
             })

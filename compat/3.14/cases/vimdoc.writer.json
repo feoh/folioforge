@@ -538,7 +538,6 @@
     "id": "vimdoc-writer-sweep-3c277e17",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-3c277e17.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-3c277e17.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -614,7 +613,6 @@
     "id": "vimdoc-writer-sweep-b9260955",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-b9260955.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-b9260955.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "vimdoc"
   },
