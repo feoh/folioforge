@@ -710,7 +710,6 @@
     "id": "context-writer-sweep-59cc0afd",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-59cc0afd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-59cc0afd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },

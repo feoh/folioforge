@@ -387,7 +387,7 @@ impl Renderer<'_> {
         for (index, column) in table.columns.iter().enumerate() {
             let mut options = format!("align={}", natural_alignment(column.alignment));
             if let Some(width) = column.width {
-                options.push_str(&format!(",width={{{width:.2}\\textwidth}}"));
+                options.push_str(&format!(",width={{{}\\textwidth}}", table_width(width)));
             }
             let number = index + 1;
             result = result.above(format!("\\setupTABLE[column][{number}][{options}]"));
@@ -519,7 +519,7 @@ impl Renderer<'_> {
             .filter_map(|column| column.width)
             .sum();
         if width > 0.0 {
-            options.push(format!("width={{{width:.2}\\textwidth}}"));
+            options.push(format!("width={{{}\\textwidth}}", table_width(width)));
         }
         if span > 1 {
             options.push(format!("nc={span}"));
@@ -1143,6 +1143,11 @@ fn natural_alignment(alignment: Alignment) -> &'static str {
     }
 }
 
+fn table_width(width: f64) -> String {
+    let hundredths = (width * 100.0).round_ties_even() / 100.0;
+    format!("{hundredths:.2}")
+}
+
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -1170,7 +1175,7 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::language;
+    use super::{language, table_width};
 
     #[test]
     fn language_rejects_invalid_primary_subtags() {
@@ -1186,5 +1191,13 @@ mod tests {
         assert_eq!(language("EN_GB"), Some("en-gb".into()));
         assert_eq!(language("de-1901"), Some("deo".into()));
         assert_eq!(language("en--US"), Some("en".into()));
+    }
+
+    #[test]
+    fn table_width_rounds_ties_to_even() {
+        assert_eq!(table_width(0.225), "0.22");
+        assert_eq!(table_width(0.235), "0.24");
+        assert_eq!(table_width(0.245), "0.24");
+        assert_eq!(table_width(0.255), "0.26");
     }
 }
