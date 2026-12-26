@@ -462,6 +462,18 @@ impl Renderer<'_> {
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
+        let markua_separator = self.variant == Variant::Markua
+            && leading == 0
+            && matches!(paragraph_inlines.first(), Some(Inline::Str(marker)) if marker == "#.")
+            && matches!(
+                paragraph_inlines.get(1),
+                Some(Inline::Space | Inline::SoftBreak)
+            )
+            && paragraph_inlines[2..].iter().any(|inline| match inline {
+                Inline::Space | Inline::SoftBreak => false,
+                Inline::Str(text) => !text.is_empty(),
+                _ => true,
+            });
         if let Some(length) = marker {
             let split_marker = matches!(
                 paragraph_inlines.first(),
@@ -473,6 +485,16 @@ impl Renderer<'_> {
             if self.variant == Variant::Markua {
                 escape::drop_text(&mut contents, length);
                 contents.trim_start();
+                if markua_separator {
+                    let separator = if matches!(paragraph_inlines.get(1), Some(Inline::SoftBreak))
+                        && self.options.wrap == WrapMode::Preserve
+                    {
+                        cr()
+                    } else {
+                        space()
+                    };
+                    contents = cat![separator, contents];
+                }
             } else {
                 let escaped = escape::escape_marker(&first_line[..length]);
                 escape::drop_text(&mut contents, length);
