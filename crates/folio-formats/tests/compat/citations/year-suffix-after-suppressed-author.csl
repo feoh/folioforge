@@ -1,0 +1,28 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>Year suffix after a suppressed-author citation</title>
+    <id>year-suffix-after-suppressed-author</id>
+    <updated>2020-01-01T00:00:00Z</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true">
+    <layout delimiter="; ">
+      <group delimiter=" ">
+        <names variable="author"><name form="short"/></names>
+        <date variable="issued"><date-part name="year"/></date>
+      </group>
+    </layout>
+  </citation>
+  <bibliography>
+    <sort>
+      <key variable="author"/>
+      <key variable="issued"/>
+    </sort>
+    <layout>
+      <group delimiter=" ">
+        <names variable="author"/>
+        <date variable="issued"><date-part name="year"/></date>
+        <text variable="title"/>
+      </group>
+    </layout>
+  </bibliography>
+</style>
