@@ -1,465 +1,481 @@
 [
   {
-    "id": "gfm-writer-standalone-without-metadata",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "writer_options": [
-      "--wrap=none",
-      "--standalone"
-    ],
-    "compare_as": "text",
-    "feature_ids": [
-      "default-template",
-      "empty-metadata",
-      "standalone"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-standalone-without-metadata",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "writer_options": [
+        "--wrap=none",
+        "--standalone"
+      ],
+      "compare_as": "text",
+      "feature_ids": [
+        "default-template",
+        "empty-metadata",
+        "standalone"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-ordinary-release-note",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "writer_options": ["--wrap=none"],
-    "compare_as": "text",
-    "feature_ids": ["gfm-writer", "escaped-task-marker", "bare-autolink", "nested-emphasis", "raw-html", "pipe-prose"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-ordinary-release-note",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "writer_options": ["--wrap=none"],
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "escaped-task-marker", "bare-autolink", "nested-emphasis", "raw-html", "pipe-prose"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-probe-containers",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "gfm-writer",
-        "containers"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-probe-containers",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "gfm-writer",
+          "containers"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-probe-references-and-notes",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "gfm-writer",
-        "references-and-notes"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-probe-references-and-notes",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "gfm-writer",
+          "references-and-notes"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-probe-inlines",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "gfm-writer",
-        "inlines"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-probe-inlines",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "gfm-writer",
+          "inlines"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-probe-headings-html-links",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "gfm-writer",
-        "headings-html-links"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-probe-headings-html-links",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "gfm-writer",
+          "headings-html-links"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-probe-alerts",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "gfm-writer",
-        "alerts"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-probe-alerts",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "gfm-writer",
+          "alerts"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {"id": "gfm-writer-raw-blocks-and-figures", "reader": "json", "writer": "gfm", "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "compare_as": "text", "feature_ids": ["gfm-writer", "raw-blocks", "figures", "bibliography"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {
-    "id": "gfm-default-template-rich",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
-    "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "default-template",
-      "rendered-metadata",
-      "table-of-contents"
-    ],
-    "writer_options": [
-      "--standalone",
-      "--toc",
-      "--number-sections"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-default-template-rich",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "default-template",
+        "rendered-metadata",
+        "table-of-contents"
+      ],
+      "writer_options": [
+        "--standalone",
+        "--toc",
+        "--number-sections"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-default-template-structured",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
-    "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "default-template",
-      "structured-metadata",
-      "template-variables"
-    ],
-    "writer_options": [
-      "--standalone",
-      "--variable=header-includes=EXTRA",
-      "--variable=lang=en"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-default-template-structured",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "default-template",
+        "structured-metadata",
+        "template-variables"
+      ],
+      "writer_options": [
+        "--standalone",
+        "--variable=header-includes=EXTRA",
+        "--variable=lang=en"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-notes-with-other-blocks",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
-    "json_document": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "gfm-writer",
-      "notes-with-other-blocks"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-notes-with-other-blocks",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+      "json_document": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "gfm-writer",
+        "notes-with-other-blocks"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-quotations-breaks-and-captions",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
-    "json_document": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "gfm-writer",
-      "quotations-breaks-and-captions"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-quotations-breaks-and-captions",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+      "json_document": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "gfm-writer",
+        "quotations-breaks-and-captions"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-table-heads-and-feet",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/options/table-heads-and-feet.json",
-    "json_document": "crates/folio-formats/tests/compat/options/table-heads-and-feet.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "gfm-writer",
-      "table-heads-and-feet"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-table-heads-and-feet",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/options/table-heads-and-feet.json",
+      "json_document": "crates/folio-formats/tests/compat/options/table-heads-and-feet.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "gfm-writer",
+        "table-heads-and-feet"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-05d59dca"
-    ],
-    "id": "gfm-writer-sweep-05d59dca",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05d59dca.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05d59dca.json",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-05d59dca"
+      ],
+      "id": "gfm-writer-sweep-05d59dca",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05d59dca.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05d59dca.json",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-8dc6e863"
-    ],
-    "id": "gfm-writer-sweep-8dc6e863",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8dc6e863.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8dc6e863.json",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-8dc6e863"
+      ],
+      "id": "gfm-writer-sweep-8dc6e863",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8dc6e863.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8dc6e863.json",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-a1ae5564"
-    ],
-    "id": "gfm-writer-sweep-a1ae5564",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-a1ae5564.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-a1ae5564.json",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-a1ae5564"
+      ],
+      "id": "gfm-writer-sweep-a1ae5564",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-a1ae5564.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-a1ae5564.json",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-8040a9c3"
-    ],
-    "id": "gfm-writer-sweep-8040a9c3",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8040a9c3.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8040a9c3.json",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-8040a9c3"
+      ],
+      "id": "gfm-writer-sweep-8040a9c3",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8040a9c3.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-8040a9c3.json",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-31908433"
-    ],
-    "id": "gfm-writer-sweep-31908433",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-31908433.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-31908433.json",
-    "known_gap": "Two attempts reproduced a DisplayMath cell in a pipe table: Pandoc keeps the fenced math multiline and aligns the other cells on the final line. Flattening cell newlines loses that layout; preserving raw newlines and then adding a leading blank line both still misalign the table. The table writer needs multiline pipe-row layout before this case can close.",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-31908433"
+      ],
+      "id": "gfm-writer-sweep-31908433",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-31908433.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-31908433.json",
+      "known_gap": "Two attempts reproduced a DisplayMath cell in a pipe table: Pandoc keeps the fenced math multiline and aligns the other cells on the final line. Flattening cell newlines loses that layout; preserving raw newlines and then adding a leading blank line both still misalign the table. The table writer needs multiline pipe-row layout before this case can close.",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-052ea2ed"
-    ],
-    "id": "gfm-writer-sweep-052ea2ed",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-052ea2ed.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-052ea2ed.json",
-    "known_gap": "Two attempts reproduced inline and display math in adjacent pipe-table cells: Pandoc keeps the display fence multiline and places the inline cell alongside its final line. Preserving raw newlines and then adding a leading blank line both still make the table misalign; the table writer needs multiline pipe-row layout.",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-052ea2ed"
+      ],
+      "id": "gfm-writer-sweep-052ea2ed",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-052ea2ed.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-052ea2ed.json",
+      "known_gap": "Two attempts reproduced inline and display math in adjacent pipe-table cells: Pandoc keeps the display fence multiline and places the inline cell alongside its final line. Preserving raw newlines and then adding a leading blank line both still make the table misalign; the table writer needs multiline pipe-row layout.",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-32414043"
-    ],
-    "id": "gfm-writer-sweep-32414043",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-32414043.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-32414043.json",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-32414043"
+      ],
+      "id": "gfm-writer-sweep-32414043",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-32414043.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-32414043.json",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-df0772af"
-    ],
-    "id": "gfm-writer-sweep-df0772af",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-df0772af.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-df0772af.json",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-df0772af"
+      ],
+      "id": "gfm-writer-sweep-df0772af",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-df0772af.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-df0772af.json",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "gfm-writer-sweep-55edf978"
-    ],
-    "id": "gfm-writer-sweep-55edf978",
-    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-55edf978.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-55edf978.json",
-    "reader": "json",
-    "writer": "gfm"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-sweep-55edf978"
+      ],
+      "id": "gfm-writer-sweep-55edf978",
+      "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-55edf978.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-55edf978.json",
+      "reader": "json",
+      "writer": "gfm"
+    },
   {
-    "id": "gfm-writer-markdown-caption-blocks",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
-    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "gfm-writer-markdown-caption-blocks"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-markdown-caption-blocks",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+      "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-caption-blocks.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "gfm-writer-markdown-caption-blocks"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-trailing-spaces",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
-    "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "gfm-writer-trailing-spaces"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-trailing-spaces",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+      "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "gfm-writer-trailing-spaces"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-commonmark-x-writer-dash-after-leading-space",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
-    "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "gfm-writer-commonmark-x-writer-dash-after-leading-space"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-commonmark-x-writer-dash-after-leading-space",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+      "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "gfm-writer-commonmark-x-writer-dash-after-leading-space"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-table-cells",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
-    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "gfm-writer-table-cells"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-table-cells",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+      "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "gfm-writer-table-cells"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-leading-hash-period",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
-    "compare_as": "text",
-    "feature_ids": ["gfm-writer", "leading-hash-period"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-leading-hash-period",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "leading-hash-period"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-leading-hash-period-linebreak",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
-    "compare_as": "text",
-    "feature_ids": ["gfm-writer", "leading-hash-period"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-leading-hash-period-linebreak",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "leading-hash-period"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-blockquote-code-leading-blank",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
-    "compare_as": "text",
-    "feature_ids": ["gfm-writer", "blockquote-code-leading-blank"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-blockquote-code-leading-blank",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "blockquote-code-leading-blank"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-blockquote-code-two-leading-blanks",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
-    "compare_as": "text",
-    "feature_ids": ["gfm-writer", "blockquote-code-two-leading-blanks"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-blockquote-code-two-leading-blanks",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "blockquote-code-two-leading-blanks"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-definition-leading-softbreak",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
-    "writer_options": ["--wrap=preserve"],
-    "compare_as": "text",
-    "feature_ids": ["gfm-writer", "definition-leading-softbreak"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "gfm-writer-definition-leading-softbreak",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+      "writer_options": ["--wrap=preserve"],
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "definition-leading-softbreak"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "gfm-writer-definition-leading-softbreak-space",
-    "reader": "json",
-    "writer": "gfm",
-    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
-    "writer_options": ["--wrap=preserve"],
-    "compare_as": "text",
-    "feature_ids": ["gfm-writer", "definition-leading-softbreak-space"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  }
+      "id": "gfm-writer-definition-leading-softbreak-space",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+      "writer_options": ["--wrap=preserve"],
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "definition-leading-softbreak-space"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "gfm-writer-code-class-capital-alias",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+      "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "known-gap",
+        "gfm-writer-code-class-capital-alias"
+      ],
+      "known_gap": "a capitalized class that is only an alias of a language gets a space before it; Pandoc matches aliases case-sensitively",
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    }
 ]

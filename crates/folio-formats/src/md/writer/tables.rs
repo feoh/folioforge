@@ -112,15 +112,21 @@ impl Renderer<'_> {
                     .iter()
                     .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
                     .count();
-                if leading == 0 || self.variant == Variant::Plain {
+                if self.variant == Variant::Plain {
                     self.blocks(&cell.blocks)?
                 } else {
                     // One node for each space, which a dashed table drops again.
+                    // The empty node keeps it from dropping literal spaces.
                     let mut contents = Doc::default();
                     for _ in 0..leading {
                         contents.push(text(" "));
                     }
-                    contents.push(self.inlines(&inlines[leading..])?);
+                    contents.push(crate::layout::Node::Text(String::new()));
+                    contents.push(if leading == 0 {
+                        self.blocks(&cell.blocks)?
+                    } else {
+                        self.inlines(&inlines[leading..])?
+                    });
                     contents
                 }
             }
@@ -221,6 +227,13 @@ impl Renderer<'_> {
                 }
                 let mut contents = cell.clone();
                 contents.trim_start_text_spaces();
+                // The empty node that guards literal spaces would also keep
+                // the layout spaces behind it.
+                if matches!(contents.nodes().first(), Some(crate::layout::Node::Text(text)) if text.is_empty())
+                {
+                    contents.nodes_mut().remove(0);
+                    contents.trim_start();
+                }
                 line.push(rect(
                     justify(table.columns[index].alignment),
                     widths[index],
@@ -267,58 +280,65 @@ impl Renderer<'_> {
 
     fn pipe_table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let (head, rows) = self.head_and_body(table)?;
+        // A column also makes room for spaces at the end of a cell, which the
+        // rendered text no longer has.
+        let offsets: Vec<usize> = (0..table.columns.len())
+            .map(|column| {
+                let cells = std::iter::once(&head).chain(&rows);
+                cells.map(|row| row[column].offset()).max().unwrap_or(0)
+            })
+            .collect();
         let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
             cells
                 .into_iter()
-                .map(|cell| {
-                    let trailing_spaces = cell
-                        .nodes()
-                        .iter()
-                        .rev()
-                        .take_while(|node| **node == Node::Space)
-                        .count();
-                    let mut rendered = cell.render(None).replace('\n', " ");
-                    rendered.push_str(&" ".repeat(trailing_spaces));
-                    rendered
-                })
+                .map(|cell| cell.render(None).replace('\n', " "))
                 .collect()
         };
         let head = escape_bars(head);
         let rows: Vec<Vec<String>> = rows.into_iter().map(escape_bars).collect();
-        let widths: Vec<usize> = (0..table.columns.len())
+        let mut widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 std::iter::once(&head)
                     .chain(&rows)
                     .map(|row| crate::layout::width(&row[column]))
                     .max()
                     .unwrap_or(0)
+                    .max(offsets[column])
                     .max(3)
             })
             .collect();
         let total: usize = widths.iter().sum();
-        let borders = table.columns.len() + 1;
         let aligned = total <= self.options.columns;
-        let relative_overflow = total.saturating_add(borders) > self.options.columns;
-        let has_relative_widths = table
+        // The rule gives the relative widths as soon as a line with its bars
+        // is too long, which is before the cells stop being aligned.
+        let borders = table.columns.len() + 1;
+        let available = self.options.columns.saturating_sub(borders);
+        let relative = table
             .columns
             .iter()
             .any(|column| column.width.is_some_and(|width| width > 0.0));
-        let mut rule_widths = widths.clone();
-        if !aligned
-            || (relative_overflow && self.variant == Variant::Markdown && has_relative_widths)
-        {
-            let available = self.options.columns.saturating_sub(borders) as f64;
-            rule_widths = table
+        let shares = || -> Vec<usize> {
+            table
                 .columns
                 .iter()
                 .map(|column| match column.width {
                     Some(share) if self.variant == Variant::Markdown => {
-                        (share.clamp(0.0, 1.0) * available) as usize
+                        (share.clamp(0.0, 1.0) * available as f64) as usize
                     }
+                    None if relative && self.variant == Variant::Markdown => 0,
                     _ => 2,
                 })
-                .collect();
+                .collect()
+        };
+        if !aligned {
+            widths = shares();
         }
+        let ruled = if aligned && relative && total > available && self.variant == Variant::Markdown
+        {
+            shares()
+        } else {
+            widths.clone()
+        };
         let line = |cells: &[String]| {
             let mut line = String::from("|");
             for (index, cell) in cells.iter().enumerate() {
@@ -344,7 +364,7 @@ impl Renderer<'_> {
             cat![line, cr()]
         };
         let mut rule = String::from("|");
-        for (column, width) in table.columns.iter().zip(&rule_widths) {
+        for (column, width) in table.columns.iter().zip(&ruled) {
             rule.push_str(&match column.alignment {
                 Alignment::Default => "-".repeat(width + 2),
                 Alignment::Left => format!(":{}", "-".repeat(width + 1)),

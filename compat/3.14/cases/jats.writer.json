@@ -266,7 +266,6 @@
     "id": "jats-writer-sweep-c918c002",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-c918c002.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-c918c002.json",
-    "known_gap": "An identifier-free Header inside this table cell is rendered as title by Folioforge but as p by Pandoc. Demoting all or direct table-cell headers fixed the probe variants but caused broad JATS regressions in unrelated table/list fixtures; reverted after sweep named regressions.",
     "reader": "json",
     "writer": "jats"
   },
@@ -297,7 +296,6 @@
     "id": "jats-writer-sweep-72510da2",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-72510da2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-72510da2.json",
-    "known_gap": "An identifier-free Header inside a table cell is rendered as title by Folioforge but p by Pandoc. Direct and broad table-cell demotion caused regressions across unrelated JATS table/list fixtures; no general condition was found.",
     "reader": "json",
     "writer": "jats"
   },
@@ -339,13 +337,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/space-only-image-alt.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "jats-writer-space-only-image-alt"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /4/0: reference \"end\", Folioforge \"text\""
+    "expected_warnings": []
   },
   {
     "id": "jats-writer-table-rows",
@@ -378,5 +374,48 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /73/1: reference \"tbody\", Folioforge \"thead\""
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "jats-writer-sweep-b41ca391-2"
+    ],
+    "id": "jats-writer-sweep-b41ca391-2",
+    "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-b41ca391-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-b41ca391-2.json",
+    "reader": "json",
+    "writer": "jats"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "jats-writer-section-like-div"
+    ],
+    "id": "jats-writer-section-like-div",
+    "input": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/section-like-div-in-cell.json",
+    "reader": "json",
+    "writer": "jats"
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "jats-writer-unclosed-left"
+    ],
+    "id": "jats-writer-unclosed-left",
+    "input": "crates/folio-formats/tests/compat/sweep/math-unclosed-left.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/math-unclosed-left.json",
+    "reader": "json",
+    "writer": "jats"
   }
 ]

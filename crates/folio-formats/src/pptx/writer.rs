@@ -63,7 +63,8 @@ impl Writer for PptxWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let bytes = encode(document, options, context).map_err(|error| FormatError {
-            resource_missing: error.ends_with(NOT_FOUND),
+            // An absolute path is opened as it stands, as in `missing_resource`.
+            resource_missing: error.ends_with(NOT_FOUND) && !error.starts_with("file '/"),
             ..FormatError::new(FORMAT, error)
         })?;
         sink.write_main(&bytes)

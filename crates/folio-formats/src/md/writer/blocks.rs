@@ -128,6 +128,7 @@ const FURTHER_LANGUAGES: &[&str] = &[
     "j2",
     "javascriptreact",
     "jinja2",
+    "kdelnk",
     "literatecurry",
     "literatehaskell",
     "log",
@@ -142,6 +143,7 @@ const FURTHER_LANGUAGES: &[&str] = &[
     "modula3",
     "mts",
     "nasm",
+    "nimble",
     "objective-c",
     "objectivec",
     "objectivecpp",
@@ -169,7 +171,9 @@ const FURTHER_LANGUAGES: &[&str] = &[
     "rest",
     "rmarkdown",
     "rmd",
+    "rockspec",
     "rss",
+    "shtml",
     "spdxcomments",
     "sqlmysql",
     "sqlpostgresql",
@@ -188,10 +192,49 @@ const FURTHER_LANGUAGES: &[&str] = &[
     "yy",
 ];
 
+/// File name extensions by which the reference highlighter knows a language, as
+/// in the class `setup.py`. Their case matters.
+const LANGUAGE_EXTENSIONS: &[&str] = &[
+    "1", "1m", "2", "3", "3x", "4", "5", "6", "7", "8", "ABC", "ADO", "C", "D", "DDL", "DEM", "DI",
+    "DO", "DOH", "F", "F03", "F08", "F90", "F95", "FOR", "FPP", "H", "HX", "Hx", "ILY", "INI",
+    "JSP", "LY", "LYI", "M", "MAC", "PL", "PL6", "QMD", "Qmd", "R", "RHTML", "RMD", "RNG", "Rd",
+    "Rmd", "S", "SAS", "SQL", "Sas", "V", "a", "abc", "abnf", "ad", "ada", "adb", "ado", "adoc",
+    "ads", "agda", "ai", "as", "asciidoc", "ashx", "asm", "asn", "asp", "aspx", "awk", "bash",
+    "bat", "bbx", "bib", "boo", "brd", "c", "c++", "cabal", "cast", "cbl", "cbx", "cc", "ccm",
+    "cf", "cfc", "cfg", "cfm", "cfml", "chs", "cjs", "cl", "clj", "cljc", "cljs", "cls", "cmake",
+    "cmd", "cnf", "cob", "coco", "coffee", "conf", "copy", "cpp", "cppm", "cpy", "cr", "cs", "csh",
+    "cson", "css", "csv", "cts", "ctx", "cu", "cuh", "cxx", "cxxm", "d", "dae", "daml", "dart",
+    "dats", "dbm", "dcg", "ddl", "def", "dem", "desktop", "di", "diff", "do", "doh", "dot", "dox",
+    "dtd", "dtx", "e", "ebuild", "eclass", "eex", "el", "elm", "eml", "emlx", "eps", "erb", "erl",
+    "ex", "exs", "f", "f03", "f08", "f90", "f95", "fasm", "fb2", "flex", "for", "fpp", "frag",
+    "fs", "fsi", "fsx", "g", "gd", "gemspec", "geom", "gi", "glsl", "gltf", "go", "gpr", "gradle",
+    "graphql", "groovy", "gs", "gvy", "h", "h++", "hX", "haml", "hats", "hbs", "hcc", "heex", "hh",
+    "hpp", "hs", "htm", "html", "hulk", "hx", "hxx", "i3", "idl", "idr", "ig", "ijs", "ijt", "ijx",
+    "ily", "inc", "ini", "inl", "ino", "ixx", "j2", "java", "jinja", "jira", "jl", "js", "json",
+    "jsp", "jsx", "k", "kcfg", "kdelnk", "ksy", "kt", "kts", "l", "lbx", "lex", "lhs", "lisp",
+    "ll", "log", "lsp", "lst", "ltx", "lua", "ly", "lyi", "m", "m3", "m4", "mac", "markdown",
+    "mbox", "mbx", "md", "meta", "mf", "mg", "mjs", "mk", "mkiv", "mklx", "mkvi", "mkxl", "ml",
+    "mli", "mll", "mly", "mm", "mmd", "moc", "mod", "mp", "mpp", "mps", "mts", "nb", "nginx",
+    "nim", "nimble", "nims", "nix", "nw", "odin", "org", "p", "p6", "page", "pas", "patch", "pb",
+    "pbi", "pco", "pde", "pgf", "pike", "pl", "pl6", "pls", "pm", "pm6", "pov", "pp", "pro",
+    "prolog", "ps", "ps1", "pure", "purs", "py", "pyi", "pyw", "q", "qmd", "qml", "qrc", "r",
+    "rake", "raku", "rb", "rc", "rdf", "rej", "rhtml", "rjs", "rkt", "rmd", "rnc", "rng",
+    "rockspec", "rq", "rs", "rss", "rst", "rtf", "rxml", "s", "sage", "sas", "sass", "sats", "sbt",
+    "scala", "scb", "sce", "sch", "scheme", "sci", "scm", "scss", "sed", "sgml", "sh", "shtm",
+    "shtml", "sml", "sqb", "sql", "ss", "stan", "sty", "sv", "svg", "svh", "swift", "tcl", "tcs",
+    "tcsh", "tes", "tex", "texi", "textile", "tf", "tikz", "tk", "tla", "tmac", "toml", "ts",
+    "txt", "typ", "ui", "v", "vb", "vert", "vhd", "vhdl", "vl", "vs", "vue", "w", "wsdl", "xbel",
+    "xbl", "xml", "xsd", "xsl", "xslt", "xspf", "xul", "y", "y++", "yaml", "yml", "ypp", "yy",
+    "zig", "zsh",
+];
+
 fn is_known_language(class: &str) -> bool {
-    let name = class.strip_prefix('.').unwrap_or(class).to_lowercase();
+    let name = class.to_lowercase();
     crate::highlight::reference_language(&name).is_some()
         || FURTHER_LANGUAGES.binary_search(&name.as_str()).is_ok()
+        || class
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| LANGUAGE_EXTENSIONS.binary_search(&extension).is_ok())
 }
 
 /// A task-list box at the start of an item, which here may stand alone.
@@ -215,7 +258,7 @@ fn is_tight(items: &[Vec<Block>]) -> bool {
 /// Contents beside a mark, where a break before the first block shows.
 fn keep_first_break(contents: Doc) -> Doc {
     match contents.nodes().first() {
-        Some(Node::Blank(_)) => cat![Node::Text(String::new()), contents],
+        Some(Node::Blank(_) | Node::NewLine) => cat![Node::Text(String::new()), contents],
         _ => contents,
     }
 }
@@ -291,19 +334,82 @@ impl Renderer<'_> {
                 }
                 _ => self.block(block)?,
             };
-            let written = !part.is_empty();
-            out.push(part);
+            // An empty raw Markdown block that opens its container has no line before it
+            // to end, so it writes one line end less.
+            let ends = part.nodes().len();
+            let part = if index == 0
+                && ends > 1
+                && matches!(block, Block::RawBlock(format, _) if is_markdown(format, self.variant))
+                && part.nodes().iter().all(|node| *node == Node::NewLine)
+            {
+                let mut opening = Doc::default();
+                if ends == 2 {
+                    opening.push(blankline());
+                } else {
+                    (1..ends).for_each(|_| opening.push(Node::NewLine));
+                }
+                opening
+            } else {
+                part
+            };
+            // A blank line would swallow the line ends of an empty raw block.
+            let written = part.nodes().iter().any(|node| *node != Node::NewLine);
+            // Behind a raw block that ends in blank lines, the line ends of
+            // an empty one add to them.
+            let after_raw = !written
+                && index > 0
+                && matches!(&blocks[index - 1], Block::RawBlock(_, raw) if raw.ends_with('\n'));
+            // The line ends of an empty raw Markdown block are text: they add to
+            // a blank line before them, and no further one follows.
+            let literal = match block {
+                Block::RawBlock(format, raw)
+                    if index > 0
+                        && !written
+                        && !raw.is_empty()
+                        && is_markdown(format, self.variant)
+                        && !part.is_empty() =>
+                {
+                    Some(raw.len())
+                }
+                _ => None,
+            };
+            match out.nodes().last() {
+                Some(Node::Blank(blank)) if literal.is_some() => {
+                    let blank = blank + literal.unwrap_or_default();
+                    out.nodes_mut().pop();
+                    out.push(Node::Blank(blank));
+                }
+                _ if literal.is_some() => {
+                    (0..literal.unwrap_or_default()).for_each(|_| out.push(Node::NewLine));
+                }
+                Some(Node::Blank(blank)) if after_raw && !part.is_empty() => {
+                    let blank = blank + part.nodes().len();
+                    out.nodes_mut().pop();
+                    out.push(Node::Blank(blank));
+                }
+                _ => out.push(part),
+            }
             if written
                 && matches!(block, Block::RawBlock(format, _)
                     if !self.fences_raw(format) && self.variant != Variant::Markua)
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
-                out.push(blankline());
+                // A line end rather than a blank line: it does not absorb the
+                // empty lines that code can start with.
+                out.push(Node::NewLine);
             }
             if let Some(next) = next
                 && self.needs_separator(block, next)
             {
-                out.push(cat![self.separator(), blankline()]);
+                // The separator is a raw block of its own, which CommonMark
+                // ends with a blank line.
+                out.push(self.separator());
+                if self.variant == Variant::CommonMark {
+                    out.push(blankline());
+                } else {
+                    out.push(Node::NewLine);
+                    out.push(Node::NewLine);
+                }
             }
         }
         self.depth -= 1;
@@ -357,16 +463,6 @@ impl Renderer<'_> {
                 if contents.is_empty() {
                     return Ok(cat![mark, blankline()]);
                 }
-                // The break that opens such a block is kept.
-                let leading_code_breaks = match inner.first() {
-                    Some(Block::CodeBlock(attr, code))
-                        if matches!(self.variant, Variant::Markdown | Variant::CommonMark)
-                            && self.indents_code(attr) =>
-                    {
-                        code.bytes().take_while(|byte| *byte == b'\n').count()
-                    }
-                    _ => 0,
-                };
                 let opens_plain_blank = self.variant == Variant::Plain
                     && matches!(
                         inner.first(),
@@ -380,14 +476,7 @@ impl Renderer<'_> {
                     );
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
-                let contents = if leading_code_breaks > 0 {
-                    let mut quoted = Doc::from(Node::Text(String::new()));
-                    for _ in 0..leading_code_breaks {
-                        quoted.push(Node::NewLine);
-                    }
-                    quoted.push(contents);
-                    quoted
-                } else if opens_plain_blank {
+                let contents = if opens_plain_blank {
                     cat![Node::Text(String::new()), contents]
                 } else if opens_header {
                     cat![Node::Text(String::new()), Node::NewLine, contents]
@@ -456,8 +545,25 @@ impl Renderer<'_> {
         ) {
             return Ok(contents);
         }
-        if matches!(inlines, [Inline::Space, Inline::Str(marker)] if marker == "-") {
-            return Ok(contents);
+        // Only a mark in the first inline is escaped, so not one behind a space
+        // or an empty string. The space itself shows only before a list marker that
+        // more text follows.
+        let empty = |inline: &&Inline| matches!(inline, Inline::Str(text) if text.is_empty());
+        let start = inlines
+            .iter()
+            .take_while(|inline| blank(inline) || empty(inline))
+            .count();
+        if self.variant != Variant::Markua && start > 0 {
+            let marker = leading > 0
+                && inlines
+                    .get(start)
+                    .is_some_and(|inline| super::inlines::reads_as_marker(inline, false))
+                && inlines.get(start + 1).is_some_and(|inline| blank(&inline));
+            return Ok(if marker {
+                cat![text(" "), contents]
+            } else {
+                contents
+            });
         }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
@@ -580,7 +686,8 @@ impl Renderer<'_> {
             return cat![nest(4, text(&sanitize_terminal_text(code))), blankline()];
         }
         if self.indents_code(attr) {
-            let code = code.trim_matches('\n');
+            // A blank line before the block absorbs its leading empty lines.
+            let code = code.trim_end_matches('\n');
             let mut out = Doc::default();
             for (index, line) in code.split('\n').enumerate() {
                 if index > 0 {
@@ -667,13 +774,32 @@ impl Renderer<'_> {
                 Doc::default()
             };
         }
+        // A raw block without text is nothing but its line ends and one more.
+        if content.is_empty()
+            && self.variant != Variant::CommonMark
+            && (is_markdown(format, self.variant)
+                || is_html(format) && self.keeps_html_blocks()
+                || is_tex(format) && self.on("raw_tex"))
+        {
+            let mut ends = Doc::default();
+            (0..=newlines).for_each(|_| ends.push(Node::NewLine));
+            return ends;
+        }
         let end = match newlines {
             _ if self.variant == Variant::CommonMark => blankline(),
             0 => cr(),
             count => blanklines(count),
         };
         if is_markdown(format, self.variant) {
-            let end = if newlines > 0 { blankline() } else { end };
+            let end = match newlines {
+                0 => end,
+                // Text that ends in a blank line needs no other one, and
+                // CommonMark drops one line end more.
+                count if self.variant == Variant::CommonMark => {
+                    blanklines(count.saturating_sub(2).max(1))
+                }
+                count => blanklines(count.saturating_sub(1).max(1)),
+            };
             return cat![text(content), end];
         }
         if is_html(format) && self.keeps_html_blocks() {
@@ -858,11 +984,17 @@ impl Renderer<'_> {
                     [.., Inline::Space | Inline::SoftBreak, Inline::RawInline(format, raw)]
                         if self.raw_inline(format, raw).is_empty()
                 );
+            // A preserved line end is not a space.
+            let preserve = self.options.wrap == WrapMode::Preserve;
             let blanks = term_inlines
                 .iter()
-                .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                .skip_while(|inline| preserve && matches!(inline, Inline::SoftBreak))
+                .take_while(|inline| {
+                    matches!(inline, Inline::Space)
+                        || !preserve && matches!(inline, Inline::SoftBreak)
+                })
                 .count();
-            let label = if trailing_space_before_dropped_raw {
+            let mut label = if trailing_space_before_dropped_raw {
                 let mut label = self.inlines(&term_inlines[..term_inlines.len() - 2])?;
                 label.push(crate::layout::text(" "));
                 label
@@ -879,6 +1011,7 @@ impl Renderer<'_> {
                 self.lead(term_inlines)?
             };
             if native {
+                label.keep_trailing_spaces();
                 let tight = matches!(
                     definitions.first().and_then(|blocks| blocks.first()),
                     Some(Block::Plain(_))

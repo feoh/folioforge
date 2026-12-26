@@ -856,5 +856,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 8: reference \"#+caption: C\", Folioforge \"||\""
+  },
+  {
+    "id": "org-writer-markdown-writer-marker-after-leading-space",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-marker-after-leading-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-writer-marker-after-leading-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "org-writer-markdown-writer-marker-after-leading-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \" -\", Folioforge \"-\""
   }
 ]

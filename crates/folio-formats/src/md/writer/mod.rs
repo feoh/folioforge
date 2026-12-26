@@ -321,18 +321,7 @@ impl<'a> Renderer<'a> {
             .chomp()
             .trim_start_blanks()
             .render(crate::layout::blocks::wrap_columns(self.options));
-        // Indented code that opens the document keeps its first empty lines.
-        let empty_lines = match blocks.first() {
-            Some(Block::CodeBlock(attr, code))
-                if self.variant != Variant::Plain
-                    && self.indents_code(attr)
-                    && !code.trim_matches('\n').is_empty() =>
-            {
-                code.len() - code.trim_start_matches('\n').len()
-            }
-            _ => 0,
-        };
-        Ok("\n".repeat(empty_lines) + &body)
+        Ok(body)
     }
 
     fn blocks_and_notes(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
@@ -427,5 +416,42 @@ impl<'a> Renderer<'a> {
             attr,
             &self.options.identifier_prefix,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use folio_core::model::Block;
+    use folio_core::resource::ResourceOptions;
+
+    fn markdown(inline: Inline) -> String {
+        let blocks = [Block::Para(vec![inline, Inline::Str("t".into())])];
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: ".".into(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        super::fragment("markdown", &blocks, &FormatOptions::default(), &mut context).unwrap()
+    }
+
+    #[test]
+    fn only_edge_breaks_move_outside_delimiters() {
+        let a = || Inline::Str("a".into());
+        assert_eq!(
+            markdown(Inline::Strong(vec![a(), Inline::LineBreak])),
+            "**a\\**\nt"
+        );
+        assert_eq!(
+            markdown(Inline::Strong(vec![a(), Inline::LineBreak, a()])),
+            "**a\\\na**t"
+        );
+        assert_eq!(
+            markdown(Inline::Emph(vec![a(), Inline::SoftBreak])),
+            "*a* t"
+        );
     }
 }

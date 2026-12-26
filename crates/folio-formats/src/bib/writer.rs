@@ -259,6 +259,8 @@ impl Entry<'_> {
                 };
             }
             "booktitle" | "journal" if self.container_field() != Some(name) => return Ok(None),
+            // The title of the volume names the book that a part belongs to.
+            "booktitle" if self.item.variables.contains_key("volume-title") => "volume-title",
             "booktitle" | "journal" => "container-title",
             "number" => match ["number", "collection-number", "issue"]
                 .into_iter()
@@ -316,11 +318,8 @@ impl Entry<'_> {
         let source = engine.inlines(inlines).render(None);
         engine.finish()?;
         let mut content = Doc::empty();
-        for (index, word) in source
-            .split([' ', '\n'])
-            .filter(|word| !word.is_empty())
-            .enumerate()
-        {
+        // Any space may end a line. No-break spaces are written as commands.
+        for (index, word) in source.split_whitespace().enumerate() {
             if index > 0 {
                 content.push(Doc::space());
             }

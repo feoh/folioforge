@@ -593,7 +593,9 @@ impl FormatError {
 
     pub(crate) fn missing_resource(format: &str, name: &str) -> Self {
         Self {
-            resource_missing: true,
+            // Pandoc opens an absolute path itself, so its absence is an
+            // ordinary failure.
+            resource_missing: !std::path::Path::new(name).is_absolute(),
             ..Self::new(format, format!("file '{name}' not found in resource path"))
         }
     }

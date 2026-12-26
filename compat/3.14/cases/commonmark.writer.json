@@ -1,633 +1,649 @@
 [
   {
-    "id": "commonmark-writer-standalone-without-metadata",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "writer_options": [
-      "--wrap=none",
-      "--standalone"
-    ],
-    "compare_as": "text",
-    "feature_ids": [
-      "default-template",
-      "empty-metadata",
-      "standalone"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "commonmark-writer-standalone-without-metadata",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "writer_options": [
+        "--wrap=none",
+        "--standalone"
+      ],
+      "compare_as": "text",
+      "feature_ids": [
+        "default-template",
+        "empty-metadata",
+        "standalone"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "commonmark-writer-ordinary-release-note",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
-    "writer_options": ["--wrap=none"],
-    "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "nested-emphasis", "safe-link", "ambiguous-leading-marker", "raw-html", "pipe-prose"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "commonmark-writer-ordinary-release-note",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "writer_options": ["--wrap=none"],
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "nested-emphasis", "safe-link", "ambiguous-leading-marker", "raw-html", "pipe-prose"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "commonmark-writer-probe-references-and-notes",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
+      "id": "commonmark-writer-probe-references-and-notes",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "commonmark-writer",
+          "references-and-notes"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "commonmark-writer-probe-containers",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "commonmark-writer",
+          "containers"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "commonmark-writer-probe-inlines",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "commonmark-writer",
+          "inlines"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "commonmark-writer-probe-headings-html-links",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "commonmark-writer",
+          "headings-html-links"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "commonmark-writer-probe-alerts",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+      "compare_as": "text",
+      "feature_ids": [
+          "commonmark-writer",
+          "alerts"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "commonmark-default-template-rich",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "default-template",
+        "rendered-metadata",
+        "table-of-contents"
+      ],
+      "writer_options": [
+        "--standalone",
+        "--toc",
+        "--number-sections"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "commonmark-default-template-structured",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "default-template",
+        "structured-metadata",
+        "template-variables"
+      ],
+      "writer_options": [
+        "--standalone",
+        "--variable=header-includes=EXTRA",
+        "--variable=lang=en"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+  {
+      "id": "commonmark-writer-notes-with-other-blocks",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+      "json_document": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+      "compare_as": "text",
+      "feature_ids": [
         "commonmark-writer",
-        "references-and-notes"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+        "notes-with-other-blocks"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "commonmark-writer-probe-containers",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
+      "id": "commonmark-writer-quotations-breaks-and-captions",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+      "json_document": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+      "compare_as": "text",
+      "feature_ids": [
         "commonmark-writer",
-        "containers"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+        "quotations-breaks-and-captions"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "commonmark-writer-probe-inlines",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "commonmark-writer",
-        "inlines"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-90de2e2b"
+      ],
+      "id": "commonmark-writer-sweep-90de2e2b",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "id": "commonmark-writer-probe-headings-html-links",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "commonmark-writer",
-        "headings-html-links"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-22a3a9e6"
+      ],
+      "id": "commonmark-writer-sweep-22a3a9e6",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-22a3a9e6.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-22a3a9e6.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "id": "commonmark-writer-probe-alerts",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
-    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
-    "compare_as": "text",
-    "feature_ids": [
-        "commonmark-writer",
-        "alerts"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-19a2e604"
+      ],
+      "id": "commonmark-writer-sweep-19a2e604",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "id": "commonmark-default-template-rich",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
-    "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "default-template",
-      "rendered-metadata",
-      "table-of-contents"
-    ],
-    "writer_options": [
-      "--standalone",
-      "--toc",
-      "--number-sections"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-65bd56cb"
+      ],
+      "id": "commonmark-writer-sweep-65bd56cb",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-65bd56cb.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-65bd56cb.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "id": "commonmark-default-template-structured",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
-    "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "default-template",
-      "structured-metadata",
-      "template-variables"
-    ],
-    "writer_options": [
-      "--standalone",
-      "--variable=header-includes=EXTRA",
-      "--variable=lang=en"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-17735964"
+      ],
+      "id": "commonmark-writer-sweep-17735964",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-17735964.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-17735964.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "id": "commonmark-writer-notes-with-other-blocks",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
-    "json_document": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "commonmark-writer",
-      "notes-with-other-blocks"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-81132ae4"
+      ],
+      "id": "commonmark-writer-sweep-81132ae4",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-81132ae4.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-81132ae4.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "id": "commonmark-writer-quotations-breaks-and-captions",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
-    "json_document": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "commonmark-writer",
-      "quotations-breaks-and-captions"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-0f40a58b"
+      ],
+      "id": "commonmark-writer-sweep-0f40a58b",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-0f40a58b.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-0f40a58b.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-90de2e2b"
-    ],
-    "id": "commonmark-writer-sweep-90de2e2b",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-c7ce0c4f"
+      ],
+      "id": "commonmark-writer-sweep-c7ce0c4f",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-c7ce0c4f.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-c7ce0c4f.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-22a3a9e6"
-    ],
-    "id": "commonmark-writer-sweep-22a3a9e6",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-22a3a9e6.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-22a3a9e6.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-f17a6c52"
+      ],
+      "id": "commonmark-writer-sweep-f17a6c52",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f17a6c52.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f17a6c52.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-19a2e604"
-    ],
-    "id": "commonmark-writer-sweep-19a2e604",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-da256944"
+      ],
+      "id": "commonmark-writer-sweep-da256944",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-da256944.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-da256944.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-65bd56cb"
-    ],
-    "id": "commonmark-writer-sweep-65bd56cb",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-65bd56cb.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-65bd56cb.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-6276b6a6"
+      ],
+      "id": "commonmark-writer-sweep-6276b6a6",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6276b6a6.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6276b6a6.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-17735964"
-    ],
-    "id": "commonmark-writer-sweep-17735964",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-17735964.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-17735964.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-8e69542c"
+      ],
+      "id": "commonmark-writer-sweep-8e69542c",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-8e69542c.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-8e69542c.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-81132ae4"
-    ],
-    "id": "commonmark-writer-sweep-81132ae4",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-81132ae4.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-81132ae4.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-7f84244c"
+      ],
+      "id": "commonmark-writer-sweep-7f84244c",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-7f84244c.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-7f84244c.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-0f40a58b"
-    ],
-    "id": "commonmark-writer-sweep-0f40a58b",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-0f40a58b.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-0f40a58b.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-f0f6d482"
+      ],
+      "id": "commonmark-writer-sweep-f0f6d482",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f0f6d482.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f0f6d482.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-c7ce0c4f"
-    ],
-    "id": "commonmark-writer-sweep-c7ce0c4f",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-c7ce0c4f.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-c7ce0c4f.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-367fd897"
+      ],
+      "id": "commonmark-writer-sweep-367fd897",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-367fd897.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-367fd897.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-f17a6c52"
-    ],
-    "id": "commonmark-writer-sweep-f17a6c52",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f17a6c52.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f17a6c52.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-738fccff"
+      ],
+      "id": "commonmark-writer-sweep-738fccff",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-738fccff.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-738fccff.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-da256944"
-    ],
-    "id": "commonmark-writer-sweep-da256944",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-da256944.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-da256944.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-2e3c53cf"
+      ],
+      "id": "commonmark-writer-sweep-2e3c53cf",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2e3c53cf.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2e3c53cf.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-6276b6a6"
-    ],
-    "id": "commonmark-writer-sweep-6276b6a6",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6276b6a6.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6276b6a6.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-01ad103e"
+      ],
+      "id": "commonmark-writer-sweep-01ad103e",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-8e69542c"
-    ],
-    "id": "commonmark-writer-sweep-8e69542c",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-8e69542c.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-8e69542c.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-3d52803b"
+      ],
+      "id": "commonmark-writer-sweep-3d52803b",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-3d52803b.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-3d52803b.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-7f84244c"
-    ],
-    "id": "commonmark-writer-sweep-7f84244c",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-7f84244c.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-7f84244c.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-75950f0a"
+      ],
+      "id": "commonmark-writer-sweep-75950f0a",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
+      "known_gap": "Two attempts reproduced a csl-block Span mismatch. Variants show Pandoc omits this span when it follows paragraph inline content, but retains it at the beginning of a paragraph; the context-sensitive rule is not implemented.",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-f0f6d482"
-    ],
-    "id": "commonmark-writer-sweep-f0f6d482",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f0f6d482.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-f0f6d482.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-2ada62fc"
+      ],
+      "id": "commonmark-writer-sweep-2ada62fc",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-367fd897"
-    ],
-    "id": "commonmark-writer-sweep-367fd897",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-367fd897.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-367fd897.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "compare_as": "text",
+      "expected_errors": [],
+      "expected_exit": 0,
+      "expected_warnings": [],
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-sweep-6678b260"
+      ],
+      "id": "commonmark-writer-sweep-6678b260",
+      "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
+      "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
+      "reader": "json",
+      "writer": "commonmark"
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-738fccff"
-    ],
-    "id": "commonmark-writer-sweep-738fccff",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-738fccff.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-738fccff.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "id": "commonmark-writer-table-rows",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+      "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-table-rows"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": [],
+      "known_gap": "shown by a new test document, not by a change: line 16: reference \"<tbody>\", Folioforge \"<thead>\""
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-2e3c53cf"
-    ],
-    "id": "commonmark-writer-sweep-2e3c53cf",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2e3c53cf.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2e3c53cf.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "id": "commonmark-writer-commonmark-x-writer-dash-after-leading-space",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+      "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "commonmark-writer-commonmark-x-writer-dash-after-leading-space"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-01ad103e"
-    ],
-    "id": "commonmark-writer-sweep-01ad103e",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-01ad103e.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "id": "commonmark-writer-table-cells",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+      "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-table-cells"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": [],
+      "known_gap": "shown by a new test document, not by a change: line 26: reference \"<tbody>\", Folioforge \"<thead>\""
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-3d52803b"
-    ],
-    "id": "commonmark-writer-sweep-3d52803b",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-3d52803b.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-3d52803b.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "id": "commonmark-writer-leading-hash-period",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "leading-hash-period"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-75950f0a"
-    ],
-    "id": "commonmark-writer-sweep-75950f0a",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
-    "known_gap": "Two attempts reproduced a csl-block Span mismatch. Variants show Pandoc omits this span when it follows paragraph inline content, but retains it at the beginning of a paragraph; the context-sensitive rule is not implemented.",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "id": "commonmark-writer-leading-hash-period-linebreak",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "leading-hash-period-linebreak"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-2ada62fc"
-    ],
-    "id": "commonmark-writer-sweep-2ada62fc",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-2ada62fc.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "id": "commonmark-writer-blockquote-code-leading-blank",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "blockquote-code-leading-blank"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-6678b260"
-    ],
-    "id": "commonmark-writer-sweep-6678b260",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-6678b260.json",
-    "reader": "json",
-    "writer": "commonmark"
-  },
+      "id": "commonmark-writer-blockquote-code-two-leading-blanks",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "blockquote-code-two-leading-blanks"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "commonmark-writer-table-rows",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
-    "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-table-rows"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 16: reference \"<tbody>\", Folioforge \"<thead>\""
-  },
+      "id": "commonmark-writer-definition-leading-softbreak",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+      "writer_options": ["--wrap=preserve"],
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "definition-leading-softbreak"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "commonmark-writer-commonmark-x-writer-dash-after-leading-space",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
-    "json_document": "crates/folio-formats/tests/compat/known-gaps/commonmark-x-writer-dash-after-leading-space.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "commonmark-writer-commonmark-x-writer-dash-after-leading-space"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
+      "id": "commonmark-writer-definition-leading-softbreak-space",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+      "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+      "writer_options": ["--wrap=preserve"],
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "definition-leading-softbreak-space"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
   {
-    "id": "commonmark-writer-table-cells",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
-    "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-table-cells"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 26: reference \"<tbody>\", Folioforge \"<thead>\""
-  },
-  {
-    "id": "commonmark-writer-leading-hash-period",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
-    "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "leading-hash-period"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "commonmark-writer-leading-hash-period-linebreak",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
-    "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "leading-hash-period-linebreak"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "commonmark-writer-blockquote-code-leading-blank",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
-    "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "blockquote-code-leading-blank"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "commonmark-writer-blockquote-code-two-leading-blanks",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
-    "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "blockquote-code-two-leading-blanks"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "commonmark-writer-definition-leading-softbreak",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
-    "writer_options": ["--wrap=preserve"],
-    "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "definition-leading-softbreak"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "commonmark-writer-definition-leading-softbreak-space",
-    "reader": "json",
-    "writer": "commonmark",
-    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
-    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
-    "writer_options": ["--wrap=preserve"],
-    "compare_as": "text",
-    "feature_ids": ["commonmark-writer", "definition-leading-softbreak-space"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  }
+      "id": "commonmark-writer-gfm-writer-code-class-capital-alias",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+      "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
+      "compare_as": "text",
+      "feature_ids": [
+        "known-gap",
+        "commonmark-writer-gfm-writer-code-class-capital-alias"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": [],
+      "known_gap": "shown by a new test document, not by a change: line 1: reference \"```AD\", Folioforge \"``` AD\""
+    }
 ]
