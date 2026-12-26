@@ -411,5 +411,177 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-90de2e2b"
+    ],
+    "id": "markdown-mmd-writer-sweep-90de2e2b",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-90de2e2b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-90de2e2b.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-3cb0222c"
+    ],
+    "id": "markdown-mmd-writer-sweep-3cb0222c",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-3cb0222c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-3cb0222c.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-0f40a58b"
+    ],
+    "id": "markdown-mmd-writer-sweep-0f40a58b",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-0f40a58b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-0f40a58b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-c7ce0c4f-2"
+    ],
+    "id": "markdown-mmd-writer-sweep-c7ce0c4f-2",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-c7ce0c4f-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-c7ce0c4f-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-b8614e28"
+    ],
+    "id": "markdown-mmd-writer-sweep-b8614e28",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-b8614e28.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-b8614e28.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-05a7fcd5"
+    ],
+    "id": "markdown-mmd-writer-sweep-05a7fcd5",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-05a7fcd5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-05a7fcd5.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-80acc123"
+    ],
+    "id": "markdown-mmd-writer-sweep-80acc123",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-80acc123.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-80acc123.json",
+    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-2bed7b2a"
+    ],
+    "id": "markdown-mmd-writer-sweep-2bed7b2a",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-2bed7b2a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-2bed7b2a.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-182f5569"
+    ],
+    "id": "markdown-mmd-writer-sweep-182f5569",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-182f5569.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-182f5569.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-mmd-writer-sweep-b391561b"
+    ],
+    "id": "markdown-mmd-writer-sweep-b391561b",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-b391561b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-b391561b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_mmd",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]
