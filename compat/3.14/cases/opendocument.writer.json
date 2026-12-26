@@ -768,7 +768,6 @@
     "id": "opendocument-writer-sweep-cf587c2c",
     "input": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-cf587c2c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/opendocument-writer-sweep-cf587c2c.json",
-    "known_gap": "Folioforge's text layout places softbreak and word-wrapping newlines differently from Pandoc in long mixed-space paragraphs. The pinned case differs at newline placement around a final '7'; variants matched 225/349, with 124 line-layout differences. Skip until the OpenDocument writer's wrapping rule is isolated without changing other writer output.",
     "reader": "json",
     "writer": "opendocument"
   },
@@ -851,13 +850,11 @@
     "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-combining-heading-width"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /2/1: reference \"\\ń\", Folioforge \" ́\""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-caption-list-blocks",

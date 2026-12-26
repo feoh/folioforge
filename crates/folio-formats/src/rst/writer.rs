@@ -397,7 +397,7 @@ impl State<'_> {
             5 => "'",
             _ => " ",
         };
-        let title_width = title.offset() + zero_width_characters(inlines);
+        let title_width = title.offset() + unmeasured_zero_width_characters(inlines);
         let border = mark.repeat(title_width);
         cat![whole, title, cr(), border, blankline()]
     }
@@ -794,15 +794,18 @@ impl State<'_> {
     }
 }
 
-fn zero_width_characters(inlines: &[Inline]) -> usize {
+fn unmeasured_zero_width_characters(inlines: &[Inline]) -> usize {
     inlines
         .iter()
         .map(|inline| match inline {
-            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => text
-                .chars()
-                .take_while(|character| UnicodeWidthChar::width(*character) == Some(0))
-                .count(),
-            _ => children(inline).map_or(0, |children| zero_width_characters(children)),
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
+                let zero_width = text
+                    .chars()
+                    .take_while(|character| UnicodeWidthChar::width(*character) == Some(0))
+                    .count();
+                zero_width.saturating_sub(crate::layout::leading_combining_mark_width(text))
+            }
+            _ => children(inline).map_or(0, |children| unmeasured_zero_width_characters(children)),
         })
         .sum()
 }

@@ -8,11 +8,26 @@ pub mod blocks;
 pub mod grid;
 pub(crate) mod references;
 
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+fn is_variation_selector(character: char) -> bool {
+    matches!(character, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+}
+
+/// Leading combining marks without a base that Pandoc counts as columns.
+pub(crate) fn leading_combining_mark_width(text: &str) -> usize {
+    text.chars()
+        .take_while(|character| {
+            crate::tiki::identifiers::is_mark(*character)
+                && !is_variation_selector(*character)
+                && UnicodeWidthChar::width(*character) == Some(0)
+        })
+        .count()
+}
 
 /// Columns occupied by one line of text.
 pub fn width(text: &str) -> usize {
-    UnicodeWidthStr::width(text)
+    UnicodeWidthStr::width(text) + leading_combining_mark_width(text)
 }
 
 #[derive(Clone, Debug, PartialEq)]
