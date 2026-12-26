@@ -631,15 +631,18 @@ impl Renderer<'_> {
         }
         if self.on("raw_attribute") {
             let fence = "`".repeat(3.max(longest_run(content, '`') + 1));
+            let trailing = if content.is_empty() && newlines > 0 {
+                blanklines(newlines)
+            } else if newlines > 1 {
+                blanklines(newlines - 1)
+            } else {
+                cr()
+            };
             return cat![
                 format!("{fence}{{={format}}}"),
                 cr(),
                 text(content),
-                if newlines > 1 {
-                    blanklines(newlines - 1)
-                } else {
-                    cr()
-                },
+                trailing,
                 fence,
                 cr(),
             ];
