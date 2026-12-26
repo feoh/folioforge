@@ -209,6 +209,12 @@ impl<'a> Parser<'a> {
             self.place.after_space = Some(self.place.at);
             return Some(Inlines::one(Inline::SoftBreak));
         }
+        if ch == '\t' && self.extensions.preserve_tabs {
+            self.place.at += 1;
+            self.place.after_opening = self.place.at;
+            self.place.after_space = Some(self.place.at);
+            return Some(Inlines::str("\t"));
+        }
         if is_space(ch) {
             while self.peek(0).is_some_and(|ch| is_space(ch) && ch != '\n') {
                 self.place.at += 1;

@@ -73,6 +73,7 @@ struct Extensions {
     entities: bool,
     emphasis: bool,
     notes: bool,
+    preserve_tabs: bool,
 }
 
 impl Extensions {
@@ -91,6 +92,7 @@ impl Extensions {
             entities: true,
             emphasis: true,
             notes: true,
+            preserve_tabs: options.preserve_tabs,
         })
     }
 

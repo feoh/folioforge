@@ -745,7 +745,10 @@ impl State {
     }
 
     fn paragraph(&mut self, lines: &[&str], out: &mut Vec<Block>) {
-        let source: Vec<&str> = lines.iter().map(|line| line.trim_start()).collect();
+        let source: Vec<&str> = lines
+            .iter()
+            .map(|line| line.trim_start_matches(' '))
+            .collect();
         let contents = self.inlines(&(source.join("\n") + "\n"));
         if let [Inline::Image(..)] = contents.as_slice() {
             let affiliated = std::mem::take(&mut self.affiliated);
