@@ -15,6 +15,24 @@ pub(super) fn is_empty_attr(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
 }
 
+/// Keep a bare Markua marker when a csl-block span follows it.
+fn csl_block_after_bare_marker(inlines: &[Inline], marker_length: usize) -> bool {
+    let mut length = 0;
+    for inline in inlines {
+        match inline {
+            Inline::Str(source) if source.is_empty() => continue,
+            Inline::Str(source) if length + source.len() <= marker_length => {
+                length += source.len();
+            }
+            Inline::Span(attr, _) if length == marker_length => {
+                return attr.classes.iter().any(|class| class == "csl-block");
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Raw content in the writer's own family passes through.
 pub(super) fn is_markdown(format: &str, variant: Variant) -> bool {
     let format = format.to_ascii_lowercase();
@@ -579,6 +597,10 @@ impl Renderer<'_> {
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
+        let keep_markua_csl_marker = self.variant == Variant::Markua
+            && marker.is_some_and(|length| {
+                first_line.len() == length && csl_block_after_bare_marker(paragraph_inlines, length)
+            });
         let markua_separator = self.variant == Variant::Markua
             && leading == 0
             && matches!(paragraph_inlines.first(), Some(Inline::Str(marker)) if marker == "#.")
@@ -600,6 +622,9 @@ impl Renderer<'_> {
                 return Ok(contents);
             }
             if self.variant == Variant::Markua {
+                if keep_markua_csl_marker {
+                    return Ok(contents);
+                }
                 escape::drop_text(&mut contents, length);
                 contents.trim_start();
                 if markua_separator {

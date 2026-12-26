@@ -755,6 +755,7 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
             return Ok(cat![
+                if csl_block { cr() } else { Doc::default() },
                 "`",
                 contents,
                 "`",
