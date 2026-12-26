@@ -875,10 +875,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/context-writer-template-text-before-body.expected.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-template-text-before-body"
     ],
-    "known_gap": "the first body line does not wrap with the text before it",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
