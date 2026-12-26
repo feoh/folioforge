@@ -265,12 +265,10 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-address.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "jats-archiving-writer-image-fragment-address"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /27/2/0/1: reference \"x-molconn-Z\", Folioforge \"\""
+    "expected_warnings": []
   }
 ]
