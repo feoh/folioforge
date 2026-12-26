@@ -930,5 +930,35 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-3cb0222c-2.json",
     "reader": "json",
     "writer": "markdown"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-writer-sweep-dcce4d2c-2"
+    ],
+    "id": "markdown-writer-sweep-dcce4d2c-2",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-dcce4d2c-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-dcce4d2c-2.json",
+    "reader": "json",
+    "writer": "markdown"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-writer-figure-empty-alt"
+    ],
+    "id": "markdown-writer-figure-empty-alt",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-figure-empty-alt.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-figure-empty-alt.json",
+    "reader": "json",
+    "writer": "markdown"
   }
 ]

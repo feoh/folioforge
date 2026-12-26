@@ -1010,12 +1010,18 @@ impl Renderer<'_> {
                 identifier: attr.identifier.clone(),
                 ..image.clone()
             };
+            let empty_alt = matches!(alt.as_slice(), [Inline::Str(text)] if text.is_empty());
             let alt = shape::stringify(alt);
-            if !alt.is_empty() && alt != shape::stringify(label) {
+            let label_text = shape::stringify(label);
+            if empty_alt || (!alt.is_empty() && alt != label_text) {
                 combined.key_values.insert(0, ("alt".into(), alt));
             }
+            let mut target = target.clone();
+            if let Some(title) = target.title.strip_prefix("fig:") {
+                target.title = title.to_owned();
+            }
             if is_empty_attr(&combined) || keeps_attributes || !self.on("raw_html") {
-                let image = self.image(&combined, label, target)?;
+                let image = self.image(&combined, label, &target)?;
                 return Ok(cat![image, blankline()]);
             }
             // The caption is lost where only the image itself can be written.
