@@ -39,7 +39,11 @@ impl Contents<'_> {
         for entry in entries {
             *next += 1;
             let id = format!("toc-li-{next}");
-            let mut label = style.inlines(&without_links_and_notes(&entry.title));
+            let label_inlines = without_links_and_notes(&entry.title);
+            let mut label = style.inlines(&label_inlines);
+            if trailing_line_break_needs_newline(&label_inlines) {
+                label.push('\n');
+            }
             if let Some(number) = &entry.number {
                 let space = if label.is_empty() { "" } else { "\u{a0}" };
                 label = format!(
@@ -180,6 +184,19 @@ fn is_navigation_whitespace(inline: &Inline) -> bool {
         Inline::Str(text) => text.chars().all(char::is_whitespace),
         _ => false,
     }
+}
+
+/// The shared HTML renderer trims a final newline after `LineBreak`; Pandoc keeps it after prior label content.
+fn trailing_line_break_needs_newline(inlines: &[Inline]) -> bool {
+    let mut end = inlines.len();
+    while end > 0 && matches!(&inlines[end - 1], Inline::Str(text) if text.is_empty()) {
+        end -= 1;
+    }
+    end > 0
+        && matches!(&inlines[end - 1], Inline::LineBreak)
+        && inlines[..end - 1]
+            .iter()
+            .any(|inline| !is_navigation_whitespace(inline))
 }
 
 fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
