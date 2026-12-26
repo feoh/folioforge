@@ -670,6 +670,9 @@ impl<'a> Engine<'a> {
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
+        if items.is_empty() {
+            return Doc::empty();
+        }
         let mut result = Doc::from("\\begin{description}");
         if self.incremental() {
             result.push("[<+->]");

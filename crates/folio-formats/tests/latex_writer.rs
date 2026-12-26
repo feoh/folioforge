@@ -191,6 +191,17 @@ fn latex_writer_uses_ref_ids_for_bibliography_items() {
 }
 
 #[test]
+fn latex_writer_omits_empty_definition_lists() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-d73ab3a6.json"),
+            &FormatOptions::default(),
+        ),
+        "\n"
+    );
+}
+
+#[test]
 fn latex_writer_wraps_long_image_alt_text_like_pandoc() {
     let output = render(
         include_bytes!("compat/latex/writer/long-alt.json"),
