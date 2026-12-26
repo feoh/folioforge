@@ -381,6 +381,23 @@ fn latex_writer_sanitizes_internal_link_labels_like_pandoc() {
 }
 
 #[test]
+fn latex_writer_leaves_internal_links_unboxed_in_soul_spans() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-71ed238f.json"),
+            &FormatOptions::default(),
+        ),
+        "\\ul{\\hyperref[]{m}}\n"
+    );
+
+    let external_link = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Underline","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"label"}],["https://example.org/x",""]]}]}]}]}"#;
+    assert_eq!(
+        render(external_link.as_bytes(), &FormatOptions::default()),
+        "\\ul{\\mbox{\\href{https://example.org/x}{label}}}\n"
+    );
+}
+
+#[test]
 fn latex_writer_uses_url_for_percent_decoded_plain_link_text() {
     let input = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"http://example.org/{id}|raw"}],["http://example.org/%7Bid%7D%7Craw",""]]}]}]}"#;
     assert_eq!(

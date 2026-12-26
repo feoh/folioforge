@@ -1103,7 +1103,7 @@ impl<'a> Engine<'a> {
             }
             Inline::Link(attr, children, target) => {
                 let link = self.link(children, &target.url);
-                let link = if self.in_soul {
+                let link = if self.in_soul && !target.url.starts_with('#') {
                     command("mbox", link)
                 } else {
                     link
