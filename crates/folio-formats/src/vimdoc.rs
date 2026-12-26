@@ -333,6 +333,29 @@ impl Renderer {
         join(items, &separator).then(Doc::blank())
     }
 
+    fn definition_term(&mut self, inlines: &[Inline]) -> Doc {
+        let leading = inlines
+            .iter()
+            .take_while(|inline| matches!(inline, Inline::Space))
+            .count();
+        if leading == inlines.len() {
+            return Doc::text(&" ".repeat(leading));
+        }
+        let trailing = inlines
+            .iter()
+            .rev()
+            .take_while(|inline| matches!(inline, Inline::Space))
+            .count();
+        let mut term = self.inlines(&inlines[leading..inlines.len() - trailing]);
+        if leading > 0 {
+            term = Doc::text(&" ".repeat(leading)).then(term);
+        }
+        if trailing > 0 {
+            term = term.then(Doc::text(&" ".repeat(trailing)));
+        }
+        term
+    }
+
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
         let tight = items
             .iter()
@@ -341,7 +364,7 @@ impl Renderer {
         let items: Vec<Doc> = items
             .iter()
             .map(|(term, definitions)| {
-                let term = self.inlines(term);
+                let term = self.definition_term(term);
                 let mut content = Doc::empty();
                 let mut previous_tight = None;
                 for blocks in definitions {
