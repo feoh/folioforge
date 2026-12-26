@@ -1004,7 +1004,8 @@ fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
         || crate::layout::blocks::stringify(alt),
         |(_, value)| value.clone(),
     );
-    if alt_attribute.is_some() || !alt.is_empty() {
+    let include_alt = alt_attribute.map_or(!alt.is_empty(), |(_, value)| !value.is_empty());
+    if include_alt {
         arguments.push(format!("alt: {}", string(&alt_text)));
     }
     format!("image({})", arguments.join(", "))
