@@ -900,13 +900,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In a right-to-left Div, a definition list inside a list item gets paragraph styles numbered from P2 in Pandoc and from P1 in Folioforge: Pandoc creates one more automatic style first."
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-highlighted-code-line-ends",

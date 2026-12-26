@@ -1315,13 +1315,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "odt-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /content.xml/22/2/2/1: reference \"List_20_Bullet\", Folioforge \"Definition_20_Term_20_Tight\"",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],

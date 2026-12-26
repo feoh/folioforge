@@ -499,6 +499,8 @@ impl<'a> ContentWriter<'a> {
                 } else {
                     "List_20_Bullet"
                 };
+                // Pandoc reserves this paragraph style before items, even when a definition list starts one.
+                self.directed_style(style);
                 let mut parts = Vec::with_capacity(items.len());
                 for item in items {
                     let content = self.styled_blocks(style, item)?;
