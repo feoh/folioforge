@@ -643,7 +643,7 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
                     || vec![String::new()],
                     |cell| {
                         cell.clone()
-                            .chomp()
+                            .chomp_layout()
                             .render(has_widths.then_some(*width))
                             .split('\n')
                             .map(str::to_owned)
