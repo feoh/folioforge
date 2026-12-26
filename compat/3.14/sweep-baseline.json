@@ -359,13 +359,7 @@
     "tests/compat/docbook/reader/synopses-roles-and-metadata.expected.json"
   ],
   "json>haddock": [
-    "crates/folio-formats/tests/compat/known-gaps/wiki-table-body-row-without-cells.json",
     "crates/folio-formats/tests/compat/mediawiki/reader/mixed-lists.expected.json",
-    "crates/folio-formats/tests/compat/mediawiki/reader/nested.expected.json",
-    "crates/folio-formats/tests/compat/mediawiki/reader/ordinary.expected.json",
-    "crates/folio-formats/tests/compat/odf/reader/table-grids.expected.json",
-    "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
-    "crates/folio-formats/tests/compat/typst/reader/tables.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/constructs.mediawiki.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+gfm_auto_identifiers+ascii_identifiers.expected.json",
     "crates/folio-formats/tests/compat/wiki/reader/extensions.mediawiki+smart+ascii_identifiers+east_asian_line_breaks.expected.json"
@@ -602,17 +596,11 @@
     "crates/folio-formats/tests/compat/typst/reader/math.expected.json"
   ],
   "json>muse": [
-    "crates/folio-formats/tests/compat/docbook/reader/probe-inl.expected.json",
     "crates/folio-formats/tests/compat/dokuwiki/reader/garden-wiki.expected.json",
-    "crates/folio-formats/tests/compat/html/writer/math.json",
     "crates/folio-formats/tests/compat/line-layout/rich-cells.json",
     "crates/folio-formats/tests/compat/muse/reader/links.expected.json",
-    "crates/folio-formats/tests/compat/odf/reader/text-properties.expected.json",
-    "crates/folio-formats/tests/compat/odf/reader/unicode-text.expected.json",
     "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json",
-    "crates/folio-formats/tests/compat/roff/reader/font-escapes.expected.json",
-    "crates/folio-formats/tests/compat/wiki/reader/constructs.dokuwiki.expected.json",
-    "tests/compat/docx/reader/math.expected.json"
+    "crates/folio-formats/tests/compat/wiki/reader/constructs.dokuwiki.expected.json"
   ],
   "json>odt": [
     "crates/folio-formats/tests/compat/haddock/reader/identifiers.expected.json",

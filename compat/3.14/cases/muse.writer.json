@@ -1046,7 +1046,6 @@
     "id": "muse-writer-sweep-81132ae4-2",
     "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "muse"
   },
