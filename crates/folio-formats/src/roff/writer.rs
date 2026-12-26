@@ -1160,7 +1160,7 @@ fn link_scheme(target: &str) -> Option<&str> {
     let is_valid = !rest
         .chars()
         .any(|ch| ch.is_whitespace() || ch.is_control() || "\"\\<>|{}^`".contains(ch));
-    (is_scheme && is_valid).then_some(scheme)
+    (is_scheme && is_valid && !scheme.eq_ignore_ascii_case("cite")).then_some(scheme)
 }
 
 /// Width and height arguments in points.

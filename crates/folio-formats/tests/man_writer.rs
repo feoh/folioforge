@@ -111,6 +111,28 @@ fn man_writer_omits_percent_decoded_bare_link_text() {
 }
 
 #[test]
+fn man_writer_keeps_citation_uri_links_as_text() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"cite:c"}],["cite:c",""]]}]}]}"#,
+    )
+    .unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(output.main, b".PP\ncite:c\n");
+}
+
+#[test]
 fn man_writer_uses_bare_backslash_for_trailing_link_space() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/djot/writer/autolink-classes.json"))
