@@ -333,7 +333,29 @@ impl Renderer<'_> {
             self.inlines(inner)
         };
         self.escape_spaces = outer;
-        let contents = contents?;
+        let mut contents = contents?;
+        if self.variant == Variant::Plain && !native {
+            // The plain script fallback drops leading layout and trailing breakable spaces.
+            let leading = contents
+                .nodes()
+                .iter()
+                .take_while(|node| {
+                    matches!(
+                        **node,
+                        Node::Space | Node::Cr | Node::NewLine | Node::Blank(_)
+                    )
+                })
+                .count();
+            contents.nodes_mut().drain(..leading).for_each(drop);
+            let trailing = contents
+                .nodes()
+                .iter()
+                .rev()
+                .take_while(|node| matches!(**node, Node::Space))
+                .count();
+            let keep = contents.nodes().len() - trailing;
+            contents.nodes_mut().truncate(keep);
+        }
         if native || contents.is_empty() {
             return Ok(contents);
         }

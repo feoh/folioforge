@@ -680,7 +680,6 @@
     "id": "context-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -696,7 +695,6 @@
     "id": "context-writer-sweep-24719a78",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-24719a78.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-24719a78.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -712,7 +710,6 @@
     "id": "context-writer-sweep-59cc0afd",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-59cc0afd.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-59cc0afd.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -728,7 +725,6 @@
     "id": "context-writer-sweep-e9102321",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-e9102321.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-e9102321.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -744,7 +740,6 @@
     "id": "context-writer-sweep-48abe6b5",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-48abe6b5.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-48abe6b5.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -760,7 +755,6 @@
     "id": "context-writer-sweep-97a8266c",
     "input": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-97a8266c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/context-writer-sweep-97a8266c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "context"
   },
@@ -772,13 +766,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/span-2x2.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-span-2x2"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 10: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell n\\\\footnote{fn} \\\\stopxcell\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-list-caption-followed-by-text",
@@ -802,13 +794,11 @@
     "json_document": "crates/folio-formats/tests/compat/org/writer/rowspan-header.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-rowspan-header"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 11: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell b \\\\stopxcell\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-table-rows",
@@ -818,13 +808,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 10: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell \\\\startitemize[packed]\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-table-cells",
@@ -834,13 +822,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\startxcell a \\\\stopxcell\", Folioforge \"\\\\startxcell[nr=2] a \\\\stopxcell\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-gfm-writer-code-class-capital-alias",
@@ -864,13 +850,11 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 63: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell x \\\\stopxcell\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-table-rowspan-boundaries",
@@ -880,13 +864,11 @@
     "json_document": "crates/folio-formats/tests/compat/docx/writer/table-rowspan-boundaries.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-table-rowspan-boundaries"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 8: reference \"\\\\startxcell left \\\\stopxcell\", Folioforge \"\\\\startxcell[nr=2] left \\\\stopxcell\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-figure-caption-blocks",
@@ -910,13 +892,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\highlight{/BTEX\\\\NormalTok{a }/ETEX} then\", Folioforge \"\\\\highlight{/BTEX\\\\NormalTok{a \""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-compact-nested-lists",
@@ -926,13 +906,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-compact-nested-lists"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"\\\\startitemize\", Folioforge \"\\\\startitemize[packed]\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-leading-space-before-wide-word",
@@ -942,13 +920,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-leading-space-before-wide-word"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-zero-column-widths",
@@ -958,12 +934,10 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-zero-column-widths"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 8: reference \"\\\\startxcell[width={0.00\\\\textwidth}] a \\\\stopxcell\", Folioforge \"\\\\startxcell a \\\\stopxcell\""
+    "expected_warnings": []
   }
 ]

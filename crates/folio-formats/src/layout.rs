@@ -569,7 +569,11 @@ fn leading_width(nodes: &[&Node]) -> usize {
                     break;
                 }
             }
-            Node::Rect(..) | Node::Fill(_) => break,
+            Node::Rect(_, lines) => {
+                total += lines.first().map_or(0, |line| width(line));
+                break;
+            }
+            Node::Fill(_) => break,
             Node::Prefixed(..) | Node::BeforeNonBlank(_) | Node::Flush(_) | Node::AfterBreak(_) => {
             }
         }
@@ -809,5 +813,25 @@ mod tests {
             rect(Justify::Right, 3, &cat!["x", cr(), "yy"]),
         ];
         assert_eq!(doc.render(None), "ab  |  x\n    | yy");
+    }
+
+    #[test]
+    fn wrapping_leaves_room_for_a_following_rectangle() {
+        let doc = cat![
+            "How",
+            space(),
+            "to",
+            space(),
+            "read",
+            space(),
+            "the",
+            space(),
+            "gauge.",
+            rect(Justify::Center, 30, &"Tide gauge".into()),
+        ];
+        assert_eq!(
+            doc.render(Some(30)),
+            "How to read the\ngauge.          Tide gauge"
+        );
     }
 }

@@ -1087,6 +1087,11 @@ impl Renderer<'_> {
                 Inline::Str(text) => !text.is_empty(),
                 _ => true,
             });
+        let script_starts_with_break = matches!(
+            inlines[leading..].get(1),
+            Some(Inline::Superscript(inner) | Inline::Subscript(inner))
+                if matches!(inner.first(), Some(Inline::Space | Inline::SoftBreak | Inline::LineBreak))
+        );
         if let Some(length) = marker {
             let split_marker = matches!(
                 paragraph_inlines.first(),
@@ -1099,8 +1104,10 @@ impl Renderer<'_> {
                 if keep_markua_csl_marker {
                     return Ok(contents);
                 }
-                escape::drop_text(&mut contents, length);
-                contents.trim_start();
+                if !script_starts_with_break {
+                    escape::drop_text(&mut contents, length);
+                    contents.trim_start();
+                }
                 if markua_separator {
                     let separator = if matches!(paragraph_inlines.get(1), Some(Inline::SoftBreak))
                         && self.options.wrap == WrapMode::Preserve
@@ -1673,7 +1680,7 @@ impl Renderer<'_> {
             return Ok(cat![blanklines(4 - level), contents, blanklines(3 - level)]);
         }
         if contents.is_empty() {
-            return Ok(contents);
+            return Ok(blankline());
         }
         if self.on("literate_haskell") {
             self.warn_of_literate_heading(level, &contents);

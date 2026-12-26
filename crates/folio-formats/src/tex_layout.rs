@@ -246,6 +246,36 @@ impl Doc {
         self
     }
 
+    /// Drop trailing layout requests while leaving literal text unchanged.
+    #[must_use]
+    pub fn chomp_layout(mut self) -> Self {
+        let mut index = self.tokens.len();
+        while index > 0 {
+            index -= 1;
+            match self.tokens[index] {
+                Token::Pop => {}
+                Token::Space | Token::CarriageReturn | Token::NewLine | Token::BlankLines(_) => {
+                    self.tokens.remove(index);
+                }
+                _ => break,
+            }
+        }
+        self.drop_empty_scopes();
+        self
+    }
+
+    /// Drop leading layout spaces while leaving literal text unchanged.
+    #[must_use]
+    pub fn trim_start_layout(mut self) -> Self {
+        let leading = self
+            .tokens
+            .iter()
+            .take_while(|token| **token == Token::Space)
+            .count();
+        self.tokens.drain(..leading);
+        self
+    }
+
     fn drop_empty_scopes(&mut self) {
         while let Some(index) = self.tokens.windows(2).rposition(|pair| {
             matches!(pair[0], Token::PushPrefix(_) | Token::PushFlush) && pair[1] == Token::Pop
@@ -254,11 +284,22 @@ impl Doc {
         }
     }
 
-    /// Turn breakable spaces into literal ones.
+    /// Turn breakable spaces into literal ones, collapsing adjacent spaces.
     #[must_use]
     pub fn nowrap(mut self) -> Self {
         self.tokens
             .dedup_by(|next, token| *next == Token::Space && *token == Token::Space);
+        for token in &mut self.tokens {
+            if *token == Token::Space {
+                *token = Token::Text(" ".into(), 1);
+            }
+        }
+        self
+    }
+
+    /// Turn breakable spaces into literal ones without collapsing them.
+    #[must_use]
+    pub fn nowrap_preserving_spaces(mut self) -> Self {
         for token in &mut self.tokens {
             if *token == Token::Space {
                 *token = Token::Text(" ".into(), 1);
@@ -340,6 +381,20 @@ impl Doc {
     /// Render with every line prefix put between two markers, so that a
     /// caller that styles text can tell prefixes apart.
     pub fn render_with(&self, columns: Option<usize>, open: &str, close: &str) -> String {
+        self.render_with_options(columns, open, close, false)
+    }
+
+    pub(crate) fn render_with_leading_space_breaks(&self, columns: Option<usize>) -> String {
+        self.render_with_options(columns, "", "", true)
+    }
+
+    fn render_with_options(
+        &self,
+        columns: Option<usize>,
+        open: &str,
+        close: &str,
+        break_at_line_start: bool,
+    ) -> String {
         let mut renderer = Renderer {
             prefix_marks: (open.to_owned(), close.to_owned()),
             columns,
@@ -348,6 +403,7 @@ impl Doc {
             newlines: 2,
             prefix: String::new(),
             scopes: Vec::new(),
+            break_at_line_start,
         };
         renderer.run(&self.tokens);
         renderer.output
@@ -423,6 +479,7 @@ struct Renderer {
     newlines: usize,
     prefix: String,
     scopes: Vec<String>,
+    break_at_line_start: bool,
 }
 
 impl Renderer {
@@ -457,7 +514,7 @@ impl Renderer {
                     }
                     let needed = self.column + 1 + unbreakable_width(&tokens[next..]);
                     if self.columns.is_some_and(|columns| needed > columns) {
-                        if self.column > 0 {
+                        if self.column > 0 || self.break_at_line_start {
                             self.newline();
                         }
                     } else if self.column > 0 || self.newlines == 0 {
@@ -571,6 +628,13 @@ mod tests {
     }
 
     #[test]
+    fn leading_space_before_an_overwide_word_can_start_a_blank_line() {
+        let doc = Doc::space().then("longword");
+        assert_eq!(doc.render(Some(4)), "longword");
+        assert_eq!(doc.render_with_leading_space_breaks(Some(4)), "\nlongword");
+    }
+
+    #[test]
     fn blank_line_requests_collapse_and_disappear_at_the_start() {
         let doc = Doc::blank()
             .then("a")
@@ -599,5 +663,20 @@ mod tests {
     fn chomp_reaches_into_nested_scopes() {
         let doc = Doc::text("a").then(Doc::blank()).nest(2).then(Doc::cr());
         assert_eq!(doc.chomp().then("b").render(Some(72)), "  ab");
+    }
+
+    #[test]
+    fn layout_chomp_preserves_literal_trailing_spaces() {
+        let doc = Doc::text("a  ")
+            .then(Doc::space())
+            .then(Doc::cr())
+            .then(Doc::blank());
+        assert_eq!(doc.chomp_layout().render(Some(72)), "a  ");
+    }
+
+    #[test]
+    fn layout_trim_preserves_literal_leading_spaces() {
+        let doc = Doc::space().then(Doc::text("  a")).then(Doc::space());
+        assert_eq!(doc.trim_start_layout().chomp_layout().render(None), "  a");
     }
 }

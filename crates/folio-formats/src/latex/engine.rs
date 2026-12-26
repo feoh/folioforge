@@ -1273,12 +1273,12 @@ fn is_only_code(inline: &Inline) -> bool {
 /// with plain text, or with a list that does. A definition list does not make
 /// its containing list tight, even when its own definitions do.
 fn is_tight(item: &[Block]) -> bool {
-    match item.first() {
-        None | Some(Block::Plain(_)) => true,
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+    match item {
+        [] | [Block::Plain(_), ..] => true,
+        [Block::BulletList(items)] | [Block::OrderedList(_, items)] => {
             items.iter().all(|item| is_tight(item))
         }
-        Some(_) => false,
+        _ => false,
     }
 }
 

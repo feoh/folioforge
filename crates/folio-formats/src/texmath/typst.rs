@@ -179,10 +179,13 @@ fn stacked(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
 fn scripts(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
     let mut out = render(base);
     if let Some(Expr::Symbol(Class::Ordinary | Class::Operator, marks)) = above
-        && below.is_none()
         && let Some(count) = prime_count(marks)
     {
         out.push_str(&"'".repeat(count));
+        if let Some(below) = below {
+            out.push('_');
+            out.push_str(&script(below));
+        }
         return out;
     }
     if let Some(below) = below {

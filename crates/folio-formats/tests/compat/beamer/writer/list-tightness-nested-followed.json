@@ -1,0 +1,40 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "BulletList",
+      "c": [
+        [
+          {
+            "t": "OrderedList",
+            "c": [
+              [1, {"t": "Decimal"}, {"t": "Period"}],
+              [[]]
+            ]
+          },
+          {"t": "HorizontalRule"}
+        ],
+        [
+          {
+            "t": "DefinitionList",
+            "c": [
+              [
+                [{"t": "Str", "c": "term"}],
+                [[{"t": "Plain", "c": [{"t": "Str", "c": "definition"}]}]]
+              ]
+            ]
+          },
+          {"t": "HorizontalRule"}
+        ],
+        [
+          {"t": "Plain", "c": [{"t": "Str", "c": "ordinary"}]},
+          {
+            "t": "BulletList",
+            "c": [[{"t": "Plain", "c": [{"t": "Str", "c": "nested"}]}]]
+          }
+        ]
+      ]
+    }
+  ]
+}

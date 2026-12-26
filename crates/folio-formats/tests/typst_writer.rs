@@ -34,6 +34,15 @@ fn typst_writer_handles_empty_and_minimal_documents() {
 }
 
 #[test]
+fn typst_writer_preserves_leading_space_break_before_wide_word() {
+    let document = folio_formats::json::decode(include_bytes!(
+        "compat/xml/writer/leading-space-before-wide-word.json"
+    ))
+    .unwrap();
+    assert!(render(&document).starts_with('\n'));
+}
+
+#[test]
 fn typst_writer_fills_in_its_template() {
     let options = FormatOptions {
         standalone: true,

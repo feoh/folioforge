@@ -473,7 +473,9 @@ impl Renderer<'_> {
         };
         let _ = write!(output, "{{\\pict{kind}");
         if let Some(size) = size {
-            let (width, height) = display_size(attributes, size);
+            let pixel_aspect_ratio = crate::docx::writer::pictures::pixel_aspect_ratio(&bytes)
+                .unwrap_or(size.width / size.height);
+            let (width, height) = display_size(attributes, size, pixel_aspect_ratio);
             let _ = write!(
                 output,
                 "\\picw{}\\pich{}\\picwgoal{}\\pichgoal{}",
@@ -559,7 +561,10 @@ fn space_at_end(mut text: String) -> String {
 /// The right edge of each column, in twips.
 fn cell_edges(table: &Table) -> Vec<usize> {
     let count = table.columns.len().max(1);
-    let default_widths = table.columns.iter().all(|column| column.width.is_none());
+    let default_widths = table
+        .columns
+        .iter()
+        .all(|column| column.width.is_none_or(|width| width <= 0.0));
     table
         .columns
         .iter()
@@ -577,13 +582,13 @@ fn cell_edges(table: &Table) -> Vec<usize> {
 
 /// The size to show an image at, in inches. A percentage has no page width to
 /// refer to here, so it counts as unspecified.
-fn display_size(attributes: &Attr, size: ImageSize) -> (f64, f64) {
+fn display_size(attributes: &Attr, size: ImageSize, pixel_aspect_ratio: f64) -> (f64, f64) {
     let (width, height) = size.points();
     let requested = |name: &str| Length::from_attribute(attributes, name).and_then(Length::inches);
     match (requested("width"), requested("height")) {
         (Some(width), Some(height)) => (width, height),
-        (Some(inches), None) => (inches, inches * height / width),
-        (None, Some(inches)) => (inches * width / height, inches),
+        (Some(inches), None) => (inches, inches / pixel_aspect_ratio),
+        (None, Some(inches)) => (inches * pixel_aspect_ratio, inches),
         (None, None) => (width / 72.0, height / 72.0),
     }
 }

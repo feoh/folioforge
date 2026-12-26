@@ -59,9 +59,23 @@ impl Writer for VimdocWriter {
                 template::fill("vimdoc", &wrapped, variables, body)?
             }
             None => {
-                // The shared layout drops a break that follows a blank line.
+                let trailing_empty_table = document.blocks.len() > 1
+                    && matches!(document.blocks.last(), Some(Block::Table(table))
+                        if table.columns.is_empty()
+                            && table.caption.short.is_none()
+                            && table.caption.long.is_empty()
+                            && table.head.rows.is_empty()
+                            && table.bodies.iter().all(|body| {
+                                body.intermediate_head.is_empty() && body.body_rows.is_empty()
+                            })
+                            && table.foot.rows.is_empty());
                 let body = crate::layout::Doc::from(body).render(wrap_columns(&wrapped));
-                template::finish_text("vimdoc", options, None, &body, Default::default())?
+                let mut output =
+                    template::finish_text("vimdoc", options, None, &body, Default::default())?;
+                if trailing_empty_table {
+                    output.push('\n');
+                }
+                output
             }
         };
         sink.write_main(output.as_bytes())
@@ -108,16 +122,38 @@ impl Renderer {
         let title = crate::layout::Doc::from(title);
         let mut authors = crate::layout::Doc::default();
         for author in template::authors(document) {
-            authors.push(if authors.is_empty() { "by " } else { ", " });
+            if authors.is_empty() {
+                authors.push("by");
+                authors.push(crate::layout::space());
+            } else {
+                authors.push(", ");
+            }
             authors.push(self.inlines(&author));
         }
         if !(title.is_empty() && authors.is_empty()) {
+            let has_authors = !authors.is_empty();
             let title = crate::layout::hsep([title, authors]);
-            variables.define("combined-title", line(Justify::Center, title));
+            let title_columns = if has_authors
+                && matches!(
+                    document.metadata.get("abstract"),
+                    Some(MetaValue::Inlines(_))
+                ) {
+                let footnote_markers = title.render(None).matches("|footnote").count();
+                columns.saturating_sub(footnote_markers.max(1)).max(1)
+            } else {
+                columns
+            };
+            let wrapped = crate::layout::text(&title.render(Some(title_columns)));
+            let centered = line(Justify::Center, wrapped).render(None);
+            variables.define("combined-title", crate::layout::text(&centered));
         }
         let reminder = template::words("Type |gO| to see the table of contents.");
         let reminder = self.inlines_unescaped(&reminder);
-        variables.define("toc-reminder", line(Justify::Right, reminder));
+        let wrapped = reminder.render(Some(columns)).replace('\n', " \n");
+        variables.define(
+            "toc-reminder",
+            line(Justify::Right, crate::layout::text(&wrapped)),
+        );
         variables.define(
             "modeline",
             format!("vim:tw={columns}:sw=4:ts=4:ft=help:norl:et:"),
@@ -170,7 +206,6 @@ impl Renderer {
                         let mut bare = BareTitle {
                             text: String::new(),
                             spaced: false,
-                            last_separator_was_break: false,
                             keeps_line_ends: self.wrap == WrapMode::Preserve,
                         };
                         bare.inlines(title);
@@ -277,7 +312,7 @@ impl Renderer {
             format!("*{}{}*", self.prefix, attr.identifier)
         };
         let rule = match level {
-            ..=1 => Doc::from("=".repeat(self.columns)),
+            1 => Doc::from("=".repeat(self.columns)),
             2 => "-".repeat(self.columns).into(),
             _ => Doc::empty(),
         };
@@ -320,6 +355,41 @@ impl Renderer {
         join(items, &separator).then(Doc::blank())
     }
 
+    fn definition_term(&mut self, inlines: &[Inline]) -> Doc {
+        let edge_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+        let leading = inlines
+            .iter()
+            .take_while(|inline| edge_space(inline))
+            .count();
+        if leading == inlines.len() {
+            return Doc::text(&" ".repeat(leading));
+        }
+        let trailing = inlines
+            .iter()
+            .rev()
+            .take_while(|inline| edge_space(inline))
+            .count();
+        let content = &inlines[leading..inlines.len() - trailing];
+        let mut term = match content {
+            [Inline::Span(attr, children)] if !attr.identifier.is_empty() => {
+                let title = self.inlines(children).render(None);
+                let tag = format!("*{}{}*", self.prefix, attr.identifier);
+                let gap = (self.columns + HIDDEN_MARKS)
+                    .saturating_sub(title.chars().count() + tag.chars().count())
+                    .max(1);
+                Doc::text(&format!("{title}{}{tag}", " ".repeat(gap)))
+            }
+            _ => self.inlines(content),
+        };
+        if leading > 0 {
+            term = Doc::text(&" ".repeat(leading)).then(term);
+        }
+        if trailing > 0 {
+            term = term.then(Doc::text(&" ".repeat(trailing)));
+        }
+        term
+    }
+
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
         let tight = items
             .iter()
@@ -328,11 +398,23 @@ impl Renderer {
         let items: Vec<Doc> = items
             .iter()
             .map(|(term, definitions)| {
-                let term = self.inlines(term);
+                let term = self.definition_term(term);
                 let mut content = Doc::empty();
+                let mut previous_tight = None;
                 for blocks in definitions {
                     let rendered = self.blocks(blocks);
-                    content = content.above(rendered);
+                    let definition_tight = is_tight(blocks);
+                    if content.is_empty() {
+                        content = rendered;
+                    } else {
+                        let separator = if previous_tight == Some(true) && definition_tight {
+                            Doc::cr()
+                        } else {
+                            Doc::blank()
+                        };
+                        content = content.then(separator).then(rendered);
+                    }
+                    previous_tight = Some(definition_tight);
                 }
                 term.above(content.chomp().nest(4))
             })
@@ -446,7 +528,7 @@ impl Renderer {
             .iter()
             // A table without columns for them drops the other cells.
             .take(columns)
-            .map(|cell| self.blocks(&cell.blocks).chomp())
+            .map(|cell| self.blocks(&cell.blocks))
             .collect()
     }
 
@@ -465,7 +547,8 @@ impl Renderer {
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.wrap {
                 WrapMode::Preserve => Doc::cr(),
-                WrapMode::Auto | WrapMode::None => Doc::space(),
+                WrapMode::Auto => Doc::space(),
+                WrapMode::None => Doc::text(" "),
             },
             // Every break is a line end of its own, so that two leave an
             // empty line.
@@ -487,7 +570,7 @@ impl Renderer {
                 self.inlines(children).inside(mark, mark)
             }
             Inline::Code(_, text) => Doc::text(&format!("`{text}`")),
-            Inline::Math(_, source) => Doc::text(&format!("`${}$`", source.trim())),
+            Inline::Math(_, source) => Doc::text(&format!("`${source}$`")),
             Inline::RawInline(format, text) if format == "vimdoc" => Doc::text(text),
             Inline::RawInline(..) | Inline::Image(..) => Doc::empty(),
             Inline::Link(_, children, target) => {
@@ -502,8 +585,19 @@ impl Renderer {
                 {
                     return Doc::text(address);
                 }
-                let content = self.inlines(children).nowrap();
-                content.then(Doc::space()).then(Doc::text(address))
+                let content = self
+                    .inlines(children)
+                    .trim_start_layout()
+                    .chomp()
+                    .nowrap()
+                    .render(None);
+                let content = Doc::text(content.trim_end());
+                let content = content.then(Doc::space());
+                if address.is_empty() {
+                    content
+                } else {
+                    content.then(Doc::text(address))
+                }
             }
             Inline::Note(content) => {
                 // The number is taken before the notes inside this one, which
@@ -519,6 +613,11 @@ impl Renderer {
 
 fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
     let has_widths = table.columns.iter().any(|column| column.width.is_some());
+    let empty_unheaded_body_row = !has_widths
+        && table.columns.len() == 1
+        && head.is_empty()
+        && body.len() == 1
+        && body[0].iter().all(Doc::is_empty);
     let count = table.columns.len();
     let widths: Vec<usize> = table
         .columns
@@ -531,10 +630,11 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
                 .chain([head])
                 .filter_map(|row| row.get(index))
                 .map(|cell| {
+                    let offset = cell.offset();
                     if has_widths {
-                        cell.min_width()
+                        cell.min_width().max(if offset > 0 { 1 } else { 0 })
                     } else {
-                        cell.offset()
+                        offset
                     }
                 })
                 .max()
@@ -558,7 +658,9 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
                 cells.get(index).map_or_else(
                     || vec![String::new()],
                     |cell| {
-                        cell.render(has_widths.then_some(*width))
+                        cell.clone()
+                            .chomp_layout()
+                            .render(has_widths.then_some(*width))
                             .split('\n')
                             .map(str::to_owned)
                             .collect()
@@ -570,26 +672,30 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
         (0..height)
             .map(|line| {
                 let mut out = String::new();
-                let last = columns
-                    .iter()
-                    .rposition(|column| line == 0 || line < column.len())
-                    .unwrap_or(0);
+                let last = columns.len().saturating_sub(1);
                 for (index, column) in columns.iter().enumerate().take(last + 1) {
                     if index > 0 {
                         out.push(' ');
                     }
                     let text = column.get(line).map_or("", String::as_str);
                     let gap = widths[index].saturating_sub(crate::layout::width(text));
-                    let lead = match table.columns.get(index).map(|column| column.alignment) {
-                        Some(Alignment::Right) => gap,
-                        Some(Alignment::Center) => gap / 2,
-                        _ => 0,
+                    let lead = if text.is_empty() {
+                        0
+                    } else {
+                        match table.columns.get(index).map(|column| column.alignment) {
+                            Some(Alignment::Right) => gap,
+                            Some(Alignment::Center) => gap / 2,
+                            _ => 0,
+                        }
                     };
                     out.push_str(&" ".repeat(lead));
                     out.push_str(text);
                     if index < last {
                         out.push_str(&" ".repeat(gap - lead));
                     }
+                }
+                if suffix.is_empty() && empty_unheaded_body_row {
+                    out.pop();
                 }
                 if line + 1 == height {
                     out.push_str(suffix);
@@ -600,8 +706,30 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
     };
     let head_lines = lines(head, " ~");
     let body_lines: Vec<Vec<String>> = body.iter().map(|row| lines(row, "")).collect();
-    let is_multiline =
-        has_widths || head_lines.len() > 1 || body_lines.iter().any(|row| row.len() > 1);
+    let has_line_break = table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+        )
+        .chain(table.foot.rows.iter())
+        .flat_map(|row| &row.cells)
+        .any(|cell| {
+            cell.blocks.iter().any(|block| match block {
+                Block::Plain(inlines) | Block::Para(inlines) => inlines
+                    .iter()
+                    .any(|inline| matches!(inline, Inline::LineBreak)),
+                _ => false,
+            })
+        });
+    let is_multiline = has_widths
+        || has_line_break
+        || head_lines.len() > 1
+        || body_lines.iter().any(|row| row.len() > 1);
     let row_doc = |lines: &[String]| Doc::text(&lines.join("\n"));
     let separator = if is_multiline {
         Doc::blank()
@@ -677,6 +805,11 @@ fn capitalized(inlines: &[Inline]) -> Vec<Inline> {
             | Inline::Cite(_, children)
             | Inline::Link(_, children, _)
             | Inline::Span(_, children) => *children = capitalized(children),
+            Inline::Note(blocks) => crate::walk::blocks(blocks, &mut |part| {
+                if let crate::walk::Part::Inline(Inline::Str(text)) = part {
+                    *text = text.to_uppercase();
+                }
+            }),
             _ => {}
         }
     }
@@ -689,8 +822,6 @@ struct BareTitle {
     text: String,
     /// Adjacent spaces run together, as they do around anything that is left out.
     spaced: bool,
-    /// A soft or hard break stays distinct from an adjacent space.
-    last_separator_was_break: bool,
     /// Line ends of the source are kept.
     keeps_line_ends: bool,
 }
@@ -699,7 +830,6 @@ impl BareTitle {
     fn push(&mut self, text: &str) {
         self.text.push_str(text);
         self.spaced = false;
-        self.last_separator_was_break = false;
     }
 
     fn inlines(&mut self, inlines: &[Inline]) {
@@ -709,18 +839,16 @@ impl BareTitle {
                     self.push(&escape(text));
                 }
                 Inline::Space => {
-                    if !self.text.is_empty() && (!self.spaced || self.last_separator_was_break) {
+                    if !self.spaced && !self.text.is_empty() {
                         self.text.push(' ');
                         self.spaced = true;
-                        self.last_separator_was_break = false;
                     }
                 }
                 Inline::SoftBreak | Inline::LineBreak => {
                     if !self.text.is_empty() {
                         let line_end = self.keeps_line_ends && matches!(inline, Inline::SoftBreak);
                         self.text.push(if line_end { '\n' } else { ' ' });
-                        self.spaced = true;
-                        self.last_separator_was_break = true;
+                        self.spaced = false;
                     }
                 }
                 Inline::Quoted(kind, children) => {

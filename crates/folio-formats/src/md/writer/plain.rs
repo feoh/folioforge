@@ -4,7 +4,7 @@ use crate::layout::{Doc, Node, cat, cr};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{BlockPosition, FormatError, FormatOptions};
 use crate::template::{self, TemplateContext};
-use folio_core::model::{Block, Document};
+use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 
 const WRITER: MarkdownWriter = MarkdownWriter {
@@ -16,6 +16,13 @@ fn extensions(options: &FormatOptions) -> Result<MarkdownOptions, FormatError> {
     MarkdownOptions::for_writer_format(WRITER.format)
         .and_then(|extensions| extensions.apply_overrides(&options.extensions))
         .map_err(|failure| FormatError::new(WRITER.format, failure.to_string()))
+}
+
+fn empty_uncolumned_table(table: &folio_core::model::Table) -> bool {
+    table.columns.is_empty()
+        && table.caption.short.as_ref().is_none_or(Vec::is_empty)
+        && table.caption.long.is_empty()
+        && crate::layout::blocks::all_rows(table).next().is_none()
 }
 
 fn trailing_code_line_breaks(blocks: &[Block]) -> usize {
@@ -40,6 +47,32 @@ fn trailing_code_line_breaks(blocks: &[Block]) -> usize {
     trailing_code.map_or(0, |code| {
         (code.len() - code.trim_end_matches('\n').len()).saturating_sub(2)
     })
+}
+
+fn begins_with_leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
+    let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.first() else {
+        return false;
+    };
+    let leading_spaces = inlines
+        .iter()
+        .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+        .count();
+    if leading_spaces == 0 {
+        return false;
+    }
+    let text = crate::layout::blocks::stringify(inlines);
+    let first_word_start = text
+        .find(|character: char| !character.is_whitespace())
+        .unwrap_or(text.len());
+    let leading_text = &text[..first_word_start];
+    if !leading_text.chars().all(|character| character == ' ') {
+        return false;
+    }
+    let first_word = text[first_word_start..]
+        .split_whitespace()
+        .next()
+        .unwrap_or_default();
+    crate::layout::width(first_word) + crate::layout::width(leading_text) > columns
 }
 
 /// A document as plain text.
@@ -72,6 +105,12 @@ pub(crate) fn render(
     let metadata_has_notes = renderer.has_pending();
     let blocks = renderer.without_bibliography(&document.blocks);
     let mut body = renderer.blocks_and_notes(blocks)?;
+    if options.wrap == crate::writer::WrapMode::Auto
+        && begins_with_leading_space_before_wide_word(blocks, options.columns)
+        && matches!(body.nodes().first(), Some(Node::Space))
+    {
+        body.nodes_mut()[0] = Node::NewLine;
+    }
     if renderer.ends_with_links && position == BlockPosition::Document {
         body = body.chomp();
     }
@@ -85,12 +124,21 @@ pub(crate) fn render(
             _ => body.trim_start_blanks(),
         };
     }
+    let keep_final_table_gap = variables.is_none()
+        && matches!(blocks.last(), Some(Block::Table(table)) if empty_uncolumned_table(table))
+        && body
+            .render(None)
+            .chars()
+            .any(|character| !character.is_whitespace());
     let trailing_code_lines = if variables.is_none() {
         trailing_code_line_breaks(blocks)
     } else {
         0
     };
     let mut output = template::finish(WRITER.format, options, variables, body)?;
+    if keep_final_table_gap {
+        output.push('\n');
+    }
     output.push_str(&"\n".repeat(trailing_code_lines));
     Ok(output)
 }

@@ -276,7 +276,7 @@ fn fitted(table: &Table) -> Table {
     table
 }
 
-fn fit_rows(rows: &mut [Row], count: usize) {
+pub(crate) fn fit_rows(rows: &mut [Row], count: usize) {
     // Rows for which each column is still covered from above.
     let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
     let row_count = rows.len();

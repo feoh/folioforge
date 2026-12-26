@@ -592,7 +592,6 @@
     "id": "typst-writer-sweep-19a2e604",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-19a2e604.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 19 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -608,7 +607,6 @@
     "id": "typst-writer-sweep-b8cce3a2",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b8cce3a2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b8cce3a2.json",
-    "known_gap": "found by xtask sweep in 8 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -624,7 +622,6 @@
     "id": "typst-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 7 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -640,7 +637,6 @@
     "id": "typst-writer-sweep-b9207802",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b9207802.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b9207802.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -656,7 +652,6 @@
     "id": "typst-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b41ca391.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -672,7 +667,6 @@
     "id": "typst-writer-sweep-9450aa87",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-9450aa87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-9450aa87.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -688,7 +682,6 @@
     "id": "typst-writer-sweep-5fa5f518",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-5fa5f518.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-5fa5f518.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -704,7 +697,6 @@
     "id": "typst-writer-sweep-65bd56cb",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-65bd56cb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-65bd56cb.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -720,7 +712,6 @@
     "id": "typst-writer-sweep-a2b49439",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-a2b49439.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-a2b49439.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -736,7 +727,6 @@
     "id": "typst-writer-sweep-905708fe",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-905708fe.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-905708fe.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -752,7 +742,6 @@
     "id": "typst-writer-sweep-8a9aa4fe",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-8a9aa4fe.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-8a9aa4fe.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -783,7 +772,6 @@
     "id": "typst-writer-sweep-81132ae4",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-81132ae4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-81132ae4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -799,7 +787,6 @@
     "id": "typst-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -815,7 +802,6 @@
     "id": "typst-writer-sweep-93a4563c",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-93a4563c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-93a4563c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -831,7 +817,6 @@
     "id": "typst-writer-sweep-19ed6fd0",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-19ed6fd0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-19ed6fd0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -847,7 +832,6 @@
     "id": "typst-writer-sweep-4ba87588",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-4ba87588.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-4ba87588.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -901,13 +885,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"==   \", Folioforge \"==  \""
+    "expected_warnings": []
   },
   {
     "id": "typst-writer-figure-image-empty-description",
@@ -917,13 +899,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-empty-description.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-figure-image-empty-description"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"#figure(image(\\\"1.png\\\", alt: \\\"\\\"),\", Folioforge \"#figure(image(\\\"1.png\\\"),\""
+    "expected_warnings": []
   },
   {
     "id": "typst-writer-leading-space-before-wide-word",
@@ -933,13 +913,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/leading-space-before-wide-word.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-leading-space-before-wide-word"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+    "expected_warnings": []
   },
   {
     "compare_as": "text",
@@ -1038,12 +1016,10 @@
     "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "typst-writer-definition-leading-softbreak-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"/   t: #block[\", Folioforge \"/  t: #block[\""
+    "expected_warnings": []
   }
 ]
