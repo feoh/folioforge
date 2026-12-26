@@ -910,5 +910,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 3: reference \"| x   | x   |\", Folioforge \"|     | x   |\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-sweep-5ac02cf1"
+    ],
+    "id": "markua-writer-sweep-5ac02cf1",
+    "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-5ac02cf1.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-5ac02cf1.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markua"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markua-writer-sweep-9b2a71bb"
+    ],
+    "id": "markua-writer-sweep-9b2a71bb",
+    "input": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-9b2a71bb.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markua-writer-sweep-9b2a71bb.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markua"
   }
 ]

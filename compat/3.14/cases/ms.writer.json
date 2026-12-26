@@ -1094,5 +1094,88 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 40: reference \"T}\", Folioforge \"x\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-19a2e604-2"
+    ],
+    "id": "ms-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604-2.json",
+    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ms"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-082648a0-2"
+    ],
+    "id": "ms-writer-sweep-082648a0-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-082648a0-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-082648a0-2.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ms"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-b41ca391-2"
+    ],
+    "id": "ms-writer-sweep-b41ca391-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b41ca391-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b41ca391-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ms"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-81132ae4-2"
+    ],
+    "id": "ms-writer-sweep-81132ae4-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ms"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-f31f424c"
+    ],
+    "id": "ms-writer-sweep-f31f424c",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-f31f424c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-f31f424c.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "ms",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

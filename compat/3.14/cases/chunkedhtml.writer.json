@@ -378,5 +378,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: /0--1.html/bytes_hex: reference \"3c21444f43545950452068746d6c3e0a3c68746d6c20786d6c6e733d22687474703a2f2f7777772e77332e6f72672f313939392f7868746d6c22206c616e673…"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-81132ae4-2"
+    ],
+    "id": "chunkedhtml-writer-sweep-81132ae4-2",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
   }
 ]

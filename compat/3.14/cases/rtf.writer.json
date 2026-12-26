@@ -333,5 +333,40 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 35: reference \"{\\\\pard \\\\ql \\\\f0 \\\\fs24 \\\\sa180 \\\\li0 \\\\fi0 \\\\par}\", Folioforge \"{\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-sweep-19a2e604-2"
+    ],
+    "id": "rtf-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-19a2e604-2.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "rtf"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-sweep-80acc123"
+    ],
+    "id": "rtf-writer-sweep-80acc123",
+    "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-80acc123.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-80acc123.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "rtf",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

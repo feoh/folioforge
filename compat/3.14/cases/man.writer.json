@@ -1080,5 +1080,139 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 33: reference \"T}\", Folioforge \"x\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-fa70afa4"
+    ],
+    "id": "man-writer-sweep-fa70afa4",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-fa70afa4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-fa70afa4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-a3878e9e"
+    ],
+    "id": "man-writer-sweep-a3878e9e",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-a3878e9e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-a3878e9e.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-2277e504"
+    ],
+    "id": "man-writer-sweep-2277e504",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2277e504.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2277e504.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-d90ad870"
+    ],
+    "id": "man-writer-sweep-d90ad870",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d90ad870.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d90ad870.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-2158f82d"
+    ],
+    "id": "man-writer-sweep-2158f82d",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2158f82d.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2158f82d.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-e5e6086d"
+    ],
+    "id": "man-writer-sweep-e5e6086d",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-e5e6086d.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-e5e6086d.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-71232469"
+    ],
+    "id": "man-writer-sweep-71232469",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-71232469.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-71232469.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "man-writer-sweep-c2aa2341"
+    ],
+    "id": "man-writer-sweep-c2aa2341",
+    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-c2aa2341.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-c2aa2341.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "man",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

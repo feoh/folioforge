@@ -1408,5 +1408,225 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-971ffb62"
+    ],
+    "id": "docx-writer-sweep-971ffb62",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-971ffb62.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-971ffb62.json",
+    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-d97973a4"
+    ],
+    "id": "docx-writer-sweep-d97973a4",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-d97973a4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-d97973a4.json",
+    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-22a3a9e6-2"
+    ],
+    "id": "docx-writer-sweep-22a3a9e6-2",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-22a3a9e6-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-22a3a9e6-2.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-6f8684f4"
+    ],
+    "id": "docx-writer-sweep-6f8684f4",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-6f8684f4.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-6f8684f4.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-b70726d3"
+    ],
+    "id": "docx-writer-sweep-b70726d3",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b70726d3.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-b70726d3.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-74e001a3"
+    ],
+    "id": "docx-writer-sweep-74e001a3",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-74e001a3.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-74e001a3.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-082648a0-2"
+    ],
+    "id": "docx-writer-sweep-082648a0-2",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-743c8ac0"
+    ],
+    "id": "docx-writer-sweep-743c8ac0",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-743c8ac0.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-743c8ac0.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-55edf978"
+    ],
+    "id": "docx-writer-sweep-55edf978",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-55edf978.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-55edf978.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer-sweep-5a8f4a56"
+    ],
+    "id": "docx-writer-sweep-5a8f4a56",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5a8f4a56.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-5a8f4a56.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]

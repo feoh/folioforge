@@ -1420,5 +1420,75 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 16: reference \"\\\\endhead\", Folioforge \" \\\\\\\\\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-19a2e604-2"
+    ],
+    "id": "latex-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-19a2e604-2.json",
+    "known_gap": "found by xtask sweep in 14 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-05d59dca-2"
+    ],
+    "id": "latex-writer-sweep-05d59dca-2",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-05d59dca-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-05d59dca-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-e4632473"
+    ],
+    "id": "latex-writer-sweep-e4632473",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e4632473.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e4632473.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "latex",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-80acc123"
+    ],
+    "id": "latex-writer-sweep-80acc123",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-80acc123.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-80acc123.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "latex",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

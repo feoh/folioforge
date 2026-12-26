@@ -385,5 +385,21 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-d68d66c0.expected.json",
     "reader": "org",
     "writer": "json"
+  },
+  {
+    "compare_as": "json",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "org-reader-sweep-6ac63161"
+    ],
+    "id": "org-reader-sweep-6ac63161",
+    "input": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-6ac63161.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-6ac63161.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "org",
+    "writer": "json"
   }
 ]

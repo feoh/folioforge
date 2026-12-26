@@ -1,0 +1,1 @@
+{"blocks":[{"c":[{"c":[["",[],[]],"a"],"t":"Code"}],"t":"Para"},{"c":[{"c":[{"t":"DisplayMath"},"a"],"t":"Math"},{"c":[{"t":"InlineMath"},"a"],"t":"Math"}],"t":"Para"},{"c":[{"c":"?","t":"Str"}],"t":"Para"}],"meta":{},"pandoc-api-version":[1,23,1,2]}

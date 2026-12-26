@@ -1155,5 +1155,136 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 23: reference \"@item \", Folioforge \"@headitem \""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-91baba46"
+    ],
+    "id": "texinfo-writer-sweep-91baba46",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-91baba46.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-91baba46.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-1f6937d5"
+    ],
+    "id": "texinfo-writer-sweep-1f6937d5",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-1f6937d5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-1f6937d5.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-3873d251"
+    ],
+    "id": "texinfo-writer-sweep-3873d251",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-3873d251.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-3873d251.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-6a6dd52f"
+    ],
+    "id": "texinfo-writer-sweep-6a6dd52f",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-6a6dd52f.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-6a6dd52f.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-33258590"
+    ],
+    "id": "texinfo-writer-sweep-33258590",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-33258590.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-33258590.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-eb137d81"
+    ],
+    "id": "texinfo-writer-sweep-eb137d81",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-eb137d81.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-eb137d81.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-0622d609-2"
+    ],
+    "id": "texinfo-writer-sweep-0622d609-2",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-80acc123"
+    ],
+    "id": "texinfo-writer-sweep-80acc123",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-80acc123.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-80acc123.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "texinfo",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]
