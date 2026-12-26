@@ -853,7 +853,11 @@ impl<'a> ContentWriter<'a> {
 
     fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         self.tables.push(TableStyle {
-            columns: table.columns.iter().map(|column| column.width).collect(),
+            columns: table
+                .columns
+                .iter()
+                .map(|column| column.width.filter(|width| *width != 0.0))
+                .collect(),
         });
         let name = format!("Table{}", self.tables.len());
         let mut column_styles = |base: &str| -> Vec<String> {
