@@ -104,6 +104,20 @@ fn phantom_label(identifier: &str) -> Doc {
     ))
 }
 
+fn starts_nested_section(block: &Block, level: i64) -> bool {
+    let Block::Div(attr, children) = block else {
+        return false;
+    };
+    if has_class(attr, "cell") || has_class(attr, "column") || has_class(attr, "columns") {
+        return false;
+    }
+    match children.first() {
+        Some(Block::Header(inner, ..)) => *inner <= level,
+        Some(first) => starts_nested_section(first, level),
+        None => false,
+    }
+}
+
 /// A `Div` that wraps one heading and what belongs to it. The heading then
 /// answers to the wrapper's identifier.
 pub(crate) struct Section<'b> {
@@ -262,7 +276,25 @@ impl<'a> Engine<'a> {
         while let Some(block) = blocks.get(index) {
             index += 1;
             let pending_notes = self.deferred_notes.len();
-            let mut rendered = self.block(block);
+            let mut rendered = match block {
+                Block::Div(attr, children)
+                    if self.slides.is_none()
+                        && !attr.identifier.is_empty()
+                        && let Some(section) = Section::of_div(attr, children)
+                        && (section.heading.identifier.is_empty()
+                            || section.heading.identifier == attr.identifier)
+                        && section
+                            .content
+                            .first()
+                            .is_some_and(|block| starts_nested_section(block, section.level)) =>
+                {
+                    let incremental = crate::writer::div_incremental(attr, self.incremental());
+                    self.with_incremental(incremental, |engine| {
+                        engine.div_content_with_section_conversion(attr, children, false)
+                    })
+                }
+                _ => self.block(block),
+            };
             if let Block::Header(level, attr, _) = block
                 && let Some(language) = escape::babel_language(attr)
             {
@@ -391,7 +423,17 @@ impl<'a> Engine<'a> {
     }
 
     fn div_content(&mut self, attr: &Attr, children: &[Block]) -> Doc {
-        if self.slides.is_none()
+        self.div_content_with_section_conversion(attr, children, true)
+    }
+
+    fn div_content_with_section_conversion(
+        &mut self,
+        attr: &Attr,
+        children: &[Block],
+        convert_section: bool,
+    ) -> Doc {
+        if convert_section
+            && self.slides.is_none()
             && !attr.identifier.is_empty()
             && let Some(section) = Section::of_div(attr, children)
             && (section.heading.identifier.is_empty()

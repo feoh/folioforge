@@ -202,6 +202,17 @@ fn latex_writer_omits_empty_definition_lists() {
 }
 
 #[test]
+fn latex_writer_separates_section_ids_before_nested_sections() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-ef723384.json"),
+            &FormatOptions::default(),
+        ),
+        "\\protect\\phantomsection\\label{outer}\n\\subsection{t}\n\n\\subsection{n}\n"
+    );
+}
+
+#[test]
 fn latex_writer_wraps_long_image_alt_text_like_pandoc() {
     let output = render(
         include_bytes!("compat/latex/writer/long-alt.json"),
