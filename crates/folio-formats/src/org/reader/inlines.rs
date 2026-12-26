@@ -831,6 +831,24 @@ impl<'a> Parser<'a> {
             let found = Inline::RawInline("latex".into(), format!("\\{name}"));
             return Some(Inlines::one(found));
         }
+        if name == "u" {
+            let spaces = self.chars[end..]
+                .iter()
+                .take_while(|ch| is_space(**ch) && **ch != '\n')
+                .count();
+            let argument = end + spaces;
+            if self.chars.get(argument) == Some(&'{')
+                && let Some(close) = self.find(argument + 1, "}")
+            {
+                let content = self.slice(argument + 1, close);
+                self.place.at = close + 1;
+                return Some(Inlines::one(Inline::Str(content)));
+            }
+            if self.chars.get(argument).is_some_and(|ch| !is_space(*ch)) {
+                self.place.at = argument;
+                return Some(Inlines::default());
+            }
+        }
         // The ends of an environment are no commands.
         if matches!(name.as_str(), "begin" | "end") {
             self.place.at = end;
