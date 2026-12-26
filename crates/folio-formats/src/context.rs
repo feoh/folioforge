@@ -912,10 +912,10 @@ fn numbering(attributes: ListAttributes, tight: bool, depth: usize) -> String {
 }
 
 fn is_tight(item: &[Block]) -> bool {
-    match item.first() {
-        None | Some(Block::Plain(_)) => true,
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
-            items.iter().all(|item| is_tight(item))
+    match item.split_first() {
+        None | Some((Block::Plain(_), _)) => true,
+        Some((Block::BulletList(items) | Block::OrderedList(_, items), rest)) => {
+            rest.is_empty() && items.iter().all(|item| is_tight(item))
         }
         Some(_) => false,
     }

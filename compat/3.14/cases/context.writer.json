@@ -916,13 +916,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "context-writer-compact-nested-lists"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 9: reference \"\\\\startitemize\", Folioforge \"\\\\startitemize[packed]\""
+    "expected_warnings": []
   },
   {
     "id": "context-writer-leading-space-before-wide-word",
