@@ -248,6 +248,28 @@ fn latex_math_preserves_source_whitespace() {
         render(commented, &FormatOptions::default()),
         "\\[2% note\n\\]\n"
     );
+}
+
+#[test]
+fn latex_writer_defers_nested_notes_to_footnote_text() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-87840624.json"),
+            &FormatOptions::default(),
+        ),
+        "\\footnote{\\pandocfootnotemark{1}}\n\\pandocfootnotetext{1}{h}\n"
+    );
+}
+
+#[test]
+fn latex_writer_keeps_text_after_nested_note_mark() {
+    let input = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"h"}]}]}]}]},{"t":"Str","c":"w"}]}]}"#;
+    assert_eq!(
+        render(input, &FormatOptions::default()),
+        "\\footnote{\\pandocfootnotemark{1}}w\n\\pandocfootnotetext{1}{h}\n"
+    );
+}
+
 #[test]
 fn latex_writer_raw_tex_output_is_unchanged_by_writer_extension_overrides() {
     let document = include_bytes!("compat/latex/writer/probes.json");

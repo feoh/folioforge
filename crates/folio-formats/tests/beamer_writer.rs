@@ -61,6 +61,33 @@ fn beamer_writer_keeps_adjacent_speaker_notes_in_separate_note_commands() {
 }
 
 #[test]
+fn beamer_writer_preserves_text_in_deeply_nested_notes() {
+    let document = folio_formats::json::decode(include_bytes!(
+        "compat/robustness/reader/notes-in-notes.djot.expected.json"
+    ))
+    .unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    BeamerWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let output = String::from_utf8(output.main).unwrap();
+    assert_eq!(output.matches("Oak.").count(), 3);
+}
+
+#[test]
 fn beamer_writer_emits_a_section_for_a_title_level_header() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/beamer/writer/title-only.json"))

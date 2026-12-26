@@ -238,6 +238,22 @@ impl<'a> Engine<'a> {
         self.deferred_notes.drain(..).fold(content, Doc::above)
     }
 
+    fn append_deferred_notes_after_block(&mut self, content: Doc, pending: usize) -> Doc {
+        if self.defer_notes || self.in_note || self.deferred_notes.len() <= pending {
+            return content;
+        }
+        self.deferred_notes
+            .split_off(pending)
+            .into_iter()
+            .fold(content, Doc::above)
+    }
+
+    pub(crate) fn block_with_deferred_notes(&mut self, block: &Block) -> Doc {
+        let pending = self.deferred_notes.len();
+        let rendered = self.block(block);
+        self.append_deferred_notes_after_block(rendered, pending)
+    }
+
     /// Like [`Engine::blocks`], for the sections of the document. One whose
     /// heading has another language is put in an environment for it.
     pub fn sections(&mut self, blocks: &[Block]) -> Doc {
@@ -245,6 +261,7 @@ impl<'a> Engine<'a> {
         let mut index = 0;
         while let Some(block) = blocks.get(index) {
             index += 1;
+            let pending_notes = self.deferred_notes.len();
             let mut rendered = self.block(block);
             if let Block::Header(level, attr, _) = block
                 && let Some(language) = escape::babel_language(attr)
@@ -260,6 +277,7 @@ impl<'a> Engine<'a> {
                     .above_blank("\\end{otherlanguage}");
                 index = end;
             }
+            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
             result = result.above_blank(rendered);
         }
         result
@@ -268,7 +286,9 @@ impl<'a> Engine<'a> {
     pub fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         for block in blocks {
+            let pending_notes = self.deferred_notes.len();
             let rendered = self.block(block);
+            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
             result = result.above_blank(rendered);
         }
         result
@@ -1160,15 +1180,11 @@ impl<'a> Engine<'a> {
         let outer_note = std::mem::replace(&mut self.in_note, true);
         let outer_quote = std::mem::replace(&mut self.in_quote, false);
         let outer_minipage = self.in_minipage;
-        let mark = self.defer_notes.then(|| {
-            self.note_marks += 1;
-            self.note_marks
-        });
-        let outer_defer = std::mem::replace(&mut self.defer_notes, false);
+        let defer_this_note = self.defer_notes || outer_note;
         let held = std::mem::take(&mut self.deferred_notes);
         let body = self.blocks(content).chomp();
+        let nested = std::mem::take(&mut self.deferred_notes);
         self.deferred_notes = held;
-        self.defer_notes = outer_defer;
         self.in_minipage = outer_minipage;
         self.in_quote = outer_quote;
         self.in_note = outer_note;
@@ -1177,9 +1193,12 @@ impl<'a> Engine<'a> {
         if matches!(content.last(), Some(Block::CodeBlock(..))) {
             body.push(Doc::cr());
         }
-        if let Some(mark) = mark {
+        if defer_this_note {
+            self.note_marks += 1;
+            let mark = self.note_marks;
             self.deferred_notes
                 .push(body.inside(format!("\\pandocfootnotetext{{{mark}}}{{"), "}"));
+            self.deferred_notes.extend(nested);
             return format!("\\pandocfootnotemark{{{mark}}}").into();
         }
         let open = if self.incremental() {
@@ -1189,7 +1208,12 @@ impl<'a> Engine<'a> {
         } else {
             "\\footnote{"
         };
-        body.inside(open, "}")
+        let footnote = body.inside(open, "}");
+        if !nested.is_empty() {
+            self.features.insert(Feature::DeferredNotes);
+            self.deferred_notes.extend(nested);
+        }
+        footnote
     }
 
     fn span(&mut self, attr: &Attr, children: &[Inline]) -> Doc {
