@@ -1413,13 +1413,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-compact-nested-lists",
@@ -1429,13 +1427,11 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/compact-nested-lists.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-compact-nested-lists"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 12: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-leading-space-before-wide-word",
