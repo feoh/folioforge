@@ -834,7 +834,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"\\\\startxcell a \\\\stopxcell\", Folioforge \"\\\\startxcell[nr=2] a \\\\stopxcell\""
+    "known_gap": "deliberate: the fixture's second table has two columns but a cell with colSpan=3 followed by two more cells; Pandoc drops the list and text, so matching would lose content."
   },
   {
     "id": "context-writer-gfm-writer-code-class-capital-alias",
