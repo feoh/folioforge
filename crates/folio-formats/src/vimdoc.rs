@@ -663,10 +663,14 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
                     }
                     let text = column.get(line).map_or("", String::as_str);
                     let gap = widths[index].saturating_sub(crate::layout::width(text));
-                    let lead = match table.columns.get(index).map(|column| column.alignment) {
-                        Some(Alignment::Right) => gap,
-                        Some(Alignment::Center) => gap / 2,
-                        _ => 0,
+                    let lead = if text.is_empty() {
+                        0
+                    } else {
+                        match table.columns.get(index).map(|column| column.alignment) {
+                            Some(Alignment::Right) => gap,
+                            Some(Alignment::Center) => gap / 2,
+                            _ => 0,
+                        }
                     };
                     out.push_str(&" ".repeat(lead));
                     out.push_str(text);
