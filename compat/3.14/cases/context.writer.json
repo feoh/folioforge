@@ -802,7 +802,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 11: reference \"\\\\stopxrow\", Folioforge \"\\\\startxcell b \\\\stopxcell\""
+    "known_gap": "deliberate: Pandoc drops the second header cell after the prior rowspan fills the only remaining column; matching would lose its text."
   },
   {
     "id": "context-writer-table-rows",
