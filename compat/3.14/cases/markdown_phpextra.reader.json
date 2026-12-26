@@ -150,5 +150,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "json",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-phpextra-reader-sweep-bba09405"
+    ],
+    "id": "markdown-phpextra-reader-sweep-bba09405",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-reader-sweep-bba09405.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-reader-sweep-bba09405.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "markdown_phpextra",
+    "writer": "json"
   }
 ]

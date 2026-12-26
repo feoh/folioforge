@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"BulletList","c":[[{"t":"Para","c":[{"t":"Str","c":"family:"},{"t":"Space"},{"t":"Str","c":"Smith"}]},{"t":"BulletList","c":[[{"t":"BulletList","c":[[{"t":"Header","c":[2,["2001",[],[]],[{"t":"Str","c":"2001"}]]}]]}]]}]]}]}

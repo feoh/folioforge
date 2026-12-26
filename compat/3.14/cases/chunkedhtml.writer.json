@@ -394,5 +394,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: exit status: reference 99, Folioforge 0: File '#1' not found in resource path"
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-81132ae4-2"
+    ],
+    "id": "chunkedhtml-writer-sweep-81132ae4-2",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-81132ae4-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "chunkedhtml"
   }
 ]

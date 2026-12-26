@@ -1001,5 +1001,88 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 4: reference \" a | a\", Folioforge \"+---+---+\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "muse-writer-sweep-19a2e604-2"
+    ],
+    "id": "muse-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-19a2e604-2.json",
+    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "muse"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "muse-writer-sweep-51056d1e"
+    ],
+    "id": "muse-writer-sweep-51056d1e",
+    "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-51056d1e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-51056d1e.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "muse"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "muse-writer-sweep-81132ae4-2"
+    ],
+    "id": "muse-writer-sweep-81132ae4-2",
+    "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-81132ae4-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "muse"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "muse-writer-sweep-55cc77c8"
+    ],
+    "id": "muse-writer-sweep-55cc77c8",
+    "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-55cc77c8.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-55cc77c8.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "muse"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "muse-writer-sweep-5569a028"
+    ],
+    "id": "muse-writer-sweep-5569a028",
+    "input": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-5569a028.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/muse-writer-sweep-5569a028.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "muse",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

@@ -177,5 +177,21 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-reader-sweep-d6d4c079.expected.json",
     "reader": "djot",
     "writer": "json"
+  },
+  {
+    "compare_as": "json",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-reader-sweep-18e6ec91"
+    ],
+    "id": "djot-reader-sweep-18e6ec91",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-reader-sweep-18e6ec91.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-reader-sweep-18e6ec91.expected.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "djot",
+    "writer": "json"
   }
 ]

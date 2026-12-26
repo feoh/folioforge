@@ -1,0 +1,1 @@
+{"blocks":[],"meta":{"abstract":{"c":[{"c":"B","t":"Str"},{"c":[{"c":[{"c":"b1","t":"Str"}],"t":"Para"}],"t":"Note"}],"t":"MetaInlines"},"title":{"c":[{"c":"T","t":"Str"},{"c":[{"c":[{"c":"t1","t":"Str"}],"t":"Para"}],"t":"Note"},{"t":"Space"},{"c":[{"c":[{"c":"t2","t":"Str"}],"t":"Para"}],"t":"Note"}],"t":"MetaInlines"}},"pandoc-api-version":[1,23,1,2]}

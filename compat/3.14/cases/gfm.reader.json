@@ -250,5 +250,20 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/gfm-reader-sweep-e908f6d5.expected.json",
     "reader": "gfm",
     "writer": "json"
+  },
+  {
+    "compare_as": "json",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "gfm-reader-sweep-1247f856"
+    ],
+    "id": "gfm-reader-sweep-1247f856",
+    "input": "crates/folio-formats/tests/compat/sweep/gfm-reader-sweep-1247f856.md",
+    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-reader-sweep-1247f856.expected.json",
+    "reader": "gfm",
+    "writer": "json"
   }
 ]

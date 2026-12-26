@@ -1040,5 +1040,120 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/wrapper-divs.json",
     "reader": "json",
     "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-sweep-cc108bca"
+    ],
+    "id": "djot-writer-sweep-cc108bca",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-cc108bca.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-cc108bca.json",
+    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-sweep-90de2e2b"
+    ],
+    "id": "djot-writer-sweep-90de2e2b",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-90de2e2b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-90de2e2b.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-sweep-d1dac13d"
+    ],
+    "id": "djot-writer-sweep-d1dac13d",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-d1dac13d.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-d1dac13d.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-sweep-2ada62fc-2"
+    ],
+    "id": "djot-writer-sweep-2ada62fc-2",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-2ada62fc-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-2ada62fc-2.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-sweep-ee9e19e7"
+    ],
+    "id": "djot-writer-sweep-ee9e19e7",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-ee9e19e7.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-ee9e19e7.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-sweep-66e22533"
+    ],
+    "id": "djot-writer-sweep-66e22533",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-66e22533.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-66e22533.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "djot"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-sweep-c2aa2341"
+    ],
+    "id": "djot-writer-sweep-c2aa2341",
+    "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-c2aa2341.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-c2aa2341.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "djot",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

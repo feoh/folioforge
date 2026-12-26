@@ -61,11 +61,22 @@ fn process_within(
     let mut report = CiteprocReport::default();
 
     let (items, by_id) = cited_items(document, &collected, &mut report);
+    let citations = collected
+        .groups
+        .iter()
+        .flat_map(|group| &group.citations)
+        .collect::<Vec<_>>();
+    let named = citations
+        .iter()
+        .filter(|citation| citation.mode != CitationMode::SuppressAuthor)
+        .map(|citation| citation.id.as_str())
+        .collect::<HashSet<_>>();
     let mut cited = HashSet::new();
-    let citations = collected.groups.iter().flat_map(|group| &group.citations);
     let unnamed_first = citations
+        .into_iter()
         .filter(|citation| cited.insert(&citation.id))
         .filter(|citation| citation.mode == CitationMode::SuppressAuthor)
+        .filter(|citation| !named.contains(citation.id.as_str()))
         .filter_map(|citation| by_id.get(&citation.id).copied())
         .collect::<HashSet<_>>();
     let abbreviations = Rc::new(abbreviations);

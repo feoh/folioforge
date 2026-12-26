@@ -229,5 +229,103 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-after-suppressed-author",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-after-suppressed-author.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-after-suppressed-author.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-after-suppressed-author.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-after-suppressed-author"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-date-part-quotes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/date-part-quotes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/date-part-quotes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=date-part-quotes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-date-part-quotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-collapse-date-case",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-collapse-date-case.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-collapse-date-case.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-collapse-date-case.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-collapse-date-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a CSL year-suffix collapse, a suffix-only item inherits date-level text-case in Folioforge (B) while Pandoc leaves it lowercase (b). Rebuilding suffix-only items from raw letters fixes this but loses outer group-level text-case; skipping suffix case globally also changes the first full citation. Defer until formatting scope survives collapse."
+  },
+  {
+    "id": "citations-year-suffix-suppressed-author-mode",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-suppressed-author-mode.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-suppressed-author-mode.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-suppressed-author-mode.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-suppressed-author-mode"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a note-style citation, a suppressed-author first cite of one same-author/year item does not get year suffixes alongside a normally cited peer in Pandoc. Splitting suffix groups by suppression mode matched this reproduction but made five random variants worse; the current disambiguation use model does not preserve mode-specific ambiguity."
+  },
+  {
+    "id": "citations-year-suffix-first-named-order",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-first-named-order.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-first-named-order.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-first-named-order.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-first-named-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Year suffix order should follow each reference's first author-shown citation, not its earlier suppressed-author cite. Reordering all processor items to that order matched this case but made 74 of 1,200 baseline random variants worse; suffix order must be separated from citation/reference indexing first."
   }
 ]
