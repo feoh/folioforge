@@ -50,7 +50,7 @@ impl Writer for ContextWriter {
             return Err(error);
         }
         let ending = body.trailing_blank_line();
-        let body = body.render(wrap_columns(options));
+        let body = body.render_with_leading_space_breaks(wrap_columns(options));
         let output = template::finish_text("context", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))

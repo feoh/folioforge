@@ -381,6 +381,20 @@ impl Doc {
     /// Render with every line prefix put between two markers, so that a
     /// caller that styles text can tell prefixes apart.
     pub fn render_with(&self, columns: Option<usize>, open: &str, close: &str) -> String {
+        self.render_with_options(columns, open, close, false)
+    }
+
+    pub(crate) fn render_with_leading_space_breaks(&self, columns: Option<usize>) -> String {
+        self.render_with_options(columns, "", "", true)
+    }
+
+    fn render_with_options(
+        &self,
+        columns: Option<usize>,
+        open: &str,
+        close: &str,
+        break_at_line_start: bool,
+    ) -> String {
         let mut renderer = Renderer {
             prefix_marks: (open.to_owned(), close.to_owned()),
             columns,
@@ -389,6 +403,7 @@ impl Doc {
             newlines: 2,
             prefix: String::new(),
             scopes: Vec::new(),
+            break_at_line_start,
         };
         renderer.run(&self.tokens);
         renderer.output
@@ -464,6 +479,7 @@ struct Renderer {
     newlines: usize,
     prefix: String,
     scopes: Vec<String>,
+    break_at_line_start: bool,
 }
 
 impl Renderer {
@@ -498,7 +514,7 @@ impl Renderer {
                     }
                     let needed = self.column + 1 + unbreakable_width(&tokens[next..]);
                     if self.columns.is_some_and(|columns| needed > columns) {
-                        if self.column > 0 {
+                        if self.column > 0 || self.break_at_line_start {
                             self.newline();
                         }
                     } else if self.column > 0 || self.newlines == 0 {
@@ -609,6 +625,13 @@ mod tests {
         let doc = words("one two three four").hang(2, "- ");
         assert_eq!(doc.render(Some(11)), "- one two\n  three\n  four");
         assert_eq!(doc.render(None), "- one two three four");
+    }
+
+    #[test]
+    fn leading_space_before_an_overwide_word_can_start_a_blank_line() {
+        let doc = Doc::space().then("longword");
+        assert_eq!(doc.render(Some(4)), "longword");
+        assert_eq!(doc.render_with_leading_space_breaks(Some(4)), "\nlongword");
     }
 
     #[test]
