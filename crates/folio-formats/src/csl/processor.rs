@@ -102,8 +102,6 @@ enum GroupKey {
     Substitute(String),
     /// The text apart from the year, where nothing stands in for names.
     Text(String),
-    /// A reference without a creator group, which only groups with itself.
-    Unattributed(usize),
 }
 
 /// A citation item on its way into the citation.
@@ -339,28 +337,20 @@ impl<'a> Processor<'a> {
                                 variable: named.listed_as,
                             };
                             groups.push(GroupKey::Shown(plain(names), ids, look));
-                        } else if self.entries[entry].disambiguation.year_suffix.is_some()
-                            && self.entries[entry].item.date("issued").is_none()
-                        {
-                            groups.push(GroupKey::Unattributed(entry));
                         } else {
                             let compared = Some(Compared::Text);
                             let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;
                             let text = raw.find(Tag::Names).map(plain).unwrap_or_default();
                             groups.push(GroupKey::Substitute(text));
                         }
-                    } else if node.find(Tag::Year).is_some() {
-                        if self.entries[entry].disambiguation.year_suffix.is_some()
-                            && self.entries[entry].item.date("issued").is_none()
-                        {
-                            groups.push(GroupKey::Unattributed(entry));
-                        } else {
-                            let mut rest = node.clone();
-                            for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
-                                rest.take(tag);
-                            }
-                            groups.push(GroupKey::Text(plain(&rest)));
+                    } else if node.find(Tag::Year).is_some()
+                        && self.entries[entry].item.date("issued").is_some()
+                    {
+                        let mut rest = node.clone();
+                        for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
+                            rest.take(tag);
                         }
+                        groups.push(GroupKey::Text(plain(&rest)));
                     }
                     let number = node.find(Tag::CitationNumber);
                     let number = number.map(|_| self.entries[entry].number);
