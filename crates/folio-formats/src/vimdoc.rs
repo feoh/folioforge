@@ -132,10 +132,7 @@ impl Renderer {
         }
         if !(title.is_empty() && authors.is_empty()) {
             let title = crate::layout::hsep([title, authors]);
-            let footnote_markers = title.render(None).matches("|footnote").count();
-            // Leave room for title footnote markers so the byline can wrap after "by".
-            let title_columns = columns.saturating_sub(footnote_markers).max(1);
-            let wrapped = crate::layout::text(&title.render(Some(title_columns)));
+            let wrapped = crate::layout::text(&title.render(Some(columns)));
             let centered = line(Justify::Center, wrapped).render(None);
             variables.define("combined-title", crate::layout::text(&centered));
         }
