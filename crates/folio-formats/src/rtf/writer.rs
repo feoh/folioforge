@@ -561,7 +561,10 @@ fn space_at_end(mut text: String) -> String {
 /// The right edge of each column, in twips.
 fn cell_edges(table: &Table) -> Vec<usize> {
     let count = table.columns.len().max(1);
-    let default_widths = table.columns.iter().all(|column| column.width.is_none());
+    let default_widths = table
+        .columns
+        .iter()
+        .all(|column| column.width.is_none_or(|width| width <= 0.0));
     table
         .columns
         .iter()

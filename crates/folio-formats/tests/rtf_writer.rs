@@ -81,6 +81,30 @@ fn rtf_empty_fragment_and_standalone_match_reference() {
 }
 
 #[test]
+fn rtf_zero_width_columns_use_remaining_table_width() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/xml/writer/zero-column-widths.json"))
+            .unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("rtf")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+
+    let output = String::from_utf8(output.main).unwrap();
+    assert!(output.contains("\\cellx8640"));
+    assert!(output.contains("\\cellx4320\\cellx8640"));
+    assert!(output.contains("\\cellx0\\cellx4320"));
+}
+
+#[test]
 fn lists_notes_and_tables_match_the_reference() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/rtf/writer/sail-mending.json")).unwrap();
