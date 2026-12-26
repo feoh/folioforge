@@ -38,9 +38,13 @@ fn yaml_value(value: &TemplateValue) -> Doc {
         TemplateValue::Null => Doc::default(),
         TemplateValue::Bool(value) => value.to_string().into(),
         TemplateValue::Text(doc) => yaml_scalar(doc.clone()),
-        TemplateValue::List(values) => {
-            vcat(values.iter().map(|value| hang(2, "- ", yaml_value(value))))
-        }
+        TemplateValue::List(values) => vcat(values.iter().map(|value| {
+            let contents = match value {
+                TemplateValue::Map(fields) if fields.is_empty() => Doc::default(),
+                _ => yaml_value(value),
+            };
+            hang(2, "- ", contents)
+        })),
         TemplateValue::Map(fields) if fields.is_empty() => "{}".into(),
         TemplateValue::Map(fields) => yaml_fields(fields),
     }
