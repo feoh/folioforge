@@ -409,13 +409,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-phpextra-writer-math-infix-symbols"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-phpextra-writer-leading-space-before-wide-word",

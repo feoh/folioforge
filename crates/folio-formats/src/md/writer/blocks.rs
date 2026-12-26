@@ -1070,6 +1070,17 @@ impl Renderer<'_> {
         }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
+        let starts_block_marker = {
+            let mut chars = first_line.chars();
+            let first = chars.next();
+            let alone = chars.next().is_none_or(|ch| ch == ' ');
+            alone && first.is_some_and(|first| self.starts_block(&first.to_string()))
+        };
+        if matches!(paragraph_inlines.first(), Some(Inline::Math(..)))
+            && (escape::ordered_marker_length(first_line).is_some() || starts_block_marker)
+        {
+            return Ok(contents);
+        }
         let marker = escape::ordered_marker_length(first_line);
         let keep_markua_csl_marker = self.variant == Variant::Markua
             && marker.is_some_and(|length| {
