@@ -431,6 +431,7 @@ impl Renderer {
             items.iter().map(|(term, definitions)| {
                 let term = self
                     .inlines_with_anchor(term, Position::Term)
+                    .nowrap_preserving_spaces()
                     .inside("/ ", ": ");
                 if let [definition] = definitions.as_slice()
                     && let [Block::Plain(inlines)] = definition.as_slice()
