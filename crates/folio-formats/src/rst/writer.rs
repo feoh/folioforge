@@ -596,8 +596,27 @@ impl State<'_> {
                     .collect(),
             );
         }
+        let (head, body) = rows.split_at_mut(table.head.rows.len());
+        let headless = table
+            .head
+            .rows
+            .iter()
+            .flat_map(|row| &row.cells)
+            .all(|cell| cell.blocks.is_empty());
+        // A row that starts with blanks would continue the rule above it.
+        if !headless
+            && let Some((first, _)) = head.first_mut().and_then(|row| row.first_mut())
+            && first.is_empty()
+        {
+            *first = text("\\ ");
+        }
+        if let Some((first, _)) = body.first_mut().and_then(|row| row.first_mut())
+            && first.is_empty()
+        {
+            *first = text("\\ ");
+        }
         let mut widths = vec![0; table.columns.len()];
-        for row in &rows {
+        for row in head.iter().chain(body.iter()) {
             let mut column = 0;
             for (contents, span) in row {
                 if let Some(size) = widths.get_mut(column) {
@@ -612,23 +631,7 @@ impl State<'_> {
             .map(|size| "=".repeat(*size))
             .collect::<Vec<_>>()
             .join(" ");
-        let (head, body) = rows.split_at_mut(table.head.rows.len());
         let mut whole = cat![rule.as_str(), cr()];
-
-        for section in [&mut *head, &mut *body] {
-            // A row that starts with blanks would continue the rule above it.
-            if let Some((first, _)) = section.first_mut().and_then(|row| row.first_mut())
-                && first.is_empty()
-            {
-                *first = text("\\ ");
-            }
-        }
-        let headless = table
-            .head
-            .rows
-            .iter()
-            .flat_map(|row| &row.cells)
-            .all(|cell| cell.blocks.is_empty());
         if !headless {
             whole.push(simple_rows(head, &widths));
             whole.push(rule.as_str());
@@ -949,7 +952,7 @@ fn enclose(before: &Inline, after: &Inline) -> bool {
 }
 
 /// Put an escaped space wherever markup would touch other text.
-fn separate_markup(inlines: &mut Vec<Inline>) {
+fn separate_markup(inlines: &mut Vec<Inline>, skip_separator_before: &[bool]) {
     let mut result: Vec<Inline> = Vec::with_capacity(inlines.len());
     let source = std::mem::take(inlines);
     let mut enclosed = false;
@@ -967,6 +970,13 @@ fn separate_markup(inlines: &mut Vec<Inline>) {
                 .is_some_and(|after| enclose(inline, after))
         {
             enclosed = true;
+            continue;
+        }
+        if skip_separator_before
+            .get(index + 1)
+            .copied()
+            .unwrap_or(false)
+        {
             continue;
         }
         if (is_marked(inline) && !may_follow_markup(next))
@@ -992,12 +1002,24 @@ fn has_contents(inline: &Inline) -> bool {
 /// when they are printed.
 fn transform(inlines: &[Inline]) -> Vec<Inline> {
     let mut result = Vec::with_capacity(inlines.len());
-    let mut after_display_math = false;
+    let mut skip_separator_before = Vec::with_capacity(inlines.len());
+    let mut display_math_run = 0;
+    let mut suppress_separator_before_next = false;
     for inline in inlines {
-        if after_display_math && *inline == Inline::Space {
+        if *inline == Inline::Space && display_math_run > 0 {
+            suppress_separator_before_next |= display_math_run > 1;
             continue;
         }
-        after_display_math = matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        let display_math = matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        if display_math {
+            display_math_run += 1;
+        } else {
+            display_math_run = 0;
+        }
+        let mut suppress_before = suppress_separator_before_next && !display_math;
+        if display_math {
+            suppress_separator_before_next = false;
+        }
         let mut inline = inline.clone();
         if let Inline::Note(blocks) = &mut inline {
             edit_inline_lists(blocks, &mut |inlines| *inlines = transform(inlines));
@@ -1005,10 +1027,19 @@ fn transform(inlines: &[Inline]) -> Vec<Inline> {
             *inner = transform(inner);
         }
         for part in flatten(inline) {
-            result.extend(move_spaces_out(part).into_iter().filter(has_contents));
+            for part in move_spaces_out(part) {
+                if has_contents(&part) {
+                    skip_separator_before.push(suppress_before);
+                    suppress_before = false;
+                    result.push(part);
+                }
+            }
+        }
+        if !suppress_before {
+            suppress_separator_before_next = false;
         }
     }
-    separate_markup(&mut result);
+    separate_markup(&mut result, &skip_separator_before);
     result
 }
 
@@ -1166,7 +1197,7 @@ mod tests {
             Inline::Emph(vec![Inline::Str("x".into())]),
             Inline::Str(".".into()),
         ];
-        separate_markup(&mut inlines);
+        separate_markup(&mut inlines, &[]);
         assert_eq!(inlines[1], Inline::RawInline("rst".into(), "\\ ".into()));
         assert_eq!(inlines.len(), 4);
     }
