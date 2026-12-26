@@ -1595,13 +1595,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "docx-writer-sweep-971ffb62"
     ],
     "id": "docx-writer-sweep-971ffb62",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-971ffb62.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-971ffb62.json",
-    "known_gap": "found by xtask sweep in 5 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

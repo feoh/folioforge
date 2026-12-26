@@ -808,11 +808,15 @@ impl DocumentWriter<'_> {
             };
             elements.append(&mut self.blocks(&summary, &format, &run));
         }
+        let summary_end = elements.len();
         let contents_lists = self.contents_lists(&run);
         let has_contents_lists = !contents_lists.is_empty();
         elements.extend(contents_lists);
         let document = self.document;
         let body = self.blocks(&document.blocks, &format, &run);
+        if !summary.is_empty() && body.is_empty() {
+            elements.insert(summary_end, String::new());
+        }
         if has_contents_lists && body.is_empty() {
             // Pandoc leaves a blank line after generated contents when no body blocks follow.
             elements.push(String::new());
