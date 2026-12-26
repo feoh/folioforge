@@ -373,5 +373,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 12: reference \"|  |\", Folioforge \"\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "haddock-writer-sweep-cb454265"
+    ],
+    "id": "haddock-writer-sweep-cb454265",
+    "input": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-cb454265.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/haddock-writer-sweep-cb454265.json",
+    "reader": "json",
+    "writer": "haddock"
   }
 ]
