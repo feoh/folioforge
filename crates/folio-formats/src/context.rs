@@ -513,14 +513,9 @@ impl Renderer<'_> {
             Alignment::Center => options.push("align=middle".into()),
             Alignment::Default => {}
         }
-        let width: f64 = table
-            .columns
-            .iter()
-            .skip(column)
-            .take(span)
-            .filter_map(|column| column.width)
-            .sum();
-        if width > 0.0 {
+        let mut columns = table.columns.iter().skip(column).take(span);
+        let width: f64 = columns.clone().filter_map(|column| column.width).sum();
+        if columns.any(|column| column.width.is_some()) {
             options.push(format!("width={{{}\\textwidth}}", table_width(width)));
         }
         if span > 1 {
