@@ -979,6 +979,7 @@ fn attribute_options(attr: &Attr, class_option: &str) -> Doc {
     for name in ["width", "height"] {
         if let Some((_, value)) = attr.key_values.iter().find(|(key, _)| key == name)
             && let Some(size) = Dimension::parse(value)
+            && (name != "height" || size.percent().is_none())
         {
             lines.push(text(&format!(":{name}: {size}")));
         }
