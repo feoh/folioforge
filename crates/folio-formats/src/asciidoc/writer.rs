@@ -422,9 +422,20 @@ impl State<'_> {
         cat![".", self.inlines(trim_inlines(&inlines)).nowrap(), cr()]
     }
 
+    fn table_caption(&mut self, caption: &Caption) -> Doc {
+        if caption.long.is_empty() {
+            return Doc::default();
+        }
+        let inlines = crate::wiki::blocks_to_inlines(&caption.long);
+        if inlines.is_empty() {
+            return Doc::default();
+        }
+        cat![".", self.inlines(trim_inlines(&inlines)).nowrap(), cr()]
+    }
+
     fn table(&mut self, table: &Table) -> Doc {
         let mut whole = Doc::default();
-        whole.push(self.caption(&table.caption));
+        whole.push(self.table_caption(&table.caption));
         self.table_level += 1;
         whole.push(table_attributes(table));
         whole.push(cr());
@@ -693,7 +704,8 @@ impl State<'_> {
             return cat!["link:++", target.url.as_str(), "++[", label, "]"];
         }
         // Asciidoctor links only these schemes without the macro's name.
-        let is_bare = is_uri(&target.url)
+        let is_bare = target.url.is_ascii()
+            && is_uri(&target.url)
             && ["http:", "https:", "ftp:", "irc:", "mailto:"]
                 .iter()
                 .any(|scheme| target.url.starts_with(scheme))

@@ -334,7 +334,10 @@ impl State<'_> {
             return vcat(all_rows(table).map(|_| text("|  |")));
         }
         let simple = table.columns.len() > 1
-            && table.columns.iter().all(|column| column.width.is_none())
+            && table
+                .columns
+                .iter()
+                .all(|column| column.width.is_none_or(|width| width == 0.0))
             // A cell that the spans leave no column for is not printed.
             && row_sections(table).into_iter().all(|rows| {
                 full_rows(table.columns.len(), rows)

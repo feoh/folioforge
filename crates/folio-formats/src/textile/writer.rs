@@ -239,13 +239,10 @@ impl State {
         )
     }
 
-    fn table_caption(&mut self, blocks: &[Block]) -> String {
-        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
-    }
-
     fn table(&mut self, table: &Table) -> String {
+        let caption = crate::wiki::blocks_to_inlines(&table.caption.long);
         if table.columns.is_empty() {
-            return self.table_without_columns(table);
+            return self.table_without_columns(table, &caption);
         }
         let has_head = table
             .head
@@ -258,17 +255,17 @@ impl State {
             .iter()
             .flat_map(|section| full_rows(table.columns.len(), section.iter()))
             .collect();
-        let simple = table.caption.long.is_empty()
-            && table.columns.iter().all(|column| column.width.is_none());
+        let simple = caption.is_empty()
+            && table
+                .columns
+                .iter()
+                .all(|column| column.width.is_none_or(|width| width == 0.0));
         if simple {
             return self.simple_table_rows(table, &head_rows, &data_rows, has_head);
         }
         let mut out = String::from("<table>\n");
-        if !table.caption.long.is_empty() {
-            out.push_str(&format!(
-                "<caption>{}</caption>\n",
-                self.table_caption(&table.caption.long)
-            ));
+        if !caption.is_empty() {
+            out.push_str(&format!("<caption>{}</caption>\n", self.inlines(&caption)));
         }
         if table.columns.iter().any(|column| column.width.is_some()) {
             for column in &table.columns {
@@ -290,14 +287,14 @@ impl State {
     }
 
     /// No column holds a cell: each row after the first head row is bare.
-    fn table_without_columns(&mut self, table: &Table) -> String {
+    fn table_without_columns(&mut self, table: &Table, caption: &[Inline]) -> String {
         let rows = all_rows(table).count() - usize::from(!table.head.rows.is_empty());
-        if table.caption.long.is_empty() {
+        if caption.is_empty() {
             return "||\n".repeat(rows);
         }
         format!(
             "<table>\n<caption>{}</caption>\n<tbody>\n{}</tbody>\n</table>\n",
-            self.table_caption(&table.caption.long),
+            self.inlines(caption),
             "<tr>\n</tr>\n".repeat(rows)
         )
     }

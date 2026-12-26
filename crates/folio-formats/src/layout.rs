@@ -446,7 +446,11 @@ impl Doc {
             .iter()
             .take_while(|node| **node == Node::Space)
             .count();
-        state.run(&self.0[leading..]);
+        if columns.is_some() {
+            state.run(&self.0);
+        } else {
+            state.run(&self.0[leading..]);
+        }
         state.output
     }
 }
@@ -746,6 +750,16 @@ mod tests {
         ];
         assert_eq!(doc.render(Some(7)), "one two\nthree\n\nx");
         assert_eq!(doc.render(None), "one two three\n\nx");
+    }
+
+    #[test]
+    fn leading_spaces_wrap_before_words_that_exceed_the_line() {
+        assert_eq!(cat![space(), space(), "word"].render(Some(72)), "word");
+        assert_eq!(
+            cat![space(), "w".repeat(72)].render(Some(72)),
+            format!("\n{}", "w".repeat(72))
+        );
+        assert_eq!(cat![space(), space(), "word"].render(None), "word");
     }
 
     #[test]

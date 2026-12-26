@@ -1054,5 +1054,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \" \\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mt\\u{1b}[0m\", Folioforge \"\\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mt\\u{1b}[0m\""
+  },
+  {
+    "id": "ansi-writer-combining-heading-width",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-combining-heading-width"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 11: reference \"\\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29m\\u{200b}\\u{200b}a\\u{1b}[0m\", Folioforge \"\\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29m\\u{200b}\\u{200b} a\\u{1b}[0m\""
   }
 ]
