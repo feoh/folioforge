@@ -356,8 +356,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /41/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "id": "jats-writer-table-cells",
@@ -372,8 +371,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /73/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "compare_as": "xml",
@@ -426,13 +424,11 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "jats-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /65/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   },
   {
     "compare_as": "xml",
@@ -446,7 +442,6 @@
     "id": "jats-writer-sweep-a051ba9e",
     "input": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/jats-writer-sweep-a051ba9e.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "jats",
     "writer_options": [

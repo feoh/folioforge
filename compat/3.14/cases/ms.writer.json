@@ -107,7 +107,9 @@
       "raw-html-omission",
       "lossy-construct"
     ],
-    "reference_loss_text": ["unsupported raw HTML"],
+    "reference_loss_text": [
+      "unsupported raw HTML"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -502,7 +504,21 @@
       "aligned-spans"
     ]
   },
-  {"id": "ms-writer-embedded-requests-fragment", "reader": "json", "writer": "ms", "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "compare_as": "text", "feature_ids": ["ms-writer", "request-escaping"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "ms-writer-embedded-requests-fragment",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "request-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "ms-default-template-rich",
     "reader": "json",
@@ -967,8 +983,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 12: reference \"T}\", Folioforge \"T}\\tT{\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-empty-first-header-row",
@@ -1013,8 +1028,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 15: reference \"T}\", Folioforge \"T}\\tT{\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-div-table-caption-content",
@@ -1039,13 +1053,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 12: reference \"T}\", Folioforge \"T}\\tT{\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-table-cells",
@@ -1055,13 +1067,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 27: reference \"T}\", Folioforge \"T}\\tT{\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-gfm-writer-code-class-capital-alias",
@@ -1087,95 +1097,40 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 40: reference \"T}\", Folioforge \"x\""
+    "expected_warnings": []
   },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "ms-writer-sweep-19a2e604-2"
-    ],
-    "id": "ms-writer-sweep-19a2e604-2",
-    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-19a2e604-2.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "ms"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "ms-writer-sweep-082648a0-2"
-    ],
-    "id": "ms-writer-sweep-082648a0-2",
-    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-082648a0-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-082648a0-2.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "ms"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "ms-writer-sweep-b41ca391-2"
-    ],
-    "id": "ms-writer-sweep-b41ca391-2",
-    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b41ca391-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-b41ca391-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "ms"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "ms-writer-sweep-81132ae4-2"
-    ],
-    "id": "ms-writer-sweep-81132ae4-2",
-    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "ms"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "ms-writer-sweep-f31f424c"
-    ],
-    "id": "ms-writer-sweep-f31f424c",
-    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-f31f424c.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-f31f424c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "id": "ms-writer-caption-list-blocks",
     "reader": "json",
     "writer": "ms",
-    "writer_options": [
-      "--standalone"
-    ]
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-highlighted-code-line-ends",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-highlighted-code-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"\\\\f[CR]\\\\*[NormalTok \\\"a \\\"]\\\\f[R] then\", Folioforge \"\\\\f[CR]\\\\*[NormalTok \\\"a \""
   }
 ]

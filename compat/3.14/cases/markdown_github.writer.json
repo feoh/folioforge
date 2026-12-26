@@ -422,6 +422,53 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-github-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "markdown_github",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+  },
+  {
+    "id": "markdown-github-writer-math-infix-symbols",
+    "reader": "json",
+    "writer": "markdown_github",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-math-infix-symbols"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-90de2e2b"
+    ],
+    "id": "markdown-github-writer-sweep-90de2e2b",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-90de2e2b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-90de2e2b.json",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
     "compare_as": "text",
     "expected_errors": [],
     "expected_exit": 0,
@@ -460,22 +507,6 @@
     "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "markdown-github-writer-sweep-19a2e604"
-    ],
-    "id": "markdown-github-writer-sweep-19a2e604",
-    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-19a2e604.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-19a2e604.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "markdown_github"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
       "markdown-github-writer-sweep-0f40a58b"
     ],
     "id": "markdown-github-writer-sweep-0f40a58b",
@@ -498,6 +529,36 @@
     "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-c7ce0c4f-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-c7ce0c4f-2.json",
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-b8614e28"
+    ],
+    "id": "markdown-github-writer-sweep-b8614e28",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-b8614e28.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-b8614e28.json",
+    "reader": "json",
+    "writer": "markdown_github"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-github-writer-sweep-05a7fcd5"
+    ],
+    "id": "markdown-github-writer-sweep-05a7fcd5",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-05a7fcd5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-github-writer-sweep-05a7fcd5.json",
     "reader": "json",
     "writer": "markdown_github"
   }

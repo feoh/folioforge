@@ -79,7 +79,8 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         let output = apply(&marked, &renderer.changes);
         return Ok(format!("{output}{RESET}{LINK_END}"));
     }
-    if ends_line {
+    // Line ends without any text before them are not written.
+    if ends_line && !marked.is_empty() {
         marked.push('\n');
     }
     let mut output = apply(&marked, &renderer.changes);
@@ -207,7 +208,8 @@ fn apply(marked: &str, changes: &[Change]) -> String {
     let mut out = String::with_capacity(marked.len());
     let mut stack = vec![Style::default()];
     let mut current = Style::default();
-    let mut in_prefix = false;
+    // Prefixes inside a table cell can end up within an outer prefix's marks.
+    let mut prefix_depth = 0usize;
     let mut characters = marked.chars();
     while let Some(ch) = characters.next() {
         match ch {
@@ -231,15 +233,15 @@ fn apply(marked: &str, changes: &[Change]) -> String {
                     out.push(raw);
                 }
             }
-            '\u{5}' => in_prefix = true,
-            '\u{6}' => in_prefix = false,
+            '\u{5}' => prefix_depth += 1,
+            '\u{6}' => prefix_depth = prefix_depth.saturating_sub(1),
             '\n' => {
                 switch(&mut current, &Style::default(), &mut out);
                 out.push('\n');
             }
             _ => {
                 let plain = Style::default();
-                let wanted = if in_prefix {
+                let wanted = if prefix_depth > 0 {
                     &plain
                 } else {
                     stack.last().unwrap_or(&plain)
@@ -298,7 +300,7 @@ fn marked_line(line: &str) -> Doc {
     while let Some(ch) = characters.next() {
         let marker = match ch {
             PUSH => characters.next().map(|number| format!("{PUSH}{number}")),
-            POP => Some(POP.to_string()),
+            POP | '\u{5}' | '\u{6}' => Some(ch.to_string()),
             RAW_START => {
                 let raw: String = characters
                     .by_ref()
@@ -340,7 +342,6 @@ fn balanced_lines(marked: &str) -> Vec<String> {
                     open.pop();
                     out.push(POP);
                 }
-                '\u{5}' | '\u{6}' => {}
                 _ => out.push(ch),
             }
         }
@@ -370,7 +371,8 @@ fn cut(line: &str, width: usize) -> Vec<String> {
                     }
                 }
             }
-            POP => out.push(ch),
+            // Prefix marks stay, so that a quote bar keeps its plain style.
+            POP | '\u{5}' | '\u{6}' => out.push(ch),
             _ => {
                 let size = text_width(ch.encode_utf8(&mut [0; 4]));
                 if used + size > width && used > 0 {
@@ -494,6 +496,11 @@ impl Renderer<'_> {
     }
 
     fn styled(&mut self, change: Change, content: Doc) -> Doc {
+        // Without contents there is no style, and a space before it still ends
+        // the line. A link stays.
+        if content.is_empty() && !matches!(change, Change::Link(..)) {
+            return content;
+        }
         let number = u32::try_from(self.changes.len())
             .ok()
             .and_then(|index| char::from_u32(STYLE_BASE + index.min(0xfffd)))
@@ -713,9 +720,8 @@ impl Renderer<'_> {
             }
         };
         self.in_figure = outer;
-        let rendered_caption: Vec<Doc> =
-            caption.long.iter().map(|block| self.block(block)).collect();
-        let caption = join(rendered_caption, &Doc::text("\n"))
+        let caption = self
+            .inlines(&crate::wiki::blocks_to_inlines(&caption.long))
             .chomp_blank()
             .nest(2);
         body.above_blank(caption)
@@ -880,7 +886,8 @@ impl Renderer<'_> {
             let outer = std::mem::replace(&mut self.in_cell, true);
             let content = self.blocks(&cell.blocks).chomp();
             self.in_cell = outer;
-            let lines: Vec<String> = balanced_lines(&content.render(Some(*width)))
+            let marked = content.render_with(Some(*width), PREFIX_START, PREFIX_END);
+            let lines: Vec<String> = balanced_lines(&marked)
                 .iter()
                 .flat_map(|line| cut(line, *width))
                 .collect();
@@ -917,28 +924,8 @@ impl Renderer<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
-        let empty_wrapper = |inline: &Inline| match inline {
-            Inline::Emph(children)
-            | Inline::Strong(children)
-            | Inline::Underline(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children) => children.is_empty(),
-            Inline::Span(_, children) | Inline::Quoted(_, children) => children.is_empty(),
-            _ => false,
-        };
-        let end = if !self.capitals
-            && inlines.last().is_some_and(empty_wrapper)
-            && inlines
-                .get(inlines.len().saturating_sub(2))
-                .is_some_and(|inline| matches!(inline, Inline::Space))
-        {
-            inlines.len() - 2
-        } else {
-            inlines.len()
-        };
         let mut result = Doc::empty();
-        for inline in &inlines[..end] {
+        for inline in inlines {
             result.push(self.inline(inline));
         }
         result

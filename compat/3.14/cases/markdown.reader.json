@@ -630,8 +630,7 @@
     "expected_warnings": [],
     "writer_options": [
       "--citeproc"
-    ],
-    "known_gap": "Pandoc renders plain YAML year 0999 as an invalid date and uses the no-date term; Folioforge currently loses the distinction between that plain numeric scalar and a parsed date before CSL processing. The boundary needs a type-preserving representation."
+    ]
   },
   {
     "id": "latex-writer-csl-bib-body-section",
@@ -1359,13 +1358,11 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
-      "markdown-reader-sweep-17fe0f36"
+      "markdown-reader-sweep-1247f856"
     ],
-    "id": "markdown-reader-sweep-17fe0f36",
-    "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-17fe0f36.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-17fe0f36.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "id": "markdown-reader-sweep-1247f856",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-1247f856.md",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-1247f856.expected.json",
     "reader": "markdown",
     "writer": "json"
   },
@@ -1376,12 +1373,12 @@
     "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "markdown-reader-sweep-1247f856"
+      "markdown-reader-sweep-17fe0f36"
     ],
-    "id": "markdown-reader-sweep-1247f856",
-    "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-1247f856.md",
-    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-1247f856.expected.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "id": "markdown-reader-sweep-17fe0f36",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-17fe0f36.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-17fe0f36.expected.json",
+    "known_gap": "Pandoc treats the final quote after this escaped TeX sequence as an opening curly quote; Folioforge emits a closing curly quote.",
     "reader": "markdown",
     "writer": "json"
   }

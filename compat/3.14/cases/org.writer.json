@@ -890,67 +890,19 @@
     "known_gap": "shown by a new test document, not by a change: line 13: reference \"\", Folioforge \"||\""
   },
   {
+    "id": "org-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
     "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "org-writer-sweep-90de2e2b-2"
+      "org-writer-caption-list-blocks"
     ],
-    "id": "org-writer-sweep-90de2e2b-2",
-    "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-90de2e2b-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-90de2e2b-2.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "org"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
     "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "org-writer-sweep-a7311ea4"
-    ],
-    "id": "org-writer-sweep-a7311ea4",
-    "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-a7311ea4.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-a7311ea4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "org"
-  },
-  {
-    "compare_as": "text",
     "expected_errors": [],
-    "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "org-writer-sweep-69e5a1b9"
-    ],
-    "id": "org-writer-sweep-69e5a1b9",
-    "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-69e5a1b9.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-69e5a1b9.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "org"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "org-writer-sweep-6238c63d-2"
-    ],
-    "id": "org-writer-sweep-6238c63d-2",
-    "input": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-6238c63d-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/org-writer-sweep-6238c63d-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "org"
+    "known_gap": "shown by a new test document, not by a change: line 19: reference \"\", Folioforge \"#+caption: \""
   }
 ]

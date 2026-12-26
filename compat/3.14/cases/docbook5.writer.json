@@ -237,5 +237,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-display-math-paragraph-styles",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "docbook5-writer-display-math-paragraph-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /68/1: reference \"\\n\\n    \", Folioforge \"\\n    \""
+  },
+  {
+    "id": "docbook5-writer-rtl-nested-list-styles",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "docbook5-writer-rtl-nested-list-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1/2: array length differs (reference 0, Folioforge 1)"
   }
 ]

@@ -693,19 +693,33 @@
     "expected_warnings": []
   },
   {
+    "id": "textile-writer-caption-list-blocks",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
     "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "textile-writer-sweep-de42cbeb-2"
+      "textile-writer-caption-list-blocks"
     ],
-    "id": "textile-writer-sweep-de42cbeb-2",
-    "input": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-de42cbeb-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/textile-writer-sweep-de42cbeb-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 5: reference \"xx\", Folioforge \"* x\""
+  },
+  {
+    "id": "textile-writer-figure-caption-blocks",
     "reader": "json",
-    "writer": "textile"
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "textile-writer-figure-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

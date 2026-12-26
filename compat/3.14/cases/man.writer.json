@@ -430,8 +430,39 @@
       "figures"
     ]
   },
-  {"id": "man-writer-embedded-requests-fragment", "reader": "json", "writer": "man", "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "compare_as": "text", "feature_ids": ["man-writer", "request-escaping"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "man-writer-embedded-requests-standalone", "reader": "json", "writer": "man", "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json", "compare_as": "text", "feature_ids": ["man-writer", "request-escaping"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]},
+  {
+    "id": "man-writer-embedded-requests-fragment",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "request-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "man-writer-embedded-requests-standalone",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "json_document": "crates/folio-formats/tests/compat/roff-safety/writer/embedded-requests.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "request-escaping"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  },
   {
     "id": "man-default-template-rich",
     "reader": "json",
@@ -967,8 +998,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 11: reference \"T}\", Folioforge \"T}@T{\""
+    "expected_warnings": []
   },
   {
     "id": "man-writer-empty-first-header-row",
@@ -999,8 +1029,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 14: reference \"T}\", Folioforge \"T}@T{\""
+    "expected_warnings": []
   },
   {
     "id": "man-writer-div-table-caption-content",
@@ -1041,13 +1070,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "man-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 11: reference \"T}\", Folioforge \"T}@T{\""
+    "expected_warnings": []
   },
   {
     "id": "man-writer-table-cells",
@@ -1057,13 +1084,11 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "man-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 24: reference \"T}\", Folioforge \"T}@T{\""
+    "expected_warnings": []
   },
   {
     "id": "man-writer-tables-without-columns",
@@ -1073,146 +1098,38 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "man-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 33: reference \"T}\", Folioforge \"x\""
+    "expected_warnings": []
   },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-fa70afa4"
-    ],
-    "id": "man-writer-sweep-fa70afa4",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-fa70afa4.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-fa70afa4.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "man"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-a3878e9e"
-    ],
-    "id": "man-writer-sweep-a3878e9e",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-a3878e9e.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-a3878e9e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "man"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-2277e504"
-    ],
-    "id": "man-writer-sweep-2277e504",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2277e504.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2277e504.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "man"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-d90ad870"
-    ],
-    "id": "man-writer-sweep-d90ad870",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d90ad870.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d90ad870.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "man"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-2158f82d"
-    ],
-    "id": "man-writer-sweep-2158f82d",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2158f82d.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-2158f82d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "man"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-e5e6086d"
-    ],
-    "id": "man-writer-sweep-e5e6086d",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-e5e6086d.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-e5e6086d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "man"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-71232469"
-    ],
-    "id": "man-writer-sweep-71232469",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-71232469.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-71232469.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "id": "man-writer-display-math-paragraph-styles",
     "reader": "json",
     "writer": "man",
-    "writer_options": [
-      "--standalone"
-    ]
+    "input": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer-display-math-paragraph-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   },
   {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "man-writer-sweep-c2aa2341"
-    ],
-    "id": "man-writer-sweep-c2aa2341",
-    "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-c2aa2341.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-c2aa2341.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
+    "id": "man-writer-caption-list-blocks",
     "reader": "json",
     "writer": "man",
-    "writer_options": [
-      "--standalone"
-    ]
+    "input": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/caption-list-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer-caption-list-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

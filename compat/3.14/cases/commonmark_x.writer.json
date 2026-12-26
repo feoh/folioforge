@@ -527,12 +527,26 @@
     "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "commonmark-x-writer-sweep-2ada62fc"
+      "commonmark-x-writer-sweep-b8614e28"
     ],
-    "id": "commonmark-x-writer-sweep-2ada62fc",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-2ada62fc.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-2ada62fc.json",
-    "known_gap": "found by xtask sweep in 6 fixture(s); cause not named yet",
+    "id": "commonmark-x-writer-sweep-b8614e28",
+    "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-b8614e28.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-b8614e28.json",
+    "reader": "json",
+    "writer": "commonmark_x"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "commonmark-x-writer-sweep-05a7fcd5"
+    ],
+    "id": "commonmark-x-writer-sweep-05a7fcd5",
+    "input": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-05a7fcd5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-writer-sweep-05a7fcd5.json",
     "reader": "json",
     "writer": "commonmark_x"
   },

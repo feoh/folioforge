@@ -5,9 +5,20 @@
     "writer": "docbook",
     "input": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["docbook-writer", "docbook5-default", "nested-sections", "linkend", "xlink", "media", "cals-table", "programlisting"],
+    "feature_ids": [
+      "docbook-writer",
+      "docbook5-default",
+      "nested-sections",
+      "linkend",
+      "xlink",
+      "media",
+      "cals-table",
+      "programlisting"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -118,6 +129,38 @@
     "writer": "docbook"
   },
   {
+    "id": "docbook-writer-display-math-paragraph-styles",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-display-math-paragraph-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /68/1: reference \"\\n\\n    \", Folioforge \"\\n    \""
+  },
+  {
+    "id": "docbook-writer-rtl-nested-list-styles",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "docbook-writer-rtl-nested-list-styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: /1/2: array length differs (reference 0, Folioforge 1)"
+  },
+  {
     "compare_as": "xml",
     "expected_errors": [],
     "expected_exit": 0,
@@ -143,7 +186,6 @@
     "id": "docbook-writer-sweep-80acc123",
     "input": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-80acc123.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docbook-writer-sweep-80acc123.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "docbook",
     "writer_options": [

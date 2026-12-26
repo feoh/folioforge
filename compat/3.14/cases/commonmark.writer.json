@@ -587,6 +587,70 @@
     "known_gap": "shown by a new test document, not by a change: line 29: reference \"<tbody>\", Folioforge \"<thead>\""
   },
   {
+    "id": "commonmark-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-math-primes-without-base"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
+  },
+  {
+    "id": "commonmark-writer-math-infix-symbols",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-math-infix-symbols"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
+  },
+  {
+    "id": "commonmark-writer-figure-empty-alt",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-figure-empty-alt.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-figure-empty-alt.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "commonmark-writer",
+      "figure",
+      "empty-alt",
+      "raw-html"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "commonmark-writer-sweep-90de2e2b-2"
+    ],
+    "id": "commonmark-writer-sweep-90de2e2b-2",
+    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-90de2e2b-2.json",
+    "reader": "json",
+    "writer": "commonmark"
+  },
+  {
     "compare_as": "text",
     "expected_errors": [],
     "expected_exit": 0,
@@ -625,22 +689,6 @@
     "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "commonmark-writer-sweep-19a2e604-2"
-    ],
-    "id": "commonmark-writer-sweep-19a2e604-2",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-19a2e604-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "commonmark"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
       "commonmark-writer-sweep-0f40a58b-2"
     ],
     "id": "commonmark-writer-sweep-0f40a58b-2",
@@ -665,24 +713,5 @@
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "commonmark"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "commonmark-writer-sweep-a051ba9e"
-    ],
-    "id": "commonmark-writer-sweep-a051ba9e",
-    "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-a051ba9e.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-a051ba9e.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "commonmark",
-    "writer_options": [
-      "--standalone"
-    ]
   }
 ]

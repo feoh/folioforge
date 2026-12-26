@@ -463,7 +463,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-d07096e9"
     ],
     "id": "rst-writer-sweep-d07096e9",
@@ -553,7 +552,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-d62cd383"
     ],
     "id": "rst-writer-sweep-d62cd383",
@@ -644,7 +642,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-961ac885"
     ],
     "id": "rst-writer-sweep-961ac885",
@@ -659,7 +656,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-1b1bd4c1"
     ],
     "id": "rst-writer-sweep-1b1bd4c1",
@@ -674,7 +670,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-c7fa650c"
     ],
     "id": "rst-writer-sweep-c7fa650c",
@@ -689,7 +684,6 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
       "rst-writer-sweep-013ceb27"
     ],
     "id": "rst-writer-sweep-013ceb27",
@@ -913,13 +907,39 @@
     "expected_exit": 0,
     "expected_warnings": [],
     "feature_ids": [
-      "known-gap",
-      "rst-writer-sweep-19a2e604-2"
+      "rst-writer-sweep-38849944"
     ],
-    "id": "rst-writer-sweep-19a2e604-2",
-    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-19a2e604-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-19a2e604-2.json",
-    "known_gap": "found by xtask sweep in 7 fixture(s); cause not named yet",
+    "id": "rst-writer-sweep-38849944",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-38849944.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-38849944.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rst-writer-sweep-5bbdb272"
+    ],
+    "id": "rst-writer-sweep-5bbdb272",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5bbdb272.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-5bbdb272.json",
+    "reader": "json",
+    "writer": "rst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "rst-writer-sweep-c7b4cff5"
+    ],
+    "id": "rst-writer-sweep-c7b4cff5",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c7b4cff5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c7b4cff5.json",
     "reader": "json",
     "writer": "rst"
   },
@@ -930,27 +950,11 @@
     "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "rst-writer-sweep-770fce57"
+      "rst-writer-sweep-62cdf4bc"
     ],
-    "id": "rst-writer-sweep-770fce57",
-    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-770fce57.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-770fce57.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "rst"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "rst-writer-sweep-b41ca391"
-    ],
-    "id": "rst-writer-sweep-b41ca391",
-    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-b41ca391.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-b41ca391.json",
+    "id": "rst-writer-sweep-62cdf4bc",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-62cdf4bc.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-62cdf4bc.json",
     "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst"
@@ -967,7 +971,6 @@
     "id": "rst-writer-sweep-c2aa2341",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c2aa2341.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-c2aa2341.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "rst",
     "writer_options": [

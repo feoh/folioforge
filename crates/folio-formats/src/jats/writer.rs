@@ -662,7 +662,9 @@ impl Jats<'_> {
         table: &Table,
         row_heads: usize,
     ) -> Result<(), FormatError> {
-        if tag != "tbody" && groups.iter().all(|(rows, _)| rows_are_empty(rows)) {
+        if (tag == "thead" && table.columns.is_empty())
+            || (tag != "tbody" && groups.iter().all(|(rows, _)| rows_are_empty(rows)))
+        {
             return Ok(());
         }
         self.doc.fresh_line();

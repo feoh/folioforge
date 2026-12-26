@@ -409,6 +409,36 @@
     "expected_warnings": [],
     "feature_ids": [
       "known-gap",
+      "gfm-writer-sweep-b8614e28"
+    ],
+    "id": "gfm-writer-sweep-b8614e28",
+    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-b8614e28.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-b8614e28.json",
+    "reader": "json",
+    "writer": "gfm"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "gfm-writer-sweep-05a7fcd5"
+    ],
+    "id": "gfm-writer-sweep-05a7fcd5",
+    "input": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05a7fcd5.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/gfm-writer-sweep-05a7fcd5.json",
+    "reader": "json",
+    "writer": "gfm"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
       "gfm-writer-sweep-2bed7b2a"
     ],
     "id": "gfm-writer-sweep-2bed7b2a",

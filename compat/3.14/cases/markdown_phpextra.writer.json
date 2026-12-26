@@ -389,67 +389,35 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-phpextra-writer-math-primes-without-base",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-primes-without-base.json",
     "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "markdown-phpextra-writer-sweep-3cb0222c"
+      "markdown-phpextra-writer-math-primes-without-base"
     ],
-    "id": "markdown-phpextra-writer-sweep-3cb0222c",
-    "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-3cb0222c.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-3cb0222c.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "markdown_phpextra"
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 9: reference \"*′* ordinary after italic prime\", Folioforge \"′ ordinary after italic prime\""
   },
   {
+    "id": "markdown-phpextra-writer-math-infix-symbols",
+    "reader": "json",
+    "writer": "markdown_phpextra",
+    "input": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json",
     "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
     "feature_ids": [
       "known-gap",
-      "markdown-phpextra-writer-sweep-81132ae4-2"
+      "markdown-phpextra-writer-math-infix-symbols"
     ],
-    "id": "markdown-phpextra-writer-sweep-81132ae4-2",
-    "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-81132ae4-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-81132ae4-2.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "markdown_phpextra"
-  },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
     "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "markdown-phpextra-writer-sweep-0f40a58b"
-    ],
-    "id": "markdown-phpextra-writer-sweep-0f40a58b",
-    "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-0f40a58b.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-0f40a58b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "markdown_phpextra"
-  },
-  {
-    "compare_as": "text",
     "expected_errors": [],
-    "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "markdown-phpextra-writer-sweep-c7ce0c4f-2"
-    ],
-    "id": "markdown-phpextra-writer-sweep-c7ce0c4f-2",
-    "input": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-c7ce0c4f-2.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/markdown-phpextra-writer-sweep-c7ce0c4f-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
-    "reader": "json",
-    "writer": "markdown_phpextra"
+    "known_gap": "shown by a new test document, not by a change: line 7: reference \"+ then\", Folioforge \"\\\\+ then\""
   }
 ]

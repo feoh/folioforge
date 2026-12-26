@@ -411,7 +411,6 @@
     "id": "xml-writer-sweep-b5bea41b",
     "input": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-b5bea41b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-b5bea41b.json",
-    "known_gap": "found by xtask sweep in 19 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "xml",
     "writer_options": [
@@ -430,7 +429,6 @@
     "id": "xml-writer-sweep-d27f9b22",
     "input": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-d27f9b22.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-d27f9b22.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "xml",
     "writer_options": [
@@ -449,7 +447,7 @@
     "id": "xml-writer-sweep-80acc123",
     "input": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-80acc123.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/xml-writer-sweep-80acc123.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes U+0001 inside <MetaInlines>, which XML 1.0 forbids; Folioforge drops the control character rather than emit invalid XML.",
     "reader": "json",
     "writer": "xml",
     "writer_options": [
