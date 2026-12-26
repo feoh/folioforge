@@ -108,6 +108,8 @@ enum GroupKey {
 struct Piece<'i> {
     item: &'i CitationItem,
     node: Node,
+    /// Whether evaluation produced a names element before citation mode changes it.
+    has_names: bool,
     /// Any of these groups the item with others. Items with neither names nor
     /// a year stay apart.
     groups: Vec<GroupKey>,
@@ -319,10 +321,11 @@ impl<'a> Processor<'a> {
             budget.inlines(&item.suffix);
             budget.check()?;
             let mut groups = Vec::new();
-            let (node, number) = match item.entry {
+            let (node, number, has_names) = match item.entry {
                 Some(entry) => {
                     keys.push(Rc::clone(&self.citation_keys[entry]));
                     let (node, named) = self.evaluate_citation(entry, &item.cite, None)?;
+                    let has_names = node.find(Tag::Names).is_some();
                     self.warnings.extend(named.warnings);
                     if let Some(names) = node.find(Tag::Names) {
                         let count = count_names(names);
@@ -354,12 +357,12 @@ impl<'a> Processor<'a> {
                     }
                     let number = node.find(Tag::CitationNumber);
                     let number = number.map(|_| self.entries[entry].number);
-                    (node, number)
+                    (node, number, has_names)
                 }
                 None => {
                     keys.push(vec![None; self.style.citation.sort.len()].into());
                     let text = Inline::Str(format!("{}?", item.id));
-                    (Node::Text(vec![Inline::Strong(vec![text])]), None)
+                    (Node::Text(vec![Inline::Strong(vec![text])]), None, false)
                 }
             };
             pieces.push(Piece {
@@ -368,6 +371,7 @@ impl<'a> Processor<'a> {
                 year: String::new(),
                 unprinted: node.is_empty(),
                 node,
+                has_names,
                 number,
             });
         }
@@ -421,6 +425,7 @@ impl<'a> Processor<'a> {
                 item: pieces[0].item,
                 groups: pieces[0].groups.clone(),
                 year: String::new(),
+                has_names: true,
                 number: None,
                 unprinted: false,
             };
@@ -620,7 +625,9 @@ impl<'a> Processor<'a> {
                 // Dates given as text count here, although they do not collapse.
                 group.windows(2).any(same_year)
             } else {
-                collapse && group.iter().any(|piece| !piece.is_plain())
+                collapse
+                    && group.iter().any(|piece| piece.has_names)
+                    && group.iter().any(|piece| !piece.is_plain())
             };
             let between_years = if no_dates {
                 ""
