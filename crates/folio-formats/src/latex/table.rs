@@ -243,11 +243,24 @@ impl Engine<'_> {
         for block in blocks {
             let rendered = match block {
                 Block::Plain(inlines) | Block::Para(inlines) => {
-                    let mut lines = Vec::new();
-                    for line in inlines.split(|inline| *inline == Inline::LineBreak) {
-                        lines.push(self.inlines(line).inside("\\hbox{\\strut ", "}"));
+                    let mut lines: Vec<Doc> = inlines
+                        .split(|inline| *inline == Inline::LineBreak)
+                        .map(|line| self.inlines(line))
+                        .collect();
+                    while lines.last().is_some_and(Doc::is_empty) {
+                        lines.pop();
                     }
-                    join(lines, &Doc::empty()).inside("\\vtop{", "}")
+                    match lines.len() {
+                        0 => Doc::empty(),
+                        1 => lines.pop().unwrap_or_else(Doc::empty),
+                        _ => join(
+                            lines
+                                .into_iter()
+                                .map(|line| line.inside("\\hbox{\\strut ", "}")),
+                            &Doc::empty(),
+                        )
+                        .inside("\\vtop{", "}"),
+                    }
                 }
                 other => self.block(other),
             };
