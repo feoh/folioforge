@@ -693,7 +693,8 @@ impl State<'_> {
             return cat!["link:++", target.url.as_str(), "++[", label, "]"];
         }
         // Asciidoctor links only these schemes without the macro's name.
-        let is_bare = is_uri(&target.url)
+        let is_bare = target.url.is_ascii()
+            && is_uri(&target.url)
             && ["http:", "https:", "ftp:", "irc:", "mailto:"]
                 .iter()
                 .any(|scheme| target.url.starts_with(scheme))

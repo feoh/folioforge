@@ -353,13 +353,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/asciidoc-writer-non-ascii-bare-url.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoc-legacy-writer-asciidoc-writer-non-ascii-bare-url"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"link:http://é.com/ü[t]\", Folioforge \"http://é.com/ü[t]\""
+    "expected_warnings": []
   },
   {
     "id": "asciidoc-legacy-writer-caption-list-blocks",

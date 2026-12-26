@@ -842,10 +842,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/asciidoc-writer-non-ascii-bare-url.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "asciidoc-writer-non-ascii-bare-url"
     ],
-    "known_gap": "a URL with non-ASCII characters is written without link:, which Pandoc adds",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
