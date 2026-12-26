@@ -731,7 +731,8 @@ impl Renderer {
     fn citation(&self, citation: &Citation) -> Doc {
         let suffix = trim_leading_comma(&citation.suffix);
         let supplement = self.inlines(&suffix, Position::Inside);
-        let key = if is_plain_label(&citation.id) {
+        let plain_label = citation.id.is_empty() || is_plain_label(&citation.id);
+        let key = if plain_label {
             format!("<{}>", citation.id)
         } else {
             format!("label({})", string(&citation.id))
@@ -741,7 +742,7 @@ impl Renderer {
             CitationMode::AuthorInText => Some("prose"),
             CitationMode::SuppressAuthor => Some("year"),
         };
-        if form.is_none() && is_plain_label(&citation.id) {
+        if form.is_none() && plain_label {
             let cite = Doc::from(format!("@{}", citation.id));
             return if supplement.is_empty() {
                 cite
