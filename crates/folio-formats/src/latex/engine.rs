@@ -51,6 +51,8 @@ pub(crate) struct Engine<'a> {
     in_quote: bool,
     in_note: bool,
     in_citation: bool,
+    /// Figure endings omit their terminal break inside a table cell.
+    in_table_cell: bool,
     /// Floats are not allowed here.
     in_minipage: bool,
     in_subfigure: bool,
@@ -102,6 +104,20 @@ fn phantom_label(identifier: &str) -> Doc {
         "\\protect\\phantomsection\\label{{{}}}",
         label(identifier)
     ))
+}
+
+fn starts_nested_section(block: &Block, level: i64) -> bool {
+    let Block::Div(attr, children) = block else {
+        return false;
+    };
+    if has_class(attr, "cell") || has_class(attr, "column") || has_class(attr, "columns") {
+        return false;
+    }
+    match children.first() {
+        Some(Block::Header(inner, ..)) => *inner <= level,
+        Some(first) => starts_nested_section(first, level),
+        None => false,
+    }
 }
 
 /// A `Div` that wraps one heading and what belongs to it. The heading then
@@ -176,6 +192,7 @@ impl<'a> Engine<'a> {
             in_quote: false,
             in_note: false,
             in_citation: false,
+            in_table_cell: false,
             in_minipage: false,
             in_subfigure: false,
             in_soul: false,
@@ -223,6 +240,13 @@ impl<'a> Engine<'a> {
         result
     }
 
+    pub(super) fn with_table_cell<T>(&mut self, render: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.in_table_cell, true);
+        let result = render(self);
+        self.in_table_cell = outer;
+        result
+    }
+
     /// Render something in which `\footnote` does not work, and put the
     /// texts of its notes below it.
     pub(super) fn with_deferred_notes(&mut self, render: impl FnOnce(&mut Self) -> Doc) -> Doc {
@@ -238,15 +262,82 @@ impl<'a> Engine<'a> {
         self.deferred_notes.drain(..).fold(content, Doc::above)
     }
 
+    fn append_deferred_notes_after_block(&mut self, content: Doc, pending: usize) -> Doc {
+        if self.defer_notes || self.in_note || self.deferred_notes.len() <= pending {
+            return content;
+        }
+        self.deferred_notes
+            .split_off(pending)
+            .into_iter()
+            .fold(content, Doc::above)
+    }
+
+    pub(crate) fn block_with_deferred_notes(&mut self, block: &Block) -> Doc {
+        let pending = self.deferred_notes.len();
+        let rendered = self.block(block);
+        self.append_deferred_notes_after_block(rendered, pending)
+    }
+
     /// Like [`Engine::blocks`], for the sections of the document. One whose
     /// heading has another language is put in an environment for it.
     pub fn sections(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         let mut index = 0;
         while let Some(block) = blocks.get(index) {
+            let start = index;
             index += 1;
-            let mut rendered = self.block(block);
-            if let Block::Header(level, attr, _) = block
+            let pending_notes = self.deferred_notes.len();
+            let mut consumed_section = false;
+            let mut rendered = match block {
+                Block::Header(level, attr, _) if has_class(attr, "csl-bib-body") => {
+                    let end = blocks[index..]
+                        .iter()
+                        .position(|next| {
+                            matches!(next, Block::Header(next_level, ..) if next_level <= level)
+                        })
+                        .map_or(blocks.len(), |length| index + length);
+                    let language = escape::babel_language(attr);
+                    let mut section = blocks[start..end].to_vec();
+                    if let Some(Block::Header(_, header_attr, _)) = section.first_mut() {
+                        header_attr.classes.retain(|class| class != "csl-bib-body");
+                        if language.is_some() {
+                            header_attr.key_values.retain(|(key, _)| key != "lang");
+                        }
+                    }
+                    let mut reference_attr = attr.clone();
+                    reference_attr.identifier.clear();
+                    index = end;
+                    consumed_section = true;
+                    let content = self.sections(&section);
+                    let content = self.reference_content(&reference_attr, content);
+                    if let Some(language) = language {
+                        Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
+                            .above_blank(content)
+                            .above_blank("\\end{otherlanguage}")
+                    } else {
+                        content
+                    }
+                }
+                Block::Div(attr, children)
+                    if self.slides.is_none()
+                        && !attr.identifier.is_empty()
+                        && let Some(section) = Section::of_div(attr, children)
+                        && (section.heading.identifier.is_empty()
+                            || section.heading.identifier == attr.identifier)
+                        && section
+                            .content
+                            .first()
+                            .is_some_and(|block| starts_nested_section(block, section.level)) =>
+                {
+                    let incremental = crate::writer::div_incremental(attr, self.incremental());
+                    self.with_incremental(incremental, |engine| {
+                        engine.div_content_with_section_conversion(attr, children, false)
+                    })
+                }
+                _ => self.block(block),
+            };
+            if !consumed_section
+                && let Block::Header(level, attr, _) = block
                 && let Some(language) = escape::babel_language(attr)
             {
                 let end = blocks[index..]
@@ -260,6 +351,7 @@ impl<'a> Engine<'a> {
                     .above_blank("\\end{otherlanguage}");
                 index = end;
             }
+            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
             result = result.above_blank(rendered);
         }
         result
@@ -268,7 +360,9 @@ impl<'a> Engine<'a> {
     pub fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         for block in blocks {
+            let pending_notes = self.deferred_notes.len();
             let rendered = self.block(block);
+            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
             result = result.above_blank(rendered);
         }
         result
@@ -326,7 +420,17 @@ impl<'a> Engine<'a> {
             Block::HorizontalRule => {
                 "\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}".into()
             }
-            Block::Table(table) => self.with_deferred_notes(|engine| engine.table(table)),
+            Block::Table(table) => {
+                let rendered = self.with_deferred_notes(|engine| engine.table(table));
+                if self.defer_notes && !self.in_note {
+                    if !self.deferred_notes.is_empty() {
+                        self.features.insert(Feature::DeferredNotes);
+                    }
+                    self.deferred_notes.drain(..).fold(rendered, Doc::above)
+                } else {
+                    rendered
+                }
+            }
             Block::Figure(attr, caption, content) => {
                 self.with_deferred_notes(|engine| engine.figure(attr, caption, content))
             }
@@ -371,7 +475,17 @@ impl<'a> Engine<'a> {
     }
 
     fn div_content(&mut self, attr: &Attr, children: &[Block]) -> Doc {
-        if self.slides.is_none()
+        self.div_content_with_section_conversion(attr, children, true)
+    }
+
+    fn div_content_with_section_conversion(
+        &mut self,
+        attr: &Attr,
+        children: &[Block],
+        convert_section: bool,
+    ) -> Doc {
+        if convert_section
+            && self.slides.is_none()
             && !attr.identifier.is_empty()
             && let Some(section) = Section::of_div(attr, children)
             && (section.heading.identifier.is_empty()
@@ -395,7 +509,7 @@ impl<'a> Engine<'a> {
         if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
             return self.reference_list(attr, children);
         }
-        if has_class(attr, "csl-entry") {
+        if attr.identifier.starts_with("ref-") {
             let content = self.blocks(children);
             return Doc::from(format!(
                 "\\bibitem[\\citeproctext]{{{}}}",
@@ -462,6 +576,10 @@ impl<'a> Engine<'a> {
 
     fn reference_list(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         let content = self.blocks(children);
+        self.reference_content(attr, content)
+    }
+
+    fn reference_content(&mut self, attr: &Attr, content: Doc) -> Doc {
         let target = phantom_label(&attr.identifier);
         if content.is_empty() {
             return target;
@@ -586,7 +704,7 @@ impl<'a> Engine<'a> {
             result = result.above("\\tightlist");
         }
         for item in items {
-            let rendered = self.list_item(item);
+            let rendered = self.list_item(item, numbering.is_none());
             result = result.above(rendered);
         }
         if numbering.is_some() {
@@ -622,10 +740,11 @@ impl<'a> Engine<'a> {
         format!("\\def\\label{counter}{{{prefix}\\{command}{{{counter}}}{suffix}}}").into()
     }
 
-    fn list_item(&mut self, item: &[Block]) -> Doc {
+    fn list_item(&mut self, item: &[Block], is_bullet: bool) -> Doc {
         let mut task = None;
         let mut content = item.to_vec();
-        if let Some(Block::Plain(inlines) | Block::Para(inlines)) = content.first_mut()
+        if is_bullet
+            && let Some(Block::Plain(inlines) | Block::Para(inlines)) = content.first_mut()
             && let [Inline::Str(mark), Inline::Space, ..] = inlines.as_slice()
         {
             task = match mark.as_str() {
@@ -663,6 +782,9 @@ impl<'a> Engine<'a> {
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
+        if items.is_empty() {
+            return Doc::empty();
+        }
         let mut result = Doc::from("\\begin{description}");
         if self.incremental() {
             result.push("[<+->]");
@@ -681,7 +803,11 @@ impl<'a> Engine<'a> {
                 content = content.above_blank(rendered);
             }
             let first = definitions.first().and_then(|blocks| blocks.first());
-            let mut label = term.inside("\\item[", "]");
+            let mut label = if Self::contains_unbraced_equals(&term.render(None)) {
+                term.inside("\\item[{", "}]")
+            } else {
+                term.inside("\\item[", "]")
+            };
             match first {
                 Some(Block::Header(..) | Block::CodeBlock(..)) => label.push(" ~ "),
                 Some(Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)) => {
@@ -696,6 +822,26 @@ impl<'a> Engine<'a> {
             return result;
         }
         self.deferred_notes.drain(..).fold(result, Doc::above)
+    }
+
+    // Pandoc groups top-level equals signs inside `\item[...]` labels.
+    fn contains_unbraced_equals(text: &str) -> bool {
+        let mut depth = 0usize;
+        let mut escaped = false;
+        for ch in text.chars() {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            match ch {
+                '\\' => escaped = true,
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                '=' if depth == 0 => return true,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// An item label: its notes are held back until after the list.
@@ -767,7 +913,18 @@ impl<'a> Engine<'a> {
         if is_subfigure {
             return body;
         }
-        Doc::cr().then(environment("figure", body)).then(Doc::cr())
+        let begin = match attribute(attr, "latex-placement") {
+            Some(placement) => format!("\\begin{{figure}}[{placement}]"),
+            None => "\\begin{figure}".to_owned(),
+        };
+        let trailing_break = if self.in_table_cell {
+            Doc::empty()
+        } else {
+            Doc::cr()
+        };
+        Doc::cr()
+            .then(Doc::from(begin).above(body).above("\\end{figure}"))
+            .then(trailing_break)
     }
 
     fn side_by_side(&mut self, content: &[Block]) -> Doc {
@@ -995,7 +1152,13 @@ impl<'a> Engine<'a> {
                 self.inline(&Inline::Math(*kind, text.clone()))
             }
             Inline::Math(MathType::DisplayMath, text) if is_display_environment(text) => {
-                Doc::text(text.trim())
+                Doc::text(text)
+            }
+            Inline::Math(MathType::DisplayMath, text) if self.in_soul => {
+                Doc::text(&format!("$${}$$", math_source(text)))
+            }
+            Inline::Math(MathType::DisplayMath, text) if self.in_table_cell => {
+                Doc::text(&format!("\\({}\\)", math_source(text)))
             }
             Inline::Math(MathType::DisplayMath, text) => {
                 Doc::text(&format!("\\[{}\\]", math_source(text)))
@@ -1017,7 +1180,7 @@ impl<'a> Engine<'a> {
             }
             Inline::Link(attr, children, target) => {
                 let link = self.link(children, &target.url);
-                let link = if self.in_soul {
+                let link = if self.in_soul && !target.url.starts_with('#') {
                     command("mbox", link)
                 } else {
                     link
@@ -1088,6 +1251,9 @@ impl<'a> Engine<'a> {
             return plain();
         }
         if self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic {
+            if self.in_note {
+                self.features.insert(Feature::VerbatimInNote);
+            }
             let mut options = String::new();
             if let Some(language) = attr
                 .classes
@@ -1143,7 +1309,7 @@ impl<'a> Engine<'a> {
     fn link(&mut self, children: &[Inline], target: &str) -> Doc {
         if let Some(identifier) = target.strip_prefix('#') {
             let content = self.inlines(children);
-            let identifier = label(identifier);
+            let identifier = escape::link_label(identifier);
             if self.in_citation && identifier.starts_with("ref-") {
                 return content.inside(format!("\\citeproc{{{identifier}}}{{"), "}");
             }
@@ -1154,7 +1320,11 @@ impl<'a> Engine<'a> {
             };
         }
         if let [Inline::Str(text)] = children {
-            if text == target && target.is_ascii() {
+            let decoded_target = escape::percent_decode(target);
+            if target.is_ascii()
+                && (text.as_str() == target
+                    || (decoded_target.is_ascii() && text.as_str() == decoded_target.as_str()))
+            {
                 return format!("\\url{{{}}}", escape::url(target)).into();
             }
             if target.strip_prefix("mailto:") == Some(text.as_str()) {
@@ -1174,15 +1344,11 @@ impl<'a> Engine<'a> {
         let outer_note = std::mem::replace(&mut self.in_note, true);
         let outer_quote = std::mem::replace(&mut self.in_quote, false);
         let outer_minipage = self.in_minipage;
-        let mark = self.defer_notes.then(|| {
-            self.note_marks += 1;
-            self.note_marks
-        });
-        let outer_defer = std::mem::replace(&mut self.defer_notes, false);
+        let defer_this_note = self.defer_notes || outer_note;
         let held = std::mem::take(&mut self.deferred_notes);
         let body = self.blocks(content).chomp();
+        let nested = std::mem::take(&mut self.deferred_notes);
         self.deferred_notes = held;
-        self.defer_notes = outer_defer;
         self.in_minipage = outer_minipage;
         self.in_quote = outer_quote;
         self.in_note = outer_note;
@@ -1191,9 +1357,12 @@ impl<'a> Engine<'a> {
         if matches!(content.last(), Some(Block::CodeBlock(..))) {
             body.push(Doc::cr());
         }
-        if let Some(mark) = mark {
+        if defer_this_note {
+            self.note_marks += 1;
+            let mark = self.note_marks;
             self.deferred_notes
                 .push(body.inside(format!("\\pandocfootnotetext{{{mark}}}{{"), "}"));
+            self.deferred_notes.extend(nested);
             return format!("\\pandocfootnotemark{{{mark}}}").into();
         }
         let open = if self.incremental() {
@@ -1203,7 +1372,12 @@ impl<'a> Engine<'a> {
         } else {
             "\\footnote{"
         };
-        body.inside(open, "}")
+        let footnote = body.inside(open, "}");
+        if !nested.is_empty() {
+            self.features.insert(Feature::DeferredNotes);
+            self.deferred_notes.extend(nested);
+        }
+        footnote
     }
 
     fn span(&mut self, attr: &Attr, children: &[Inline]) -> Doc {
@@ -1804,12 +1978,11 @@ fn push_token(token: &Token, inline: bool, split_indent: bool, out: &mut String)
 /// Math source that can be followed by its closing delimiter: a comment on the
 /// last line needs a line end first.
 pub(crate) fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
-    let source = source.trim();
     let has_comment = source.lines().last().is_some_and(|line| {
         line.match_indices('%')
             .any(|(index, _)| !line[..index].ends_with('\\'))
     });
-    if has_comment {
+    if has_comment && !source.ends_with('\n') {
         format!("{source}\n").into()
     } else {
         source.into()

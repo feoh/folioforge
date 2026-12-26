@@ -359,15 +359,6 @@ impl Doc {
         })
     }
 
-    pub(crate) fn break_initial_overwide_leading_space(&mut self, columns: Option<usize>) -> bool {
-        if self.starts_with_overwide_leading_space(columns) {
-            self.tokens[0] = Token::NewLine;
-            true
-        } else {
-            false
-        }
-    }
-
     pub fn render(&self, columns: Option<usize>) -> String {
         self.render_with(columns, "", "")
     }
@@ -431,12 +422,22 @@ impl From<Doc> for crate::layout::Doc {
         use crate::layout::{Node, flush, prefixed};
         let mut open: Vec<(Option<String>, Self)> = Vec::new();
         let mut current = Self::default();
-        for token in doc.tokens {
+        let mut tokens = doc.tokens.into_iter().peekable();
+        let mut previous_is_space = false;
+        while let Some(token) = tokens.next() {
+            let current_is_space = matches!(&token, Token::Space);
+            let next_is_space = matches!(tokens.peek(), Some(Token::Space));
             match token {
                 // An empty text would count as the start of the line, and what
                 // guards against roff requests there would be left out.
-                Token::Text(text, _) | Token::Control(text) if text.is_empty() => {}
+                Token::Text(text, _) if text.is_empty() => {}
+                Token::Control(text) if text.is_empty() => {
+                    if previous_is_space && next_is_space {
+                        current.push(Node::Text(text));
+                    }
+                }
                 Token::Text(text, _) | Token::Control(text) => current.push(Node::Text(text)),
+
                 Token::Space => current.push(Node::Space),
                 Token::CarriageReturn => current.push(Node::Cr),
                 Token::NewLine => current.push(Node::NewLine),
@@ -456,6 +457,7 @@ impl From<Doc> for crate::layout::Doc {
                     }
                 }
             }
+            previous_is_space = current_is_space;
         }
         current
     }
@@ -644,6 +646,16 @@ mod tests {
     }
 
     #[test]
+    fn empty_control_between_spaces_preserves_both_template_spaces() {
+        let fragment = Doc::from("raw")
+            .then(Doc::space())
+            .then(Doc::control(""))
+            .then(Doc::space())
+            .then("line");
+        assert_eq!(crate::layout::Doc::from(fragment).render(None), "raw  line");
+    }
+
+    #[test]
     fn leading_space_before_an_overwide_word_can_start_a_blank_line() {
         let doc = Doc::space().then("longword");
         assert_eq!(doc.render(Some(4)), "longword");
@@ -652,9 +664,6 @@ mod tests {
 
     #[test]
     fn detects_overwide_words_after_a_leading_layout_space() {
-        let mut initial = Doc::space().then("longword");
-        assert!(initial.break_initial_overwide_leading_space(Some(4)));
-        assert_eq!(initial.render(Some(4)), "\nlongword");
         assert!(
             Doc::space()
                 .then("longword")
@@ -670,6 +679,15 @@ mod tests {
             !Doc::space()
                 .then("longword")
                 .starts_with_overwide_leading_space(None)
+        );
+    }
+
+    #[test]
+    fn leading_space_before_an_overwide_command_starts_a_blank_line() {
+        let doc = Doc::space().then(Doc::text("longword").inside("\\emph{", "}"));
+        assert_eq!(
+            doc.render_with_leading_space_breaks(Some(4)),
+            "\n\\emph{longword}"
         );
     }
 

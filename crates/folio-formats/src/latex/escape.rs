@@ -174,7 +174,11 @@ fn escape_characters(
             '`' if code => word("\\textasciigrave", &mut out),
             // Keep `?` and `!` from forming a ligature with the quote.
             '`' if matches!(previous, Some('?' | '!')) => out.push_str("{\\kern0pt}`"),
-            '-' if next == Some('-') => out.push_str("-\\/"),
+            '-' if next == Some('-')
+                || (smart && matches!(next, Some('\u{2013}' | '\u{2014}'))) =>
+            {
+                out.push_str("-\\/")
+            }
             '\u{a0}' => out.push('~'),
             '\u{ad}' => out.push_str("\\-"),
             '\u{200b}' => out.push_str("\\hspace{0pt}"),
@@ -310,6 +314,21 @@ pub(crate) fn label(identifier: &str) -> String {
         }
     }
     out
+}
+
+/// Internal links normalize URL separators and escape TeX-sensitive fragment characters before labeling.
+pub(crate) fn link_label(identifier: &str) -> String {
+    let mut escaped = String::with_capacity(identifier.len());
+    for ch in identifier.chars() {
+        match ch {
+            '\\' => escaped.push('/'),
+            '#' => escaped.push_str("\\#"),
+            '%' => escaped.push_str("\\%"),
+            '{' | '}' | '[' | ']' | '^' | '|' | '`' => percent(ch, &mut escaped),
+            _ => escaped.push(ch),
+        }
+    }
+    label(&escaped)
 }
 
 /// The `babel` name of an element's `lang` attribute.

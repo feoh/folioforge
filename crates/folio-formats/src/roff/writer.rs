@@ -62,6 +62,7 @@ pub(crate) struct Roff<'a> {
     pending_notes: Vec<Vec<Block>>,
     heading_number: usize,
     heading_bold: bool,
+    in_definition_term: bool,
     error: Option<FormatError>,
     features: Features,
 }
@@ -98,6 +99,7 @@ impl<'a> Roff<'a> {
             pending_notes: Vec::new(),
             heading_number: 0,
             heading_bold: false,
+            in_definition_term: false,
             error: None,
             features: Features::default(),
         }
@@ -562,7 +564,10 @@ impl<'a> Roff<'a> {
         } else {
             term.to_vec()
         };
+        let outer_definition_term = self.in_definition_term;
+        self.in_definition_term = true;
         let label = self.line(&term).nowrap();
+        self.in_definition_term = outer_definition_term;
         self.font.bold = !self.font.bold;
         let label = start.then(label).then(self.font.request());
         let mut result = label.inside(".IP \"", "\" 3");
@@ -639,11 +644,10 @@ impl<'a> Roff<'a> {
     fn table(&mut self, table: &Table) -> Doc {
         let caption = crate::wiki::blocks_to_inlines(&table.caption.long);
         let caption = self.line(&caption);
-        let has_widths = table.columns.iter().any(|column| {
-            column
-                .width
-                .is_some_and(|width| self.is_man() || width > 0.0)
-        });
+        let has_widths = table
+            .columns
+            .iter()
+            .any(|column| column.width.is_some_and(|width| width > 0.0));
         let widths: Vec<Option<String>> = table
             .columns
             .iter()
@@ -768,22 +772,31 @@ impl<'a> Roff<'a> {
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let is_invisible = |inline: &Inline| match inline {
+            Inline::Span(_, children) => children.is_empty(),
+            Inline::Str(text) => text.is_empty(),
+            Inline::RawInline(format, _) => format != "man",
+            _ => false,
+        };
         let mut result = Doc::empty();
         let mut after_link = false;
         let mut after_space = false;
         let mut after_break = false;
-        for inline in inlines {
+        for (index, inline) in inlines.iter().enumerate() {
             let is_space = matches!(inline, Inline::Space | Inline::SoftBreak);
+            let has_visible_after = inlines[index + 1..].iter().any(|next| !is_invisible(next));
             // A space that starts a line is kept by a backslash.
             if is_space && after_break && self.is_man() {
                 result.push("\\");
             }
 
             if is_space && after_link {
-                result.push("\\ ");
+                result.push(if has_visible_after { "\\ " } else { "\\" });
             } else {
                 let rendered = self.inline(inline);
-                if (rendered.is_empty() || is_space && after_space) && self.is_man() {
+                if (rendered.is_empty() && self.is_man())
+                    || (is_space && after_space && (self.is_man() || self.in_definition_term))
+                {
                     // Spaces around something invisible do not merge.
                     result.push(Doc::control(""));
                 }
@@ -793,8 +806,12 @@ impl<'a> Roff<'a> {
                 result.push(rendered);
             }
             after_space = is_space;
-            after_link = self.is_man()
-                && matches!(inline, Inline::Link(_, _, target) if link_scheme(&target.url).is_some());
+            after_link = if self.is_man() && is_invisible(inline) {
+                after_link
+            } else {
+                self.is_man()
+                    && matches!(inline, Inline::Link(_, _, target) if link_scheme(&target.url).is_some())
+            };
         }
         result
     }
@@ -1021,7 +1038,15 @@ impl<'a> Roff<'a> {
             } else {
                 (".UR", ".UE", target)
             };
-            let is_bare = matches!(children, [Inline::Str(text)] if text == address);
+            let decoded_address = crate::latex::escape::percent_decode(address);
+            let is_bare = matches!(
+                children,
+                [Inline::Str(text)]
+                    if text == address
+                        || (address.is_ascii()
+                            && decoded_address.is_ascii()
+                            && text.as_str() == decoded_address.as_str())
+            );
             let content = if is_bare {
                 Doc::empty()
             } else {
@@ -1135,7 +1160,7 @@ fn link_scheme(target: &str) -> Option<&str> {
     let is_valid = !rest
         .chars()
         .any(|ch| ch.is_whitespace() || ch.is_control() || "\"\\<>|{}^`".contains(ch));
-    (is_scheme && is_valid).then_some(scheme)
+    (is_scheme && is_valid && !scheme.eq_ignore_ascii_case("cite")).then_some(scheme)
 }
 
 /// Width and height arguments in points.

@@ -165,7 +165,7 @@ impl Engine<'_> {
                         };
                         result = result.above_blank(rendered);
                     } else {
-                        let rendered = self.block(boundary);
+                        let rendered = self.block_with_deferred_notes(boundary);
                         result = result.above_blank(rendered);
                     }
                     is_framed = false;
@@ -251,7 +251,7 @@ impl Engine<'_> {
                     (section.level, attr, section.title, section.content)
                 }
                 _ => {
-                    let rendered = self.block(block);
+                    let rendered = self.block_with_deferred_notes(block);
                     result = result.above_blank(rendered);
                     continue;
                 }

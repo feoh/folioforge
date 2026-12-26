@@ -672,7 +672,6 @@
     "id": "man-writer-sweep-971ffb62",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-971ffb62.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-971ffb62.json",
-    "known_gap": "Pandoc drops the abstract metadata when it is a Note; this writer emits an end-notes section containing the note body even with the default template. The difference repeats across many variants, but changing the current rule that metadata notes are written could affect notes in displayed metadata fields, so the cause needs narrower investigation.",
     "reader": "json",
     "writer": "man"
   },
@@ -688,7 +687,6 @@
     "id": "man-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-d97973a4.json",
-    "known_gap": "Pandoc omits a Note embedded in metadata (author here), but the writer appends a NOTES section containing the note body. Variants retain the mismatch. `man.rs` deliberately preserves notes from metadata_context, so the rule for notes in template-visible metadata versus unused metadata remains unresolved; a blanket clear could drop visible content.",
     "reader": "json",
     "writer": "man"
   },
@@ -789,7 +787,6 @@
     "id": "man-writer-sweep-0622d609",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-0622d609.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-0622d609.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -919,7 +916,6 @@
     "id": "man-writer-sweep-7ceacd2a",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-7ceacd2a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-7ceacd2a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -935,7 +931,6 @@
     "id": "man-writer-sweep-5af0db94",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-5af0db94.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-5af0db94.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -951,7 +946,6 @@
     "id": "man-writer-sweep-1c5da62b",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-1c5da62b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-1c5da62b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -967,7 +961,6 @@
     "id": "man-writer-sweep-139d4947",
     "input": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-139d4947.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/man-writer-sweep-139d4947.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "man"
   },
@@ -1052,13 +1045,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/autolink-classes.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "man-writer-autolink-classes"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 30: reference \"\\\\\", Folioforge \"\\\\ \""
+    "expected_warnings": []
   },
   {
     "id": "man-writer-table-rows",
@@ -1138,12 +1129,10 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/zero-column-widths.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "man-writer-zero-column-widths"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"l.\", Folioforge \"lw(0.0n).\""
+    "expected_warnings": []
   }
 ]
