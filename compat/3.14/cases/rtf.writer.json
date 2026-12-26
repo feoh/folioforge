@@ -343,5 +343,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 3: reference \"\\\\cellx8640\", Folioforge \"\\\\cellx0\""
+  },
+  {
+    "id": "rtf-writer-pixel-aspect-ratio",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-pixel-aspect-ratio"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 1: reference \"{\\\\pard \\\\ql \\\\f0 \\\\fs24 \\\\sa180 \\\\li0 \\\\fi0 before {\\\\pict\\\\pngblip\\\\picw100\\\\pich100\\\\picwgoal1440\\\\pichgoal1440 89504e470d0a1a0a0000000d4948445200000064000000640802000000…\", Folioforge \"{\\\\pard \\\\ql"
   }
 ]

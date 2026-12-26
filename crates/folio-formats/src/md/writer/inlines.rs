@@ -366,7 +366,7 @@ impl Renderer<'_> {
                     crate::layout::blankline(),
                 ]
             } else {
-                cat![code_span(source), "$"]
+                cat!["`", text(source), "`$"]
             });
         }
         if let Some(MathMethod::WebTeX { url }) = &self.options.math_method {
@@ -672,7 +672,7 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.image_label(label)?;
             self.list_target(&contents, target, attr);
-            let contents = contents.render(None);
+            let contents = contents.render(Some(self.options.columns));
             let mut attr = attr.clone();
             let mut keys = Vec::new();
             if !contents.is_empty() {
@@ -755,6 +755,7 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
             return Ok(cat![
+                if csl_block { cr() } else { Doc::default() },
                 "`",
                 contents,
                 "`",

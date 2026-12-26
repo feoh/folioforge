@@ -1,5 +1,5 @@
 [
-  {"extension_sweep": "reader", "formats": ["markdown", "markdown_github", "markdown_mmd", "markdown_phpextra", "markdown_strict", "commonmark", "commonmark_x", "gfm"], "passages": "crates/folio-formats/tests/compat/extensions/reader-passages.json", "section": "markdown", "refused": ["sourcepos"]},
+  {"extension_sweep": "reader", "formats": ["markdown", "markdown_github", "markdown_mmd", "markdown_phpextra", "markdown_strict", "commonmark", "commonmark_x", "gfm"], "passages": "crates/folio-formats/tests/compat/extensions/reader-passages.json", "section": "markdown", "refused": ["sourcepos"], "known_gap": "Removing the refusal alone leaves the ordinary AST; Pandoc sourcepos adds data-pos attributes and wrapper spans per block and inline, while the custom Markdown parser does not retain inline source ranges."},
   {"extension_sweep": "reader", "formats": ["ipynb"], "passages": "crates/folio-formats/tests/compat/extensions/reader-passages.json", "section": "markdown", "wrap": "ipynb"},
   {"extension_sweep": "reader", "formats": ["opml"], "passages": "crates/folio-formats/tests/compat/extensions/reader-passages.json", "section": "markdown", "wrap": "opml"},
   {"extension_sweep": "reader", "formats": ["docx"], "input": "crates/folio-formats/tests/compat/extensions/extensions.docx"},

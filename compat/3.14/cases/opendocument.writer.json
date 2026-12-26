@@ -892,13 +892,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "opendocument-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1/1: reference \"a\", Folioforge \"\\n\""
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-tables-without-columns",
@@ -959,8 +957,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In a right-to-left Div, a definition list inside a list item gets paragraph styles numbered from P2 in Pandoc and from P1 in Folioforge: Pandoc creates one more automatic style first."
+    "expected_warnings": []
   },
   {
     "id": "opendocument-writer-highlighted-code-line-ends",
@@ -974,7 +971,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Highlighted inline code with a line end: Pandoc drops or styles the white space around it inside the token spans, Folioforge leaves a bare space between them."
+    "expected_warnings": []
   }
 ]

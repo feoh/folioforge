@@ -466,5 +466,101 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 1: reference \"\", Folioforge \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+  },
+  {
+    "id": "gfm-writer-leading-hash-period",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer",
+      "leading-hash-period"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-leading-hash-period-linebreak",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/leading-hash-period-linebreak.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer",
+      "leading-hash-period"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-blockquote-code-leading-blank",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer",
+      "blockquote-code-leading-blank"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-blockquote-code-two-leading-blanks",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer",
+      "blockquote-code-two-leading-blanks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-definition-leading-softbreak",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer",
+      "definition-leading-softbreak"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-definition-leading-softbreak-space",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer",
+      "definition-leading-softbreak-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -746,13 +746,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /984/1: reference \"a\", Folioforge \"\\n\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -788,13 +786,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/highlighted-code-line-ends.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-highlighted-code-line-ends"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /988/0: reference \"end\", Folioforge \"text\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -810,13 +806,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/math-lone-operators.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-math-lone-operators"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /997/1: reference \"x^{{} times {}}\\n%% TeX: x^\\\\times\", Folioforge \"x^times\\n%% TeX: x^\\\\times\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -832,13 +826,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "xml",
     "feature_ids": [
-      "known-gap",
       "fodt-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /948/2/2/1: reference \"List_20_Bullet\", Folioforge \"Definition_20_Term_20_Tight\"",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],

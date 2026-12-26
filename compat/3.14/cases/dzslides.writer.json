@@ -268,13 +268,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "dzslides-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1/1: reference \"pre\", Folioforge \"div\""
+    "expected_warnings": []
   },
   {
     "id": "dzslides-writer-tables-without-columns",
@@ -284,12 +282,10 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "dzslides-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /29/1: reference \"tbody\", Folioforge \"thead\""
+    "expected_warnings": []
   }
 ]

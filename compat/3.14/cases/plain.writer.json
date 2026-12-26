@@ -1011,8 +1011,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"  \", Folioforge \"\""
+    "expected_warnings": []
   },
   {
     "id": "plain-writer-table-literal-space-cell",
@@ -1194,5 +1193,86 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "plain-writer-definition-leading-softbreak",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "definition-leading-softbreak"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-definition-leading-softbreak-space",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "definition-leading-softbreak-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-blockquote-code-leading-blank",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-leading-blank.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "blockquote-code-leading-blank"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-blockquote-code-two-leading-blanks",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/blockquote-code-two-leading-blanks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "blockquote-code-two-leading-blanks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-list-empty-codeblock",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/plain-list-empty-codeblock.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/plain-list-empty-codeblock.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "list-empty-codeblock"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

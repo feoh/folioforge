@@ -1537,13 +1537,11 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/gfm-writer-code-class-capital-alias.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-gfm-writer-code-class-capital-alias"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/12/2/0/1: reference \"VerbatimChar\", Folioforge \"NormalTok\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1559,13 +1557,11 @@
     "json_document": "crates/folio-formats/tests/compat/layout/tables-without-columns.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-tables-without-columns"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /word~1document.xml/16/0: reference \"end\", Folioforge \"start\"",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1781,7 +1777,6 @@
     "id": "docx-writer-sweep-55edf978",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-55edf978.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-55edf978.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

@@ -5,7 +5,7 @@ use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
 };
 use crate::registry::FormatError;
-use crate::writer::sanitize_terminal_text;
+use crate::writer::{WrapMode, sanitize_terminal_text};
 use folio_core::model::{
     Attr, Block, Caption, DiagnosticCode, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle,
@@ -13,6 +13,24 @@ use folio_core::model::{
 
 pub(super) fn is_empty_attr(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
+}
+
+/// Keep a bare Markua marker when a csl-block span follows it.
+fn csl_block_after_bare_marker(inlines: &[Inline], marker_length: usize) -> bool {
+    let mut length = 0;
+    for inline in inlines {
+        match inline {
+            Inline::Str(source) if source.is_empty() => continue,
+            Inline::Str(source) if length + source.len() <= marker_length => {
+                length += source.len();
+            }
+            Inline::Span(attr, _) if length == marker_length => {
+                return attr.classes.iter().any(|class| class == "csl-block");
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Raw content in the writer's own family passes through.
@@ -289,8 +307,8 @@ const LANGUAGE_NAMES: &[&str] = &[
     "zsh",
 ];
 
-/// File name extensions by which the reference highlighter knows a language, as
-/// in the class `setup.py`. Their case matters.
+/// File name extensions and short aliases by which the reference highlighter knows a
+/// language, as in the class `setup.py`. Their case matters.
 const LANGUAGE_EXTENSIONS: &[&str] = &[
     "1",
     "1m",
@@ -943,11 +961,30 @@ impl Renderer<'_> {
                 if contents.is_empty() {
                     return Ok(cat![mark, blankline()]);
                 }
-                // The break that opens such a block is kept.
+                let opens_plain_blank = self.variant == Variant::Plain
+                    && matches!(
+                        inner.first(),
+                        Some(Block::CodeBlock(_, code))
+                            if code.starts_with('\n') && !code.trim_matches('\n').is_empty()
+                    );
+                let opens_header = self.variant == Variant::Markua
+                    && matches!(
+                        inner.first(),
+                        Some(Block::Header(_, attr, _)) if is_empty_attr(attr)
+                    );
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
-                let contents = if opens_blank {
+                let opens_conditional_break = self.variant == Variant::Markua
+                    && matches!(contents.nodes().first(), Some(Node::Cr));
+                let contents = if opens_plain_blank {
                     cat![Node::Text(String::new()), contents]
+                } else if opens_header {
+                    cat![Node::Text(String::new()), Node::NewLine, contents]
+                } else if opens_blank {
+                    cat![Node::Text(String::new()), contents]
+                } else if opens_conditional_break {
+                    // A quote prefix does not make the image's conditional break visible.
+                    cat![Node::Text(String::new()), Node::NewLine, contents]
                 } else {
                     open_container(contents, inner)
                 };
@@ -983,11 +1020,30 @@ impl Renderer<'_> {
         let blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let leading = inlines.iter().take_while(blank).count();
         let outer = self.lead_depth.replace(self.depth + 1);
-        let contents = self.inlines(&inlines[leading..]);
+        let paragraph_inlines = &inlines[leading..];
+        let hash_period = leading == 0
+            && self.variant != Variant::Markua
+            && matches!(
+                paragraph_inlines.first(),
+                Some(Inline::Str(source))
+                    if source == "#."
+                        && paragraph_inlines.get(1).is_none_or(|next| {
+                            matches!(next, Inline::Space | Inline::SoftBreak | Inline::LineBreak)
+                        })
+            );
+        let contents = (|| -> Result<Doc, FormatError> {
+            if hash_period {
+                let mut contents = text(&escape::escape_marker("#."));
+                contents.push(self.inlines(&paragraph_inlines[1..])?);
+                Ok(contents)
+            } else {
+                self.inlines(paragraph_inlines)
+            }
+        })();
         self.lead_depth = outer;
         let mut contents = contents?;
         if matches!(
-            inlines[leading..].first(),
+            paragraph_inlines.first(),
             Some(Inline::RawInline(format, raw)) if self.raw_inline(format, raw).is_empty()
         ) {
             return Ok(contents);
@@ -1015,17 +1071,46 @@ impl Renderer<'_> {
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
+        let keep_markua_csl_marker = self.variant == Variant::Markua
+            && marker.is_some_and(|length| {
+                first_line.len() == length && csl_block_after_bare_marker(paragraph_inlines, length)
+            });
+        let markua_separator = self.variant == Variant::Markua
+            && leading == 0
+            && matches!(paragraph_inlines.first(), Some(Inline::Str(marker)) if marker == "#.")
+            && matches!(
+                paragraph_inlines.get(1),
+                Some(Inline::Space | Inline::SoftBreak)
+            )
+            && paragraph_inlines[2..].iter().any(|inline| match inline {
+                Inline::Space | Inline::SoftBreak => false,
+                Inline::Str(text) => !text.is_empty(),
+                _ => true,
+            });
         if let Some(length) = marker {
             let split_marker = matches!(
-                inlines[leading..].first(),
+                paragraph_inlines.first(),
                 Some(Inline::Str(first)) if first.len() < length
             );
             if split_marker {
                 return Ok(contents);
             }
             if self.variant == Variant::Markua {
+                if keep_markua_csl_marker {
+                    return Ok(contents);
+                }
                 escape::drop_text(&mut contents, length);
                 contents.trim_start();
+                if markua_separator {
+                    let separator = if matches!(paragraph_inlines.get(1), Some(Inline::SoftBreak))
+                        && self.options.wrap == WrapMode::Preserve
+                    {
+                        cr()
+                    } else {
+                        space()
+                    };
+                    contents = cat![separator, contents];
+                }
             } else {
                 let escaped = escape::escape_marker(&first_line[..length]);
                 escape::drop_text(&mut contents, length);
@@ -1322,6 +1407,7 @@ impl Renderer<'_> {
             match item.first() {
                 Some(Block::DefinitionList(_)) => contents,
                 // Code keeps its indentation on the line of the marker.
+                Some(Block::CodeBlock(_, code)) if code.is_empty() => contents,
                 Some(Block::CodeBlock(..)) => cat!["    ", contents],
                 _ => begin_beside(contents, item),
             }
@@ -1395,6 +1481,15 @@ impl Renderer<'_> {
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
         for (term, definitions) in items {
+            let leading_softbreak = self.options.wrap == WrapMode::Preserve
+                && matches!(term.first(), Some(Inline::SoftBreak))
+                && (matches!(term.get(1), Some(Inline::Space))
+                    || matches!(term.get(1), Some(Inline::Str(text)) if !text.is_empty()));
+            let term_inlines = if leading_softbreak {
+                &term[1..]
+            } else {
+                term.as_slice()
+            };
             let plain = self.variant == Variant::Plain;
             let trailing_space_before_dropped_raw = plain
                 && matches!(
@@ -1403,8 +1498,8 @@ impl Renderer<'_> {
                         if self.raw_inline(format, raw).is_empty()
                 );
             // A preserved line end is not a space.
-            let preserve = self.options.wrap == crate::writer::WrapMode::Preserve;
-            let blanks = term
+            let preserve = self.options.wrap == WrapMode::Preserve;
+            let blanks = term_inlines
                 .iter()
                 .skip_while(|inline| preserve && matches!(inline, Inline::SoftBreak))
                 .take_while(|inline| {
@@ -1413,17 +1508,20 @@ impl Renderer<'_> {
                 })
                 .count();
             let mut label = if trailing_space_before_dropped_raw {
-                let mut label = self.inlines(&term[..term.len() - 2])?;
+                let mut label = self.inlines(&term_inlines[..term_inlines.len() - 2])?;
                 label.push(crate::layout::text(" "));
                 label
-            } else if blanks > 0 && (native || blanks < term.len()) {
+            } else if blanks > 0 && (native || blanks < term_inlines.len()) {
                 // The space before the text stays, and so does the text.
-                cat![text(&" ".repeat(blanks)), self.inlines(&term[blanks..])?]
-            } else if matches!(term.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
+                cat![
+                    text(&" ".repeat(blanks)),
+                    self.inlines(&term_inlines[blanks..])?
+                ]
+            } else if matches!(term_inlines.first(), Some(Inline::Span(attr, _)) if *attr == Attr::empty())
             {
-                self.inlines(term)?
+                self.inlines(term_inlines)?
             } else {
-                self.lead(term)?
+                self.lead(term_inlines)?
             };
             if native {
                 label.keep_trailing_spaces();
@@ -1442,6 +1540,13 @@ impl Renderer<'_> {
                 out.push(if tight { cr() } else { blankline() });
                 for definition in definitions {
                     let contents = self.blocks(definition)?.chomp();
+                    let opens_header = self.variant == Variant::Markua
+                        && matches!(definition.first(), Some(Block::Header(_, attr, _)) if is_empty_attr(attr));
+                    let contents = if opens_header {
+                        cat![cr(), contents]
+                    } else {
+                        contents
+                    };
                     out.push(if plain && contents.is_empty() {
                         Doc::from(mark.as_str())
                     } else if plain {

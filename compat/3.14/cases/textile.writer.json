@@ -716,13 +716,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/figure-caption-blocks.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "textile-writer-figure-caption-blocks"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 5: reference \"@code@\", Folioforge \"bc. code\""
+    "expected_warnings": []
   },
   {
     "id": "textile-writer-zero-column-widths",

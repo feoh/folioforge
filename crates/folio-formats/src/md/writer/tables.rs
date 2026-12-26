@@ -23,6 +23,98 @@ fn has_spans(table: &Table) -> bool {
         .any(|cell| cell.row_span > 1 || cell.column_span > 1)
 }
 
+fn has_simple_visible_cells(table: &Table) -> bool {
+    let columns = table.columns.len();
+    for section in shape::row_sections(table) {
+        let mut covered = vec![0i64; columns];
+        for row in section {
+            let mut column = 0;
+            let mut covering = Vec::new();
+            // Ignore cells covered by an earlier span, matching the row renderer.
+            for cell in &row.cells {
+                while column < columns && covered[column] > 0 {
+                    column += 1;
+                }
+                if column == columns {
+                    break;
+                }
+                let simple = match cell.blocks.as_slice() {
+                    [] => true,
+                    [Block::Plain(inlines) | Block::Para(inlines)] => {
+                        !shape::contains_line_break(inlines)
+                    }
+                    _ => false,
+                };
+                if !simple {
+                    return false;
+                }
+                let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let end = column.saturating_add(width).min(columns);
+                covering.push((column..end, cell.row_span.max(1)));
+                column = end;
+            }
+            for (range, height) in covering {
+                covered[range].fill(height);
+            }
+            for left in &mut covered {
+                *left = (*left - 1).max(0);
+            }
+        }
+    }
+    true
+}
+
+/// Continue each multiline cell on its own indented lines, then start the next cell.
+fn markua_pipe_row(
+    cells: &[String],
+    widths: &[usize],
+    alignments: &[Alignment],
+    aligned: bool,
+) -> Doc {
+    if cells.is_empty() {
+        return cat!["||", cr()];
+    }
+
+    let mut output = Doc::default();
+    let mut line = String::from("|");
+    for (column, cell) in cells.iter().enumerate() {
+        let cell_lines: Vec<&str> = cell.split('\n').collect();
+        let continuation_start = line.len().saturating_sub(1);
+        for (line_index, contents) in cell_lines.iter().enumerate() {
+            if line_index > 0 {
+                line = " ".repeat(continuation_start);
+            }
+            line.push(' ');
+            let missing = if aligned {
+                widths[column].saturating_sub(crate::layout::width(contents))
+            } else {
+                0
+            };
+            let before = match alignments[column] {
+                Alignment::Right => missing,
+                Alignment::Center => missing / 2,
+                Alignment::Default | Alignment::Left => 0,
+            };
+            line.push_str(&" ".repeat(before));
+            line.push_str(contents);
+            line.push_str(&" ".repeat(missing - before));
+
+            if line_index + 1 < cell_lines.len() {
+                line.push_str(if line_index == 0 { " " } else { "  " });
+                output.push(text(&line));
+                output.push(Node::NewLine);
+            } else if cell_lines.len() > 1 {
+                line.push_str("  |");
+            } else {
+                line.push_str(" |");
+            }
+        }
+    }
+    output.push(text(&line));
+    output.push(cr());
+    output
+}
+
 impl Renderer<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let outer = std::mem::replace(&mut self.in_list, false);
@@ -92,9 +184,12 @@ impl Renderer<'_> {
             return Ok(cat![self.grid(table)?, caption, blankline()]);
         }
         let spans_expand = markua || !self.on("raw_html");
-        if (simple || (spans_expand && shape::has_simple_cells(table)))
-            && (markua || self.on("pipe_tables"))
-        {
+        let pipe_cells = if markua {
+            has_simple_visible_cells(table)
+        } else {
+            simple || (spans_expand && shape::has_simple_cells(table))
+        };
+        if pipe_cells && (markua || self.on("pipe_tables")) {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
         if !markua && self.on("raw_html") {
@@ -130,7 +225,16 @@ impl Renderer<'_> {
                     contents
                 }
             }
-            _ => self.blocks(&cell.blocks)?,
+            _ => {
+                let contents = self.blocks(&cell.blocks)?;
+                if self.variant == Variant::Markua
+                    && matches!(contents.nodes().first(), Some(Node::Cr))
+                {
+                    cat![Node::Text(String::new()), contents]
+                } else {
+                    contents
+                }
+            }
         };
         Ok(contents.chomp_breaks().nestle())
     }
@@ -138,33 +242,35 @@ impl Renderer<'_> {
     /// Every row's cells by column; positions covered by a span stay empty.
     fn rows(&mut self, table: &Table) -> Result<Vec<Vec<Doc>>, FormatError> {
         let columns = table.columns.len();
-        // Rows for which each column is still covered from above.
-        let mut covered = vec![0i64; columns];
         let mut rows = Vec::new();
-        for row in shape::all_rows(table) {
-            let mut cells = vec![Doc::default(); columns];
-            let mut column = 0;
-            let mut covering = Vec::new();
-            for cell in &row.cells {
-                while column < columns && covered[column] > 0 {
-                    column += 1;
+        for section in shape::row_sections(table) {
+            // Rows for which each column is still covered from above.
+            let mut covered = vec![0i64; columns];
+            for row in section {
+                let mut cells = vec![Doc::default(); columns];
+                let mut column = 0;
+                let mut covering = Vec::new();
+                for cell in &row.cells {
+                    while column < columns && covered[column] > 0 {
+                        column += 1;
+                    }
+                    if column == columns {
+                        break;
+                    }
+                    cells[column] = self.cell(cell)?;
+                    let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                    let end = column.saturating_add(width).min(columns);
+                    covering.push((column..end, cell.row_span.max(1)));
+                    column = end;
                 }
-                if column == columns {
-                    break;
+                for (range, height) in covering {
+                    covered[range].fill(height);
                 }
-                cells[column] = self.cell(cell)?;
-                let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
-                let end = column.saturating_add(width).min(columns);
-                covering.push((column..end, cell.row_span.max(1)));
-                column = end;
+                for left in &mut covered {
+                    *left = (*left - 1).max(0);
+                }
+                rows.push(cells);
             }
-            for (range, height) in covering {
-                covered[range].fill(height);
-            }
-            for left in &mut covered {
-                *left = (*left - 1).max(0);
-            }
-            rows.push(cells);
         }
         Ok(rows)
     }
@@ -288,10 +394,18 @@ impl Renderer<'_> {
                 cells.map(|row| row[column].offset()).max().unwrap_or(0)
             })
             .collect();
+        let markua = self.variant == Variant::Markua;
         let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
             cells
                 .into_iter()
-                .map(|cell| cell.render(None).replace('\n', " "))
+                .map(|cell| {
+                    let rendered = cell.render(None);
+                    if markua {
+                        rendered
+                    } else {
+                        rendered.replace('\n', " ")
+                    }
+                })
                 .collect()
         };
         let head = escape_bars(head);
@@ -300,7 +414,17 @@ impl Renderer<'_> {
             .map(|column| {
                 std::iter::once(&head)
                     .chain(&rows)
-                    .map(|row| crate::layout::width(&row[column]))
+                    .map(|row| {
+                        if markua {
+                            row[column]
+                                .split('\n')
+                                .map(crate::layout::width)
+                                .max()
+                                .unwrap_or(0)
+                        } else {
+                            crate::layout::width(&row[column])
+                        }
+                    })
                     .max()
                     .unwrap_or(0)
                     .max(offsets[column])
@@ -339,7 +463,15 @@ impl Renderer<'_> {
         } else {
             widths.clone()
         };
+        let alignments: Vec<Alignment> = table
+            .columns
+            .iter()
+            .map(|column| column.alignment)
+            .collect();
         let line = |cells: &[String]| {
+            if markua {
+                return markua_pipe_row(cells, &widths, &alignments, aligned);
+            }
             let mut line = String::from("|");
             for (index, cell) in cells.iter().enumerate() {
                 let missing = if aligned {

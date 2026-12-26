@@ -136,13 +136,11 @@
     "json_document": "crates/folio-formats/tests/compat/docx/writer/display-math-paragraph-styles.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "docbook-writer-display-math-paragraph-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /68/1: reference \"\\n\\n    \", Folioforge \"\\n    \""
+    "expected_warnings": []
   },
   {
     "id": "docbook-writer-rtl-nested-list-styles",
@@ -152,13 +150,11 @@
     "json_document": "crates/folio-formats/tests/compat/odf/writer/rtl-nested-list-styles.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "docbook-writer-rtl-nested-list-styles"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: /1/2: array length differs (reference 0, Folioforge 1)"
+    "expected_warnings": []
   },
   {
     "compare_as": "xml",

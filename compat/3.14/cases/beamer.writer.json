@@ -784,8 +784,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"\\\\item\", Folioforge \"\\\\tightlist\""
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-compact-nested-lists",
@@ -818,5 +817,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 11: reference \"\", Folioforge \"  wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\""
+  },
+  {
+    "id": "beamer-writer-percentage-image-dimensions",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "json_document": "tests/compat/docx/writer/percentage-image-dimensions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-percentage-image-dimensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"before after\", Folioforge \"before\""
+  },
+  {
+    "id": "beamer-writer-pixel-aspect-ratio",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "beamer-writer-pixel-aspect-ratio"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "shown by a new test document, not by a change: line 2: reference \"before after\", Folioforge \"before\""
   }
 ]

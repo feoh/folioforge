@@ -170,6 +170,7 @@ impl Renderer {
                         let mut bare = BareTitle {
                             text: String::new(),
                             spaced: false,
+                            last_separator_was_break: false,
                             keeps_line_ends: self.wrap == WrapMode::Preserve,
                         };
                         bare.inlines(title);
@@ -686,9 +687,10 @@ fn capitalized(inlines: &[Inline]) -> Vec<Inline> {
 /// the punctuation of the body.
 struct BareTitle {
     text: String,
-    /// The text ends in a space between words. Such spaces run together, as
-    /// they do around anything that is left out.
+    /// Adjacent spaces run together, as they do around anything that is left out.
     spaced: bool,
+    /// A soft or hard break stays distinct from an adjacent space.
+    last_separator_was_break: bool,
     /// Line ends of the source are kept.
     keeps_line_ends: bool,
 }
@@ -697,6 +699,7 @@ impl BareTitle {
     fn push(&mut self, text: &str) {
         self.text.push_str(text);
         self.spaced = false;
+        self.last_separator_was_break = false;
     }
 
     fn inlines(&mut self, inlines: &[Inline]) {
@@ -705,11 +708,19 @@ impl BareTitle {
                 Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
                     self.push(&escape(text));
                 }
-                Inline::Space | Inline::SoftBreak | Inline::LineBreak => {
-                    if !self.spaced && !self.text.is_empty() {
+                Inline::Space => {
+                    if !self.text.is_empty() && (!self.spaced || self.last_separator_was_break) {
+                        self.text.push(' ');
+                        self.spaced = true;
+                        self.last_separator_was_break = false;
+                    }
+                }
+                Inline::SoftBreak | Inline::LineBreak => {
+                    if !self.text.is_empty() {
                         let line_end = self.keeps_line_ends && matches!(inline, Inline::SoftBreak);
                         self.text.push(if line_end { '\n' } else { ' ' });
                         self.spaced = true;
+                        self.last_separator_was_break = true;
                     }
                 }
                 Inline::Quoted(kind, children) => {
