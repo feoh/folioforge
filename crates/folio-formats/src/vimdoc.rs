@@ -586,6 +586,8 @@ impl Renderer {
 
 fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
     let has_widths = table.columns.iter().any(|column| column.width.is_some());
+    let empty_unheaded_body_row =
+        !has_widths && head.is_empty() && body.len() == 1 && body[0].iter().all(Doc::is_empty);
     let count = table.columns.len();
     let widths: Vec<usize> = table
         .columns
@@ -654,6 +656,9 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
                     if index < last {
                         out.push_str(&" ".repeat(gap - lead));
                     }
+                }
+                if suffix.is_empty() && empty_unheaded_body_row {
+                    out.pop();
                 }
                 if line + 1 == height {
                     out.push_str(suffix);
