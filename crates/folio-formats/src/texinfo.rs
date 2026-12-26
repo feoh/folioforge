@@ -404,7 +404,10 @@ impl Renderer {
             }
             body = body.above(row);
         }
-        let has_widths = table.columns.iter().any(|column| column.width.is_some());
+        let has_widths = table
+            .columns
+            .iter()
+            .any(|column| column.width.is_some_and(|width| width > 0.0));
         let spec = if has_widths {
             let fractions: String = table
                 .columns
