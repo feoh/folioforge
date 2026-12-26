@@ -577,7 +577,12 @@ impl State<'_> {
             let bullet = if self.plus_bullet { "+" } else { "-" };
             let mut inner = Vec::new();
             for cell in cells {
-                inner.push(item(bullet, self.inner_blocks(cell).chomp()));
+                let contents = self.inner_blocks(cell).chomp();
+                if is_empty_table_cell(cell) {
+                    inner.push(text(&format!("{bullet} ")));
+                } else {
+                    inner.push(item(bullet, contents));
+                }
             }
             self.plus_bullet = !self.plus_bullet;
             let body = vsep(inner);
@@ -772,6 +777,16 @@ impl State<'_> {
             }
         }
     }
+}
+
+fn is_empty_table_cell(blocks: &[Block]) -> bool {
+    !blocks.is_empty()
+        && blocks.iter().all(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => inlines
+                .iter()
+                .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty())),
+            _ => false,
+        })
 }
 
 fn simple_table(table: &Table) -> bool {
