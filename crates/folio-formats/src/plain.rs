@@ -247,6 +247,40 @@ mod tests {
     }
 
     #[test]
+    fn ansi_definition_list_terms_keep_leading_spaces_and_wrap_wide_words() {
+        let mut document = Document::empty();
+        document.blocks.push(Block::DefinitionList(vec![(
+            vec![Inline::SoftBreak, Inline::Space, Inline::Str("t".into())],
+            vec![],
+        )]));
+        let output = convert("ansi", &document, FormatOptions::default());
+        assert!(output.starts_with("  \x1b[1m"), "{output:?}");
+
+        let mut wide_term = Document::empty();
+        wide_term.blocks.push(Block::DefinitionList(vec![(
+            vec![
+                Inline::SoftBreak,
+                Inline::Space,
+                Inline::Str("w".repeat(72)),
+            ],
+            vec![],
+        )]));
+        let output = convert("ansi", &wide_term, FormatOptions::default());
+        assert!(output.starts_with("\n\x1b[1m"), "{output:?}");
+
+        let mut whitespace_term = Document::empty();
+        whitespace_term.blocks.push(Block::DefinitionList(vec![(
+            vec![Inline::Space],
+            vec![vec![Block::Para(vec![
+                Inline::Space,
+                Inline::Str("a".into()),
+            ])]],
+        )]));
+        let output = convert("ansi", &whitespace_term, FormatOptions::default());
+        assert!(output.starts_with("  a"), "{output:?}");
+    }
+
+    #[test]
     fn plain_and_ansi_blockquotes_use_target_prefixes() {
         let mut document = Document::empty();
         document

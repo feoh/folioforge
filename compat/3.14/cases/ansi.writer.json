@@ -634,7 +634,6 @@
     "id": "ansi-writer-sweep-427c9ec0",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-427c9ec0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-427c9ec0.json",
-    "known_gap": "Whitespace-only definition term has different indentation from Pandoc; a broad padding adjustment overcorrected and no general handling was found after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
@@ -1029,13 +1028,11 @@
     "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak-space.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-definition-leading-softbreak-space"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"  \\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mt\\u{1b}[0m\", Folioforge \"\\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mt\\u{1b}[0m\""
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-definition-leading-softbreak",
@@ -1045,12 +1042,10 @@
     "json_document": "crates/folio-formats/tests/compat/md/writer/definition-leading-softbreak.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-definition-leading-softbreak"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \" \\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mt\\u{1b}[0m\", Folioforge \"\\u{1b}[1m\\u{1b}[23m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29mt\\u{1b}[0m\""
+    "expected_warnings": []
   }
 ]

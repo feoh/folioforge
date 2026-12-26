@@ -704,8 +704,26 @@ impl Renderer<'_> {
                     }
                 }
                 let term = term.strip_suffix(&[Inline::LineBreak]).unwrap_or(&term);
+                let leading_spaces = term
+                    .iter()
+                    .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                    .count();
+                let term = &term[leading_spaces..];
                 let content = self.inlines(term);
                 let content = self.styled(Change::Bold, content);
+                let content = if leading_spaces == 0 {
+                    content
+                } else {
+                    let text = crate::layout::blocks::stringify(term);
+                    let first_word = text.split_whitespace().next().unwrap_or_default();
+                    if first_word.is_empty() {
+                        content
+                    } else if text_width(first_word) + leading_spaces > self.columns {
+                        Doc::text("\n").then(content)
+                    } else {
+                        Doc::text(&" ".repeat(leading_spaces)).then(content)
+                    }
+                };
                 if line_prefix {
                     Doc::text(" ").then(Doc::text("\n")).then(content)
                 } else {
