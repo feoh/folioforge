@@ -597,6 +597,12 @@ impl Renderer {
         if !text_options.is_empty() {
             content = Doc::from(format!("#set text({}); ", text_options.join(" , "))).then(content);
         }
+        if matches!(
+            cell.blocks.last(),
+            Some(Block::Header(_, attr, _)) if attr.identifier.is_empty()
+        ) {
+            content = content.then(Doc::cr());
+        }
         let open = if arguments.is_empty() {
             "[".to_owned()
         } else {

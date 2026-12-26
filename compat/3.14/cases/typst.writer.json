@@ -802,7 +802,6 @@
     "id": "typst-writer-sweep-93a4563c",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-93a4563c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-93a4563c.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
