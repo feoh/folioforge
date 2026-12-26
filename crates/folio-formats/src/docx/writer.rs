@@ -402,7 +402,27 @@ impl DocumentWriter<'_> {
     fn blocks(&mut self, blocks: &[Block], format: &BlockFormat, run: &RunFormat) -> Vec<String> {
         let mut output = Vec::new();
         let mut follows_table = false;
+        // A top-level CSL hanging-indent heading scopes its format through that section.
+        let mut section_formats: Vec<(i64, BlockFormat)> = Vec::new();
+        let mut current_format = (*format).clone();
         for block in blocks {
+            if let Block::Header(level, attr, _) = block {
+                while section_formats
+                    .last()
+                    .is_some_and(|(section_level, _)| *section_level >= *level)
+                {
+                    section_formats.pop();
+                }
+                current_format = section_formats
+                    .last()
+                    .map_or_else(|| (*format).clone(), |(_, parent)| (*parent).clone());
+                let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+                if self.containers == 0 && has_class("csl-bib-body") && has_class("hanging-indent")
+                {
+                    current_format.hanging = true;
+                }
+                section_formats.push((*level, current_format.clone()));
+            }
             let is_table = matches!(block, Block::Table(_));
             if is_table && follows_table {
                 output.push("<w:p />".to_owned());
@@ -412,7 +432,7 @@ impl DocumentWriter<'_> {
             // and notes.
             let holds_sections = matches!(block, Block::Div(..) | Block::Header(..));
             self.containers += usize::from(!holds_sections);
-            self.block(block, format, run, &mut output);
+            self.block(block, &current_format, run, &mut output);
             self.containers -= usize::from(!holds_sections);
         }
         output
