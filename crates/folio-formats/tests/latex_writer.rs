@@ -355,6 +355,15 @@ fn latex_writer_sanitizes_internal_link_labels_like_pandoc() {
 }
 
 #[test]
+fn latex_writer_uses_url_for_percent_decoded_plain_link_text() {
+    let input = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"http://example.org/{id}|raw"}],["http://example.org/%7Bid%7D%7Craw",""]]}]}]}"#;
+    assert_eq!(
+        render(input.as_bytes(), &FormatOptions::default()),
+        "\\url{http://example.org/\\%7Bid\\%7D\\%7Craw}\n"
+    );
+}
+
+#[test]
 fn latex_writer_preserves_safe_header_labels() {
     let output = render(
         include_bytes!("compat/latex/writer/header-label.json"),

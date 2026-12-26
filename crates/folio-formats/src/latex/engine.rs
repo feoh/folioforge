@@ -1237,7 +1237,11 @@ impl<'a> Engine<'a> {
             };
         }
         if let [Inline::Str(text)] = children {
-            if text == target && target.is_ascii() {
+            let decoded_target = escape::percent_decode(target);
+            if target.is_ascii()
+                && (text.as_str() == target
+                    || (decoded_target.is_ascii() && text.as_str() == decoded_target.as_str()))
+            {
                 return format!("\\url{{{}}}", escape::url(target)).into();
             }
             if target.strip_prefix("mailto:") == Some(text.as_str()) {
