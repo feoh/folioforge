@@ -1000,23 +1000,28 @@ fn braced(parts: Vec<String>, indent: usize) -> Doc {
 
 /// Text whose single spaces may become line breaks.
 /// The first space after a word may break the line; any further one is kept.
-/// Text that starts with a space gets `{}` at the start of a line, which
+/// Text that starts with a space gets `{}` at the start of each line, which
 /// counts as a word.
 fn breakable(source: &str) -> Doc {
     let mut whole = Doc::default();
-    let starts_blank = source.starts_with(' ');
-    if starts_blank {
-        whole.push(after_break("{}"));
-    }
-    let mut word_before = starts_blank;
-    for (index, word) in source.split(' ').enumerate() {
-        if index > 0 && word_before {
-            whole.push(space());
-        } else if index > 0 {
-            whole.push(" ");
+    for (line_index, line) in source.split('\n').enumerate() {
+        if line_index > 0 {
+            whole.push(Node::NewLine);
         }
-        word_before = !word.is_empty() || (index == 0 && starts_blank);
-        whole.push(word);
+        let starts_blank = line.starts_with(' ');
+        if starts_blank {
+            whole.push(after_break("{}"));
+        }
+        let mut word_before = starts_blank;
+        for (index, word) in line.split(' ').enumerate() {
+            if index > 0 && word_before {
+                whole.push(space());
+            } else if index > 0 {
+                whole.push(" ");
+            }
+            word_before = !word.is_empty() || (index == 0 && starts_blank);
+            whole.push(word);
+        }
     }
     whole
 }
