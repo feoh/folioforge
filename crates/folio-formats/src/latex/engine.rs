@@ -1024,6 +1024,7 @@ impl<'a> Engine<'a> {
                 };
                 phantom_label(&attr.identifier).then(link)
             }
+            Inline::Image(_, _, target) if target.url.starts_with("data:") => Doc::empty(),
             Inline::Image(attr, alt, target) => {
                 self.features.insert(Feature::Graphics);
                 let has_alt = attribute(attr, "alt").is_some() || !alt.is_empty();

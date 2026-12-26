@@ -782,7 +782,6 @@
     "id": "latex-writer-sweep-b41ca391",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-b41ca391.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-b41ca391.json",
-    "known_gap": "Pandoc emits nothing for malformed data: image targets such as data:i, while the LaTeX writer emits an includegraphics command. Variants repeat the mismatch for changed alt text and paragraph placement. Valid embedded image data handling was not established, so blindly dropping data: images would risk content loss.",
     "reader": "json",
     "writer": "latex"
   },
@@ -846,7 +845,6 @@
     "id": "latex-writer-sweep-9450aa87",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-9450aa87.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-9450aa87.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "latex"
   },
@@ -1453,13 +1451,11 @@
     "json_document": "tests/compat/docx/writer/percentage-image-dimensions.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-percentage-image-dimensions"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"before after\", Folioforge \"before\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-pixel-aspect-ratio",
@@ -1469,12 +1465,10 @@
     "json_document": "tests/compat/docx/writer/pixel-aspect-ratio.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-pixel-aspect-ratio"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"before after\", Folioforge \"before\""
+    "expected_warnings": []
   }
 ]
