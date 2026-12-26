@@ -1080,6 +1080,9 @@ impl<'a> Engine<'a> {
             Inline::Math(MathType::DisplayMath, text) if is_display_environment(text) => {
                 Doc::text(text)
             }
+            Inline::Math(MathType::DisplayMath, text) if self.in_soul => {
+                Doc::text(&format!("$${}$$", math_source(text)))
+            }
             Inline::Math(MathType::DisplayMath, text) => {
                 Doc::text(&format!("\\[{}\\]", math_source(text)))
             }

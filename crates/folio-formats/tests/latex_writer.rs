@@ -435,6 +435,29 @@ fn latex_math_preserves_source_whitespace() {
 }
 
 #[test]
+fn latex_math_uses_dollar_delimiters_inside_soul_commands() {
+    assert_eq!(
+        render(
+            include_bytes!("compat/sweep/latex-writer-sweep-8dc6e863.json"),
+            &FormatOptions::default(),
+        ),
+        "\\st{$$x$$}\n"
+    );
+
+    let underline = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Underline","c":[{"t":"Math","c":[{"t":"DisplayMath"},"x"]}]}]}]}"#;
+    assert_eq!(
+        render(underline.as_bytes(), &FormatOptions::default()),
+        "\\ul{$$x$$}\n"
+    );
+
+    let emphasis = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Emph","c":[{"t":"Math","c":[{"t":"DisplayMath"},"x"]}]}]}]}"#;
+    assert_eq!(
+        render(emphasis.as_bytes(), &FormatOptions::default()),
+        "\\emph{\\[x\\]}\n"
+    );
+}
+
+#[test]
 fn latex_writer_defers_nested_notes_to_footnote_text() {
     assert_eq!(
         render(
