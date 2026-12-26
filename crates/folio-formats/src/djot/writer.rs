@@ -300,7 +300,9 @@ impl State<'_> {
                 (!tight || !inlines.is_empty())
                     && inlines.iter().all(|inline| matches!(inline, Inline::Space))
             };
-            if matches!(blocks.as_slice(), [Block::Plain(inlines)] if is_blank(inlines)) {
+            if matches!(blocks.as_slice(), [Block::Para(inlines)] if inlines.is_empty())
+                || matches!(blocks.as_slice(), [Block::Plain(inlines)] if is_blank(inlines))
+            {
                 contents.push(text(&format!("{marker} ")));
             } else {
                 contents.push(item(marker, body));

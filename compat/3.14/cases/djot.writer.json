@@ -1051,7 +1051,6 @@
     "id": "djot-writer-sweep-cc108bca",
     "input": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-cc108bca.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-writer-sweep-cc108bca.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "djot"
   },
