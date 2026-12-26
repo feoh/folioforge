@@ -442,7 +442,7 @@ impl State<'_> {
             5 => "'",
             _ => " ",
         };
-        let title_width = title.offset() + zero_width_characters(inlines);
+        let title_width = title.offset() + leading_combining_characters(inlines);
         let border = mark.repeat(title_width);
         cat![whole, title, cr(), border, blankline()]
     }
@@ -869,15 +869,19 @@ impl State<'_> {
     }
 }
 
-fn zero_width_characters(inlines: &[Inline]) -> usize {
+fn leading_combining_characters(inlines: &[Inline]) -> usize {
     inlines
         .iter()
         .map(|inline| match inline {
-            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => text
-                .chars()
-                .take_while(|character| UnicodeWidthChar::width(*character) == Some(0))
-                .count(),
-            _ => children(inline).map_or(0, |children| zero_width_characters(children)),
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => usize::from(
+                text.chars()
+                    .take_while(|character| {
+                        *character != '\u{200b}' && UnicodeWidthChar::width(*character) == Some(0)
+                    })
+                    .next()
+                    .is_some(),
+            ),
+            _ => children(inline).map_or(0, |children| leading_combining_characters(children)),
         })
         .sum()
 }
