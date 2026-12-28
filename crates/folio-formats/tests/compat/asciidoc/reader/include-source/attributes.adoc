@@ -1,0 +1,9 @@
+[source,python]
+----
+include::snippet.adoc[lines=1..2,tag=x]
+----
+
+----
+before
+include::snippet.adoc[]
+----

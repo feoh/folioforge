@@ -35,8 +35,11 @@ fn name_length(text: &str) -> usize {
         .map_or(text.len(), |(index, _)| index)
 }
 
+/// The characters that a backslash escapes without `all_symbols_escapable`.
+pub(super) const BASIC_ESCAPABLE: &str = "\\`*_{}[]()>#+-.!";
+
 /// A `key=value` pair; returns the bytes consumed.
-pub(super) fn key_value(text: &str) -> Option<(String, String, usize)> {
+pub(super) fn key_value(text: &str, all_escapable: bool) -> Option<(String, String, usize)> {
     let key = name_length(text);
     if key == 0 || !text[key..].starts_with('=') {
         return None;
@@ -67,8 +70,11 @@ pub(super) fn key_value(text: &str) -> Option<(String, String, usize)> {
         }
         if ch == '\\'
             && let Some(next) = text[at + 1..].chars().next()
-            && !next.is_alphanumeric()
-            && next != '\n'
+            && if all_escapable {
+                !next.is_alphanumeric() && next != '\n'
+            } else {
+                BASIC_ESCAPABLE.contains(next)
+            }
         {
             value.push(next);
             at += 1 + next.len_utf8();
@@ -88,7 +94,7 @@ pub(super) fn key_value(text: &str) -> Option<(String, String, usize)> {
     Some((text[..key].to_owned(), value, at))
 }
 
-fn item(text: &str) -> Option<(Item, usize)> {
+fn item(text: &str, all_escapable: bool) -> Option<(Item, usize)> {
     match text.chars().next()? {
         '#' => {
             let length = text[1..]
@@ -105,7 +111,7 @@ fn item(text: &str) -> Option<(Item, usize)> {
         }
         '-' => Some((Item::Class("unnumbered".to_owned()), 1)),
         _ => {
-            let (key, value, length) = key_value(text)?;
+            let (key, value, length) = key_value(text, all_escapable)?;
             Some((Item::KeyValue(key, value), length))
         }
     }
@@ -123,14 +129,14 @@ pub(super) fn add_key_value(attr: &mut Attr, key: String, value: String) {
 }
 
 /// Parse a brace-delimited attribute group; returns the bytes consumed.
-pub(super) fn attributes(text: &str) -> Option<(Attr, usize)> {
+pub(super) fn attributes(text: &str, all_escapable: bool) -> Option<(Attr, usize)> {
     if !text.starts_with('{') {
         return None;
     }
     let mut at = skip_blank(text, 1);
     let mut attr = Attr::empty();
     while !text[at..].starts_with('}') {
-        let (item, length) = item(&text[at..])?;
+        let (item, length) = item(&text[at..], all_escapable)?;
         match item {
             Item::Identifier(identifier) => attr.identifier = identifier,
             Item::Class(class) => attr.classes.push(class),

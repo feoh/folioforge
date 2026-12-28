@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<audio src=\"a.mp3\">"]},{"t":"RawBlock","c":["html","</audio>"]},{"t":"Para","c":[{"t":"RawInline","c":["html","<video>"]},{"t":"RawInline","c":["html","<source src=\"b.webm\"/>"]},{"t":"RawInline","c":["html","</video>"]},{"t":"Space"},{"t":"Str","c":"after"}]}]}

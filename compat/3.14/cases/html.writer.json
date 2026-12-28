@@ -1044,9 +1044,67 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "latex-base-header-level-3", "reader": "json", "writer": "latex", "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "writer_options": ["--base-header-level=3"], "compare_as": "text", "feature_ids": ["html-writer", "base-header-level", "deprecated-option-warning"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Deprecated: --base-header-level"]},
-  {"id": "html-base-header-level-1", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "writer_options": ["--base-header-level=1"], "compare_as": "html", "feature_ids": ["html-writer", "base-header-level", "deprecated-option-warning"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Deprecated: --base-header-level"]},
-  {"id": "html-writer-extension-literate-haskell-unhighlighted", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/options/extension-effects.json", "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json", "writer_spec": "html+literate_haskell", "writer_options": ["--syntax-highlighting=none"], "compare_as": "html", "feature_ids": ["html-writer", "literate-haskell"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "latex-base-header-level-3",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "writer_options": [
+      "--base-header-level=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer",
+      "base-header-level",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --base-header-level"
+    ]
+  },
+  {
+    "id": "html-base-header-level-1",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "writer_options": [
+      "--base-header-level=1"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "base-header-level",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --base-header-level"
+    ]
+  },
+  {
+    "id": "html-writer-extension-literate-haskell-unhighlighted",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "html+literate_haskell",
+    "writer_options": [
+      "--syntax-highlighting=none"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "literate-haskell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "html-writer-theme-file",
     "reader": "json",
@@ -1285,6 +1343,52 @@
     "compare_as": "text",
     "feature_ids": [
       "html-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-section-in-list-item",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html-writer-section-in-list-item"
+    ],
+    "known_gap": "A `section` div around a heading inside a list item: Pandoc puts the identifier on the heading and writes no section element. The writer writes the section, as it does at the top level.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-section-role-order",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "section-role-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-section-role-with-section-divs",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "writer_options": [
+      "--section-divs"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "section-role-order"
     ],
     "expected_exit": 0,
     "expected_errors": [],

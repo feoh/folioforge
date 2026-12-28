@@ -361,9 +361,44 @@ impl<'a> Renderer<'a> {
                     renderer.block(block, out);
                 });
             }
-            Block::Div(attr, blocks) => self.div(attr, out, |renderer, spacing, out| {
-                renderer.blocks_spaced(blocks, spacing, out);
-            }),
+            Block::Div(attr, blocks) => {
+                let without_class;
+                let attr = match (attr.classes.split_first(), blocks.split_first()) {
+                    // A section that readers put around a heading and its contents.
+                    (
+                        Some((section, classes)),
+                        Some((Block::Header(level, heading, title), rest)),
+                    ) if section == "section" && !self.options.section_divs => {
+                        let names_heading = attr.identifier.is_empty()
+                            || heading.identifier.is_empty()
+                            || attr.identifier == heading.identifier;
+                        if names_heading
+                            && classes == heading.classes
+                            && attr.key_values == heading.key_values
+                        {
+                            self.named_heading(&attr.identifier, *level, heading, title, out);
+                            if !rest.is_empty() {
+                                out.newline();
+                                self.blocks(rest, out);
+                            }
+                            return;
+                        }
+                        if self.html5 {
+                            attr
+                        } else {
+                            without_class = Attr {
+                                classes: classes.to_vec(),
+                                ..attr.clone()
+                            };
+                            &without_class
+                        }
+                    }
+                    _ => attr,
+                };
+                self.div(attr, out, |renderer, spacing, out| {
+                    renderer.blocks_spaced(blocks, spacing, out);
+                });
+            }
             Block::BulletList(items) => self.bullet_list(items, out),
             Block::OrderedList(attributes, items) => {
                 let attributes = self.ordered_list_attributes(*attributes);
@@ -373,6 +408,33 @@ impl<'a> Renderer<'a> {
             Block::Figure(attr, caption, blocks) => self.figure(attr, caption, blocks, out),
             Block::Table(table) => self.table(table, out),
         }
+    }
+
+    /// The heading of a section without an element, whose identifier it shows
+    /// unless it has its own.
+    fn named_heading(
+        &mut self,
+        identifier: &str,
+        level: i64,
+        attr: &Attr,
+        title: &[Inline],
+        out: &mut Markup,
+    ) {
+        let heading = Heading {
+            level,
+            attr,
+            identifier,
+            title,
+            number: None,
+            merged: true,
+        };
+        let mut attributes = Attributes::new();
+        push_identifier(&mut attributes, self.naming(), &attr.identifier);
+        attributes.extend(self.heading_attributes(&heading));
+        if attr.identifier.is_empty() {
+            push_identifier(&mut attributes, self.naming(), identifier);
+        }
+        self.heading(&heading, heading_tag(level), attributes, out);
     }
 
     /// Heading attributes apart from the identifier, whose place depends on
@@ -467,19 +529,18 @@ impl<'a> Renderer<'a> {
         let mut pairs = borrow_pairs(div)
             .filter(|(name, _)| attribute(heading, name).is_none())
             .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
-            .chain(self.heading_pairs(heading))
+            .chain(borrow_pairs(heading))
             .collect::<Vec<_>>();
-        pairs.sort_by_key(|(name, _)| !is_role(name));
+        // In the parts of a book the last role counts, and comes first.
+        if matches!(self.format, "epub2" | "epub3" | "chunkedhtml")
+            && let Some(at) = pairs.iter().rposition(|(name, _)| is_role(name))
+        {
+            let role = pairs.remove(at);
+            pairs.retain(|(name, _)| !is_role(name));
+            pairs.insert(0, role);
+        }
         attributes.extend(key_values(pairs, self.html5));
         attributes
-    }
-
-    /// Attributes a section takes over from its heading. In EPUB 3 its role in
-    /// the book comes first.
-    fn heading_pairs<'h>(&self, heading: &'h Attr) -> Vec<(&'h str, &'h str)> {
-        let mut pairs = borrow_pairs(heading).collect::<Vec<_>>();
-        pairs.sort_by_key(|(name, _)| !is_role(name));
-        pairs
     }
 
     pub(crate) fn section_tag(&self) -> &'static str {
@@ -494,16 +555,14 @@ impl<'a> Renderer<'a> {
             .key_values
             .iter()
             .any(|(name, _)| name == "role");
-        let kinds: &[&str] =
-            if has_role && (self.slides.is_some() || matches!(self.format, "html" | "html4")) {
-                &[]
-            } else {
-                match (section.flat, self.html5) {
-                    (true, _) => &[],
-                    (false, true) => &[&level],
-                    (false, false) => &["section", &level],
-                }
-            };
+        let kinds: &[&str] = match (
+            section.flat || has_role && self.slides.is_some(),
+            self.html5,
+        ) {
+            (true, _) => &[],
+            (false, true) => &[&level],
+            (false, false) => &["section", &level],
+        };
         let attributes = self.section_attributes(section, kinds);
         let tag = self.section_tag();
         out.open(tag, &attributes);
@@ -1527,10 +1586,10 @@ const AUDIO_EXTENSIONS: &[&str] = &[
     "aac", "adp", "aif", "aifc", "aiff", "au", "caf", "dra",
     "dts", "dtshd", "ecelp4800", "ecelp7470", "ecelp9600", "eol", "flac", "gsm",
     "kar", "lvp", "m2a", "m3a", "m4a", "mid", "midi", "mka",
-    "mp2", "mp3", "mpga", "oga", "ogg", "opus", "pls", "pya",
-    "ra", "ram", "rip", "rm", "rmi", "rmp", "s3m", "sd2",
-    "sid", "sil", "snd", "spx", "uva", "uvva", "wav", "wax",
-    "wma", "xm",
+    "mp2", "mp3", "mp4a", "mpega", "mpga", "oga", "ogg", "opus",
+    "pls", "pya", "ra", "ram", "rip", "rm", "rmi", "rmp",
+    "s3m", "sd2", "sid", "sil", "snd", "spx", "uva", "uvva",
+    "wav", "wax", "weba", "wma", "xm",
 ];
 #[rustfmt::skip]
 const OTHER_EXTENSIONS: &[&str] = &[
@@ -1561,93 +1620,93 @@ const OTHER_EXTENSIONS: &[&str] = &[
     "ent", "eot", "eps", "epub", "es3", "esa", "esf", "et3",
     "etx", "eva", "evy", "exe", "exi", "ext", "ez", "ez2",
     "ez3", "f", "f77", "f90", "fb", "fcdt", "fch", "fcs",
-    "fdf", "fg5", "fgd", "fig", "flo", "flw", "flx", "fly",
-    "fm", "fnc", "fodt", "for", "frm", "fs", "fsc", "ftc",
-    "fti", "fxp", "fxpl", "fzs", "g2w", "g3w", "gac", "gal",
-    "gam", "gau", "gbr", "gca", "gcd", "gcf", "gcg", "gdl",
-    "gen", "geo", "gex", "gf", "ggb", "ggt", "ghf", "gim",
-    "gjc", "gjf", "gml", "gmx", "gnumeric", "gph", "gpt", "gpx",
-    "gqf", "gqs", "gram", "gre", "grv", "grxml", "gsf", "gtar",
-    "gtm", "gtw", "gv", "gxf", "gxt", "h", "h++", "hal",
-    "hbci", "hdf", "hh", "hin", "hlp", "hpgl", "hpid", "hpp",
-    "hps", "hqx", "hs", "hta", "htc", "htke", "htm", "html",
-    "hvd", "hvp", "hvs", "hxx", "i2g", "ica", "icc", "ice",
-    "icm", "ics", "icz", "ifb", "ifm", "iges", "igl", "igm",
-    "igs", "igx", "iif", "iii", "img", "imp", "ims", "in",
-    "ink", "inkml", "inp", "ins", "iota", "ipfix", "ipk", "irm",
-    "irp", "iso", "isp", "ist", "itp", "ivp", "ivu", "jad",
-    "jam", "jar", "java", "jdx", "jisp", "jlt", "jmz", "jnlp",
-    "joda", "js", "json", "karbon", "key", "kfo", "kia", "kil",
-    "kin", "kml", "kmz", "kne", "knp", "kon", "kpr", "kpt",
-    "ksp", "ktr", "ktz", "kwd", "kwt", "lasxml", "latex", "lbd",
-    "lbe", "les", "lha", "lhs", "link66", "list3820", "listafp", "lnk",
-    "log", "lostxml", "lrf", "lrm", "ltf", "ltx", "lwp", "lyx",
-    "lzh", "lzx", "m13", "m14", "m21", "m3u", "m3u8", "ma",
-    "mads", "mag", "man", "manifest", "mar", "markdown", "mb", "mbk",
-    "mbox", "mc1", "mcd", "mcm", "md", "mdb", "me", "mesh",
-    "meta4", "metalink", "mets", "mfm", "mft", "mgp", "mgz", "mie",
-    "mif", "mjs", "mlp", "mm", "mmd", "mmf", "mml", "mny",
-    "mobi", "moc", "mods", "mol", "mol2", "moo", "mop", "mp21",
-    "mpc", "mpkg", "mpm", "mpn", "mpp", "mpt", "mpy", "mqy",
-    "mrc", "mrcx", "ms", "mseed", "mseq", "msf", "msh", "msi",
-    "msl", "msm", "msp", "msty", "mts", "mus", "mvb", "mwf",
-    "mxf", "mxl", "mxml", "mxs", "n-gage", "n3", "nb", "nbp",
-    "nc", "ncx", "nfo", "ngdat", "nitf", "nlu", "nml", "nnd",
-    "nns", "nnw", "nsc", "nsf", "ntf", "nwc", "nzb", "o",
-    "oa2", "oa3", "oas", "obd", "obj", "oda", "odb", "odc",
-    "odf", "odg", "odi", "odm", "odp", "ods", "odt", "ogx",
-    "old", "opf", "opml", "oprc", "org", "osf", "otc", "otf",
-    "otg", "oth", "oti", "otp", "ots", "ott", "oxps", "oxt",
-    "oza", "p", "p10", "p12", "p7b", "p7c", "p7m", "p7r",
-    "p7s", "p8", "pac", "pas", "patch", "paw", "pbd", "pcap",
-    "pcf", "pcl", "pdb", "pdf", "pem", "pfa", "pfb", "pfm",
-    "pfr", "pfx", "pgn", "pgp", "php", "php3", "php4", "phps",
-    "pht", "pk", "pkg", "pki", "pkipath", "pl", "plb", "plc",
-    "plf", "pm", "pml", "portpkg", "pot", "potm", "potx", "ppam",
-    "ppd", "pps", "ppsm", "ppsx", "ppt", "pptm", "pptx", "pqa",
-    "prc", "pre", "prf", "prt", "ps", "psb", "psf", "pskcxml",
-    "ptid", "pub", "pvb", "pwn", "py", "pyc", "pyo", "qam",
-    "qbo", "qfx", "qps", "qtl", "qwd", "qwt", "qxb", "qxd",
-    "qxl", "qxt", "rar", "rcprofile", "rd", "rdf", "rdz", "rep",
-    "res", "rif", "ris", "rl", "rld", "rms", "rmvb", "rnc",
-    "roa", "roff", "ros", "rp9", "rpm", "rpss", "rpst", "rq",
-    "rs", "rsd", "rss", "rtf", "rtx", "run", "rxn", "s",
-    "saf", "sc", "scd", "scm", "scq", "scs", "sct", "sd",
-    "sda", "sdc", "sdd", "sdf", "sdkd", "sdkm", "sdp", "sds",
-    "sdw", "sea", "see", "seed", "sema", "semd", "semf", "ser",
-    "sfd-hdstx", "sfs", "sfv", "sgf", "sgl", "sgm", "sgml", "sh",
-    "shar", "shf", "sig", "sik", "silo", "sis", "sisx", "sit",
-    "sitx", "skd", "skm", "skp", "skt", "sldm", "sldx", "slt",
-    "sm", "smf", "smi", "smil", "smzip", "snf", "so", "spc",
-    "spf", "spl", "spot", "spp", "spq", "sql", "src", "srt",
-    "sru", "srx", "sse", "ssf", "ssml", "st", "stc", "std",
-    "stf", "sti", "stk", "stl", "str", "stw", "sty", "sub",
-    "sus", "susp", "sv4cpio", "sv4crc", "svc", "svd", "sw", "swa",
-    "swf", "swi", "sxc", "sxd", "sxg", "sxi", "sxm", "sxw",
-    "t", "t3", "taglet", "tao", "tar", "taz", "tbz", "tcap",
-    "tcl", "teacher", "tei", "teicorpus", "tex", "texi", "texinfo", "text",
-    "tfi", "tfm", "tgf", "tgz", "thmx", "tk", "tm", "tmo",
-    "torrent", "tpl", "tpt", "tr", "tra", "trm", "ts", "tsd",
-    "tsp", "tsv", "ttc", "ttf", "ttl", "twd", "twds", "txd",
-    "txf", "txt", "u32", "udeb", "ufd", "ufdl", "ulx", "umj",
-    "unityweb", "uoml", "uri", "uris", "ustar", "utz", "uu", "uvd",
-    "uvf", "uvt", "uvvd", "uvvf", "uvvt", "uvvx", "uvvz", "uvx",
-    "uvz", "val", "vcard", "vcd", "vcf", "vcg", "vcs", "vcx",
-    "vis", "vmd", "vms", "vor", "vox", "vrm", "vrml", "vs",
-    "vsd", "vsf", "vss", "vst", "vsw", "vtt", "vtu", "vxml",
-    "w3d", "wad", "war", "wasm", "wbs", "wbxml", "wcm", "wdb",
-    "wg", "wgt", "wk", "wks", "wmd", "wml", "wmlc", "wmls",
-    "wmlsc", "wmz", "woff", "woff2", "wp5", "wpd", "wpl", "wps",
-    "wqd", "wri", "wrl", "wsc", "wsdl", "wspolicy", "wtb", "wz",
-    "x32", "x3d", "x3db", "x3dv", "x3dvz", "xap", "xar", "xbd",
-    "xdf", "xdm", "xdp", "xdssc", "xdw", "xer", "xfdf", "xfdl",
-    "xht", "xhtml", "xhvml", "xla", "xlam", "xlb", "xlc", "xlf",
-    "xlm", "xls", "xlsb", "xlsm", "xlsx", "xlt", "xltm", "xltx",
-    "xlw", "xml", "xo", "xop", "xpi", "xpl", "xpr", "xps",
-    "xpw", "xpx", "xsl", "xslt", "xsm", "xspf", "xul", "xvm",
-    "xvml", "xyz", "xz", "yang", "yin", "z1", "z2", "z3",
-    "z4", "z5", "z6", "z7", "z8", "zaz", "zip", "zir",
-    "zirz", "zmm", "zmt",
+    "fdf", "fe_launch", "fg5", "fgd", "fig", "flo", "flw", "flx",
+    "fly", "fm", "fnc", "fodt", "for", "frm", "fs", "fsc",
+    "ftc", "fti", "fxp", "fxpl", "fzs", "g2w", "g3w", "gac",
+    "gal", "gam", "gau", "gbr", "gca", "gcd", "gcf", "gcg",
+    "gdl", "gen", "geo", "gex", "gf", "ggb", "ggt", "ghf",
+    "gim", "gjc", "gjf", "gml", "gmx", "gnumeric", "gph", "gpt",
+    "gpx", "gqf", "gqs", "gram", "gre", "grv", "grxml", "gsf",
+    "gtar", "gtm", "gtw", "gv", "gxf", "gxt", "h", "h++",
+    "hal", "hbci", "hdf", "hh", "hin", "hlp", "hpgl", "hpid",
+    "hpp", "hps", "hqx", "hs", "hta", "htc", "htke", "htm",
+    "html", "hvd", "hvp", "hvs", "hxx", "i2g", "ica", "icc",
+    "ice", "icm", "ics", "icz", "ifb", "ifm", "iges", "igl",
+    "igm", "igs", "igx", "iif", "iii", "img", "imp", "ims",
+    "in", "ink", "inkml", "inp", "ins", "iota", "ipfix", "ipk",
+    "irm", "irp", "iso", "isp", "ist", "itp", "ivp", "ivu",
+    "jad", "jam", "jar", "java", "jdx", "jisp", "jlt", "jmz",
+    "jnlp", "joda", "js", "json", "karbon", "key", "kfo", "kia",
+    "kil", "kin", "kml", "kmz", "kne", "knp", "kon", "kpr",
+    "kpt", "ksp", "ktr", "ktz", "kwd", "kwt", "lasxml", "latex",
+    "lbd", "lbe", "les", "less", "lha", "lhs", "link66", "list3820",
+    "listafp", "lnk", "log", "lostxml", "lrf", "lrm", "ltf", "ltx",
+    "lwp", "lyx", "lzh", "lzx", "m13", "m14", "m21", "m3u",
+    "m3u8", "ma", "mads", "mag", "man", "manifest", "mar", "markdown",
+    "mb", "mbk", "mbox", "mc1", "mcd", "mcm", "md", "mdb",
+    "me", "mesh", "meta4", "metalink", "mets", "mfm", "mft", "mgp",
+    "mgz", "mie", "mif", "mjs", "mlp", "mm", "mmd", "mmf",
+    "mml", "mmod", "mny", "mobi", "moc", "mods", "mol", "mol2",
+    "moo", "mop", "mp21", "mpc", "mpkg", "mpm", "mpn", "mpp",
+    "mpt", "mpy", "mqy", "mrc", "mrcx", "ms", "mseed", "mseq",
+    "msf", "msh", "msi", "msl", "msm", "msp", "msty", "mts",
+    "mus", "mvb", "mwf", "mxf", "mxl", "mxml", "mxs", "n-gage",
+    "n3", "nb", "nbp", "nc", "ncx", "nfo", "ngdat", "nitf",
+    "nlu", "nml", "nnd", "nns", "nnw", "nsc", "nsf", "ntf",
+    "nwc", "nzb", "o", "oa2", "oa3", "oas", "obd", "obj",
+    "oda", "odb", "odc", "odf", "odg", "odi", "odm", "odp",
+    "ods", "odt", "ogx", "old", "opf", "opml", "oprc", "org",
+    "osf", "otc", "otf", "otg", "oth", "oti", "otp", "ots",
+    "ott", "oxps", "oxt", "oza", "p", "p10", "p12", "p7b",
+    "p7c", "p7m", "p7r", "p7s", "p8", "pac", "pas", "patch",
+    "paw", "pbd", "pcap", "pcf", "pcl", "pdb", "pdf", "pem",
+    "pfa", "pfb", "pfm", "pfr", "pfx", "pgn", "pgp", "php",
+    "php3", "php4", "phps", "pht", "pk", "pkg", "pki", "pkipath",
+    "pl", "plb", "plc", "plf", "pm", "pml", "portpkg", "pot",
+    "potm", "potx", "ppam", "ppd", "pps", "ppsm", "ppsx", "ppt",
+    "pptm", "pptx", "pqa", "prc", "pre", "prf", "prt", "ps",
+    "psb", "psf", "pskcxml", "ptid", "pub", "pvb", "pwn", "py",
+    "pyc", "pyo", "qam", "qbo", "qfx", "qps", "qtl", "qwd",
+    "qwt", "qxb", "qxd", "qxl", "qxt", "rar", "rcprofile", "rd",
+    "rdf", "rdz", "rep", "res", "rif", "ris", "rl", "rld",
+    "rms", "rmvb", "rnc", "roa", "roff", "ros", "rp9", "rpm",
+    "rpss", "rpst", "rq", "rs", "rsd", "rss", "rtf", "rtx",
+    "run", "rxn", "s", "saf", "sc", "scd", "scm", "scq",
+    "scs", "sct", "sd", "sda", "sdc", "sdd", "sdf", "sdkd",
+    "sdkm", "sdp", "sds", "sdw", "sea", "see", "seed", "sema",
+    "semd", "semf", "ser", "sfd-hdstx", "sfs", "sfv", "sgf", "sgl",
+    "sgm", "sgml", "sh", "shar", "shf", "shtml", "sig", "sik",
+    "silo", "sis", "sisx", "sit", "sitx", "skd", "skm", "skp",
+    "skt", "sldm", "sldx", "slt", "sm", "smf", "smi", "smil",
+    "smzip", "snf", "so", "spc", "spf", "spl", "spot", "spp",
+    "spq", "sql", "src", "srt", "sru", "srx", "sse", "ssf",
+    "ssml", "st", "stc", "std", "stf", "sti", "stk", "stl",
+    "str", "stw", "sty", "sub", "sus", "susp", "sv4cpio", "sv4crc",
+    "svc", "svd", "sw", "swa", "swf", "swfl", "swi", "sxc",
+    "sxd", "sxg", "sxi", "sxm", "sxw", "t", "t3", "taglet",
+    "tao", "tar", "taz", "tbz", "tcap", "tcl", "teacher", "tei",
+    "teicorpus", "tex", "texi", "texinfo", "text", "tfi", "tfm", "tgf",
+    "tgz", "thmx", "tk", "tm", "tmo", "torrent", "tpl", "tpt",
+    "tr", "tra", "trm", "ts", "tsd", "tsp", "tsv", "ttc",
+    "ttf", "ttl", "twd", "twds", "txd", "txf", "txt", "u32",
+    "udeb", "ufd", "ufdl", "ulx", "umj", "unityweb", "uoml", "uri",
+    "uris", "ustar", "utz", "uu", "uvd", "uvf", "uvt", "uvvd",
+    "uvvf", "uvvt", "uvvx", "uvvz", "uvx", "uvz", "val", "vcard",
+    "vcd", "vcf", "vcg", "vcs", "vcx", "vis", "vmd", "vms",
+    "vor", "vox", "vrm", "vrml", "vs", "vsd", "vsf", "vss",
+    "vst", "vsw", "vtt", "vtu", "vxml", "w3d", "wad", "war",
+    "wasm", "wbs", "wbxml", "wcm", "wdb", "wg", "wgt", "wk",
+    "wks", "wmd", "wml", "wmlc", "wmls", "wmlsc", "wmz", "woff",
+    "woff2", "wp5", "wpd", "wpl", "wps", "wqd", "wri", "wrl",
+    "wsc", "wsdl", "wspolicy", "wtb", "wz", "x32", "x3d", "x3db",
+    "x3dv", "x3dvz", "xap", "xar", "xbd", "xdf", "xdm", "xdp",
+    "xdssc", "xdw", "xer", "xfdf", "xfdl", "xht", "xhtml", "xhvml",
+    "xla", "xlam", "xlb", "xlc", "xlf", "xlm", "xls", "xlsb",
+    "xlsm", "xlsx", "xlt", "xltm", "xltx", "xlw", "xml", "xo",
+    "xop", "xpi", "xpl", "xpr", "xps", "xpw", "xpx", "xsl",
+    "xslt", "xsm", "xspf", "xul", "xvm", "xvml", "xyz", "xz",
+    "yang", "yin", "z1", "z2", "z3", "z4", "z5", "z6",
+    "z7", "z8", "zaz", "zip", "zir", "zirz", "zmm", "zmt",
 ];
 
 /// How a link target is embedded, judged by its MIME type or extension.
