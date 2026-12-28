@@ -90,15 +90,17 @@ fn class_attr(class: &str) -> Attr {
     }
 }
 
-fn without_wrapper_marker(attr: &Attr) -> Option<Attr> {
-    let mut attr = attr.clone();
-    if !attr
-        .key_values
+fn is_wrapper(attr: &Attr) -> bool {
+    attr.key_values
         .iter()
         .any(|(key, value)| key == "wrapper" && value == "1")
-    {
+}
+
+fn without_wrapper_marker(attr: &Attr) -> Option<Attr> {
+    if !is_wrapper(attr) {
         return None;
     }
+    let mut attr = attr.clone();
     attr.key_values
         .retain(|(key, value)| key != "wrapper" || value != "1");
     Some(attr)
@@ -169,6 +171,10 @@ impl State<'_> {
             self.plus_bullet = match block {
                 Block::BulletList(_) => !self.plus_bullet,
                 Block::Table(table) if !simple_table(table) => !self.plus_bullet,
+                // The blocks in a wrapper count as blocks out here.
+                Block::Div(attr, inner) if is_wrapper(attr) && !inner.is_empty() => {
+                    self.plus_bullet
+                }
                 _ => false,
             };
             contents
@@ -225,6 +231,10 @@ impl State<'_> {
                 } else {
                     cat![marks, space(), contents]
                 };
+                // Pandoc looks the role up first.
+                if let Some(at) = attr.key_values.iter().position(|(key, _)| key == "role") {
+                    attr.key_values[..=at].rotate_right(1);
+                }
                 cat![block_attributes(&attr), heading, blankline()]
             }
             Block::CodeBlock(attr, code) => {
@@ -370,8 +380,13 @@ impl State<'_> {
                 attr.classes.iter().filter(|class| *class != "section"),
                 &attr.key_values,
             );
+            let mut section = section;
             if !self.outermost {
                 self.look_at_title(title);
+                // The identifier a section would get anyway is not printed.
+                if section.identifier == identifier(&stringify(title)) {
+                    section.identifier.clear();
+                }
             }
             let mut blocks = vec![Block::Header(*level, section, title.clone())];
             blocks.extend(rest.iter().cloned());
@@ -602,6 +617,8 @@ impl State<'_> {
     /// Adjacent text and spaces are one string, as they are one node in
     /// Djot. A hard break takes the spaces off the inline right before it.
     fn inlines(&mut self, inlines: &[Inline], paragraph_start: bool) -> Doc {
+        let joined = join_wrapped_text(inlines);
+        let inlines = joined.as_deref().unwrap_or(inlines);
         let mut whole = Doc::default();
         let mut run = String::new();
         for (index, inline) in inlines.iter().enumerate() {
@@ -660,13 +677,13 @@ impl State<'_> {
         self.open_marks.pop();
         // A space at either end of the contents, or a break at its end.
         let blank = |ch: char| ch == ' ' || ch == '\t';
-        let printed = |inline: &&Inline| !matches!(inline, Inline::Str(text) if text.is_empty());
-        let opens_blank = match inner.iter().find(printed) {
+        let opens_blank = match outer_text(inner, |inlines, printed| inlines.iter().find(printed)) {
             Some(Inline::Space) => true,
             Some(Inline::Str(text)) => text.starts_with(blank),
             _ => false,
         };
-        let closes_blank = match inner.iter().rfind(printed) {
+        let closes_blank = match outer_text(inner, |inlines, printed| inlines.iter().rfind(printed))
+        {
             Some(Inline::Space | Inline::SoftBreak | Inline::LineBreak) => true,
             Some(Inline::Str(text)) => text.ends_with(blank),
             _ => false,
@@ -777,6 +794,62 @@ impl State<'_> {
             }
         }
     }
+}
+
+/// The inline that `pick` finds at an end of the contents, also where a
+/// wrapper is around it.
+fn outer_text<'a>(
+    inlines: &'a [Inline],
+    pick: impl Fn(&'a [Inline], fn(&&'a Inline) -> bool) -> Option<&'a Inline>,
+) -> Option<&'a Inline> {
+    fn printed(inline: &&Inline) -> bool {
+        !matches!(inline, Inline::Str(text) if text.is_empty())
+    }
+    let mut found = pick(inlines, printed);
+    while let Some(Inline::Span(attr, inner)) = found
+        && is_wrapper(attr)
+    {
+        found = pick(inner, printed);
+    }
+    found
+}
+
+/// Text next to each other in wrappers with the same attributes is one text.
+/// `None` when nothing is joined.
+fn join_wrapped_text(inlines: &[Inline]) -> Option<Vec<Inline>> {
+    fn wrapped_text(inline: &Inline) -> Option<(&Attr, &Vec<Inline>)> {
+        match inline {
+            Inline::Span(attr, inner)
+                if is_wrapper(attr)
+                    && inner
+                        .iter()
+                        .all(|inline| matches!(inline, Inline::Str(_) | Inline::Space)) =>
+            {
+                Some((attr, inner))
+            }
+            _ => None,
+        }
+    }
+    let joins = |left: &Inline, right: &Inline| {
+        wrapped_text(left)
+            .zip(wrapped_text(right))
+            .is_some_and(|((left, _), (right, _))| left == right)
+    };
+    if !inlines.windows(2).any(|pair| joins(&pair[0], &pair[1])) {
+        return None;
+    }
+    let mut joined: Vec<Inline> = Vec::with_capacity(inlines.len());
+    for inline in inlines {
+        match (joined.last_mut(), inline) {
+            (Some(last), Inline::Span(_, inner)) if joins(last, inline) => {
+                if let Inline::Span(_, text) = last {
+                    text.extend(inner.iter().cloned());
+                }
+            }
+            _ => joined.push(inline.clone()),
+        }
+    }
+    Some(joined)
 }
 
 fn is_empty_table_cell(blocks: &[Block]) -> bool {
