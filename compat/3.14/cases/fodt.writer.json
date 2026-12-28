@@ -943,5 +943,27 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc joins a word and the size command after it, as in \"sinsize*0.7 {1 over 2}\", which is one unknown name in StarMath, so the formula breaks when it is edited in LibreOffice. Folioforge keeps the space."
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-sweep-2ada62fc"
+    ],
+    "id": "fodt-writer-sweep-2ada62fc",
+    "input": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-2ada62fc.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/fodt-writer-sweep-2ada62fc.json",
+    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "fodt",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]

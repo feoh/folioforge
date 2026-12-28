@@ -238,7 +238,7 @@ impl Renderer {
     fn highlighted(&self, attr: &Attr, text: &str) -> Doc {
         let mut settings = String::new();
         if has_class(attr, "numberLines") || has_class(attr, "number-lines") {
-            let start = crate::highlight::start_line(attr).unwrap_or(1);
+            let start = crate::highlight::start_line(attr);
             settings = format!("number: true, start: {start}, ");
         }
         let lines = if text.is_empty() {
