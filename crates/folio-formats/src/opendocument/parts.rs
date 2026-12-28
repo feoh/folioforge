@@ -203,6 +203,9 @@ impl Objects for PackagedObjects<'_> {
             .and_then(media_types::of_path)
             .or_else(|| asset.media_type.clone());
         let extension = extension(&target.url, media_type.as_deref());
+        // The name of the file decides, as `data:` addresses can use other names
+        // for a type.
+        let media_type = media_types::of_path(&format!("0{extension}")).or(media_type);
         let content = if self.link {
             // Paths in a package start at the package itself.
             let is_relative = !target.url.starts_with('/') && !has_scheme(&target.url);

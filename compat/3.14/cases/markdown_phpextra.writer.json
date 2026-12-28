@@ -532,13 +532,11 @@
     "json_document": "crates/folio-formats/tests/compat/epub/writer/raw-html-declarations.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-phpextra-writer-raw-html-declarations"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"<?p markdown=\\\"1\\\" ?>\", Folioforge \"<?p\""
+    "expected_warnings": []
   },
   {
     "id": "markdown-phpextra-writer-image-fragment-leading-newline",
