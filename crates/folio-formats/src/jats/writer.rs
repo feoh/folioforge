@@ -100,9 +100,7 @@ impl Writer for JatsWriter {
         }
         let output = if let Some(mut variables) = variables {
             variables.define("mathml", uses_mathml(options));
-            if options.template.variables.value("date").is_none() {
-                set_date(&mut variables, &document);
-            }
+            set_date(&mut variables, &document, options);
             let body = jats.doc.nested();
             let body = std::mem::replace(&mut jats.doc, body);
             jats.back_matter(references)?;
@@ -129,8 +127,13 @@ fn paragraphs(blocks: &[Block]) -> Vec<Block> {
 
 /// Split a date into its parts for the template. A date that is no single day
 /// is left out, unless the document gives the parts itself.
-fn set_date(variables: &mut TemplateContext, document: &Document) {
-    let Some(value) = document.metadata.get("date") else {
+fn set_date(variables: &mut TemplateContext, document: &Document, options: &FormatOptions) {
+    let given = match options.template.variables.value("date") {
+        Some(TemplateValue::Text(date)) => Some(MetaValue::String(date.render(None))),
+        Some(_) => return,
+        None => None,
+    };
+    let Some(value) = given.as_ref().or_else(|| document.metadata.get("date")) else {
         return;
     };
     let date = match value {
