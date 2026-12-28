@@ -93,12 +93,8 @@ pub(super) struct Entry {
 
 /// Whether an item is in English, if it says so.
 pub(super) fn is_english(item: &Item) -> Option<bool> {
-    let language = match item.variables.get("language")? {
-        Variable::Text(language) => language.to_lowercase(),
-        Variable::Rich(inlines) => crate::layout::blocks::stringify(inlines).to_lowercase(),
-        Variable::Names(_) | Variable::Date(_) => return None,
-    };
-    Some(language.starts_with("en"))
+    let language = item.language()?;
+    Some(language.to_lowercase().starts_with("en"))
 }
 
 /// What tells references apart.
@@ -147,6 +143,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) listed: Vec<usize>,
     /// The variable that holds that list.
     pub(super) listed_as: String,
+    /// Whether the output refers to the citation before it.
+    pub(super) says_ibid: bool,
     /// Whether any list of names was cut short.
     pub(super) truncated: bool,
     called: usize,
@@ -224,6 +222,7 @@ impl<'a> Evaluator<'a> {
             lists: Vec::new(),
             listed: Vec::new(),
             listed_as: String::new(),
+            says_ibid: false,
             truncated: false,
             called: 0,
             filled: 0,
@@ -330,7 +329,11 @@ impl<'a> Evaluator<'a> {
                 // A sort key keeps text that stands in for variables.
                 let is_sort_key = self.mode == Mode::Sort && self.depth == 1;
                 if called && self.filled == 0 && !is_sort_key {
-                    node = Node::Empty;
+                    // A place for names stays, although nobody is there.
+                    node = match node.find(Tag::Names) {
+                        Some(_) => Node::Tagged(Tag::Names, Box::default()),
+                        None => Node::Empty,
+                    };
                 }
                 (self.called, self.filled) = (outer, outer_filled);
                 // A macro that asks for no variable never empties a group.
@@ -340,6 +343,7 @@ impl<'a> Evaluator<'a> {
             Kind::Term { name, form, plural } => {
                 let text = self.locales.text(name, *form, *plural).unwrap_or_default();
                 let mut node = self.text(text);
+                self.says_ibid |= name == "ibid";
                 if name == "no date"
                     && self.mode != Mode::Sort
                     && !self.explicit_year_suffix

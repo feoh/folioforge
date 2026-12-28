@@ -61,33 +61,8 @@ fn process_within(
     let mut report = CiteprocReport::default();
 
     let (items, by_id) = cited_items(document, &collected, &mut report);
-    let citations = collected
-        .groups
-        .iter()
-        .flat_map(|group| &group.citations)
-        .collect::<Vec<_>>();
-    let named = citations
-        .iter()
-        .filter(|citation| citation.mode != CitationMode::SuppressAuthor)
-        .map(|citation| citation.id.as_str())
-        .collect::<HashSet<_>>();
-    let mut cited = HashSet::new();
-    let unnamed_first = citations
-        .into_iter()
-        .filter(|citation| cited.insert(&citation.id))
-        .filter(|citation| citation.mode == CitationMode::SuppressAuthor)
-        .filter(|citation| !named.contains(citation.id.as_str()))
-        .filter_map(|citation| by_id.get(&citation.id).copied())
-        .collect::<HashSet<_>>();
     let abbreviations = Rc::new(abbreviations);
-    let mut processor = Processor::new(
-        &style,
-        &locales,
-        budget,
-        items,
-        &unnamed_first,
-        abbreviations,
-    )?;
+    let mut processor = Processor::new(&style, &locales, budget, items, abbreviations)?;
     processor.link_citations = flag(document, "link-citations").unwrap_or(false);
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 
@@ -109,9 +84,22 @@ fn process_within(
         .collect::<Vec<_>>();
     if style.varies_by_position {
         // Later citations have to differ too, even where there are none.
-        uses.extend(entries.map(|entry| (entry, Position::Subsequent)));
+        let later = if style.is_note {
+            Position::NearNote
+        } else {
+            Position::Subsequent
+        };
+        uses.extend(entries.map(|entry| (entry, later)));
     }
-    processor.disambiguate(&uses)?;
+    let cited = groups.iter().flatten().filter_map(|item| {
+        let position = match item.cite.position {
+            Position::Subsequent if item.cite.near_note => Position::NearNote,
+            position => position,
+        };
+        let hides_author = item.mode == CitationMode::SuppressAuthor;
+        Some(((item.entry?, position), hides_author))
+    });
+    processor.disambiguate(&uses, &cited.collect::<Vec<_>>())?;
     let mut rendered = Vec::with_capacity(groups.len());
     for group in &groups {
         rendered.push(processor.citation(group)?);
