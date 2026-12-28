@@ -428,7 +428,7 @@ impl<'a> Evaluator<'a> {
             strip_periods(&mut inlines);
         }
         if let Some(case) = format.text_case.filter(|_| self.comparing.is_none()) {
-            inlines = text_case::apply(case, inlines, english);
+            inlines = text_case::apply(case, inlines, english, format.italic == Some(true));
         }
         *node = Node::Text(inlines);
     }
