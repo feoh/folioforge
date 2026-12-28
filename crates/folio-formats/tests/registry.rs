@@ -196,6 +196,7 @@ impl Writer for TestWriter {
             file_access_denied: false,
             resource_missing: false,
             fetch_failed: false,
+            engine_status: None,
         })
     }
 }

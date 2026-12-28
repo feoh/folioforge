@@ -327,7 +327,9 @@ impl<'a> Evaluator<'a> {
                 let outer_filled = std::mem::take(&mut self.filled);
                 let mut node = Node::Join(String::new(), self.sequence(children));
                 let called = self.called > 0;
-                if called && self.filled == 0 {
+                // A sort key keeps text that stands in for variables.
+                let is_sort_key = self.mode == Mode::Sort && self.depth == 1;
+                if called && self.filled == 0 && !is_sort_key {
                     node = Node::Empty;
                 }
                 (self.called, self.filled) = (outer, outer_filled);
@@ -461,7 +463,7 @@ impl<'a> Evaluator<'a> {
                 let met = |condition: &Condition| self.condition(condition);
                 match branch.matching {
                     Match::All => branch.conditions.iter().all(met),
-                    Match::Any => branch.conditions.is_empty() || branch.conditions.iter().any(met),
+                    Match::Any => branch.conditions.iter().any(met),
                     Match::None => !branch.conditions.iter().any(met),
                 }
             })

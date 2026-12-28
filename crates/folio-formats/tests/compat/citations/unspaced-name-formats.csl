@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>unspaced-name-formats</title>
+    <id>unspaced-name-formats</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <names variable="author">
+        <name>
+          <name-part name="family" font-variant="small-caps" />
+          <name-part name="given" font-style="italic" font-weight="bold" />
+        </name>
+      </names>
+    </layout>
+  </citation>
+</style>

@@ -388,6 +388,10 @@ pub(super) fn append_pieces(output: &mut Vec<Inline>, next: Vec<Inline>) {
         *output = next;
         return;
     }
+    if next.first().is_some_and(is_empty_link) {
+        append_after(output, Vec::new(), next);
+        return;
+    }
     let mut next = next.into_iter().peekable();
     'seam: while let Some(mut first) = next.next() {
         while let (Some(left), Some(right)) = (
@@ -424,6 +428,60 @@ pub(super) fn append_pieces(output: &mut Vec<Inline>, next: Vec<Inline>) {
         break;
     }
     output.extend(next);
+}
+
+fn is_text(inline: &Inline) -> bool {
+    !is_empty_link(inline)
+}
+
+/// The text after links without content.
+pub(super) fn past_empty_links(inlines: &[Inline]) -> &[Inline] {
+    let start = inlines.iter().position(is_text);
+    &inlines[start.unwrap_or(inlines.len())..]
+}
+
+/// The last character before links without content.
+pub(super) fn last_shown_character(inlines: &[Inline]) -> Option<char> {
+    let end = inlines.iter().rposition(is_text)?;
+    last_character(&inlines[..=end])
+}
+
+/// Remove the spaces at the end, also before links without content.
+pub(super) fn remove_last_spaces(inlines: &mut Vec<Inline>) {
+    let end = inlines.iter().rposition(is_text).map_or(0, |last| last + 1);
+    let links = inlines.split_off(end);
+    while last_character(inlines) == Some(' ') {
+        remove_last(inlines);
+    }
+    inlines.extend(links);
+}
+
+/// Append an affix of the layout, or what it stands before. Its punctuation
+/// meets the text beyond links without content.
+pub(super) fn append_across_links(output: &mut Vec<Inline>, next: Vec<Inline>) {
+    let end = output.iter().rposition(is_text).map_or(0, |last| last + 1);
+    let links = output.split_off(end);
+    append_after(output, links, next);
+}
+
+/// Append inlines that follow links without content.
+fn append_after(output: &mut Vec<Inline>, mut links: Vec<Inline>, mut next: Vec<Inline>) {
+    let start = next.iter().position(is_text).unwrap_or(next.len());
+    let mut rest = next.split_off(start);
+    links.extend(next);
+    if links.is_empty() {
+        append_pieces(output, rest);
+        return;
+    }
+    while let (Some(left), Some(right)) = (last_character(output), first_character(&rest)) {
+        match meet(left, right) {
+            Meeting::Keep => break,
+            Meeting::DropRight => remove_first(&mut rest, left),
+            Meeting::DropLeft => remove_last(output),
+        }
+    }
+    output.extend(links);
+    output.extend(rest);
 }
 
 /// Drop the punctuation at the start of a text that gives way to a character
@@ -500,6 +558,11 @@ fn text_end(attr: &Attr, children: &[Inline]) -> usize {
     }
 }
 
+/// Whether an inline is a link without content.
+fn is_empty_link(inline: &Inline) -> bool {
+    matches!(inline, Inline::Link(_, children, _) if children.is_empty())
+}
+
 pub(super) fn last_character(inlines: &[Inline]) -> Option<char> {
     match inlines.last()? {
         Inline::Str(text) => text.chars().next_back(),
@@ -552,8 +615,8 @@ fn trim_first(inline: &mut Inline, left: char) -> bool {
 
 /// Drop the punctuation that a footnote would start with, and one space.
 pub(super) fn drop_leading_marks(inlines: &mut Vec<Inline>) {
-    let mut consumed = 0;
-    for inline in &mut *inlines {
+    let mut index = 0;
+    while let Some(inline) = inlines.get_mut(index) {
         match inline {
             Inline::Str(text) if !text.is_empty() => {
                 let marks = text
@@ -561,20 +624,20 @@ pub(super) fn drop_leading_marks(inlines: &mut Vec<Inline>) {
                     .unwrap_or(text.len());
                 let space = usize::from(text[marks..].starts_with(' '));
                 let end = marks + space;
-                let whole = end == text.len();
-                if whole {
-                    consumed += 1;
-                } else {
+                if end < text.len() {
                     text.drain(..end);
+                    break;
                 }
-                if !whole || space != 0 {
+                inlines.remove(index);
+                if space != 0 {
                     break;
                 }
             }
             Inline::Space | Inline::SoftBreak => {
-                consumed += 1;
+                inlines.remove(index);
                 break;
             }
+            inline if is_empty_link(inline) => index += 1,
             inline => {
                 if let Some(children) = children_mut(inline) {
                     drop_leading_marks(children);
@@ -583,7 +646,6 @@ pub(super) fn drop_leading_marks(inlines: &mut Vec<Inline>) {
             }
         }
     }
-    inlines.drain(..consumed);
 }
 
 pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
