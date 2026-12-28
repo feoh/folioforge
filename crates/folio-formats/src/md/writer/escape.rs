@@ -177,7 +177,7 @@ impl Renderer<'_> {
                 rest = tail;
                 continue;
             }
-            if self.is_special(ch, previous, next, after) {
+            if self.is_special(rest, previous) {
                 match ch {
                     '<' | '>' if !self.angle_brackets => {
                         out.push_str(if ch == '<' { "&lt;" } else { "&gt;" });
@@ -196,13 +196,14 @@ impl Renderer<'_> {
         out
     }
 
-    fn is_special(
-        &self,
-        ch: char,
-        previous: Option<char>,
-        next: Option<char>,
-        after: &str,
-    ) -> bool {
+    /// Whether the character that `rest` starts with needs an escape.
+    fn is_special(&self, rest: &str, previous: Option<char>) -> bool {
+        let mut chars = rest.chars();
+        let Some(ch) = chars.next() else {
+            return false;
+        };
+        let after = chars.as_str();
+        let next = chars.next();
         let word = |ch: Option<char>| ch.is_some_and(char::is_alphanumeric);
         match ch {
             '<' | '>' | '*' | '`' | '[' | ']' => true,
@@ -233,7 +234,7 @@ impl Renderer<'_> {
                     && previous.is_none()
                     && next.is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '{'))
             }
-            '&' => crate::common::decode_entity(&format!("&{after}")).is_some(),
+            '&' => crate::common::decode_entity(rest).is_some(),
             _ => false,
         }
     }

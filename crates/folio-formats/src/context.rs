@@ -3,7 +3,6 @@
 use crate::extensions::Extensions;
 use crate::highlight::{Token, TokenKind};
 use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
-use crate::layout::blocks::wrap_columns;
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
 };
@@ -51,14 +50,9 @@ impl Writer for ContextWriter {
             return Err(error);
         }
         let ending = body.trailing_blank_line();
-        let output = if let Some(variables) = variables {
-            let mut body = crate::layout::Doc::from(body.chomp());
-            body.push(ending);
-            template::finish("context", options, Some(variables), body)?
-        } else {
-            let body = body.render_with_leading_space_breaks(wrap_columns(options));
-            template::finish_text("context", options, None, &body, ending)?
-        };
+        let mut body = crate::layout::Doc::from(body.chomp());
+        body.push(ending);
+        let output = template::finish("context", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))
     }
@@ -723,8 +717,8 @@ fn define_variables(
         references.is_some_and(|attr| has_class(attr, "hanging-indent")),
     );
     if highlights {
-        let style = options.syntax_highlighting.style_name();
-        let commands = crate::highlight::preamble::context(style);
+        let palette = crate::highlight::looks::Palette::of(&options.syntax_highlighting);
+        let commands = crate::highlight::preamble::context(&palette);
         variables.define("highlighting-commands", commands);
     }
     let text = |name: &str| variables.text(name).map(|value| value.render(None));

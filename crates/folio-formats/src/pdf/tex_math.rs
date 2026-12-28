@@ -64,7 +64,18 @@ pub(super) fn reviewed_configuration(document: &Document, options: &FormatOption
     !changed_language.get()
 }
 
-fn prose_field(name: &str, value: &MetaValue) -> bool {
+/// Whether a field is one whose text the template prints, and nothing else.
+pub(super) fn prose_field(name: &str, value: &MetaValue) -> bool {
+    if name == "lang" {
+        // Babel makes no character active for these.
+        return match value {
+            MetaValue::String(language) => is_english(language),
+            MetaValue::Inlines(inlines) => {
+                matches!(inlines.as_slice(), [Inline::Str(language)] if is_english(language))
+            }
+            _ => false,
+        };
+    }
     matches!(
         name,
         "title"
@@ -78,15 +89,24 @@ fn prose_field(name: &str, value: &MetaValue) -> bool {
     ) && plain_prose(value)
 }
 
+fn is_english(language: &str) -> bool {
+    matches!(language, "en" | "en-GB" | "en-US")
+}
+
+fn text(inlines: &[Inline]) -> bool {
+    inlines.iter().all(|inline| match inline {
+        Inline::Str(_) | Inline::Space | Inline::SoftBreak | Inline::LineBreak => true,
+        Inline::Emph(content)
+        | Inline::Strong(content)
+        | Inline::Superscript(content)
+        | Inline::Subscript(content)
+        | Inline::SmallCaps(content)
+        | Inline::Quoted(_, content) => text(content),
+        _ => false,
+    })
+}
+
 fn plain_prose(value: &MetaValue) -> bool {
-    let text = |inlines: &[Inline]| {
-        inlines.iter().all(|inline| {
-            matches!(
-                inline,
-                Inline::Str(_) | Inline::Space | Inline::SoftBreak | Inline::LineBreak
-            )
-        })
-    };
     match value {
         MetaValue::String(_) => true,
         MetaValue::Inlines(inlines) => text(inlines),

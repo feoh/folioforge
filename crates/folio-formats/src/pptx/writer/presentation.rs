@@ -1,11 +1,8 @@
 //! The document model as slides: which blocks share a slide, its layout, and
 //! the paragraphs, pictures and tables on it.
 use crate::{
-    docx::writer::{
-        code_tokens,
-        package::{highlight_style, metadata_inlines},
-    },
-    highlight::looks::look_of_macro,
+    docx::writer::{code_tokens, package::metadata_inlines},
+    highlight::looks::Palette,
     passes::{annotate_section_numbers, effective_slide_level, section_number},
     registry::FormatOptions,
     tiki::identifiers::{IdentifierOptions, IdentifierRegistry},
@@ -51,7 +48,7 @@ pub(super) struct RunFormat {
     pub(super) baseline: Option<i64>,
     /// Font size in points.
     pub(super) size: Option<i64>,
-    pub(super) color: Option<&'static str>,
+    pub(super) color: Option<String>,
     pub(super) link: Option<Link>,
 }
 
@@ -622,15 +619,17 @@ impl Builder<'_> {
         let source = text.strip_suffix('\n').unwrap_or(text);
         match code_tokens(self.options, attr, source) {
             Some(tokens) => {
-                let style = highlight_style(self.options);
+                let palette = Palette::of(&self.options.syntax_highlighting);
                 for (name, text) in tokens {
-                    let look = look_of_macro(style, name);
+                    let look = palette.look(name.trim_end_matches("Tok"));
                     let run = RunFormat {
                         code: true,
                         bold: look.bold,
                         italic: look.italic,
                         underline: look.underlined,
-                        color: look.color.map(|color| color.trim_start_matches('#')),
+                        color: look
+                            .color
+                            .map(|color| color.trim_start_matches('#').to_owned()),
                         ..RunFormat::default()
                     };
                     for (index, line) in text.split('\n').enumerate() {

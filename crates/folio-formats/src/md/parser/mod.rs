@@ -179,6 +179,8 @@ struct Source {
     last_marks: RefCell<HashMap<&'static str, Option<usize>>>,
     /// Where the last search for the end of a paragraph began, and that end.
     paragraph_end: Cell<Option<(usize, usize)>>,
+    /// Where the lines end.
+    line_ends: OnceCell<Vec<usize>>,
     /// The text up to the next space, as last looked at.
     unbroken: Cell<Option<Unbroken>>,
     /// Start and end of the last run of backticks.
@@ -224,10 +226,30 @@ impl Source {
             unclosed_code: HashMap::new(),
             last_marks: RefCell::default(),
             paragraph_end: Cell::new(None),
+            line_ends: OnceCell::new(),
             unbroken: Cell::new(None),
             backticks: Cell::new((0, 0)),
             code_marks: RefCell::default(),
         }
+    }
+
+    /// Number of lines that end before `at`.
+    fn lines_before(&self, at: usize) -> usize {
+        self.line_ends().partition_point(|end| *end < at)
+    }
+
+    /// The end of the line that `at` is in. Block parsers ask for it at every
+    /// element of a line.
+    fn line_end(&self, at: usize) -> usize {
+        self.line_ends()
+            .get(self.lines_before(at))
+            .copied()
+            .unwrap_or(self.text.len())
+    }
+
+    fn line_ends(&self) -> &[usize] {
+        self.line_ends
+            .get_or_init(|| self.text.match_indices('\n').map(|(at, _)| at).collect())
     }
 
     /// Where the next empty line begins, or the end of the text.
@@ -493,9 +515,7 @@ impl<'o> Parser<'o> {
 
     /// End of the line containing `at` (the position of its line feed).
     fn line_end(&self, at: usize) -> usize {
-        self.source.text[at..]
-            .find('\n')
-            .map_or(self.source.text.len(), |length| at + length)
+        self.source.line_end(at)
     }
 
     fn next_line(&self, at: usize) -> usize {
@@ -529,11 +549,7 @@ impl<'o> Parser<'o> {
     }
 
     fn line_number(&self, at: usize) -> usize {
-        self.source.text[..at]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count()
-            + 1
+        self.source.lines_before(at) + 1
     }
 
     fn fail(&mut self, at: usize, message: String) {

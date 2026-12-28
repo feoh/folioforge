@@ -3,7 +3,6 @@
 //! Headings become nodes, and every node lists its children in a menu.
 
 use crate::latex::engine::{attribute, has_class, short_decimal};
-use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{expand_after_head, expand_spans};
 use crate::template;
@@ -36,9 +35,6 @@ impl Writer for TexinfoWriter {
         let body = Doc::from("@node Top\n@top ")
             .then(top)
             .above_blank(writer.section(&document.blocks, Some(1)));
-        let ending = body.trailing_blank_line();
-        let mut body = body.render(wrap_columns(options));
-        body.truncate(body.trim_end_matches('\n').len());
         if let Some(variables) = &mut variables {
             let has_title_page = !title.is_empty()
                 || !template::line_field(document, "date").is_empty()
@@ -46,20 +42,18 @@ impl Writer for TexinfoWriter {
             variables.define("titlepage", has_title_page);
             variables.define("strikeout", writer.strikes_out);
         }
-        let output = match variables {
-            Some(variables) => {
-                template::finish_text("texinfo", options, Some(variables), &body, ending)?
-            }
-            None => format!("{body}\n"),
-        };
+        let output = template::finish("texinfo", options, variables, body.into())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("texinfo", format!("failed writing output: {error}")))
     }
 }
 
 struct Node {
-    title: String,
+    /// The title as a menu shows it next to a numbered name: every space stays.
+    label: String,
     name: String,
+    /// Whether the name is the title without a number.
+    is_first: bool,
 }
 
 impl template::FragmentWriter for Renderer {
@@ -115,12 +109,15 @@ impl Renderer {
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
         for (attr, title) in headings {
             renderer.in_node_name = true;
-            let title = renderer.inlines(title).render(None);
+            let title = renderer.inlines(title);
+            let label = title.clone().nowrap_preserving_spaces().render(None);
+            let title = crate::layout::Doc::from(title).render(None);
             renderer.in_node_name = false;
             let count = seen.entry(title.clone()).or_default();
             *count += 1;
-            let name = if *count == 1 {
-                title.clone()
+            let is_first = *count == 1;
+            let name = if is_first {
+                title
             } else {
                 format!("{title} {count}")
             };
@@ -129,7 +126,11 @@ impl Renderer {
                     .by_identifier
                     .insert(attr.identifier.clone(), renderer.nodes.len());
             }
-            renderer.nodes.push(Node { title, name });
+            renderer.nodes.push(Node {
+                label,
+                name,
+                is_first,
+            });
         }
         renderer
     }
@@ -146,10 +147,10 @@ impl Renderer {
                 if *found == level
                     && let Some(node) = self.nodes.get(index)
                 {
-                    lines.push(Doc::text(&if node.name == node.title {
+                    lines.push(Doc::text(&if node.is_first {
                         format!("* {}::", node.name)
                     } else {
-                        format!("* {}: {}.", node.title, node.name)
+                        format!("* {}: {}.", node.label, node.name)
                     }));
                 }
             }
@@ -162,7 +163,6 @@ impl Renderer {
             .then("@menu")
             .above(stack(lines))
             .above("@end menu")
-            .then(Doc::blank())
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
@@ -289,12 +289,8 @@ impl Renderer {
         if level == 0 {
             let has_title = !title.is_empty();
             let title = self.inlines(title);
-            let node = Doc::from("@node Top");
-            return if !has_title {
-                node.above("@top Top")
-            } else {
-                node.above(Doc::from("@top ").then(title))
-            };
+            let title = if has_title { title } else { "Top".into() };
+            return Doc::from("@node Top\n@top ").then(title).then(Doc::blank());
         }
         if level > DEEPEST_NODE && title.is_empty() {
             return empty_example();

@@ -65,10 +65,9 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
     if options.number_sections {
         variables.define("section-numbering", "1.1.1.1.1");
     }
-    if let SyntaxHighlighting::Style(name) = &options.syntax_highlighting
-        && has_code(&document.blocks)
-    {
-        let definitions = crate::highlight::preamble::typst(name);
+    if styles_tokens(&options.syntax_highlighting) && has_code(&document.blocks) {
+        let palette = crate::highlight::looks::Palette::of(&options.syntax_highlighting);
+        let definitions = crate::highlight::preamble::typst(&palette);
         variables.define("highlighting-definitions", definitions);
     }
     crate::xml_doc::walk_blocks(
@@ -203,10 +202,17 @@ fn token_calls(tokens: &[Token]) -> String {
         .collect()
 }
 
+/// Typst highlights code by itself unless a style is asked for.
+fn styles_tokens(highlighting: &SyntaxHighlighting) -> bool {
+    matches!(
+        highlighting,
+        SyntaxHighlighting::Style(_) | SyntaxHighlighting::Theme(_)
+    )
+}
+
 impl Renderer {
-    /// Typst highlights code by itself unless a style is asked for.
     fn styles_tokens(&self) -> bool {
-        matches!(self.highlighting, SyntaxHighlighting::Style(_))
+        styles_tokens(&self.highlighting)
     }
 
     fn language<'a>(&self, attr: &'a Attr) -> Option<&'a String> {
