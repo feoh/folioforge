@@ -1529,5 +1529,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-forms-of-localized-date-parts",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/forms-of-localized-date-parts.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/forms-of-localized-date-parts.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=forms-of-localized-date-parts.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-forms-of-localized-date-parts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-label-without-name-element",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/label-without-name-element.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/label-without-name-element.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=label-without-name-element.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-label-without-name-element"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

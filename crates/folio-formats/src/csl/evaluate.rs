@@ -145,7 +145,7 @@ pub(super) struct Evaluator<'a> {
     /// The address that titles link to.
     pub(super) title_address: Option<String>,
     pub(super) shows_title: bool,
-    /// Whether an identifier of the reference is in the output with its link.
+    /// Whether an identifier of the reference is in the output.
     pub(super) shows_address: bool,
     /// Whether the output only serves to tell references apart. Text case and
     /// removed periods do not do that.
@@ -386,7 +386,9 @@ impl<'a> Evaluator<'a> {
             Kind::Label(label) => self.label(label),
             Kind::Date(date) => {
                 let node = self.date(date, format);
-                self.count(!node.shows_nothing());
+                let mut shown = node.clone();
+                shown.take(Tag::YearSuffix);
+                self.count(!shown.shows_nothing());
                 node
             }
             Kind::Names(names) => self.names(names, format),
@@ -688,13 +690,15 @@ impl<'a> Evaluator<'a> {
         if name == "title" {
             return node.formatted(format, self.budget);
         }
-        let url = self
-            .links
-            .then(|| identifier_url(&item_name(name), &self.value(name)?))
-            .flatten();
+        let url = match self.mode {
+            Mode::Sort => None,
+            _ => self
+                .value(name)
+                .and_then(|value| identifier_url(&item_name(name), &value)),
+        };
+        self.shows_address |= url.is_some() && !node.is_empty();
         match url {
-            Some(url) if !node.is_empty() => {
-                self.shows_address = true;
+            Some(url) if self.links && !node.is_empty() => {
                 Node::Link(url, Box::new(node)).formatted(format, self.budget)
             }
             _ => node.formatted(format, self.budget),
