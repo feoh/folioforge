@@ -135,7 +135,8 @@ struct Piece<'i> {
 #[derive(Default)]
 struct Joined {
     inlines: Vec<Inline>,
-    /// Whether the last of them collapsed with others of the same names.
+    /// Whether the last of them collapsed with others of the same names or
+    /// ends a range of numbers.
     collapsed: bool,
     /// Whether the last of them shows nothing, so that a delimiter is last.
     is_open: bool,
@@ -281,7 +282,7 @@ impl<'a> Processor<'a> {
         match evaluator.error {
             Some(error) => Err(error),
             None => Ok((
-                Node::Join(String::new(), without_lone_suffix(nodes)),
+                Node::Join(String::new(), nodes),
                 Named {
                     people: evaluator.people,
                     lists: evaluator.lists,
@@ -325,6 +326,10 @@ impl<'a> Processor<'a> {
         } else {
             let mut values = String::new();
             node.values(self.budget, &mut values);
+            // What shows nothing at all is never ambiguous.
+            if values.chars().all(|c| c == '\u{3}') {
+                values.clear();
+            }
             values + mark
         };
         self.budget.check()?;
@@ -506,10 +511,7 @@ impl<'a> Processor<'a> {
         let options = &self.style.citation_options;
         let layout = &self.style.citation.format.delimiter;
         // The author is an item of its own to collapsed citation numbers.
-        if !author.is_empty()
-            && !self.style.is_note
-            && options.collapse == Some(Collapse::CitationNumber)
-        {
+        if has_author && !self.style.is_note && options.collapse == Some(Collapse::CitationNumber) {
             lead = output::style_text(layout);
         }
         let numbers = options.collapse == Some(Collapse::CitationNumber);
@@ -645,9 +647,10 @@ impl<'a> Processor<'a> {
         let options = &self.style.citation_options;
         let layout = &self.style.citation.format.delimiter;
         let collapse = options.collapse.is_some_and(Collapse::is_by_year);
+        // Collapsed citation numbers stand alone, not in groups.
+        let ranges = options.collapse == Some(Collapse::CitationNumber);
         let by_names = options.cite_group_delimiter.is_some() || collapse;
-        if !by_names {
-            let ranges = options.collapse == Some(Collapse::CitationNumber);
+        if ranges || !by_names {
             let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
             let mut index = 0;
             let mut collapsed = false;
@@ -673,7 +676,8 @@ impl<'a> Processor<'a> {
             }
             return Joined {
                 inlines: output,
-                ..Joined::default()
+                collapsed,
+                is_open: false,
             };
         }
         let within = options.cite_group_delimiter.as_deref().unwrap_or(", ");
@@ -919,7 +923,6 @@ impl<'a> Processor<'a> {
                 evaluator.explicit_year_suffix = self.explicit_suffix;
                 evaluator.undefined_macros = Some(&self.undefined_macros);
                 let nodes = evaluator.sequence(&area.children);
-                let nodes = without_lone_suffix(nodes);
                 budget.check().map(|()| (evaluator, nodes))
             };
             let (mut evaluator, mut nodes) = evaluate(None)?;
@@ -1012,25 +1015,6 @@ impl<'a> Processor<'a> {
         }
         Ok(rendered)
     }
-}
-
-/// An output without a year suffix that stands behind nothing.
-fn without_lone_suffix(mut nodes: Vec<Node>) -> Vec<Node> {
-    if !nodes
-        .iter()
-        .any(|node| node.find(Tag::YearSuffix).is_some())
-    {
-        return nodes;
-    }
-    let mut rest = nodes.clone();
-    for node in &mut rest {
-        while node.take(Tag::YearSuffix).is_some() {}
-    }
-    let blank = rest.iter().any(|node| !node.is_empty());
-    if blank && rest.iter().all(Node::shows_nothing) {
-        nodes = rest;
-    }
-    nodes
 }
 
 fn trimmed(mut inlines: Vec<Inline>) -> Vec<Inline> {
@@ -1141,8 +1125,10 @@ fn is_separated(inlines: &[Inline]) -> bool {
 fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
     let mut end = start;
     let in_range = |piece: &Piece<'_>| {
-        let more = [Tag::Names, Tag::Year, Tag::Locator];
-        !piece.is_affixed() && more.iter().all(|tag| piece.node.find(*tag).is_none())
+        // Only a number by itself makes a range.
+        let mut rest = piece.node.clone();
+        rest.take(Tag::CitationNumber);
+        !piece.is_affixed() && rest.shows_nothing()
     };
     while end + 1 < pieces.len()
         && in_range(&pieces[end])

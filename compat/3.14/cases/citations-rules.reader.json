@@ -1141,8 +1141,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In a sort by the author variable, Pandoc puts \"van Novak\" (dropping) before \"van der Novak\" (non-dropping). Folioforge puts them the other way round."
+    "expected_warnings": []
   },
   {
     "id": "citations-collapse-other-date",
@@ -1219,8 +1218,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc puts the after-collapse delimiter behind a range of citation numbers also where the next item has a suffix. Folioforge uses the delimiter of the layout."
+    "expected_warnings": []
   },
   {
     "id": "citations-collapse-with-et-al-subsequent",
@@ -1489,6 +1487,44 @@
     "feature_ids": [
       "citeproc",
       "citations-collapse-by-years-of-dates"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-ranges-of-bare-citation-numbers",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/ranges-of-bare-citation-numbers.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/ranges-of-bare-citation-numbers.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=ranges-of-bare-citation-numbers.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ranges-of-bare-citation-numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-name-particles-in-sort-key",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/name-particles-in-sort-key.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/name-particles-in-sort-key.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=name-particles-in-sort-key.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-name-particles-in-sort-key"
     ],
     "expected_exit": 0,
     "expected_errors": [],

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>ranges-of-bare-citation-numbers</title>
+    <id>ranges-of-bare-citation-numbers</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="citation-number" after-collapse-delimiter=" | " cite-group-delimiter=" + ">
+    <layout delimiter="; ">
+      <choose>
+        <if locator="page">
+          <number variable="citation-number" />
+        </if>
+        <else>
+          <text variable="citation-number" prefix="[" suffix="]" />
+        </else>
+      </choose>
+    </layout>
+  </citation>
+</style>

@@ -719,7 +719,7 @@ fn joined(rendered: RenderedCitation) -> Vec<Inline> {
     }
     let separated = matches!(
         output::first_character(output::past_empty_links(&rendered.body)),
-        None | Some(',' | ';' | '.')
+        None | Some(',' | '.' | ' ')
     );
     if !separated {
         push_inline(&mut content, Inline::Space);

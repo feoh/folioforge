@@ -800,11 +800,7 @@ impl<'a> Evaluator<'a> {
                 _ => word.to_owned(),
             })
             .collect::<String>();
-        let mut node = self.text(&text);
-        if variable == "citation-number" {
-            node = node.tagged(Tag::CitationNumber);
-        }
-        self.styled(node, format)
+        self.styled(self.text(&text), format)
     }
 
     fn label(&mut self, label: &Label) -> Node {

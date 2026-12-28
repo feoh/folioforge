@@ -568,15 +568,17 @@ impl Evaluator<'_> {
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
         if self.sorts_variable {
-            let parts = [
-                family,
-                text(&name.dropping_particle),
-                non_dropping,
-                text(&name.given),
-                text(&name.suffix),
-            ];
-            let parts = parts.into_iter().map(|part| self.literal(part)).collect();
-            return Node::Join(" ".into(), parts);
+            let part = |value: &str| self.literal(value);
+            let dropping = part(text(&name.dropping_particle));
+            // Particles have no space behind them.
+            let word = |parts| Node::Join(String::new(), parts);
+            let parts = if self.style.demote == DemoteParticle::Never {
+                [word(vec![part(non_dropping), part(family)]), dropping]
+            } else {
+                [part(family), word(vec![dropping, part(non_dropping)])]
+            };
+            let rest = [&name.given, &name.suffix].map(|value| part(text(value)));
+            return Node::Join(" ".into(), parts.into_iter().chain(rest).collect());
         }
         let with_particle = || {
             let parts = vec![family_node(non_dropping), family_node(family)];
