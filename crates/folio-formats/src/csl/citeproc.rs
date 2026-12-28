@@ -103,6 +103,8 @@ fn process_within(
     let cited = groups.iter().chain(&later).flatten().filter(shows_author);
     let cited = cited.filter_map(|item| {
         let position = match item.cite.position {
+            // All citations look the same then.
+            _ if !style.varies_by_position => Position::First,
             Position::Subsequent if item.cite.near_note => Position::NearNote,
             position => position,
         };

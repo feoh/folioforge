@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>partly-repeated-authors-removed</title>
+    <id>partly-repeated-authors-removed</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout delimiter="; ">
+      <text variable="title" />
+    </layout>
+  </citation>
+  <bibliography subsequent-author-substitute="" subsequent-author-substitute-rule="partial-each">
+    <layout suffix=".">
+      <names variable="author">
+        <name delimiter="; " />
+      </names>
+    </layout>
+  </bibliography>
+</style>
