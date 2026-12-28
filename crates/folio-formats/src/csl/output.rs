@@ -2,11 +2,13 @@
 //! and quotation marks.
 
 use super::budget::Budget;
+use super::item::Date;
 use super::locale::Locales;
 use super::markup::{may_merge, push_inline};
 use super::render_names::is_spaced_script;
 use super::style::{Display, Format, Vertical};
 use folio_core::model::{Attr, Inline};
+use std::rc::Rc;
 
 /// A part of the output that later steps have to find again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -27,6 +29,11 @@ pub(super) enum Node {
     #[default]
     Empty,
     Text(Vec<Inline>),
+    /// What a date without any of its parts leaves. It has no text, but it is
+    /// output: it takes the place of a substitute and links to its reference.
+    Blank,
+    /// The output of a date that is not a text.
+    Date(Rc<Date>, Box<Node>),
     /// Children joined by a delimiter.
     Join(String, Vec<Node>),
     Format(Box<Format>, Box<Node>),
@@ -91,6 +98,7 @@ impl Node {
     pub(super) fn values(&self, budget: &Budget, values: &mut String) {
         match self {
             Self::Empty => {}
+            Self::Blank => values.push('\u{3}'),
             Self::Text(inlines) => {
                 if budget.inlines(inlines) && !inlines.is_empty() {
                     values.push_str(&text_without_marks(inlines));
@@ -105,6 +113,7 @@ impl Node {
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Date(_, child)
             | Self::NoCase(child) => child.values(budget, values),
         }
     }
@@ -112,11 +121,12 @@ impl Node {
     /// The number of parts in the output.
     pub(super) fn size(&self) -> usize {
         1 + match self {
-            Self::Empty | Self::Text(_) => 0,
+            Self::Empty | Self::Text(_) | Self::Blank => 0,
             Self::Join(_, children) => children.iter().map(Self::size).sum(),
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Date(_, child)
             | Self::NoCase(child) => child.size(),
         }
     }
@@ -159,11 +169,49 @@ impl Node {
         match self {
             Self::Empty => true,
             Self::Text(inlines) => inlines.is_empty(),
+            Self::Blank => false,
             Self::Join(_, children) => children.iter().all(Self::is_empty),
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Date(_, child)
             | Self::NoCase(child) => child.is_empty(),
+        }
+    }
+
+    /// Collect the texts in front of the first date. Tells whether there is a
+    /// date.
+    pub(super) fn before_date(&self, budget: &Budget, texts: &mut String) -> bool {
+        match self {
+            Self::Date(..) => true,
+            Self::Empty | Self::Blank => false,
+            Self::Text(_) => {
+                texts.push_str(&self.plain(budget));
+                texts.push('\u{3}');
+                false
+            }
+            Self::Join(_, children) => {
+                let mut children = children.iter();
+                children.any(|child| child.before_date(budget, texts))
+            }
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::NoCase(child) => child.before_date(budget, texts),
+        }
+    }
+
+    /// Whether nothing of the output would show.
+    pub(super) fn shows_nothing(&self) -> bool {
+        match self {
+            Self::Blank => true,
+            Self::Join(_, children) => children.iter().all(Self::shows_nothing),
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::Date(_, child)
+            | Self::NoCase(child) => child.shows_nothing(),
+            Self::Empty | Self::Text(_) => self.is_empty(),
         }
     }
 
@@ -175,8 +223,9 @@ impl Node {
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Date(_, child)
             | Self::NoCase(child) => child.find(tag),
-            Self::Empty | Self::Text(_) => None,
+            Self::Empty | Self::Text(_) | Self::Blank => None,
         }
     }
 
@@ -189,8 +238,9 @@ impl Node {
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Date(_, child)
             | Self::NoCase(child) => child.find_mut(tag),
-            Self::Empty | Self::Text(_) => None,
+            Self::Empty | Self::Text(_) | Self::Blank => None,
         }
     }
 
@@ -207,8 +257,9 @@ impl Node {
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Date(_, child)
             | Self::NoCase(child) => child.leading_mut(tag),
-            Self::Empty | Self::Text(_) => None,
+            Self::Empty | Self::Text(_) | Self::Blank => None,
         }
     }
 
@@ -216,30 +267,40 @@ impl Node {
         while self.take(Tag::Names).is_some() {}
     }
 
-    /// Reduce a date to its year suffix, without the formatting around both.
-    /// Tells whether there was one.
-    pub(super) fn keep_year_suffix(&mut self) -> bool {
-        let mut inner = &*self;
-        while let Self::Format(_, child) = inner {
-            inner = child;
-        }
-        if let Self::Join(_, children) = inner
-            && let [
-                Self::Tagged(Tag::Year, _),
-                suffix @ Self::Tagged(Tag::YearSuffix, _),
-            ] = children.as_slice()
-        {
-            *self = suffix.clone();
-            return true;
-        }
+    /// Reduce every date to its year suffix, without the formatting around both.
+    pub(super) fn keep_year_suffixes(&mut self) {
         match self {
-            Self::Join(_, children) => children.iter_mut().any(Self::keep_year_suffix),
+            Self::Date(_, child) => *self = child.take(Tag::YearSuffix).unwrap_or_default(),
+            Self::Join(_, children) => children.iter_mut().for_each(Self::keep_year_suffixes),
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
-            | Self::NoCase(child) => child.keep_year_suffix(),
-            Self::Empty | Self::Text(_) => false,
+            | Self::NoCase(child) => child.keep_year_suffixes(),
+            Self::Empty | Self::Text(_) | Self::Blank => {}
         }
+    }
+
+    /// The dates in the output, in their order.
+    pub(super) fn dates<'n>(&'n self, dates: &mut Vec<&'n Date>) {
+        match self {
+            Self::Date(date, _) => dates.push(date),
+            Self::Join(_, children) => {
+                for child in children {
+                    child.dates(dates);
+                }
+            }
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::NoCase(child) => child.dates(dates),
+            Self::Empty | Self::Text(_) | Self::Blank => {}
+        }
+    }
+
+    pub(super) fn has_date(&self) -> bool {
+        let mut dates = Vec::new();
+        self.dates(&mut dates);
+        !dates.is_empty()
     }
 
     /// Take the first part with a tag out of the output.
@@ -249,7 +310,7 @@ impl Node {
 
     pub(super) fn render(&self, budget: &Budget) -> Vec<Inline> {
         match self {
-            Self::Empty => Vec::new(),
+            Self::Empty | Self::Blank => Vec::new(),
             Self::Text(inlines) if budget.inlines(inlines) => inlines.clone(),
             Self::Text(_) => Vec::new(),
             Self::Join(delimiter, children) => {
@@ -287,7 +348,7 @@ impl Node {
                 }
                 apply_format(format, content)
             }
-            Self::Tagged(_, child) => child.render(budget),
+            Self::Tagged(_, child) | Self::Date(_, child) => child.render(budget),
             Self::NoCase(child) => vec![span("nocase", child.render(budget))],
             Self::Link(url, child) => {
                 let children = child.render(budget);

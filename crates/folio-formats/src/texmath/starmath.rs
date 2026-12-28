@@ -401,6 +401,14 @@ impl StarMath {
         })
     }
 
+    /// Fractions and roots stand in a fraction without braces.
+    fn fraction_part(self, expression: &Expr) -> String {
+        match expression {
+            Expr::Fraction(..) | Expr::Root(..) => self.group(expression),
+            _ => self.operator_operand(expression),
+        }
+    }
+
     fn operator_operand(self, expression: &Expr) -> String {
         self.completed_operator(expression).map_or_else(
             || self.operand(expression),
@@ -662,8 +670,8 @@ impl StarMath {
                 Piece::tight(format!(
                     "{}{{{} over {}}}",
                     if small { "size*0.7 " } else { "" },
-                    self.operator_operand(numerator),
-                    self.operator_operand(denominator)
+                    self.fraction_part(numerator),
+                    self.fraction_part(denominator)
                 ))
             }
             Expr::Root(None, radicand) => {

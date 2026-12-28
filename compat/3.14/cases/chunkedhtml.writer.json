@@ -235,7 +235,7 @@
     "id": "chunkedhtml-writer-sweep-0f40a58b",
     "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-0f40a58b.json",
-    "known_gap": "deliberate: Pandoc emits data-a b=\"1\" for an attribute name containing a space, which is invalid HTML. The shared HTML renderer intentionally omits this invalid attribute instead of copying Pandoc's broken output.", 
+    "known_gap": "deliberate: Pandoc emits data-a b=\"1\" for an attribute name containing a space, which is invalid HTML. The shared HTML renderer intentionally omits this invalid attribute instead of copying Pandoc's broken output.",
     "reader": "json",
     "writer": "chunkedhtml"
   },
@@ -415,7 +415,50 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "chunkedhtml-writer-repeated-section-identifier", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "writer_options": [], "compare_as": "zip", "feature_ids": ["chunkedhtml-writer", "headings"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes the id attribute of a heading with a repeated identifier twice in one tag (`<h1 id=\"d\" id=\"d\">`), which is invalid; Folioforge writes it once."},
-  {"id": "chunkedhtml-writer-attribute-name-with-space", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json", "writer_options": [], "compare_as": "zip", "feature_ids": ["chunkedhtml-writer", "attributes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc copies an attribute name with a space (`data-a b=\"1\"`) into the page, which is not well-formed XML; Folioforge leaves the attribute out."},
-  {"id": "chunkedhtml-writer-sections-in-list-items", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json", "writer_options": [], "compare_as": "zip", "feature_ids": ["chunkedhtml-writer", "sections"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "A heading in a list item that starts a section of its own: in sitemap.json Pandoc gives the page that holds it; Folioforge names a page of its own that does not exist."}
+  {
+    "id": "chunkedhtml-writer-repeated-section-identifier",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "repeated-section-identifier"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes the identifier twice (`<h1 id=\"d\" id=\"d\">`) when a section and its heading in a list share it. A repeated attribute is a parse error in HTML and not well-formed in XHTML, so Folioforge writes it once."
+  },
+  {
+    "id": "chunkedhtml-writer-attribute-name-with-space",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "attribute-name-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes an attribute name that contains a space as it is (`data-a b=\"1\"`, in HTML 4 `a b=\"1\"`), which reads as two attributes and is not well-formed in XHTML. Folioforge leaves such an attribute out."
+  },
+  {
+    "id": "chunkedhtml-writer-sections-in-list-items",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "sections-in-list-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A section Div without an identifier inside a list item (`Div(\"\", [section, q])` around a heading) gets an identifier made from the heading's text in Pandoc's book writers (`<section id=\"h\" ...>`); Folioforge gives such identifiers to sections outside of lists only. The sections with identifiers match."
+  }
 ]

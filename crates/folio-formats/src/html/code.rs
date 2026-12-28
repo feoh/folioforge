@@ -102,14 +102,7 @@ impl Renderer<'_> {
             out.verbatim(&format!("{}</code></pre>", escape_attribute(source)));
             return;
         }
-        let start = if number_lines {
-            start_line(attr).unwrap_or_else(|message| {
-                self.fail(message);
-                1
-            })
-        } else {
-            1
-        };
+        let start = if number_lines { start_line(attr) } else { 1 };
         let (language, tokens) = match highlighted {
             Some((language, tokens)) => (Some(language), tokens),
             None => (None, plain_token(source)),
@@ -139,10 +132,7 @@ impl Renderer<'_> {
             .join(" ");
         out.open("pre", &[("class".into(), classes)]);
         let counter = if number_lines && start != 1 {
-            format!(
-                " style=\"counter-reset: source-line {};\"",
-                start.saturating_sub(1)
-            )
+            format!(" style=\"counter-reset: source-line {};\"", start - 1)
         } else {
             String::new()
         };
@@ -152,11 +142,10 @@ impl Renderer<'_> {
             "\"{}\"{counter}>",
             escape_attribute(&code_class(language.as_deref()))
         ));
-        for (index, line) in token_lines(&tokens, source).iter().enumerate() {
-            if index > 0 {
+        for (number, line) in (start..).zip(token_lines(&tokens, source)) {
+            if number > start {
                 lines.newline();
             }
-            let number = start + index;
             let line_id = escape_attribute(&format!("{id}-{number}"));
             let accessibility = match (number_lines, self.html5) {
                 (true, true) => format!(" aria-label=\"{number}\""),
@@ -167,7 +156,7 @@ impl Renderer<'_> {
             lines.raw(&format!(
                 "<span id=\"{line_id}\"><a href=\"#{line_id}\"{accessibility}></a>"
             ));
-            push_tokens(line, &mut lines);
+            push_tokens(&line, &mut lines);
             lines.raw("</span>");
         }
         lines.raw("</code></pre></div>");

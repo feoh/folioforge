@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>sort-by-shown-date-parts</title>
+    <id>sort-by-shown-date-parts</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <macro name="month">
+    <date variable="issued">
+      <date-part name="month" />
+    </date>
+  </macro>
+  <macro name="date">
+    <date variable="issued" form="text" />
+  </macro>
+  <citation>
+    <sort>
+      <key macro="date" />
+    </sort>
+    <layout delimiter="; ">
+      <text variable="title" />
+    </layout>
+  </citation>
+  <bibliography>
+    <sort>
+      <key macro="month" />
+      <key macro="date" sort="descending" />
+    </sort>
+    <layout suffix=".">
+      <text variable="title" />
+    </layout>
+  </bibliography>
+</style>

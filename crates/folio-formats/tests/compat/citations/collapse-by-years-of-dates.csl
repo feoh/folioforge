@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>collapse-by-years-of-dates</title>
+    <id>collapse-by-years-of-dates</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="year-suffix" after-collapse-delimiter=" | " year-suffix-delimiter="_" cite-group-delimiter=" + ">
+    <layout delimiter="; ">
+      <names variable="author">
+        <substitute>
+          <date variable="issued">
+            <date-part name="year" />
+          </date>
+          <text variable="title" />
+        </substitute>
+      </names>
+      <date variable="accessed" prefix=" ">
+        <date-part name="year" />
+      </date>
+      <text variable="title" prefix=" " />
+    </layout>
+  </citation>
+</style>

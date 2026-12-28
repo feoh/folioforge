@@ -155,9 +155,38 @@ fn build_cli(root: &Path) -> Result<(), String> {
     }
 }
 
+/// LINE, a JSON object, without its member NAME, whose value is a string.
+fn without_member(line: &str, name: &str) -> Option<String> {
+    let start = line.find(&format!("\"{name}\": \""))?;
+    let value = start + name.len() + 4;
+    let mut escaped = false;
+    let length = line[value + 1..].find(|ch| {
+        let ends = ch == '"' && !escaped;
+        escaped = ch == '\\' && !escaped;
+        ends
+    })?;
+    let end = value + length + 2;
+    // One of the commas around the member goes with it.
+    let (before, after) = (line[..start].trim_end(), &line[end..]);
+    Some(match before.strip_suffix(',') {
+        Some(before) => format!("{before}{after}"),
+        None => format!("{before}{}", after.strip_prefix(',')?.trim_start()),
+    })
+}
+
 /// TEXT, a case file, without the known gap of case ID.
 fn without_known_gap(text: &str, id: &str) -> Option<String> {
     let start = text.find(&format!("\"id\": {}", serde_json::to_string(id).ok()?))?;
+    let line_start = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let line_end = text[start..].find('\n').map_or(text.len(), |at| start + at);
+    let line = text[line_start..line_end].trim().trim_end_matches(',');
+    if line.starts_with('{') && line.ends_with('}') {
+        // The whole case is on one line.
+        let shorter = without_member(&text[line_start..line_end], "known_gap")?;
+        let changed = format!("{}{shorter}{}", &text[..line_start], &text[line_end..]);
+        serde_json::from_str::<Value>(&changed).ok()?;
+        return Some(changed);
+    }
     let end = start + text[start..].find("\n  }")?;
     let mut lines = text[start..end]
         .lines()
@@ -735,6 +764,22 @@ mod tests {
         );
         assert_eq!(rows[1]["known_gap"], "why, exactly");
         assert_eq!(without_known_gap(&changed, "a"), None);
+    }
+
+    #[test]
+    fn a_case_on_one_line_loses_only_its_own_known_gap() {
+        let text = concat!(
+            "[\n",
+            "  {\"id\": \"a\", \"known_gap\": \"a \\\"b\\\", {c}\", \"writer\": \"x\"},\n",
+            "  {\"id\": \"b\", \"known_gap\": \"last\"},\n",
+            "  {\n    \"id\": \"c\",\n    \"known_gap\": \"kept\"\n  }\n]\n",
+        );
+        let changed = without_known_gap(text, "a").unwrap();
+        assert!(changed.contains("{\"id\": \"a\", \"writer\": \"x\"}"));
+        assert!(changed.contains("last") && changed.contains("kept"));
+        let changed = without_known_gap(&changed, "b").unwrap();
+        assert!(changed.contains("{\"id\": \"b\"}") && changed.contains("kept"));
+        assert_eq!(without_known_gap(&changed, "b"), None);
     }
 
     #[test]
