@@ -1,7 +1,6 @@
 //! Native Beamer slide writer built on the LaTeX engine.
 use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
-use crate::latex::escape::{decompose_text, label};
-use crate::layout::blocks::wrap_columns;
+use crate::latex::escape::{babel_language, decompose_text, label};
 use crate::passes::effective_slide_level;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -35,9 +34,7 @@ impl Writer for BeamerWriter {
             }),
         );
         let mut variables = template::begin(document, options, &mut engine)?;
-        let body = engine
-            .slide_show(&document.blocks)
-            .render(wrap_columns(options));
+        let body = engine.slide_show(&document.blocks);
         if let Some(variables) = &mut variables {
             if let Some(title) = &bibliography_title {
                 let title = template::FragmentWriter::inlines(&mut engine, title)?;
@@ -46,8 +43,7 @@ impl Writer for BeamerWriter {
             crate::latex::variables::define(variables, document, options, &engine);
         }
         engine.finish()?;
-        let output =
-            template::finish_text("beamer", options, variables, &body, Default::default())?;
+        let output = template::finish("beamer", options, variables, body.into())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("beamer", format!("failed writing output: {error}")))
     }
@@ -137,6 +133,23 @@ impl Engine<'_> {
             is_framed = true;
             is_open = true;
             match boundary {
+                Block::Header(found, attr, heading)
+                    if *found < level && babel_language(attr).is_some() =>
+                {
+                    let count = rest
+                        .iter()
+                        .position(|next| {
+                            matches!(next, Block::Header(inner, _, _) if inner <= found)
+                                || wraps_slide(next, *found)
+                        })
+                        .unwrap_or(rest.len());
+                    let (content, following) = rest.split_at(count);
+                    rest = following;
+                    let start = self.heading(*found, attr, heading);
+                    let slides = self.slides_from(content, Some((attr, heading)), true, false);
+                    result = result.above_blank(in_language(attr, start.above_blank(slides)));
+                    is_open = false;
+                }
                 Block::Header(found, attr, heading) if *found < level => {
                     let rendered = self.heading(*found, attr, heading);
                     result = result.above_blank(rendered);
@@ -155,7 +168,7 @@ impl Engine<'_> {
                                 true,
                                 false,
                             );
-                            heading.above_blank(slides)
+                            in_language(&attr, heading.above_blank(slides))
                         } else {
                             self.frame(&Frame {
                                 title: Some((&attr, section.title)),
@@ -219,7 +232,10 @@ impl Engine<'_> {
                 start = start.above(target(attr));
             }
         }
-        let body = self.slide_body(frame.content);
+        let mut body = self.slide_body(frame.content);
+        if let Some((attr, _)) = frame.title.filter(|_| !frame.is_section) {
+            body = in_language(attr, body);
+        }
         start.above(body.chomp()).above("\\end{frame}")
     }
 
@@ -273,11 +289,12 @@ impl Engine<'_> {
                 };
                 let title = self.inlines(title);
                 let content = self.slide_body(content);
-                title
+                let block = title
                     .inside(format!("\\begin{{{name}}}{{"), "}")
                     .above(target(attr))
                     .above(content.chomp())
-                    .above(format!("\\end{{{name}}}"))
+                    .above(format!("\\end{{{name}}}"));
+                in_language(attr, block)
             };
             result = result.above_blank(rendered);
         }
@@ -285,9 +302,23 @@ impl Engine<'_> {
     }
 }
 
-/// The wrapper's identifier wins, and the classes of both apply.
+/// `content` in an environment for the language of its heading, if it has one.
+fn in_language(attr: &Attr, content: Doc) -> Doc {
+    match babel_language(attr) {
+        Some(language) => Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
+            .above_blank(content)
+            .above_blank("\\end{otherlanguage}"),
+        None => content,
+    }
+}
+
+/// The wrapper's identifier and the heading's language win, and the classes of
+/// both apply.
 fn merged(wrapper: &Attr, heading: &Attr) -> Attr {
     let mut attr = wrapper.clone();
+    if attribute(heading, "lang").is_some() {
+        attr.key_values.retain(|(key, _)| key != "lang");
+    }
     if attr.identifier.is_empty() {
         attr.identifier.clone_from(&heading.identifier);
     }

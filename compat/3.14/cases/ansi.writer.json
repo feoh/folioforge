@@ -603,7 +603,6 @@
     "id": "ansi-writer-sweep-3693c50b",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-3693c50b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-3693c50b.json",
-    "known_gap": "Table with default and explicit column widths, no header, and one body row renders extra separators in the list context; no safe shared rule was found after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
@@ -769,7 +768,6 @@
     "id": "ansi-writer-sweep-b0512948",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-b0512948.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-b0512948.json",
-    "known_gap": "Nested table cell containing a code block then header omits Pandoc's blank line; changing cell trimming did not affect it, so the table layout cause remains unresolved after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
@@ -815,7 +813,6 @@
     "id": "ansi-writer-sweep-0416b4ee",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-0416b4ee.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-0416b4ee.json",
-    "known_gap": "A long mixed inline sequence wraps before the final inline-code token in Pandoc, while isolated code-span variants match; changing columns did not affect it, so the wrapping cause remains unresolved after two attempts.",
     "reader": "json",
     "writer": "ansi"
   },
@@ -1056,12 +1053,10 @@
     "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ansi-writer-combining-heading-width"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 11: reference \"\\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29m\\u{200b}\\u{200b}a\\u{1b}[0m\", Folioforge \"\\u{1b}[22m\\u{1b}[3m\\u{1b}[39m\\u{1b}[49m\\u{1b}[24m\\u{1b}[29m\\u{200b}\\u{200b} a\\u{1b}[0m\""
+    "expected_warnings": []
   }
 ]
