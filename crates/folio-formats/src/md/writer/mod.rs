@@ -4,13 +4,14 @@ mod blocks;
 mod escape;
 mod html;
 mod inlines;
+mod markdown_attribute;
 mod metadata;
 pub(crate) mod plain;
 mod tables;
 
 use crate::layout::blocks::clear_link_identifiers;
 use crate::layout::references::References;
-use crate::layout::{Doc, Node, blankline, cat, cr, prefixed};
+use crate::layout::{Doc, Node, blankline, cat, cr};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, BlockPosition, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
@@ -99,81 +100,72 @@ impl Writer for MarkdownWriter {
             variables = Some(context);
         }
         let blocks = renderer.without_bibliography(&document.blocks);
-        // Following blocks retain these line ends in `Renderer::body` already.
-        let leading_raw_html_newlines = if self.variant == Variant::Markdown && blocks.len() == 1 {
-            match blocks.first() {
-                Some(Block::RawBlock(format, raw))
-                    if blocks::is_html(format) && raw.trim_end_matches('\n').is_empty() =>
-                {
-                    raw.chars()
-                        .rev()
-                        .take_while(|character| *character == '\n')
-                        .count()
-                        + 1
-                }
-                _ => 0,
-            }
-        } else {
-            0
-        };
-        let mut body = renderer.body(blocks)?;
-        if leading_raw_html_newlines > 0 {
-            body.insert_str(0, &"\n".repeat(leading_raw_html_newlines));
-        }
+        let mut body = renderer.blocks_and_notes(blocks)?;
         // Notes of the metadata before the first heading start a paragraph.
         if options.markup.reference_location == BlockPosition::Section
             && metadata_has_notes
             && variables.is_some()
             && matches!(blocks.first(), Some(Block::Header(..)))
         {
-            body.insert(0, '\n');
+            body = cat![blankline(), body];
         }
-        let at_end = options.markup.reference_location == BlockPosition::Document;
-        let ending = if document.blocks.is_empty() && renderer.notes.is_empty()
-            || at_end && renderer.ends_with_links
-        {
-            Doc::default()
-        } else if !at_end
-            || renderer.notes.is_empty()
-            || !(renderer.on("footnotes") || renderer.variant == Variant::Markua)
-        {
-            blankline()
-        } else {
-            // A line end that the template cannot take away.
-            prefixed("", cr())
-        };
-        let trailing_raw_newlines = if variables.is_none() && self.variant == Variant::Markdown {
-            match blocks.last() {
-                Some(Block::RawBlock(format, raw))
-                    if blocks::is_markdown(format, self.variant)
-                        || (blocks::is_html(format)
-                            && (renderer.on("raw_html") || renderer.on("markdown_attribute")))
-                        || (blocks::is_tex(format) && renderer.on("raw_tex")) =>
-                {
-                    raw.chars()
-                        .rev()
-                        .take_while(|character| *character == '\n')
-                        .count()
+        let columns = crate::layout::blocks::wrap_columns(options);
+        let body = laid_out_between_breaks(body, columns);
+        let output = match variables {
+            Some(variables) => template::fill(self.format, options, variables, body)?,
+            None => {
+                let mut output = body.render(None);
+                if !output.ends_with('\n') {
+                    output.push('\n');
                 }
-                _ => 0,
+                output
             }
-        } else {
-            0
         };
-        let variables_absent = variables.is_none();
-        let mut output = template::finish_text(self.format, options, variables, &body, ending)?;
-        // Such a table writes nothing after the blank line that stays before it.
-        let ends_in_empty_table = variables_absent
-            && body.ends_with("\n\n")
-            && matches!(blocks.last(), Some(Block::Table(table)) if table.columns.is_empty());
-        if trailing_raw_newlines > 1 {
-            output.push_str(&"\n".repeat(trailing_raw_newlines - 1));
-        } else if ends_in_empty_table {
-            output.push('\n');
-        }
         sink.write_main(output.as_bytes())
             .map_err(|failure| error(format!("failed writing output: {failure}")))
     }
+}
+
+/// Lay a body out except for the line ends around it, which a template can merge
+/// with its own. Many small nodes take several times the memory.
+fn laid_out_between_breaks(mut body: Doc, columns: Option<usize>) -> Doc {
+    let is_break = |node: &Node| match node {
+        Node::Text(text) => text.is_empty(),
+        node => matches!(node, Node::Cr | Node::NewLine | Node::Blank(_)),
+    };
+    let nodes = body.nodes_mut();
+    let is_gap = |node: &Node| *node == Node::Space || is_break(node) && *node != Node::NewLine;
+    if !nodes.is_empty() && nodes.iter().all(is_gap) {
+        return blankline();
+    }
+    // Blank lines before the contents are dropped, not merged.
+    if matches!(nodes.first(), Some(Node::Blank(_))) {
+        body = body.nestle();
+    }
+    let nodes = body.nodes_mut();
+    let end = nodes
+        .iter()
+        .rposition(|node| !is_break(node))
+        .map_or(0, |last| last + 1);
+    let after = nodes.split_off(end);
+    let start = nodes.iter().take_while(|node| is_break(node)).count();
+    let contents = nodes.split_off(start);
+    if !contents.is_empty() {
+        let mut middle = Doc::default();
+        contents.into_iter().for_each(|node| middle.push(node));
+        // Even empty text keeps the line ends around it apart.
+        body.push(Node::Lines(middle.render(columns)));
+    }
+    for node in after {
+        match node {
+            // Further blank lines come from raw text, whose line ends all count.
+            Node::Blank(count) if count > 1 => {
+                (0..=count).for_each(|_| body.push(Node::NewLine));
+            }
+            node => body.push(node),
+        }
+    }
+    body
 }
 
 /// The Markdown source of blocks that are part of another format's document.

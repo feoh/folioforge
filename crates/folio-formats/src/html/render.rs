@@ -978,12 +978,10 @@ impl<'a> Renderer<'a> {
         } else {
             "src"
         };
-        let url = if self.slides.is_some_and(|slides| !slides.is_html5())
-            && let Some(fragment) = target.url.strip_prefix('#')
-        {
-            format!("#{}", output_identifier(fragment, false))
-        } else {
-            target.url.clone()
+        // Unlike the target of a link, this one gets no identifier prefix.
+        let url = match target.url.strip_prefix('#') {
+            Some(fragment) => format!("#{}", output_identifier(fragment, self.keeps_identifiers())),
+            None => target.url.clone(),
         };
         let mut image = vec![(source_name.into(), self.url(&url))];
         if !target.title.is_empty() {

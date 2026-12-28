@@ -731,10 +731,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-code-trailing-blank-lines.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-code-trailing-blank-lines"
     ],
-    "known_gap": "Pandoc leaves one additional blank line after the Shaded environment when highlighted code ends in three newlines; Folioforge has only the usual separator. Two attempts to extend the code block's trailing layout did not change the output, and variants remain 21/22 matching, so the trailing whitespace is lost later in the LaTeX rendering/template path.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],

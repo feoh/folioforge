@@ -1025,7 +1025,6 @@
     "id": "markdown-writer-sweep-f2b205fc",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f2b205fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f2b205fc.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown"
   },
@@ -1041,7 +1040,6 @@
     "id": "markdown-writer-sweep-f322dcfb",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f322dcfb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f322dcfb.json",
-    "known_gap": "found by xtask sweep in 47 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown",
     "writer_options": [
@@ -1060,7 +1058,6 @@
     "id": "markdown-writer-sweep-a051ba9e",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-a051ba9e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-a051ba9e.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown",
     "writer_options": [
@@ -1079,7 +1076,6 @@
     "id": "markdown-writer-sweep-351785ac",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-351785ac.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-351785ac.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown",
     "writer_options": [
@@ -1098,7 +1094,6 @@
     "id": "markdown-writer-sweep-91e6b02e",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-91e6b02e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-91e6b02e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown",
     "writer_options": [
@@ -1117,7 +1112,6 @@
     "id": "markdown-writer-sweep-5628254e",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-5628254e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-5628254e.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown",
     "writer_options": [
