@@ -195,6 +195,7 @@ impl Writer for TestWriter {
             message: error.to_string(),
             file_access_denied: false,
             resource_missing: false,
+            engine_status: None,
         })
     }
 }

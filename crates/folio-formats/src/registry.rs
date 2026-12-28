@@ -583,6 +583,8 @@ pub struct FormatError {
     /// The writer needs a file that the document names and that is not there.
     /// Pandoc exits 99.
     pub resource_missing: bool,
+    /// Pandoc's exit status if a PDF engine is missing or fails.
+    pub engine_status: Option<i32>,
 }
 impl FormatError {
     pub(crate) fn new(format: &str, message: impl Into<String>) -> Self {
@@ -591,6 +593,7 @@ impl FormatError {
             message: message.into(),
             file_access_denied: false,
             resource_missing: false,
+            engine_status: None,
         }
     }
 
