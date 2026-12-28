@@ -181,8 +181,10 @@ fn fence(text: &str, left: bool) -> &str {
         ("}", _) => "rbrace",
         ("|" | "∣", true) => "lline",
         ("|" | "∣", false) => "rline",
-        ("∥" | "‖", true) => "ldline",
-        ("∥" | "‖", false) => "rdline",
+        ("∥", true) => "ldline",
+        ("∥", false) => "rdline",
+        ("⟦", _) => "ldbracket",
+        ("⟧", _) => "rdbracket",
         ("⟨", _) => "langle",
         ("⟩", _) => "rangle",
         ("⌊", _) => "lfloor",
@@ -507,17 +509,24 @@ impl StarMath {
     }
 
     fn array(self, array: &Array) -> Piece {
+        let width = if array.columns.is_empty() {
+            array.rows.first().map_or(0, Vec::len)
+        } else {
+            array.columns.len()
+        };
         let rows: Vec<_> = array
             .rows
             .iter()
             .map(|row| {
-                let cells: Vec<_> = (0..row.len().max(array.columns.len()))
+                let cells: Vec<_> = (0..row.len().max(width))
                     .map(|index| (index, row.get(index).map_or(&[][..], Vec::as_slice)))
                     .map(|(index, cell)| {
                         let alignment = match array.columns.get(index) {
                             Some(ColumnAlignment::Left) => "alignl ",
                             Some(ColumnAlignment::Right) => "alignr ",
                             Some(ColumnAlignment::Center) => "alignc ",
+                            // Cells past the given columns are centered.
+                            None if !array.columns.is_empty() => "alignc ",
                             None => "",
                         };
                         let content = self.sequence(cell);

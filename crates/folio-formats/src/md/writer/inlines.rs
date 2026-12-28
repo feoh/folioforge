@@ -3,7 +3,7 @@ use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
 use crate::layout::references::continues_reference;
 use crate::layout::{Doc, Node, blocks as shape, cat, cr, space, text};
-use crate::plain::{subscript, superscript};
+use crate::plain::{shifted, subscript, superscript};
 use crate::registry::{FormatError, MathMethod};
 use crate::writer::{WrapMode, sanitize_terminal_text};
 use folio_core::model::DiagnosticCode;
@@ -324,8 +324,27 @@ impl Renderer<'_> {
         let escapes = self.variant == Variant::Markdown;
         let outer = std::mem::replace(&mut self.escape_spaces, escapes);
         let native = self.variant == Variant::Markua || self.on(extension);
+        let shift = if tag == "sup" { superscript } else { subscript };
+        let direct = (!native && !self.on("raw_html"))
+            .then(|| {
+                if !(self.variant == Variant::Plain && self.in_inline_math) {
+                    return shifted(inner, shift);
+                }
+                // Slanted letters are plain text here.
+                let upright: Vec<Inline> = inner
+                    .iter()
+                    .map(|inline| match inline {
+                        Inline::Emph(inner) => Inline::Span(Attr::empty(), inner.clone()),
+                        other => other.clone(),
+                    })
+                    .collect();
+                shifted(&upright, shift)
+            })
+            .flatten();
         let contents = if native {
             self.delimited(mark, inner, mark)
+        } else if let Some(direct) = &direct {
+            self.inlines(direct)
         } else {
             self.inlines(inner)
         };
@@ -353,15 +372,19 @@ impl Renderer<'_> {
             let keep = contents.nodes().len() - trailing;
             contents.nodes_mut().truncate(keep);
         }
-        if native || contents.is_empty() {
+        if native || direct.is_some() || contents.is_empty() {
             return Ok(contents);
         }
         Ok(if self.on("raw_html") {
             cat![format!("<{tag}>"), contents, format!("</{tag}>")]
         } else {
-            let shifted = if tag == "sup" { superscript } else { subscript };
+            // As in Pandoc, text with a style is raised also as a subscript.
             let rendered = contents.render(None);
-            match rendered.chars().map(shifted).collect::<Option<String>>() {
+            match rendered
+                .chars()
+                .map(superscript)
+                .collect::<Option<String>>()
+            {
                 Some(shifted) => text(&shifted),
                 None if tag == "sup" => cat!["^(", contents, ")"],
                 None => cat!["_(", contents, ")"],
