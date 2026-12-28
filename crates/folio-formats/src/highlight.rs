@@ -586,15 +586,36 @@ pub(crate) fn validate_style(
     }
 }
 
-pub fn start_line(attr: &Attr) -> Result<usize, String> {
-    let Some((_, value)) = attr.key_values.iter().find(|(key, _)| key == "startFrom") else {
-        return Ok(1);
+/// The number of the first line, which is 1 unless `startFrom` is a whole
+/// number as Haskell writes them: also negative, hexadecimal or in parentheses.
+pub fn start_line(attr: &Attr) -> i64 {
+    attr.key_values
+        .iter()
+        .find(|(key, _)| key == "startFrom")
+        .and_then(|(_, value)| whole_number(value))
+        .unwrap_or(1)
+}
+
+fn whole_number(text: &str) -> Option<i64> {
+    let mut text = text.trim();
+    while let Some(inner) = text.strip_prefix('(') {
+        text = inner.strip_suffix(')')?.trim();
+    }
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(digits) => (-1, digits.trim_start()),
+        None => (1, text),
     };
-    value
-        .parse::<usize>()
-        .ok()
-        .filter(|line| (1..=1_000_000).contains(line))
-        .ok_or_else(|| "code block startFrom must be between 1 and 1000000".into())
+    let (radix, digits) = match digits.get(..2) {
+        Some("0x" | "0X") => (16, &digits[2..]),
+        Some("0o" | "0O") => (8, &digits[2..]),
+        _ => (10, digits),
+    };
+    if !digits.starts_with(|digit: char| digit.is_ascii_hexdigit()) {
+        return None;
+    }
+    let number = i64::from_str_radix(digits, radix).ok()?;
+    // Leaves room for the numbers of the lines that follow.
+    (number <= i64::from(u32::MAX)).then_some(sign * number)
 }
 
 const MAX_CODE_BYTES: usize = 2 * 1024 * 1024;
@@ -912,19 +933,29 @@ mod tests {
     }
 
     #[test]
-    fn code_line_starts_must_be_positive_integers() {
-        assert_eq!(start_line(&Attr::empty()).unwrap(), 1);
-        let invalid = Attr {
-            identifier: String::new(),
-            classes: vec!["numberLines".into()],
-            key_values: vec![("startFrom".into(), "zero".into())],
-        };
-        assert!(start_line(&invalid).is_err());
-        let zero = Attr {
-            key_values: vec![("startFrom".into(), "0".into())],
-            ..invalid
-        };
-        assert!(start_line(&zero).is_err());
+    fn code_lines_start_at_any_whole_number_and_else_at_one() {
+        assert_eq!(start_line(&Attr::empty()), 1);
+        for (value, expected) in [
+            ("7", 7),
+            ("0", 0),
+            ("-3", -3),
+            (" 4\n", 4),
+            ("(4)", 4),
+            ("0x10", 16),
+            ("3000000", 3_000_000),
+            ("", 1),
+            ("zero", 1),
+            ("4x", 1),
+            ("+5", 1),
+            ("4.5", 1),
+            ("99999999999999999999", 1),
+        ] {
+            let attr = Attr {
+                key_values: vec![("startFrom".into(), value.into())],
+                ..Attr::empty()
+            };
+            assert_eq!(start_line(&attr), expected, "{value:?}");
+        }
     }
 
     #[test]

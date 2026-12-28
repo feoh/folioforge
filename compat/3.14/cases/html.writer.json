@@ -1438,5 +1438,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc writes the identifier twice (`<h1 id=\"d\" id=\"d\">`) when a section and its heading in a list share it. A repeated attribute is a parse error in HTML and not well-formed in XHTML, so Folioforge writes it once."
+  },
+  {
+    "id": "html-writer-attribute-name-with-space",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "html-writer-attribute-name-with-space"
+    ],
+    "known_gap": "deliberate: Pandoc writes the attribute name \"a b\" with its space, which makes two attributes, the first without a value: invalid HTML. Folioforge leaves the attribute out.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

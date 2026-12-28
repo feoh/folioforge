@@ -414,5 +414,53 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-repeated-section-identifier",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-repeated-section-identifier"
+    ],
+    "known_gap": "deliberate: Pandoc writes the identifier of a section and of its heading both when they are the same, so the output has one id attribute in a single tag twice, which is not valid. Folioforge writes it once.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-attribute-name-with-space",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-attribute-name-with-space"
+    ],
+    "known_gap": "deliberate: Pandoc writes the attribute name \"a b\" with its space, which makes two attributes, the first without a value: not well-formed XHTML. Folioforge leaves the attribute out.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-sections-in-list-items",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sections-in-list-items"
+    ],
+    "known_gap": "A Div of class section without an identifier, in a list item: Pandoc gives the section the identifier of its heading, Folioforge gives it none. The document also repeats identifiers.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

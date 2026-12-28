@@ -97,7 +97,7 @@ impl Engine<'_> {
 
     /// `is_framed` says whether loose content belongs in a frame, `is_open`
     /// whether a frame has started even if no content follows.
-    fn slides_from<'b>(
+    pub(crate) fn slides_from<'b>(
         &mut self,
         blocks: &'b [Block],
         mut section: Option<(&'b Attr, &'b [Inline])>,
