@@ -1222,11 +1222,13 @@ impl Renderer<'_> {
         }
         if self.variant == Variant::Plain {
             let mut out = Doc::default();
-            for (index, line) in lines.iter().enumerate() {
-                if index > 0 {
-                    out.push(text("\n"));
-                }
-                out.push(self.inlines(line)?);
+            for line in lines {
+                let contents = self.inlines(line)?;
+                out.push(if contents.is_empty() {
+                    blankline()
+                } else {
+                    cat![contents, cr()]
+                });
             }
             return Ok(cat![out, blankline()]);
         }
@@ -1542,7 +1544,9 @@ impl Renderer<'_> {
             .into_iter()
             .zip(items)
         {
-            let gap = if markua {
+            // Only one space goes before code, which can be indented.
+            let opens_code = matches!(item.first(), Some(Block::CodeBlock(..)));
+            let gap = if markua || opens_code {
                 1
             } else {
                 self.tab_stop().saturating_sub(marker.len()).max(1)

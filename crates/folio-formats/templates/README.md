@@ -42,6 +42,7 @@ These files are unmodified copies of `data/templates` at the tag `3.14` of <http
 | `default.ms` | <https://raw.githubusercontent.com/jgm/pandoc/3.14/data/templates/default.ms> | `b792c8204e36342b0f0d39658758f49ba31cd79014262f2901d952a47318e1f1` |
 | `default.muse` | <https://raw.githubusercontent.com/jgm/pandoc/3.14/data/templates/default.muse> | `6d2c6991f02f0b27db8915eae112a02992bb6a150d8007e53968346d032e7913` |
 | `default.opendocument` | <https://raw.githubusercontent.com/jgm/pandoc/3.14/data/templates/default.opendocument> | `821b0abdbe3556503b85bb13adeadf6e7a9ceeaf3707ef574c3746d33ea0aef3` |
+| `default.openxml` | <https://raw.githubusercontent.com/jgm/pandoc/3.14/data/templates/default.openxml> | `84c239cf912840bef821eeeeaf687fa5eda5410d4408dcf8994d26203ae5a8ab` |
 | `default.opml` | <https://raw.githubusercontent.com/jgm/pandoc/3.14/data/templates/default.opml> | `0f39667a4da6aaaf679c5f59db8554eb0f7b36a2d11088e327186aed32e5dd09` |
 | `default.org` | <https://raw.githubusercontent.com/jgm/pandoc/3.14/data/templates/default.org> | `c7bfed197ff549d5b587059344e76a83591078b985f0df712c5d1faa363fe269` |
 | `default.plain` | <https://raw.githubusercontent.com/jgm/pandoc/3.14/data/templates/default.plain> | `ac19b88a4dc511b3759bf6e6d480163cb448fb45c13a0c30e58384bd8b726919` |

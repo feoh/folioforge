@@ -1,7 +1,8 @@
 //! Org headings, lists, tables, greater blocks and document settings.
 
+use super::includes::Files;
 use super::inlines::{self, Notes};
-use super::{Extensions, MAX_NESTING};
+use super::{Extensions, MAX_NESTING, steps_for};
 use crate::layout::blocks::{children_mut, edit_inline_lists};
 use crate::registry::FormatError;
 use crate::tiki::identifiers::IdentifierRegistry;
@@ -9,6 +10,7 @@ use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
 };
+use folio_core::resource::ConversionContext;
 use std::cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -21,8 +23,10 @@ const HEADING_LEVELS: usize = 3;
 pub(super) fn read_document(
     lines: &[&str],
     extensions: Extensions,
+    context: &mut ConversionContext,
 ) -> Result<Document, FormatError> {
     let mut state = State {
+        files: Files::new(context),
         extensions,
         metadata: BTreeMap::new(),
         notes: HashMap::new(),
@@ -44,19 +48,7 @@ pub(super) fn read_document(
     };
     // An empty title would be named "section", which Pandoc never gives out.
     state.identifiers.reserve("section");
-    for line in lines {
-        state.settings(line);
-    }
-    state.shield_blocks(lines);
-    let (body, notes) = state.split_notes(lines);
-    for (label, contents) in notes {
-        let blocks = state.blocks(&contents)?;
-        state.notes.insert(label, blocks);
-    }
-    for (name, source) in inline_notes(&body) {
-        let contents = vec![Block::Para(state.inlines(&source))];
-        state.notes.entry(format!("fn:{name}")).or_insert(contents);
-    }
+    let body = state.read_notes(lines, false)?;
     let mut blocks = state.sections(&body)?;
     let mut anchors = HashSet::new();
     collect_anchors(&blocks, &mut anchors);
@@ -74,12 +66,6 @@ pub(super) fn read_document(
     Ok(document)
 }
 
-/// How many inline objects may be tried in all.
-fn steps_for(lines: &[&str]) -> usize {
-    let length: usize = lines.iter().map(|line| line.len()).sum();
-    length.saturating_mul(16).saturating_add(100_000)
-}
-
 /// Keywords that describe the element after them.
 #[derive(Default)]
 struct Affiliated {
@@ -89,8 +75,9 @@ struct Affiliated {
     attributes: Vec<(String, String)>,
 }
 
-struct State {
-    extensions: Extensions,
+pub(super) struct State<'c> {
+    pub(super) files: Files<'c>,
+    pub(super) extensions: Extensions,
     metadata: BTreeMap<String, MetaValue>,
     notes: HashMap<String, Vec<Block>>,
     identifiers: IdentifierRegistry,
@@ -103,7 +90,7 @@ struct State {
     depth: usize,
     links: HashMap<String, String>,
     macros: HashMap<String, String>,
-    steps: cell::Cell<usize>,
+    pub(super) steps: cell::Cell<usize>,
     /// How many list items are around the text.
     items: usize,
     /// The addresses of lines that delimited blocks contain.
@@ -125,7 +112,7 @@ fn note_start(line: &str) -> Option<(&str, &str)> {
     plain.then_some((label, rest))
 }
 
-fn heading(line: &str) -> Option<(usize, &str)> {
+pub(super) fn heading(line: &str) -> Option<(usize, &str)> {
     let stars = line.len() - line.trim_start_matches('*').len();
     let rest = &line[stars..];
     (stars > 0 && rest.starts_with(' ')).then(|| (stars, rest.trim()))
@@ -223,7 +210,38 @@ struct Heading {
     tags: Vec<String>,
 }
 
-impl State {
+impl State<'_> {
+    /// Apply the settings in the text, read its notes and return the rest.
+    pub(super) fn read_notes<'a>(
+        &mut self,
+        lines: &[&'a str],
+        included: bool,
+    ) -> Result<Vec<&'a str>, FormatError> {
+        for line in lines {
+            self.settings(line);
+        }
+        self.shield_blocks(lines);
+        let (body, notes) = self.split_notes(lines);
+        for (label, contents) in notes {
+            let mut blocks = self.blocks(&contents)?;
+            if included
+                && let (Some(last), Some(end)) = (blocks.last_mut(), contents.last())
+                && lines.last().is_some_and(|line| {
+                    line.as_bytes().as_ptr_range().end == end.as_bytes().as_ptr_range().end
+                })
+            {
+                // The included file ends inside this note.
+                tighten(std::slice::from_mut(last));
+            }
+            self.notes.insert(label, blocks);
+        }
+        for (name, source) in inline_notes(&body) {
+            let contents = vec![Block::Para(self.inlines(&source))];
+            self.notes.entry(format!("fn:{name}")).or_insert(contents);
+        }
+        Ok(body)
+    }
+
     fn inlines(&self, source: &str) -> Vec<Inline> {
         inlines::parse(source, self.extensions, &self.context())
     }
@@ -485,7 +503,7 @@ impl State {
     }
 
     /// The text before the first heading and the tree of headings.
-    fn sections(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
+    pub(super) fn sections(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
         let first = lines
             .iter()
             .position(|line| self.section_heading(line).is_some())
@@ -643,7 +661,7 @@ impl State {
     }
 
     /// Keep keywords that nothing followed as raw Org.
-    fn flush(&mut self, out: &mut Vec<Block>) {
+    pub(super) fn flush(&mut self, out: &mut Vec<Block>) {
         for line in std::mem::take(&mut self.affiliated).source {
             out.push(Block::RawBlock("org".into(), line));
         }
@@ -674,7 +692,7 @@ impl State {
                     1
                 });
             }
-            if name == "include" && value.starts_with('"') {
+            if name == "include" && self.include(value, out)? {
                 return Ok(1);
             }
             self.keyword(&name, value, line, out);
@@ -747,7 +765,10 @@ impl State {
     fn paragraph(&mut self, lines: &[&str], out: &mut Vec<Block>) {
         let source: Vec<&str> = lines
             .iter()
-            .map(|line| line.trim_start_matches(' '))
+            .map(|line| match line.strip_prefix(' ') {
+                Some(line) => line.trim_start_matches([' ', '\t']),
+                None => line,
+            })
             .collect();
         let contents = self.inlines(&(source.join("\n") + "\n"));
         if let [Inline::Image(..)] = contents.as_slice() {
@@ -948,8 +969,10 @@ impl State {
     }
 
     fn item_start(&self, line: &str) -> Option<ItemStart> {
-        let text = line.trim_start_matches(' ');
-        let indent = line.len() - text.len();
+        let text = line.trim_start_matches([' ', '\t']);
+        let margin = line.len() - text.len();
+        // Tabs that are preserved do not count as indentation.
+        let indent = line[..margin].matches(' ').count();
         let digits = text.len()
             - text
                 .trim_start_matches(|ch: char| ch.is_ascii_digit())
@@ -968,7 +991,7 @@ impl State {
             return None;
         };
         let rest = &text[width..];
-        (rest.is_empty() || rest.starts_with(' ')).then_some(ItemStart {
+        (rest.is_empty() || rest.starts_with([' ', '\t'])).then_some(ItemStart {
             ordered,
             style: match letter {
                 Some('a'..='z') => ListNumberStyle::LowerAlpha,
@@ -980,7 +1003,7 @@ impl State {
                 _ => ListNumberDelimiter::Period,
             },
             indent,
-            offset: indent + width + usize::from(!rest.is_empty()),
+            offset: margin + width + usize::from(!rest.is_empty()),
         })
     }
 
@@ -1260,7 +1283,7 @@ impl State {
     }
 }
 
-fn tighten(blocks: &mut [Block]) {
+pub(super) fn tighten(blocks: &mut [Block]) {
     for block in blocks {
         if let Block::Para(inlines) = block {
             *block = Block::Plain(std::mem::take(inlines));
@@ -1392,7 +1415,7 @@ fn dedent<'a>(lines: &[&'a str]) -> Vec<&'a str> {
     let indent = lines
         .iter()
         .filter(|line| !line.trim().is_empty())
-        .map(|line| line.len() - line.trim_start_matches(' ').len())
+        .map(|line| line.len() - line.trim_start_matches([' ', '\t']).len())
         .min()
         .unwrap_or(0);
     lines
@@ -1402,7 +1425,7 @@ fn dedent<'a>(lines: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// Block contents without the quoting commas of Org.
-fn literal(lines: &[&str]) -> String {
+pub(super) fn literal(lines: &[&str]) -> String {
     let mut out = String::new();
     for line in lines {
         let text = line.trim_start();

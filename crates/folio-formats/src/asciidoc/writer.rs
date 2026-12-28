@@ -6,8 +6,8 @@
 
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    begins_with_ordered_marker, body_rows, escape_uri, full_rows, is_punctuation, is_uri,
-    soft_break, stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
+    begins_with_ordered_marker, escape_uri, full_rows, is_punctuation, is_uri, soft_break,
+    stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -419,7 +419,7 @@ impl State<'_> {
             return Doc::default();
         }
         let inlines = crate::wiki::blocks_to_inlines(&caption.long);
-        cat![".", self.inlines(trim_inlines(&inlines)).nowrap(), cr()]
+        cat![".", self.inlines(&inlines).nowrap(), cr()]
     }
 
     fn table_caption(&mut self, caption: &Caption) -> Doc {
@@ -430,7 +430,14 @@ impl State<'_> {
         if inlines.is_empty() {
             return Doc::default();
         }
-        cat![".", self.inlines(trim_inlines(&inlines)).nowrap(), cr()]
+        // Space at the start stays, but only once.
+        let trimmed = trim_inlines(&inlines);
+        let spaced = matches!(inlines.first(), Some(Inline::Space | Inline::SoftBreak));
+        let mut whole = cat!["."];
+        if spaced && !trimmed.is_empty() {
+            whole.push(" ");
+        }
+        cat![whole, self.inlines(trimmed).nowrap(), cr()]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
@@ -446,6 +453,15 @@ impl State<'_> {
         let columns = table.columns.len();
         let head_rows = one_line_row_group(&table.head.rows, columns);
         let foot_rows = one_line_row_group(&table.foot.rows, columns);
+        let bodies: Vec<Row> = table
+            .bodies
+            .iter()
+            .flat_map(|body| {
+                without_covered_rows(&body.intermediate_head, columns)
+                    .into_iter()
+                    .chain(without_covered_rows(&body.body_rows, columns))
+            })
+            .collect();
         let skipped = if has_head(table) { 0 } else { head_rows.len() };
         let feet = if has_contents(&table.foot.rows) {
             foot_rows.len()
@@ -455,7 +471,7 @@ impl State<'_> {
         let mut rows: Vec<Doc> = head_rows
             .iter()
             .skip(skipped)
-            .chain(body_rows(table))
+            .chain(&bodies)
             .chain(&foot_rows[..feet])
             .map(|row| self.row(row, bar))
             .collect();
@@ -852,6 +868,50 @@ fn alignment_mark(alignment: Alignment) -> &'static str {
         Alignment::Right => ">",
         Alignment::Default => "",
     }
+}
+
+/// The rows without those that have no cells because the spans above them
+/// fill every column. Those spans get shorter.
+fn without_covered_rows(rows: &[Row], columns: usize) -> Vec<Row> {
+    let mut kept: Vec<Row> = Vec::with_capacity(rows.len());
+    // For each column, the rows its span still covers and the cell it is from.
+    let mut spans: Vec<(i64, (usize, usize))> = vec![(0, (0, 0)); columns];
+    for row in rows {
+        let covered = row.cells.is_empty() && spans.iter().any(|(left, _)| *left > 0);
+        if covered {
+            let mut shortened = Vec::new();
+            for (left, source) in &mut spans {
+                if *left > 0 {
+                    *left -= 1;
+                    if !shortened.contains(source) {
+                        shortened.push(*source);
+                    }
+                }
+            }
+            for (row, cell) in shortened {
+                kept[row].cells[cell].row_span -= 1;
+            }
+            continue;
+        }
+        let mut column = 0;
+        for (index, cell) in row.cells.iter().enumerate() {
+            while column < columns && spans[column].0 > 0 {
+                spans[column].0 -= 1;
+                column += 1;
+            }
+            for _ in 0..cell.column_span.max(1) {
+                if column < columns {
+                    spans[column] = (cell.row_span - 1, (kept.len(), index));
+                    column += 1;
+                }
+            }
+        }
+        for (left, _) in spans.iter_mut().skip(column) {
+            *left = (*left - 1).max(0);
+        }
+        kept.push(row.clone());
+    }
+    kept
 }
 
 fn has_head(table: &Table) -> bool {

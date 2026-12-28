@@ -104,6 +104,8 @@ struct Disambiguator<'p, 'a> {
 }
 
 impl Processor<'_> {
+    /// Tell the references apart in all uses. Year suffixes follow the
+    /// citations of the document and those that could come after them.
     pub(super) fn disambiguate(&mut self, uses: &[Use]) -> Result<(), String> {
         let budget = self.budget;
         let held = budget.held();
@@ -153,19 +155,7 @@ impl Disambiguator<'_, '_> {
             }
         }
         if options.add_year_suffix {
-            // Later citations may leave out the year, which the suffix is for.
-            let first = seen.iter().copied();
-            let first = first.filter(|(_, position)| *position == Position::First);
-            for group in self.ambiguous(&first.collect::<Vec<_>>())? {
-                let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
-                entries.sort_unstable_by_key(|entry| self.processor.order[*entry]);
-                entries.dedup();
-                if entries
-                    .iter()
-                    .any(|entry| self.state(*entry).year_suffix.is_some())
-                {
-                    continue;
-                }
+            for entries in self.suffix_groups(&seen)? {
                 for (index, entry) in entries.into_iter().enumerate() {
                     self.change(entry).year_suffix = Some(index);
                 }
@@ -177,6 +167,25 @@ impl Disambiguator<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// References that look the same, in the order that they get year suffixes:
+    /// that of the bibliography, or else as they are cited. Where groups
+    /// overlap, the last one counts.
+    fn suffix_groups(&mut self, uses: &[Use]) -> Result<Vec<Vec<usize>>, String> {
+        // These are in the order of their text.
+        let groups = self.classes(uses)?.into_iter().map(|group| {
+            let mut known = HashSet::new();
+            let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
+            entries.retain(|entry| known.insert(*entry));
+            entries.sort_by_key(|entry| self.processor.order[*entry]);
+            entries
+        });
+        let mut groups = groups.collect::<Vec<_>>();
+        groups.retain(|group| group.len() > 1);
+        let id = |group: &[usize]| self.processor.entries[group[0]].item.id.as_str();
+        groups.sort_by(|left, right| id(left).cmp(id(right)));
+        Ok(groups)
     }
 
     fn state(&self, entry: usize) -> &Disambiguation {

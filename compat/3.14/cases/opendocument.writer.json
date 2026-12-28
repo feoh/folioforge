@@ -972,5 +972,36 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-line-ends-in-names",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/line-ends-in-names.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/line-ends-in-names.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "line-ends-in-attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-duplicate-image-width",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/duplicate-image-width.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/duplicate-image-width.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "duplicate-attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: an image with two widths. Pandoc writes svg:width twice on draw:frame, which is not well-formed XML. Folioforge writes the first one."
   }
 ]

@@ -663,5 +663,40 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-reader-sweep-bba09405.expected.json",
     "reader": "rst",
     "writer": "json"
+  },
+  {
+    "id": "rst-reader-tabs-after-list-marker",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/tabs-after-list-marker.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/tabs-after-list-marker.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "preserve-tabs",
+      "lists"
+    ],
+    "known_gap": "With --preserve-tabs, a tab after the list marker sets the item's column further right in Pandoc, so a text line behind one tab is a block quote after the list; the reader puts it in the item.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-missing-includes",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-includes.rst",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-includes.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

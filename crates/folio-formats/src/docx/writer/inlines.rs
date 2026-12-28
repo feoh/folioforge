@@ -34,7 +34,7 @@ impl DocumentWriter<'_> {
         let mut rest = content;
         while !rest.is_empty() {
             if let Some((text, used)) = leading_text(rest) {
-                output.push_str(&self.text(&indent_lines(&text), run));
+                output.push_str(&self.text(&text, run));
                 rest = &rest[used..];
             } else {
                 self.inline(&rest[0], run, &mut output);
@@ -55,7 +55,7 @@ impl DocumentWriter<'_> {
             format
         };
         match inline {
-            Inline::Str(text) => output.push_str(&self.text(&indent_lines(text), run)),
+            Inline::Str(text) => output.push_str(&self.text(text, run)),
             // `--wrap=preserve` does not change what a package shows.
             Inline::Space | Inline::SoftBreak => output.push_str(&self.text(" ", run)),
             Inline::LineBreak => output.push_str("<w:r><w:br /></w:r>"),
@@ -108,7 +108,6 @@ impl DocumentWriter<'_> {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",
                     };
-                    let source = indent_lines(source);
                     let text = format!("{delimiter}{source}{delimiter}");
                     output.push_str(&self.text(&text, run));
                 }
@@ -138,8 +137,7 @@ impl DocumentWriter<'_> {
         let tooltip = if target.title.is_empty() {
             String::new()
         } else {
-            let title = indent_lines(&target.title).replace('\n', " ");
-            format!(" w:tooltip=\"{}\"", escape(&title))
+            format!(" w:tooltip=\"{}\"", escape(&target.title))
         };
         if let Some(anchor) = target.url.strip_prefix('#') {
             output.push_str(&format!(
@@ -367,19 +365,4 @@ fn splits(content: &[Inline]) -> bool {
         .filter(|inline| matches!(inline, Inline::Math(MathType::DisplayMath, _)))
         .count();
     displayed > 0 && displayed < content.len()
-}
-
-/// Text as Pandoc lays it out inside an element: every line but the first is
-/// indented, unless it is empty. Markup follows the last one, so that is not.
-fn indent_lines(text: &str) -> String {
-    let lines = text.split('\n').collect::<Vec<_>>();
-    let mut output = lines[0].to_owned();
-    for (index, line) in lines.iter().enumerate().skip(1) {
-        output.push('\n');
-        if !line.is_empty() || index + 1 == lines.len() {
-            output.push_str("    ");
-            output.push_str(line);
-        }
-    }
-    output
 }

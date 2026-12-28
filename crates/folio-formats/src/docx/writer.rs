@@ -1059,7 +1059,7 @@ fn encode(
                 caption_labels(&metadata_text(language))
             }),
     };
-    let body = writer.document_body();
+    let main_part = writer.main_part().map_err(|error| error.message)?;
     writer.finish_comment_revisions();
-    writer.package(&body)
+    writer.package(main_part)
 }

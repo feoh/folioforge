@@ -14,7 +14,7 @@ use crate::wiki::blocks_to_inlines;
 use base64::Engine as _;
 use folio_core::model::{
     Alignment, Attr, Block, DiagnosticCode, Document, Inline, ListAttributes, ListNumberDelimiter,
-    ListNumberStyle, MathType, QuoteType, Row, Table, Target,
+    ListNumberStyle, MathType, MetaValue, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::fmt::Write as _;
@@ -46,8 +46,16 @@ impl Writer for RtfWriter {
         let mut variables = template::begin(document, options, &mut renderer)?;
         renderer.unnumbered = false;
         if let Some(variables) = &mut variables {
-            for name in ["title", "date"] {
-                let text = template::line_field(document, name);
+            for name in ["title", "author", "date"] {
+                let text = match document.metadata.get(name) {
+                    // A single paragraph stands for its text, but not a `Plain`.
+                    Some(MetaValue::Blocks(blocks)) => match blocks.as_slice() {
+                        [Block::Para(text)] => text.clone(),
+                        _ => continue,
+                    },
+                    _ if name == "author" => continue,
+                    _ => template::line_field(document, name),
+                };
                 let is_user_set = options.template.variables.value(name).is_some();
                 if !text.is_empty() && !is_user_set {
                     let text = template::FragmentWriter::inlines(&mut renderer, &text)?;
@@ -131,7 +139,9 @@ impl template::FragmentWriter for Renderer<'_> {
         Ok(text(&source.replace("\\fs24", "\\fs12")))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        let source = Renderer::blocks(self, blocks, Place::default());
+        let outer = std::mem::replace(&mut self.font_size, FONT_SIZE / 2);
+        let source = Renderer::blocks(self, blocks, self.place());
+        self.font_size = outer;
         Ok(text(&source.replace("\\fs24", "\\fs12")))
     }
 }

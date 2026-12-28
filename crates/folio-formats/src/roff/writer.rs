@@ -85,6 +85,7 @@ impl template::FragmentWriter for Roff<'_> {
 pub(crate) struct Features {
     pub highlighting: bool,
     pub inline_math: bool,
+    pub tables: bool,
 }
 
 impl<'a> Roff<'a> {
@@ -110,10 +111,8 @@ impl<'a> Roff<'a> {
         self.render_with(blocks, &mut Features::default())
     }
 
-    /// Number notes from one again and leave out those so far.
-    pub fn forget_notes(&mut self) {
-        self.end_notes.clear();
-        self.end_note_count = 0;
+    pub fn has_tables(&self) -> bool {
+        self.features.tables
     }
 
     /// Render and tell what the output needs, including what was rendered
@@ -273,22 +272,44 @@ impl<'a> Roff<'a> {
         let mut entry = Doc::from(".CSLENTRY");
         for block in children {
             let part = match block {
-                Block::Para(inlines) | Block::Plain(inlines) => match inlines.as_slice() {
-                    [Inline::Span(attr, label), rest @ ..]
-                        if has_class(attr, "csl-left-margin") =>
-                    {
-                        Doc::from(".IP \"")
-                            .then(self.inlines(label))
-                            .then("\" 5")
-                            .above(self.inlines(rest))
-                    }
-                    _ => Doc::from(".CSLP").above(self.inlines(inlines)),
-                },
+                Block::Para(inlines) | Block::Plain(inlines) => self.reference_text(inlines),
                 block => self.block(block),
             };
             entry = entry.above(part);
         }
         self.first_paragraph = true;
+        entry
+    }
+
+    /// The text of a bibliography entry. Its parts that a style displays apart
+    /// start paragraphs of their own.
+    fn reference_text(&mut self, inlines: &[Inline]) -> Doc {
+        let is_part = |inline: &Inline, class| matches!(inline, Inline::Span(attr, _) if attr.classes == [class]);
+        let is_apart =
+            |inline: &Inline| is_part(inline, "csl-block") || is_part(inline, "csl-left-margin");
+        let next = |inlines: &[Inline]| inlines.iter().position(is_apart).unwrap_or(inlines.len());
+        let (before, mut rest) = inlines.split_at(next(inlines));
+        let mut entry = if before.is_empty() && !rest.is_empty() {
+            Doc::default()
+        } else {
+            Doc::from(".CSLP").above(self.inlines(before_part(before, rest)))
+        };
+        while let [first @ Inline::Span(attr, part), after @ ..] = rest {
+            let (text, following) = after.split_at(next(after));
+            let text = before_part(text, following);
+            entry = if has_class(attr, "csl-left-margin")
+                && after
+                    .first()
+                    .is_some_and(|after| is_part(after, "csl-right-inline"))
+            {
+                let label = Doc::from(".IP \"").then(self.inlines(part)).then("\" 5");
+                entry.above(label).above(self.inlines(text))
+            } else {
+                let whole = [std::slice::from_ref(first), text].concat();
+                entry.above(".LP").above(self.inlines(&whole))
+            };
+            rest = following;
+        }
         entry
     }
 
@@ -350,6 +371,7 @@ impl<'a> Roff<'a> {
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
         self.first_paragraph = true;
         let mut tokens = self.tokens(attr, text);
+        let has_language = tokens.is_some();
         if tokens.is_none()
             && !self.is_man()
             && self.options.syntax_highlighting != SyntaxHighlighting::None
@@ -358,6 +380,7 @@ impl<'a> Roff<'a> {
                 .iter()
                 .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"))
         {
+            self.features.highlighting |= !text.is_empty();
             tokens = Some(vec![crate::highlight::Token {
                 kind: TokenKind::Normal,
                 text: text.to_owned(),
@@ -367,6 +390,10 @@ impl<'a> Roff<'a> {
         let mut lines = Vec::new();
         for line in token_lines(tokens, text) {
             let mut out = String::new();
+            if line.is_empty() && is_highlighted && !has_language && !text.is_empty() {
+                // Without a language every line is one token, also an empty one.
+                out.push_str(&ms_token(TokenKind::Normal, ""));
+            }
             for token in &line {
                 let mut content = self.escape(&token.text);
                 if out.is_empty() && content.starts_with('.') && (self.is_man() || !is_highlighted)
@@ -385,6 +412,9 @@ impl<'a> Roff<'a> {
                 }
             }
             lines.push(out);
+        }
+        if !self.is_man() && is_highlighted && text.starts_with('.') {
+            lines[0].insert_str(0, "\\&");
         }
         let content = Doc::text(&lines.join("\n"));
         if self.is_man() {
@@ -643,6 +673,7 @@ impl<'a> Roff<'a> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
+        self.features.tables = true;
         let caption = crate::wiki::blocks_to_inlines(&table.caption.long);
         let caption = self.line(&caption);
         let has_widths = table
@@ -747,72 +778,20 @@ impl<'a> Roff<'a> {
 
     /// Inlines that end their line, with the notes they refer to.
     fn line(&mut self, inlines: &[Inline]) -> Doc {
-        let is_invisible = |inline: &Inline| match inline {
-            Inline::Span(_, children) => children.is_empty(),
-            Inline::Str(text) => text.is_empty(),
-            Inline::RawInline(format, _) => format != "man",
-            _ => false,
-        };
-        let lead = inlines
-            .iter()
-            .take_while(|inline| is_invisible(inline))
-            .count();
-        let content = match &inlines[lead..] {
-            [Inline::Space | Inline::SoftBreak, rest @ ..] if self.is_man() => {
-                // The space goes again when nothing follows it on the line.
-                let mut start = Doc::from("\\").then(Doc::space());
-                if matches!(rest.first(), Some(Inline::Space | Inline::SoftBreak)) {
-                    // A second space does not merge with it.
-                    start.push(Doc::control(""));
-                }
-                start.then(self.inlines(rest))
-            }
-            rest => self.inlines(rest),
-        };
-        content.then(self.flush_notes(Doc::empty()))
+        self.inlines(inlines).then(self.flush_notes(Doc::empty()))
     }
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
-        let is_invisible = |inline: &Inline| match inline {
-            Inline::Span(_, children) => children.is_empty(),
-            Inline::Str(text) => text.is_empty(),
-            Inline::RawInline(format, _) => format != "man",
-            _ => false,
-        };
         let mut result = Doc::empty();
-        let mut after_link = false;
         let mut after_space = false;
-        let mut after_break = false;
-        for (index, inline) in inlines.iter().enumerate() {
+        for inline in inlines {
             let is_space = matches!(inline, Inline::Space | Inline::SoftBreak);
-            let has_visible_after = inlines[index + 1..].iter().any(|next| !is_invisible(next));
-            // A space that starts a line is kept by a backslash.
-            if is_space && after_break && self.is_man() {
-                result.push("\\");
+            if is_space && after_space && self.in_definition_term {
+                // These spaces do not merge.
+                result.push(Doc::control(""));
             }
-
-            if is_space && after_link {
-                result.push(if has_visible_after { "\\ " } else { "\\" });
-            } else {
-                let rendered = self.inline(inline);
-                if (rendered.is_empty() && self.is_man())
-                    || (is_space && after_space && (self.is_man() || self.in_definition_term))
-                {
-                    // Spaces around something invisible do not merge.
-                    result.push(Doc::control(""));
-                }
-                // Something invisible leaves the line at its start.
-                after_break =
-                    matches!(inline, Inline::LineBreak) || after_break && rendered.is_empty();
-                result.push(rendered);
-            }
+            result.push(self.inline(inline));
             after_space = is_space;
-            after_link = if self.is_man() && is_invisible(inline) {
-                after_link
-            } else {
-                self.is_man()
-                    && matches!(inline, Inline::Link(_, _, target) if link_scheme(&target.url).is_some())
-            };
         }
         result
     }
@@ -851,8 +830,11 @@ impl<'a> Roff<'a> {
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
             Inline::Str(text) => self.string(text),
+            // At the start of a line a backslash keeps the space.
+            Inline::Space | Inline::SoftBreak if self.is_man() => {
+                Doc::after_break("\\").then(Doc::space())
+            }
             Inline::Space => self.flush_notes(Doc::space()),
-            Inline::SoftBreak if self.is_man() => Doc::space(),
             Inline::SoftBreak => {
                 let space = match self.options.wrap {
                     WrapMode::Preserve => Doc::cr(),
@@ -994,14 +976,7 @@ impl<'a> Roff<'a> {
 
     fn math(&mut self, kind: MathType, source: &str) -> Doc {
         let is_display = kind == MathType::DisplayMath;
-        let fallback = |mark: &str| {
-            let source = if self.is_man() {
-                source.trim()
-            } else {
-                source.trim_end()
-            };
-            Doc::text(&self.escape(&format!("{mark}{source}{mark}")))
-        };
+        let fallback = |mark: &str| Doc::text(&self.escape(&format!("{mark}{source}{mark}")));
         if !self.is_man() {
             return match crate::texmath::tex_to_eqn(source, is_display) {
                 Ok(formula) if is_display => Doc::cr()
@@ -1051,7 +1026,7 @@ impl<'a> Roff<'a> {
             };
             return Doc::from("\\c")
                 // An address that is empty leaves no space behind the request.
-                .above(format!("{open} {}", self.escape_url(address)).trim_end())
+                .above(format!("{open} {address}").trim_end())
                 .above(content)
                 .above(format!("{close} \\c"))
                 .then(Doc::cr());
@@ -1172,14 +1147,36 @@ fn ends_sentence(text: &str) -> bool {
 /// The scheme of an absolute link that is valid as it stands.
 fn link_scheme(target: &str) -> Option<&str> {
     let (scheme, rest) = target.split_once(':')?;
-    let is_scheme = scheme.starts_with(|ch: char| ch.is_ascii_alphabetic())
-        && scheme
+    let is_valid = crate::rst::is_uri(target)
+        && !rest
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch));
-    let is_valid = !rest
-        .chars()
-        .any(|ch| ch.is_whitespace() || ch.is_control() || "\"\\<>|{}^`".contains(ch));
-    (is_scheme && is_valid && !scheme.eq_ignore_ascii_case("cite")).then_some(scheme)
+            .any(|ch| ch.is_whitespace() || ch.is_control() || "\"\\<>|{}^`".contains(ch))
+        && rest.matches('#').count() < 2
+        && rest.split('%').skip(1).all(|escaped| {
+            let digits = escaped.as_bytes().get(..2);
+            digits.is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+        });
+    (is_valid && has_valid_brackets_and_port(rest)).then_some(scheme)
+}
+
+/// Brackets only stand around an IPv6 address, and a port is a number.
+fn has_valid_brackets_and_port(rest: &str) -> bool {
+    let Some(rest) = rest.strip_prefix("//") else {
+        return !rest.contains(['[', ']']);
+    };
+    let (authority, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = authority
+        .split_once('@')
+        .map_or(authority, |(_, host)| host);
+    let after_address = match host.strip_prefix('[') {
+        Some(address) => address.split_once(']').map(|(_, port)| port),
+        None => Some(host),
+    };
+    !path.contains(['[', ']'])
+        && after_address.is_some_and(|host| {
+            let port = host.split_once(':').map_or("", |(_, port)| port);
+            !host.contains(['@', '[', ']']) && port.bytes().all(|digit| digit.is_ascii_digit())
+        })
 }
 
 /// Width and height arguments in points.
@@ -1192,19 +1189,24 @@ fn points(attr: &Attr) -> String {
             .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
             .unwrap_or(length.len());
         let (number, unit) = length.split_at(split);
+        if number.starts_with('.') {
+            return None;
+        }
         let number: f64 = number.parse().ok()?;
-        let scale = match unit.trim() {
-            "" | "px" => 0.75,
-            "in" | "inch" => 72.0,
-            "cm" => 72.0 / 2.54,
-            "mm" => 72.0 / 25.4,
-            "pt" => 1.0,
-            "pc" => 12.0,
-            "em" => 72.0 * 11.0 / 64.0,
-            _ => 0.0,
+        // Pandoc converts with rounded factors, and to whole pixels.
+        let inches = match unit.trim() {
+            "" | "px" => number.floor() / 96.0,
+            "in" | "inch" => number,
+            "cm" => number * 0.393_700_787,
+            "mm" => number * 0.039_370_078_7,
+            "pt" => number / 72.0,
+            "pc" => number / 6.0,
+            "em" => number * 11.0 / 64.0,
+            "%" => 0.0,
+            _ => return None,
         };
         // Saturates for absurd sizes.
-        Some((number * scale) as u64)
+        Some((inches * 72.0) as u64)
     };
     if let Some(width) = width.and_then(value) {
         out.push_str(&format!(" \"{width}p\""));
@@ -1301,4 +1303,14 @@ pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
         result.push(cells);
     }
     result
+}
+
+/// Text without the spaces at its end when a part on its own line follows.
+fn before_part<'a>(mut text: &'a [Inline], following: &[Inline]) -> &'a [Inline] {
+    while !following.is_empty()
+        && let [kept @ .., Inline::Space | Inline::SoftBreak] = text
+    {
+        text = kept;
+    }
+    text
 }

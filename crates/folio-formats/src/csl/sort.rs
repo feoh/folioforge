@@ -116,7 +116,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
     let size = text.len() as u64 * KEY_BYTE;
     budget.hold(size);
     budget.check()?;
-    let language = &evaluator.locales.language;
+    let language = &evaluator.locales.sort_language;
     let shown = is_macro || !text.is_empty();
     let key = shown.then(|| Key::Text(collation::key(&text, language)));
     Ok((key, size))

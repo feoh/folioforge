@@ -354,5 +354,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "rtf-writer-sweep-19a2e604-2"
+    ],
+    "id": "rtf-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rtf-writer-sweep-19a2e604-2.json",
+    "known_gap": "deliberate: Pandoc writes the address of a missing image into the RTF text without escapes, so a brace or backslash in it breaks the file: {\\cf1 [image: }]\\cf0} closes the group early. Folioforge escapes it.",
+    "reader": "json",
+    "writer": "rtf"
   }
 ]

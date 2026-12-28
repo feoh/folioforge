@@ -4,8 +4,9 @@
 //! across line ends. The layout therefore carries markers, which [`apply`]
 //! turns into complete style settings wherever the visible style changes.
 
-use crate::highlight::Token;
+use crate::creole::uri::is_haskell_space;
 use crate::highlight::looks::{Palette, terminal_settings};
+use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
 use crate::layout::width as text_width;
 use crate::plain::{quotation_marks, subscript, superscript};
@@ -17,6 +18,7 @@ use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
     MathType, MetaValue, Row, Table,
 };
+use std::collections::BTreeMap;
 
 const RESET: &str = "\x1b[0m";
 const LINK_END: &str = "\x1b]8;;\x1b\\";
@@ -457,7 +459,8 @@ struct Renderer<'a> {
     /// Width available to tables.
     columns: usize,
     changes: Vec<Change>,
-    notes: Vec<Vec<Block>>,
+    /// Each note, and whether it is in a table cell.
+    notes: Vec<(Vec<Block>, bool)>,
     active_note: Option<usize>,
     in_link: bool,
     in_definition: bool,
@@ -486,23 +489,27 @@ impl Renderer<'_> {
     fn title_block(&mut self, document: &Document) -> crate::layout::Doc {
         let options = self.options;
         let user = &options.template.variables;
-        let mut field = |name: &str| match document.metadata.get(name) {
-            Some(MetaValue::List(values)) => {
-                let is_text = |value: &MetaValue| {
-                    !matches!(
-                        value,
-                        MetaValue::Map(_) | MetaValue::List(_) | MetaValue::Bool(_)
-                    )
-                };
-                if !values.iter().all(is_text) {
-                    return Doc::empty();
+        // The metadata is numbered in the order of its names, in which its
+        // notes are written.
+        let mut fields = BTreeMap::new();
+        for (name, value) in &document.metadata {
+            let text = match value {
+                MetaValue::List(values) if name == "author" => {
+                    let is_text = |value: &MetaValue| {
+                        !matches!(
+                            value,
+                            MetaValue::Map(_) | MetaValue::List(_) | MetaValue::Bool(_)
+                        )
+                    };
+                    let are_texts = values.iter().all(is_text);
+                    let lines = stack(self.meta_texts(values));
+                    if are_texts { lines } else { Doc::empty() }
                 }
-                let lines = values.iter().map(|value| self.meta_text(value));
-                stack(lines.collect::<Vec<_>>())
-            }
-            Some(value) => self.meta_text(value),
-            None => Doc::empty(),
-        };
+                value => self.meta_text(value),
+            };
+            fields.insert(name.as_str(), text);
+        }
+        let mut field = |name: &str| fields.remove(name).unwrap_or_default();
         let mut field = |name: &str| {
             let own = user.texts(name).into_iter();
             if user.value(name).is_some() {
@@ -555,9 +562,23 @@ impl Renderer<'_> {
         match value {
             MetaValue::String(text) => self.inlines(&template::words(text)),
             MetaValue::Inlines(inlines) => self.inlines(inlines),
-            MetaValue::Blocks(blocks) => self.blocks(blocks),
-            MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => Doc::empty(),
+            MetaValue::Blocks(blocks) => self.blocks(blocks).chomp_blank(),
+            MetaValue::Bool(_) => Doc::empty(),
+            // These are no text, but their notes count.
+            MetaValue::List(values) => {
+                self.meta_texts(values);
+                Doc::empty()
+            }
+            MetaValue::Map(values) => {
+                self.meta_texts(values.values());
+                Doc::empty()
+            }
         }
+    }
+
+    fn meta_texts<'m>(&mut self, values: impl IntoIterator<Item = &'m MetaValue>) -> Vec<Doc> {
+        let texts = values.into_iter().map(|value| self.meta_text(value));
+        texts.collect()
     }
 
     fn styled(&mut self, change: Change, content: Doc) -> Doc {
@@ -593,26 +614,13 @@ impl Renderer<'_> {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
-            Block::LineBlock(lines) => {
-                let mut rendered: Vec<(Doc, bool)> = lines
-                    .iter()
-                    .map(|line| {
-                        let empty_string =
-                            matches!(line.as_slice(), [Inline::Str(text)] if text.is_empty());
-                        (self.inlines(line), empty_string)
-                    })
-                    .collect();
-                while rendered.first().is_some_and(|(line, _)| line.is_empty()) {
-                    rendered.remove(0);
+            Block::LineBlock(lines) => stack(lines.iter().map(|line| {
+                if line.is_empty() {
+                    Doc::blank()
+                } else {
+                    self.inlines(line)
                 }
-                while rendered
-                    .last()
-                    .is_some_and(|(line, empty_string)| line.is_empty() && *empty_string)
-                {
-                    rendered.pop();
-                }
-                join(rendered.into_iter().map(|(line, _)| line), &Doc::text("\n"))
-            }
+            })),
             Block::Header(level, attr, title) => self.heading(*level, attr, title),
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
             Block::RawBlock(format, text) if format == "ansi" => {
@@ -783,12 +791,14 @@ impl Renderer<'_> {
         let mut index = 0;
         let mut contents = Vec::new();
         while index < self.notes.len() {
-            let note = std::mem::take(&mut self.notes[index]);
+            let (note, in_cell) = std::mem::take(&mut self.notes[index]);
             let outer_note = self.active_note.replace(index);
+            self.in_cell = in_cell;
             contents.push(self.blocks(&note));
             self.active_note = outer_note;
             index += 1;
         }
+        self.in_cell = false;
         if contents.is_empty() {
             return Doc::empty();
         }
@@ -857,7 +867,7 @@ impl Renderer<'_> {
         let count = table.columns.len();
         let gaps = count.saturating_sub(1);
         let available = self.columns.saturating_sub(gaps);
-        let share = |width: f64| (width.clamp(0.0, 1.0) * available as f64) as usize;
+        let share = |width: f64| (width.clamp(0.0, MAX_SHARE) * available as f64) as usize;
         let given: usize = table
             .columns
             .iter()
@@ -953,9 +963,18 @@ impl Renderer<'_> {
             .map(|(_, lines)| lines.len())
             .max()
             .unwrap_or(0);
+        // A column with any text is at least one wide.
+        let widths: Vec<usize> = cells
+            .iter()
+            .zip(widths)
+            .map(|((_, lines), width)| {
+                let has_text = lines.iter().any(|line| !visible(line).is_empty());
+                (*width).max(usize::from(has_text))
+            })
+            .collect();
         let lines = (0..height).map(|line| {
             let mut out = Doc::empty();
-            for (index, ((alignment, cell), width)) in cells.iter().zip(widths).enumerate() {
+            for (index, ((alignment, cell), width)) in cells.iter().zip(&widths).enumerate() {
                 let text = cell.get(line).map_or("", String::as_str);
                 if index > 0 {
                     out.push(" ");
@@ -1012,13 +1031,9 @@ impl Renderer<'_> {
             }
             Inline::Code(_, text) => {
                 let text = self.text(text);
-                let text = if text.trim().is_empty() {
-                    ""
-                } else {
-                    text.trim_end()
-                };
                 let mut content = Doc::from(" ");
-                for (index, word) in text.split([' ', '\n']).enumerate() {
+                let words = text.split(is_haskell_space);
+                for (index, word) in words.filter(|word| !word.is_empty()).enumerate() {
                     if index > 0 {
                         content.push(Doc::space());
                     }
@@ -1064,7 +1079,7 @@ impl Renderer<'_> {
                 let index = match self.active_note {
                     Some(index) => index + 1,
                     None => {
-                        self.notes.push(content.clone());
+                        self.notes.push((content.clone(), self.in_cell));
                         self.notes.len()
                     }
                 };
@@ -1089,6 +1104,8 @@ impl Renderer<'_> {
 }
 
 const RULE_WIDTH: usize = 20;
+/// Limit on the width a document can give a column, in lines.
+const MAX_SHARE: f64 = 8.0;
 
 fn script(content: Doc, convert: fn(char) -> Option<char>) -> Doc {
     // Links and styles inside have no raised or lowered form.
@@ -1142,7 +1159,19 @@ fn highlighted(
         .find(|(key, _)| key == "startFrom")
         .and_then(|(_, value)| value.trim().parse::<i64>().ok())
         .unwrap_or(1);
-    let lines = crate::latex::engine::token_lines(tokens, text);
+    let has_language = tokens.is_some();
+    let mut lines = crate::latex::engine::token_lines(tokens, text);
+    if text.is_empty() {
+        lines.clear();
+    } else if !has_language {
+        // Without a language every line is one token, also an empty one.
+        for line in lines.iter_mut().filter(|line| line.is_empty()) {
+            line.push(Token {
+                kind: TokenKind::Normal,
+                text: String::new(),
+            });
+        }
+    }
     let mut result = raw(&format!("{RESET}{plain}"));
     for (index, line) in lines.iter().enumerate() {
         if index > 0 {

@@ -77,6 +77,15 @@ pub(crate) fn items(document: &Document) -> Vec<Item> {
 }
 
 impl Item {
+    /// The language that the item gives.
+    pub(super) fn language(&self) -> Option<String> {
+        match self.variables.get("language")? {
+            Variable::Text(language) => Some(language.clone()),
+            Variable::Rich(inlines) => Some(crate::layout::blocks::stringify(inlines)),
+            Variable::Names(_) | Variable::Date(_) => None,
+        }
+    }
+
     fn read(reference: &MetaValue) -> Option<Self> {
         let MetaValue::Map(fields) = reference else {
             return None;

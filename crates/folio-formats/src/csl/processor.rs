@@ -2,7 +2,6 @@
 
 use super::Abbreviations;
 use super::budget::{self, Budget};
-use super::collation::CollationKey;
 use super::disambiguate::Disambiguation;
 use super::evaluate::{
     Cite, Compared, Entry, Evaluator, Mode, UndefinedMacros, identifier_url, is_english,
@@ -16,7 +15,7 @@ use super::render_names::{Identities, Identity};
 use super::sort;
 use super::style::{Area, Collapse, Display, Format, Position, Style, SubstituteRule};
 use folio_core::model::{CitationMode, Inline};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -57,7 +56,8 @@ pub(super) struct Processor<'a> {
     pub(super) locales: &'a Locales,
     pub(super) budget: &'a Budget,
     pub(super) entries: Vec<Entry>,
-    /// Position of each entry for assigning year suffixes.
+    /// Rank of each entry among the sort keys of the bibliography, which year
+    /// suffixes follow.
     pub(super) order: Vec<usize>,
     /// Entries in the order that the bibliography lists them.
     listed: Vec<usize>,
@@ -83,6 +83,7 @@ pub(super) struct Named {
     /// The variable that holds that list.
     listed_as: String,
     truncated: bool,
+    says_ibid: bool,
     warnings: Vec<String>,
 }
 
@@ -90,9 +91,8 @@ pub(super) struct Named {
 #[derive(Clone, Eq, Hash, PartialEq)]
 struct Look {
     truncated: bool,
-    /// Whether a change of case leaves the names alone.
-    fixed_case: bool,
-    english: bool,
+    /// The language that the reference gives, which "et al." is in.
+    language: Option<String>,
     /// The variable that the names are from.
     variable: String,
 }
@@ -100,8 +100,8 @@ struct Look {
 /// What the items of a group have in common.
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum GroupKey {
-    /// All people in the list that is named first, shown or not.
-    People(Vec<usize>),
+    /// The variable that is named first and all people in it, shown or not.
+    People(String, Vec<usize>),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
     /// Text that stands in for names, before any change of case.
@@ -126,6 +126,16 @@ struct Piece<'i> {
     /// Whether the style shows nothing at all for the item. A names element
     /// counts even where it has no output.
     unprinted: bool,
+}
+
+/// Items of a citation with the delimiters between them.
+#[derive(Default)]
+struct Joined {
+    inlines: Vec<Inline>,
+    /// Whether the last of them collapsed with others of the same names.
+    collapsed: bool,
+    /// Whether the last of them shows nothing, so that a delimiter is last.
+    is_open: bool,
 }
 
 /// What decides where an item of a citation goes.
@@ -156,15 +166,12 @@ impl Piece<'_> {
 }
 
 impl<'a> Processor<'a> {
-    /// Number the cited references and put them in bibliography order. Those
-    /// in `unnamed_first` are cited without their authors at first, and get
-    /// their year suffixes last.
+    /// Number the cited references and put them in bibliography order.
     pub(super) fn new(
         style: &'a Style,
         locales: &'a Locales,
         budget: &'a Budget,
         items: Vec<(usize, Item)>,
-        unnamed_first: &HashSet<usize>,
         abbreviations: Rc<Abbreviations>,
     ) -> Result<Self, String> {
         let explicit = |area: &super::style::Area| {
@@ -175,7 +182,7 @@ impl<'a> Processor<'a> {
             style,
             locales,
             budget,
-            order: (0..items.len()).collect(),
+            order: vec![0; items.len()],
             first_notes: vec![None; items.len()],
             listed: (0..items.len()).collect(),
             entries: items
@@ -199,41 +206,27 @@ impl<'a> Processor<'a> {
             explicit_suffix: explicit(&style.citation)
                 || style.bibliography.as_ref().is_some_and(explicit),
         };
-        let (named, mut unnamed): (Vec<_>, Vec<_>) =
-            (0..processor.entries.len()).partition(|entry| {
-                let item = &processor.entries[*entry];
-                let nameless =
-                    item.identities.is_empty() && !item.item.variables.contains_key("title");
-                nameless || !unnamed_first.contains(entry)
-            });
-        unnamed.reverse();
-        let cited = named.into_iter().chain(unnamed).collect::<Vec<_>>();
-        for (position, entry) in cited.iter().enumerate() {
-            processor.order[*entry] = position;
-        }
-        processor.sort_bibliography(cited)?;
+        processor.sort_bibliography()?;
         Ok(processor)
     }
 
-    /// Sort the entries, which are given in the order that year suffixes follow.
-    fn sort_bibliography(&mut self, cited: Vec<usize>) -> Result<(), String> {
+    fn sort_bibliography(&mut self) -> Result<(), String> {
         if let Some(area) = &self.style.bibliography
             && !area.sort.is_empty()
         {
             let keys = self.keys(area)?;
-            let mut sorted = cited;
-            sorted.sort_by(|left, right| sort::compare(area, &keys[*left], &keys[*right]));
-            for (position, entry) in sorted.iter().enumerate() {
-                self.order[*entry] = position;
-            }
-            // Among equals, year suffixes follow the citations, but the list
-            // follows the source of the references.
+            // Among equals, the list follows the source of the references.
+            let mut sorted = self.listed.clone();
             sorted.sort_by(|left, right| {
                 sort::compare(area, &keys[*left], &keys[*right])
                     .then(self.entries[*left].source.cmp(&self.entries[*right].source))
             });
             for (position, entry) in sorted.iter().enumerate() {
                 self.entries[*entry].number = position + 1;
+            }
+            for pair in sorted.windows(2) {
+                let differs = sort::compare(area, &keys[pair[0]], &keys[pair[1]]).is_ne();
+                self.order[pair[1]] = self.order[pair[0]] + usize::from(differs);
             }
             self.listed = sorted;
         }
@@ -282,6 +275,7 @@ impl<'a> Processor<'a> {
                     listed: evaluator.listed,
                     listed_as: evaluator.listed_as,
                     truncated: evaluator.truncated,
+                    says_ibid: evaluator.says_ibid,
                     warnings: evaluator.warnings,
                 },
             )),
@@ -289,6 +283,7 @@ impl<'a> Processor<'a> {
     }
 
     /// The text of a citation without locators and affixes, and who it names.
+    /// There is none for "ibid.", which is never ambiguous.
     pub(super) fn plain_citation(
         &self,
         entry: usize,
@@ -296,7 +291,11 @@ impl<'a> Processor<'a> {
         compared: Compared,
     ) -> Result<(String, Named), String> {
         let cite = Cite {
-            position,
+            position: match position {
+                Position::NearNote => Position::Subsequent,
+                position => position,
+            },
+            near_note: position == Position::NearNote,
             first_note: self.first_notes[entry],
             ..Cite::default()
         };
@@ -308,7 +307,11 @@ impl<'a> Processor<'a> {
         } else {
             ""
         };
-        let text = output::text_without_marks(&node.render(self.budget)) + mark;
+        let text = if named.says_ibid {
+            String::new()
+        } else {
+            output::text_without_marks(&node.render(self.budget)) + mark
+        };
         self.budget.check()?;
         let people = (named.people.len() + named.lists.len()) * 2 * size_of::<usize>();
         self.budget.release(held, (text.len() + people) as u64);
@@ -347,11 +350,12 @@ impl<'a> Processor<'a> {
                         let people = named.people.iter().take(count);
                         let ids = people.map(|person| person.id).collect();
                         if count > 0 {
-                            groups.push(GroupKey::People(named.listed));
+                            let variable = named.listed_as.clone();
+                            groups.push(GroupKey::People(variable, named.listed));
+                            let item = &self.entries[entry].item;
                             let look = Look {
                                 truncated: named.truncated,
-                                fixed_case: names.has_fixed_case(),
-                                english: self.entries[entry].english,
+                                language: named.truncated.then(|| item.language()).flatten(),
                                 variable: named.listed_as,
                             };
                             groups.push(GroupKey::Shown(plain(names), ids, look));
@@ -450,13 +454,8 @@ impl<'a> Processor<'a> {
                 number: None,
                 unprinted: false,
             };
-            let mut name_keys = keys[0].to_vec();
-            name_keys
-                .iter_mut()
-                .skip(1)
-                .for_each(|key| *key = Some(sort::Key::Text(CollationKey::default())));
             pieces.insert(0, name);
-            keys.insert(0, name_keys.into());
+            keys.insert(0, Rc::clone(&keys[0]));
         }
         let mut chunks = self.sorted_chunks(pieces.into_iter().zip(keys).collect());
         let shows_nothing = |piece: &Piece<'_>| piece.unprinted && !piece.is_affixed();
@@ -501,26 +500,39 @@ impl<'a> Processor<'a> {
         {
             lead = output::style_text(layout);
         }
+        let numbers = options.collapse == Some(Collapse::CitationNumber);
         let mut body = Vec::new();
         let by_year = options.collapse == Some(Collapse::Year);
         let after = options
             .after_collapse_delimiter
             .as_deref()
             .unwrap_or(layout);
-        let mut collapsed = false;
-        for chunk in chunks {
-            let was_collapsed = collapsed;
-            let joined;
-            (joined, collapsed) = self.join_pieces(chunk, std::mem::take(&mut lead));
-            if !body.is_empty() && self.takes_delimiter(&joined) {
-                let delimiter = if by_year || was_collapsed {
+        let mut before = Joined::default();
+        for (index, chunk) in chunks.into_iter().enumerate() {
+            let mut joined = self.join_pieces(chunk, std::mem::take(&mut lead));
+            // Collapsed citation numbers count all items, but others only take
+            // one delimiter after what is shown.
+            let follows = if numbers {
+                index > 0
+            } else {
+                !body.is_empty() && !before.is_open
+            };
+            if follows && self.takes_delimiter(&joined.inlines) {
+                let delimiter = if by_year || before.collapsed {
                     after
                 } else {
                     layout
                 };
-                output::append_across_links(&mut body, output::style_text(delimiter));
+                let delimiter = output::style_text(delimiter);
+                if collapses && !numbers {
+                    output::append_across_links(&mut body, delimiter);
+                } else {
+                    append_pieces(&mut body, delimiter);
+                }
             }
-            append_pieces(&mut body, joined);
+            joined.is_open |= joined.inlines.is_empty();
+            append_pieces(&mut body, std::mem::take(&mut joined.inlines));
+            before = joined;
         }
         let format = &self.style.citation.format;
         if body.is_empty() {
@@ -612,9 +624,8 @@ impl<'a> Processor<'a> {
         }
     }
 
-    /// Append the items to what stands before them. Tells whether the last of
-    /// them collapsed with others of the same names.
-    fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> (Vec<Inline>, bool) {
+    /// Append the items to what stands before them.
+    fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> Joined {
         let options = &self.style.citation_options;
         let layout = &self.style.citation.format.delimiter;
         let collapse = options.collapse.is_some_and(Collapse::is_by_year);
@@ -631,7 +642,7 @@ impl<'a> Processor<'a> {
                     index
                 };
                 let next = self.finished(&pieces[index]);
-                if index > 0 && !output.is_empty() {
+                if index > 0 {
                     let delimiter = if collapsed { after } else { layout };
                     self.append_delimiter(&mut output, delimiter, &next);
                 }
@@ -644,7 +655,10 @@ impl<'a> Processor<'a> {
                 }
                 index += 1;
             }
-            return (output, false);
+            return Joined {
+                inlines: output,
+                ..Joined::default()
+            };
         }
         let within = options.cite_group_delimiter.as_deref().unwrap_or(", ");
         let after = options
@@ -654,9 +668,10 @@ impl<'a> Processor<'a> {
         let by_year = options.collapse == Some(Collapse::Year);
         let groups = grouped(pieces);
         let mut collapsed = false;
+        let mut is_open = false;
         for mut group in groups {
             let between: &str = if by_year || collapsed { after } else { layout };
-            let several = group.len() > 1;
+            let several = group.iter().filter(|piece| !piece.is_name()).count() > 1;
             if collapse {
                 for piece in group.iter_mut().skip(1).filter(|piece| !piece.is_name()) {
                     piece.node.take_all_names();
@@ -690,10 +705,16 @@ impl<'a> Processor<'a> {
             let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
-                if !output.is_empty() {
+                if !output.is_empty() && !is_open {
                     let delimiter = match position {
                         0 => between,
-                        _ if group[run.start - 1].is_name() => between,
+                        _ if group[run.start - 1].is_name() => {
+                            if by_year {
+                                after
+                            } else {
+                                layout
+                            }
+                        }
                         // Items of one year that did not collapse stay together.
                         _ if suffixes && same_year(&group[run.start - 1..=run.start]) => {
                             self.suffix_delimiter()
@@ -702,11 +723,18 @@ impl<'a> Processor<'a> {
                     };
                     self.append_delimiter(&mut output, delimiter, &next);
                 }
+                is_open = next.is_empty();
                 append_pieces(&mut output, next);
+                let length = output.len();
                 self.append_suffixes(&mut group, run, &mut output);
+                is_open &= output.len() == length;
             }
         }
-        (output, collapsed)
+        Joined {
+            inlines: output,
+            collapsed,
+            is_open,
+        }
     }
 
     fn year_suffix(&self, piece: &Piece<'_>) -> Option<usize> {
@@ -817,11 +845,14 @@ impl<'a> Processor<'a> {
         }
         let core = self.linked(piece, core);
         let mut output = piece.item.prefix.clone();
-        if !output.is_empty() {
+        let suffix = &piece.item.suffix;
+        // Spaces around a link without content become one.
+        let shows_link = output::past_empty_links(&core).is_empty() && !core.is_empty();
+        let spaced = shows_link && output::first_character(suffix) == Some(' ');
+        if !output.is_empty() && !spaced {
             append(&mut output, vec![Inline::Space]);
         }
         append(&mut output, core);
-        let suffix = &piece.item.suffix;
         if output::first_character(suffix).map_or(!suffix.is_empty(), char::is_alphanumeric) {
             append(&mut output, output::style_text(", "));
         }
@@ -1071,6 +1102,8 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
     for piece in pieces {
         let found = piece.groups.iter().find_map(|key| known.get(key).copied());
+        // An author on its own does not join citations before it.
+        let found = found.filter(|_| !piece.is_name());
         let group = found.unwrap_or(groups.len());
         for key in &piece.groups {
             known.entry(key.clone()).or_insert(group);

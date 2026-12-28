@@ -694,30 +694,22 @@ impl<'t, 's, 'c> Parser<'t, 's, 'c> {
         Ok(None)
     }
 
-    /// Listings may include files. The path is all an include may hold here.
+    /// A listing whose only line is an include holds the whole file. Pandoc
+    /// ignores what follows the path, such as `lines` and `tag`.
     fn with_includes(&mut self, content: &str) -> Result<String, Failure> {
-        if !content.contains("include::") {
+        let Some(include) = content
+            .trim_end_matches('\n')
+            .strip_prefix("include::")
+            .filter(|include| !include.contains('\n'))
+        else {
             return Ok(content.to_owned());
+        };
+        let target = include.split(['[', ' ']).next().unwrap_or(include);
+        let (_, _, mut included) = self.session.include(target)?;
+        if !included.ends_with('\n') {
+            included.push('\n');
         }
-        let mut output = String::new();
-        for line in content.split_inclusive('\n') {
-            let target = line
-                .trim_end()
-                .strip_prefix("include::")
-                .and_then(|include| include.strip_suffix("[]"))
-                .filter(|target| !target.is_empty() && !target.contains([' ', '[', ']']));
-            match target {
-                Some(target) => {
-                    let (_, _, included) = self.session.include(target)?;
-                    output.push_str(&included);
-                    if !included.ends_with('\n') {
-                        output.push('\n');
-                    }
-                }
-                None => output.push_str(line),
-            }
-        }
-        Ok(output)
+        Ok(included)
     }
 
     fn quotation(&mut self, style: &str, attributes: &Attributes) -> Result<Option<Body>, Failure> {
@@ -1245,8 +1237,7 @@ fn marker(line: &str) -> Option<(Marker, usize)> {
         _ => return None,
     };
     let content = rest.trim_start_matches([' ', '\t']);
-    (content.len() < rest.len() && !content.is_empty())
-        .then_some((kind, line.len() - rest.len() + 1))
+    (rest.starts_with(' ') && !content.is_empty()).then_some((kind, line.len() - rest.len() + 1))
 }
 
 fn checkbox(source: &str) -> Option<bool> {

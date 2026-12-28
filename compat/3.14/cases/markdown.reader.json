@@ -6,7 +6,11 @@
     "input": "crates/folio-formats/tests/compat/md/reader/tex-optional-line-breaks.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/tex-optional-line-breaks.json",
     "compare_as": "json",
-    "feature_ids": ["raw-tex", "optional-arguments", "paragraph-boundaries"],
+    "feature_ids": [
+      "raw-tex",
+      "optional-arguments",
+      "paragraph-boundaries"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +22,13 @@
     "input": "compat/3.14/reader-inputs/data-uri-base64.md",
     "json_document": "compat/3.14/reader-inputs/data-uri-base64.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "inline-targets", "data-uri-base64", "citations", "reference-definitions"],
+    "feature_ids": [
+      "markdown-reader",
+      "inline-targets",
+      "data-uri-base64",
+      "citations",
+      "reference-definitions"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -62,7 +72,12 @@
     "input": "crates/folio-formats/tests/compat/md/reader/implicit-gfm-heading-reference.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/implicit-gfm-heading-reference.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "gfm-auto-identifiers", "implicit-heading-references", "explicit-inline-targets"],
+    "feature_ids": [
+      "markdown-reader",
+      "gfm-auto-identifiers",
+      "implicit-heading-references",
+      "explicit-inline-targets"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -74,7 +89,17 @@
     "input": "crates/folio-formats/tests/compat/md/reader/lazy-continuations.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "lazy-list-continuations", "lazy-blockquote-continuations", "blank-boundaries", "heading-text", "list-marker-changes", "fenced-code", "indented-continuations", "nested-containers"],
+    "feature_ids": [
+      "markdown-reader",
+      "lazy-list-continuations",
+      "lazy-blockquote-continuations",
+      "blank-boundaries",
+      "heading-text",
+      "list-marker-changes",
+      "fenced-code",
+      "indented-continuations",
+      "nested-containers"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -86,7 +111,12 @@
     "input": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections-markdown.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "nested-sections", "skipped-levels", "auto-identifiers"],
+    "feature_ids": [
+      "markdown-reader",
+      "nested-sections",
+      "skipped-levels",
+      "auto-identifiers"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -98,7 +128,14 @@
     "input": "crates/folio-formats/tests/compat/md/reader/heading-ids.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/heading-ids-markdown.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "repeated-headings", "duplicate-heading-ids", "unicode-heading", "smart-extension-off", "auto-identifiers"],
+    "feature_ids": [
+      "markdown-reader",
+      "repeated-headings",
+      "duplicate-heading-ids",
+      "unicode-heading",
+      "smart-extension-off",
+      "auto-identifiers"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -110,7 +147,13 @@
     "input": "crates/folio-formats/tests/compat/md/reader/setext-priority.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/setext-priority-markdown.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "setext-headings", "atx-headings", "blockquotes", "thematic-breaks"],
+    "feature_ids": [
+      "markdown-reader",
+      "setext-headings",
+      "atx-headings",
+      "blockquotes",
+      "thematic-breaks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -122,7 +165,12 @@
     "input": "crates/folio-formats/tests/compat/md/reader/smart-quotes.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/smart-quotes-markdown.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "smart-extension-on", "apostrophes", "nested-quotes"],
+    "feature_ids": [
+      "markdown-reader",
+      "smart-extension-on",
+      "apostrophes",
+      "nested-quotes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -134,7 +182,12 @@
     "input": "crates/folio-formats/tests/compat/md/reader/smart-quotes.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/smart-quotes-markdown-smart.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "smart-extension-off", "apostrophes", "nested-quotes"],
+    "feature_ids": [
+      "markdown-reader",
+      "smart-extension-off",
+      "apostrophes",
+      "nested-quotes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -146,7 +199,16 @@
     "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "yaml-metadata", "pipe-table-in-list", "citations", "footnotes", "fenced-divs", "raw-html", "embedded-media"],
+    "feature_ids": [
+      "markdown-reader",
+      "yaml-metadata",
+      "pipe-table-in-list",
+      "citations",
+      "footnotes",
+      "fenced-divs",
+      "raw-html",
+      "embedded-media"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -158,9 +220,14 @@
     "input": "crates/folio-formats/tests/compat/md/reader/malformed-yaml.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "malformed-yaml-recovery"],
+    "feature_ids": [
+      "markdown-reader",
+      "malformed-yaml-recovery"
+    ],
     "expected_exit": 64,
-    "expected_errors": ["unterminated flow sequence"],
+    "expected_errors": [
+      "unterminated flow sequence"
+    ],
     "expected_warnings": []
   },
   {
@@ -169,9 +236,17 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-tab-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
-    "writer_options": ["--tab-stop=2"],
+    "writer_options": [
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "narrow-width"],
+    "feature_ids": [
+      "markdown-reader",
+      "conversion-options",
+      "tab-stop",
+      "indented-code",
+      "narrow-width"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -182,9 +257,17 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-tab-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
-    "writer_options": ["--tab-stop=8"],
+    "writer_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "wide-width"],
+    "feature_ids": [
+      "markdown-reader",
+      "conversion-options",
+      "tab-stop",
+      "indented-code",
+      "wide-width"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -195,9 +278,17 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-space-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
-    "writer_options": ["--tab-stop=2"],
+    "writer_options": [
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "narrow-width"],
+    "feature_ids": [
+      "markdown-reader",
+      "conversion-options",
+      "tab-stop",
+      "indented-code",
+      "narrow-width"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -208,9 +299,17 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-space-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
-    "writer_options": ["--tab-stop=8"],
+    "writer_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "wide-width"],
+    "feature_ids": [
+      "markdown-reader",
+      "conversion-options",
+      "tab-stop",
+      "indented-code",
+      "wide-width"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -222,7 +321,12 @@
     "input": "crates/folio-formats/tests/compat/md/reader/tab-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/tab-indentation.default.expected.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "tab-indentation", "list-continuation", "code-block-content"],
+    "feature_ids": [
+      "markdown-reader",
+      "tab-indentation",
+      "list-continuation",
+      "code-block-content"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -233,9 +337,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/tab-indentation.stop-2.expected.json",
-    "reader_options": ["--tab-stop=2"],
+    "reader_options": [
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "tab-indentation", "tab-stop-2"],
+    "feature_ids": [
+      "markdown-reader",
+      "tab-indentation",
+      "tab-stop-2"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -246,9 +356,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/tab-indentation.stop-8.expected.json",
-    "reader_options": ["--tab-stop=8"],
+    "reader_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "tab-indentation", "tab-stop-8"],
+    "feature_ids": [
+      "markdown-reader",
+      "tab-indentation",
+      "tab-stop-8"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -259,9 +375,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/tab-indentation.preserve.expected.json",
-    "reader_options": ["--preserve-tabs"],
+    "reader_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "tab-indentation", "preserve-tabs"],
+    "feature_ids": [
+      "markdown-reader",
+      "tab-indentation",
+      "preserve-tabs"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -272,9 +394,16 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/md/reader/tab-indentation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/tab-indentation.preserve-false-stop-8.expected.json",
-    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "reader_options": [
+      "--preserve-tabs=false",
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "tab-indentation", "explicit-false"],
+    "feature_ids": [
+      "markdown-reader",
+      "tab-indentation",
+      "explicit-false"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -286,7 +415,13 @@
     "input": "crates/folio-cli/tests/fixtures/markdown-html-roundtrip.md",
     "json_document": "crates/folio-cli/tests/fixtures/pandoc-3.14-markdown-html-roundtrip.json",
     "compare_as": "html",
-    "feature_ids": ["markdown-html-pipeline", "unicode-heading", "nested-list", "link", "code-escaping"],
+    "feature_ids": [
+      "markdown-html-pipeline",
+      "unicode-heading",
+      "nested-list",
+      "link",
+      "code-escaping"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -298,7 +433,11 @@
     "input": "crates/folio-formats/tests/compat/md/reader/bare-bullet-continuation.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/bare-bullet-continuation.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "bare-bullet-marker", "lazy-list-continuation"],
+    "feature_ids": [
+      "markdown-reader",
+      "bare-bullet-marker",
+      "lazy-list-continuation"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -310,7 +449,11 @@
     "input": "crates/folio-formats/tests/compat/md/reader/pipe-table-trailing-caption.md",
     "json_document": "crates/folio-formats/tests/compat/md/reader/pipe-table-trailing-caption.json",
     "compare_as": "json",
-    "feature_ids": ["markdown-reader", "pipe-table", "trailing-table-caption"],
+    "feature_ids": [
+      "markdown-reader",
+      "pipe-table",
+      "trailing-table-caption"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -323,8 +466,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
     "compare_as": "json",
     "feature_ids": [
-        "markdown-reader",
-        "containers"
+      "markdown-reader",
+      "containers"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -338,8 +481,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown.json",
     "compare_as": "json",
     "feature_ids": [
-        "markdown-reader",
-        "tables"
+      "markdown-reader",
+      "tables"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -353,8 +496,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
     "compare_as": "json",
     "feature_ids": [
-        "markdown-reader",
-        "inlines"
+      "markdown-reader",
+      "inlines"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -368,8 +511,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
     "compare_as": "json",
     "feature_ids": [
-        "markdown-reader",
-        "headings-html-links"
+      "markdown-reader",
+      "headings-html-links"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -383,8 +526,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
     "compare_as": "json",
     "feature_ids": [
-        "markdown-reader",
-        "references-and-notes"
+      "markdown-reader",
+      "references-and-notes"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -398,8 +541,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-markdown.json",
     "compare_as": "json",
     "feature_ids": [
-        "markdown-reader",
-        "alerts"
+      "markdown-reader",
+      "alerts"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -1379,5 +1522,34 @@
     "reader": "markdown",
     "writer": "json"
   },
-  {"id": "markdown-reader-html-tags-and-quotations", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json", "compare_as": "json", "feature_ids": ["html-tags-and-quotations"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {
+    "id": "markdown-raw-block-then-inline-element",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-raw-block-then-inline-element.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-raw-block-then-inline-element.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "markdown-raw-block-then-inline-element"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "After a raw HTML block that ends within a line, Pandoc reads an element that follows on the same line, such as <video>, as inline content of a paragraph; Folioforge starts a new raw block."
+  },
+  {
+    "id": "markdown-reader-html-tags-and-quotations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-tags-and-quotations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

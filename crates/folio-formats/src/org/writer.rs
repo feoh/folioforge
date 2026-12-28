@@ -161,8 +161,14 @@ impl State<'_> {
                     } else {
                         String::new()
                     };
-                    let marker = format!("{marker} ");
+                    let mut marker = format!("{marker} ");
                     let body = cat![start, self.item_blocks(item)];
+                    // Text that prints nothing takes the space with it.
+                    if matches!(item.as_slice(), [Block::Plain(_) | Block::Para(_)])
+                        && body.render(None).trim().is_empty()
+                    {
+                        marker.pop();
+                    }
                     contents.push(finish_item(hang(marker.len(), marker, body), item));
                 }
                 list(contents, is_tight_list(items))
@@ -340,16 +346,11 @@ impl State<'_> {
                     *language = format!("jupyter-{}", org_language(language));
                 }
                 let source = code_block(&code_attr, code);
-                Some(cat![blankline(), source, self.blocks(rest)])
+                Some(cat![cr(), source, self.blocks(rest)])
             }
             [Block::CodeBlock(_, code)] if attr.classes == ["output", "execute_result"] => {
                 let lines = code.trim_end_matches('\n');
-                Some(cat![
-                    blankline(),
-                    "#+RESULTS:",
-                    cr(),
-                    prefixed(": ", text(lines)),
-                ])
+                Some(cat![cr(), "#+RESULTS:", cr(), prefixed(": ", text(lines)),])
             }
             _ => None,
         }
@@ -870,7 +871,7 @@ fn code_block(attr: &Attr, code: &str) -> Doc {
                 }
             }
             for (key, value) in &attr.key_values {
-                if key != "startFrom" {
+                if key != "startFrom" && key != "org-language" {
                     line.push_str(&format!(" :{key} {value}"));
                 }
             }
@@ -891,10 +892,9 @@ fn code_block(attr: &Attr, code: &str) -> Doc {
 /// Targets that are neither addresses nor paths by themselves name files.
 fn org_path(target: &str) -> String {
     let scheme = target.split_once(':').is_some_and(|(scheme, _)| {
-        !scheme.is_empty()
-            && scheme
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
+        scheme
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || "+-.".contains(ch))
     });
     let known = target.is_empty()
         || scheme

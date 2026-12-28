@@ -43,6 +43,47 @@ fn empty_extract_media_clears_earlier_extraction_and_keeps_the_source_url() {
     fs::remove_dir_all(directory).unwrap();
 }
 
+#[test]
+fn pictures_inside_packages_are_extracted_and_embedded() {
+    let directory = image_directory("extract-media-packages");
+    let convert = |args: &[&str]| {
+        let output = isolated_command(&directory)
+            .current_dir(&directory)
+            .args(args)
+            .output()
+            .unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{args:?}: {errors}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    for format in ["docx", "odt", "fodt", "epub", "pptx"] {
+        let package = format!("package.{format}");
+        convert(&["-t", format, "-o", &package, "source.md"]);
+
+        let extract = format!("--extract-media={format}-media");
+        let html = convert(&["-f", format, "-t", "html", &extract, &package]);
+        let source = html
+            .split("src=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or_else(|| panic!("{format}: {html}"));
+        assert!(source.starts_with(&format!("{format}-media/")), "{source}");
+        assert_eq!(fs::read(directory.join(source)).unwrap(), IMAGE, "{format}");
+
+        let html = convert(&[
+            "-f",
+            format,
+            "-t",
+            "html",
+            "--standalone",
+            "--embed-resources",
+            &package,
+        ]);
+        assert!(html.contains("src=\"data:image/png;base64,"), "{format}");
+    }
+    fs::remove_dir_all(directory).unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn extraction_refuses_an_existing_fifo_without_waiting_for_a_reader() {

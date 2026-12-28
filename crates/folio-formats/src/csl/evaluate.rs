@@ -93,12 +93,8 @@ pub(super) struct Entry {
 
 /// Whether an item is in English, if it says so.
 pub(super) fn is_english(item: &Item) -> Option<bool> {
-    let language = match item.variables.get("language")? {
-        Variable::Text(language) => language.to_lowercase(),
-        Variable::Rich(inlines) => crate::layout::blocks::stringify(inlines).to_lowercase(),
-        Variable::Names(_) | Variable::Date(_) => return None,
-    };
-    Some(language.starts_with("en"))
+    let language = item.language()?;
+    Some(language.to_lowercase().starts_with("en"))
 }
 
 /// What tells references apart.
@@ -147,6 +143,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) listed: Vec<usize>,
     /// The variable that holds that list.
     pub(super) listed_as: String,
+    /// Whether the output refers to the citation before it.
+    pub(super) says_ibid: bool,
     /// Whether any list of names was cut short.
     pub(super) truncated: bool,
     called: usize,
@@ -224,6 +222,7 @@ impl<'a> Evaluator<'a> {
             lists: Vec::new(),
             listed: Vec::new(),
             listed_as: String::new(),
+            says_ibid: false,
             truncated: false,
             called: 0,
             filled: 0,
@@ -340,6 +339,7 @@ impl<'a> Evaluator<'a> {
             Kind::Term { name, form, plural } => {
                 let text = self.locales.text(name, *form, *plural).unwrap_or_default();
                 let mut node = self.text(text);
+                self.says_ibid |= name == "ibid";
                 if name == "no date"
                     && self.mode != Mode::Sort
                     && !self.explicit_year_suffix
@@ -424,7 +424,7 @@ impl<'a> Evaluator<'a> {
             strip_periods(&mut inlines);
         }
         if let Some(case) = format.text_case.filter(|_| self.comparing.is_none()) {
-            inlines = text_case::apply(case, inlines, english);
+            inlines = text_case::apply(case, inlines, english, format.italic == Some(true));
         }
         *node = Node::Text(inlines);
     }

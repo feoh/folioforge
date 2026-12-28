@@ -70,7 +70,7 @@ fn is_writable_name(name: &str) -> bool {
         })
 }
 
-pub(super) fn is_html5_attribute(name: &str) -> bool {
+pub(crate) fn is_html5_attribute(name: &str) -> bool {
     HTML5_ATTRIBUTES.binary_search(&name).is_ok()
 }
 

@@ -84,7 +84,12 @@ fn strip_comment(line: &str) -> (&str, bool) {
             if let Some(mark @ (b'"' | b'#')) = bytes.get(index + 1) {
                 return (&line[..index], *mark == b'#');
             }
-            index += 2;
+            // The argument of an escape can be a backslash.
+            let takes_backslash = bytes
+                .get(index + 1)
+                .is_some_and(|name| b"FMVYfgkmnz".contains(name))
+                && bytes.get(index + 2) == Some(&b'\\');
+            index += if takes_backslash { 3 } else { 2 };
         } else {
             index += 1;
         }

@@ -188,6 +188,11 @@ pub fn apply_dpi(document: &mut Document, writer: &str, dpi: u32) {
                 continue;
             }
             if let Ok(number) = number.parse::<f64>() {
+                // These writers count whole pixels, so the length is settled here.
+                if matches!(writer, "beamer" | "context" | "latex" | "texinfo" | "typst") {
+                    *value = format!("{}in", number.trunc() / f64::from(dpi));
+                    continue;
+                }
                 *value = format!("{}{unit}", number * factor);
             }
         }

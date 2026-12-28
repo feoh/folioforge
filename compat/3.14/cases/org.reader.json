@@ -411,5 +411,56 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-6ac63161.expected.json",
     "reader": "org",
     "writer": "json"
+  },
+  {
+    "id": "org-reader-include",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/include/index.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/include.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "include",
+      "include-lines",
+      "include-minlevel",
+      "include-source"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-tab-list-marker",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/tab-list-marker.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/tab-list-marker.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "preserve-tabs",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-include-todo-words",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/include/todo.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/include-todo.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "include",
+      "todo-keywords"
+    ],
+    "known_gap": "A #+todo line in an included file comes after the heading that uses the outer words. Pandoc reads settings in order; the reader applies those of the whole file first, so the outer word becomes text.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

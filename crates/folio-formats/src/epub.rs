@@ -4,7 +4,6 @@ pub mod chunked_html;
 mod html4;
 mod media;
 mod metadata;
-mod mime;
 mod navigation;
 mod page;
 mod raw_html;

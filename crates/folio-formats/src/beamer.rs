@@ -178,6 +178,7 @@ impl Engine<'_> {
                         };
                         result = result.above_blank(rendered);
                     } else {
+                        self.is_div_on_slide = true;
                         let rendered = self.block_with_deferred_notes(boundary);
                         result = result.above_blank(rendered);
                     }
@@ -267,6 +268,7 @@ impl Engine<'_> {
                     (section.level, attr, section.title, section.content)
                 }
                 _ => {
+                    self.is_div_on_slide = matches!(block, Block::Div(..));
                     let rendered = self.block_with_deferred_notes(block);
                     result = result.above_blank(rendered);
                     continue;
