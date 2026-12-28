@@ -777,9 +777,16 @@ fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
 fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
     let mut marks = String::new();
     let mut first = (blocks.first(), contents.nodes().first());
-    while let (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) = first {
-        marks.push_str(prefix);
-        first = (inner.first(), quoted.nodes().first());
+    loop {
+        first = match first {
+            (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) => {
+                marks.push_str(prefix);
+                (inner.first(), quoted.nodes().first())
+            }
+            // A div that prints nothing of its own.
+            (Some(Block::Div(_, inner)), node @ Some(Node::Prefixed(..))) => (inner.first(), node),
+            _ => break,
+        };
     }
     if !marks.is_empty() {
         return cat![marks, contents];
@@ -1448,7 +1455,12 @@ impl Renderer<'_> {
                 _ => begin_beside(contents, item),
             }
         } else if self.variant == Variant::Markua {
-            match item.first() {
+            // Divs around the first block do not matter.
+            let mut first = item.first();
+            while let Some(Block::Div(_, inner)) = first {
+                first = inner.first();
+            }
+            match first {
                 Some(Block::Header(_, attr, _)) if is_empty_attr(attr) => cat![cr(), contents],
                 Some(Block::BlockQuote(_)) => begin_beside(contents, item),
                 _ => contents,
