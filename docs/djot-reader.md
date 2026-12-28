@@ -6,8 +6,8 @@ as Pandoc does (BOM and carriage-return removal, configurable tab expansion
 with a four-column default or literal-tab preservation, and a final newline)
 and rejects invalid UTF-8. Input and normalized expansion are bounded to
 128 MiB. Relative references remain references; embedded `data:` images are
-registered in the conversion context's media store. The reader supports `east_asian_line_breaks`; `sourcepos` is
-listed by Pandoc but rejected because it is not implemented.
+registered in the conversion context's media store. The reader supports both extensions that
+Pandoc lists, `east_asian_line_breaks` and `sourcepos`.
 
 The parser covers headings and sections, block quotes, nested and task lists,
 definition lists, tables, captions, code and raw blocks, block/inline
@@ -20,6 +20,8 @@ against the checksum-pinned Pandoc 3.14 oracle. See
 provenance and per-feature coverage.
 
 This is a compatibility adapter, not a promise of complete parity for
-every Djot extension or metadata convention. Pandoc's `sourcepos` extension
-remains unsupported; options are rejected rather than silently ignored. No
-reader path invokes Pandoc.
+every metadata convention. With `sourcepos`, block ranges end where the
+reference stops reading the block, which can be column 0 of a later line, and
+an unmatched opener widens the ranges of the nodes after it, as in Pandoc.
+Options are rejected rather than silently ignored. No reader path invokes
+Pandoc.
