@@ -311,7 +311,9 @@ impl<'a> Processor<'a> {
         let text = if named.says_ibid {
             String::new()
         } else {
-            output::text_without_marks(&node.render(self.budget)) + mark
+            let mut values = String::new();
+            node.values(self.budget, &mut values);
+            values + mark
         };
         self.budget.check()?;
         let people = (named.people.len() + named.lists.len()) * 2 * size_of::<usize>();

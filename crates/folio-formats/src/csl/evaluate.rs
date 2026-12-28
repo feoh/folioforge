@@ -147,8 +147,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) shows_title: bool,
     /// Whether an identifier of the reference is in the output with its link.
     pub(super) shows_address: bool,
-    /// Whether the output only serves to tell references apart. Text case
-    /// does not do that.
+    /// Whether the output only serves to tell references apart. Text case and
+    /// removed periods do not do that.
     pub(super) comparing: Option<Compared>,
     /// Whether the style shows the year suffix with a variable of its own.
     pub(super) explicit_year_suffix: bool,
@@ -409,7 +409,8 @@ impl<'a> Evaluator<'a> {
         if node.is_empty() {
             return Node::Empty;
         }
-        if format.text_case.is_none() && !format.strip_periods {
+        let changes = format.text_case.is_some() || format.strip_periods;
+        if !changes || self.comparing.is_some() {
             return node.formatted(format, self.budget);
         }
         let mut node = node;
@@ -423,7 +424,7 @@ impl<'a> Evaluator<'a> {
             return;
         }
         let mut recasing = Recasing {
-            case: format.text_case.filter(|_| self.comparing.is_none()),
+            case: format.text_case,
             strips: format.strip_periods,
             english,
             state: text_case::State::Start,
@@ -677,7 +678,8 @@ impl<'a> Evaluator<'a> {
                 node = Node::Link(address.clone(), Box::new(node));
             }
         }
-        if !node.is_empty() && (format.text_case.is_some() || format.strip_periods) {
+        let changes = format.text_case.is_some() || format.strip_periods;
+        if changes && !node.is_empty() && self.comparing.is_none() {
             self.recase(&mut node, format, self.entry.english);
         }
         if name == "title" {

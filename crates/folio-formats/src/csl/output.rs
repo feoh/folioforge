@@ -86,6 +86,29 @@ impl Node {
         crate::layout::blocks::stringify(&self.render(budget))
     }
 
+    /// The values that the output is made of, without the affixes and
+    /// delimiters around them, which do not tell references apart.
+    pub(super) fn values(&self, budget: &Budget, values: &mut String) {
+        match self {
+            Self::Empty => {}
+            Self::Text(inlines) => {
+                if budget.inlines(inlines) && !inlines.is_empty() {
+                    values.push_str(&text_without_marks(inlines));
+                    values.push('\u{3}');
+                }
+            }
+            Self::Join(_, children) => {
+                for child in children {
+                    child.values(budget, values);
+                }
+            }
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::NoCase(child) => child.values(budget, values),
+        }
+    }
+
     /// The number of parts in the output.
     pub(super) fn size(&self) -> usize {
         1 + match self {
