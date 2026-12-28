@@ -755,11 +755,20 @@ impl Renderer<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
-        let csl_block = attr.classes.iter().any(|class| class == "csl-block");
-        if self.variant == Variant::Plain && csl_block {
-            return Ok(cat![cr(), self.inlines(inner)?]);
-        }
-        let break_before = self.variant == Variant::Markdown && csl_block;
+        let contents = self.span_contents(attr, inner)?;
+        // These parts of a bibliography entry start a line.
+        let starts_line = matches!(
+            attr.classes.as_slice(),
+            [class] if matches!(class.as_str(), "csl-block" | "csl-left-margin" | "csl-indent")
+        );
+        Ok(if starts_line {
+            cat![cr(), contents]
+        } else {
+            contents
+        })
+    }
+
+    fn span_contents(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
         if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
         {
@@ -772,7 +781,6 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
             return Ok(cat![
-                if csl_block { cr() } else { Doc::default() },
                 "`",
                 contents,
                 "`",
@@ -800,27 +808,16 @@ impl Renderer<'_> {
             } else {
                 escape::breakable_attributes(attr, &self.options.identifier_prefix)
             };
-            return Ok(cat![
-                if break_before { cr() } else { Doc::default() },
-                "[",
-                contents,
-                "]",
-                attributes
-            ]);
+            return Ok(cat!["[", contents, "]", attributes]);
         }
         if self.on("raw_html") || self.on("native_spans") {
             return Ok(cat![
-                if break_before { cr() } else { Doc::default() },
                 html::open_tag_doc("span", attr, false),
                 contents,
                 "</span>"
             ]);
         }
-        Ok(if break_before {
-            cat![cr(), contents]
-        } else {
-            contents
-        })
+        Ok(contents)
     }
 }
 
