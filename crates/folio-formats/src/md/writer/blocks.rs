@@ -1078,6 +1078,7 @@ impl Renderer<'_> {
             let alone = chars.next().is_none_or(|ch| ch == ' ');
             alone && first.is_some_and(|first| self.starts_block(&first.to_string()))
         };
+        // Pandoc leaves a block marker emitted directly by inline math unescaped.
         if matches!(paragraph_inlines.first(), Some(Inline::Math(..)))
             && (escape::ordered_marker_length(first_line).is_some() || starts_block_marker)
         {
@@ -1500,7 +1501,7 @@ impl Renderer<'_> {
         let native = self.on("definition_lists") || self.variant == Variant::Markua;
         let outer = std::mem::replace(&mut self.in_list, native);
         let mut out = Doc::default();
-        for (item_index, (term, definitions)) in items.iter().enumerate() {
+        for (term, definitions) in items {
             let leading_softbreak = self.options.wrap == WrapMode::Preserve
                 && matches!(term.first(), Some(Inline::SoftBreak))
                 && (matches!(term.get(1), Some(Inline::Space))
@@ -1603,11 +1604,7 @@ impl Renderer<'_> {
                     );
                     out.push(blankline());
                 }
-                if (self.variant == Variant::CommonMark
-                    && definitions.is_empty()
-                    && item_index + 1 < items.len())
-                    || (term.is_empty() && definitions.iter().all(Vec::is_empty))
-                {
+                if term.is_empty() && definitions.iter().all(Vec::is_empty) {
                     out.push(blankline());
                 }
             }
