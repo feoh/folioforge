@@ -1,7 +1,8 @@
 //! Headings that a page supplies in the language of the document. The wording is
 //! that of the captions in LaTeX's `babel` package; see `LICENSES.md`.
 
-/// The heading of an abstract, by primary language subtag.
+/// The heading of an abstract, by primary language subtag, and by script where
+/// the script decides.
 const ABSTRACT: &[(&str, &str)] = &[
     ("ar", "ملخص"),
     ("bg", "Абстракт"),
@@ -39,11 +40,13 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("sk", "Abstrakt"),
     ("sl", "Povzetek"),
     ("sr", "Сажетак"),
+    ("sr-Latn", "Sažetak"),
     ("sv", "Sammanfattning"),
     ("tr", "Özet"),
     ("uk", "Анотація"),
     ("vi", "Tóm tắt nội dung"),
-    ("zh", "摘要"),
+    ("zh-Hans", "摘要"),
+    ("zh-Hant", "摘要"),
 ];
 
 /// The headings of a list of figures and a list of tables, by primary language
@@ -149,10 +152,17 @@ pub(crate) fn abstract_title(language: &str) -> &'static str {
                 && primary.bytes().all(|byte| byte.is_ascii_alphabetic())
         })
         .unwrap_or("en");
-    ABSTRACT
-        .iter()
-        .find(|(code, _)| code.eq_ignore_ascii_case(primary))
-        .map_or("", |(_, title)| title)
+    let title_for = |tag: &str| {
+        ABSTRACT
+            .iter()
+            .find(|(code, _)| code.eq_ignore_ascii_case(tag))
+            .map(|(_, title)| *title)
+    };
+    let script = language
+        .split(['-', '_'])
+        .nth(1)
+        .and_then(|script| title_for(&format!("{primary}-{script}")));
+    script.or_else(|| title_for(primary)).unwrap_or("")
 }
 
 #[cfg(test)]
@@ -166,5 +176,13 @@ mod tests {
         assert_eq!(abstract_title("en-GB"), "Abstract");
         assert_eq!(abstract_title(""), "Abstract");
         assert_eq!(abstract_title("tlh"), "");
+    }
+
+    #[test]
+    fn a_script_decides_where_it_changes_the_wording() {
+        assert_eq!(abstract_title("sr-RS"), "Сажетак");
+        assert_eq!(abstract_title("sr-Latn-RS"), "Sažetak");
+        assert_eq!(abstract_title("zh-Hans-CN"), "摘要");
+        assert_eq!(abstract_title("zh-CN"), "");
     }
 }

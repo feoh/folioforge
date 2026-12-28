@@ -1,5 +1,6 @@
 //! Block rendering for every Markdown-family dialect.
 use super::html;
+use super::markdown_attribute::with_markdown_attribute;
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
@@ -842,6 +843,7 @@ impl Renderer<'_> {
             {
                 let mut opening = Doc::default();
                 if ends == 2 {
+                    opening.push(Node::NewLine);
                     opening.push(blankline());
                 } else {
                     (1..ends).for_each(|_| opening.push(Node::NewLine));
@@ -1218,8 +1220,13 @@ impl Renderer<'_> {
         }
         if self.indents_code(attr) {
             // A blank line before the block absorbs its leading empty lines.
+            let line_ends = code.len();
             let code = code.trim_end_matches('\n');
             let mut out = Doc::default();
+            if code.is_empty() {
+                (0..line_ends).for_each(|_| out.push(Node::NewLine));
+                return cat![out, blankline()];
+            }
             for (index, line) in code.split('\n').enumerate() {
                 if index > 0 {
                     out.push(Node::NewLine);
@@ -1316,6 +1323,14 @@ impl Renderer<'_> {
             (0..=newlines).for_each(|_| ends.push(Node::NewLine));
             return ends;
         }
+        // Without text, it still keeps the line ends around it from merging.
+        let kept = |content: Doc| {
+            if raw.is_empty() || !content.is_empty() {
+                content
+            } else {
+                Node::NewLine.into()
+            }
+        };
         let end = match newlines {
             _ if self.variant == Variant::CommonMark => blankline(),
             0 => cr(),
@@ -1331,7 +1346,7 @@ impl Renderer<'_> {
                 }
                 count => blanklines(count.saturating_sub(1).max(1)),
             };
-            return cat![text(content), end];
+            return cat![kept(text(content)), end];
         }
         if is_html(format) && self.keeps_html_blocks() {
             // CommonMark writes a trailing blank line as a reference.
@@ -1341,14 +1356,14 @@ impl Renderer<'_> {
                 content.to_owned()
             };
             let raw = if self.on("markdown_attribute") {
-                html::with_markdown_attribute(&raw)
+                with_markdown_attribute(&raw)
             } else {
                 raw
             };
-            return cat![self.html_block(&raw), end];
+            return cat![kept(self.html_block(&raw)), end];
         }
         if is_tex(format) && self.on("raw_tex") {
-            return cat![text(content), end];
+            return cat![kept(text(content)), end];
         }
         if self.on("raw_attribute") {
             let fence = "`".repeat(3.max(longest_run(content, '`') + 1));
@@ -1580,20 +1595,7 @@ impl Renderer<'_> {
                 out.push(blankline());
             } else {
                 out.push(cat![label.chomp(), "  ", Node::NewLine]);
-                for (index, definition) in definitions.iter().enumerate() {
-                    if definition.is_empty()
-                        && definitions[index + 1..]
-                            .iter()
-                            .find(|next| !next.is_empty())
-                            .is_some_and(|next| {
-                                matches!(
-                                    next.first(),
-                                    Some(Block::CodeBlock(..) | Block::Plain(..))
-                                )
-                            })
-                    {
-                        continue;
-                    }
+                for definition in definitions.iter().filter(|blocks| !blocks.is_empty()) {
                     let contents = self.blocks(definition)?;
                     out.push(
                         if matches!(definition.first(), Some(Block::CodeBlock(..))) {
@@ -1604,9 +1606,7 @@ impl Renderer<'_> {
                     );
                     out.push(blankline());
                 }
-                if term.is_empty() && definitions.iter().all(Vec::is_empty) {
-                    out.push(blankline());
-                }
+                out.push(blankline());
             }
         }
         self.in_list = outer;
@@ -1770,7 +1770,7 @@ impl Renderer<'_> {
                 return Ok(cat![image, blankline()]);
             }
             // The caption is lost where only the image itself can be written.
-            let inline = Inline::Image(image.clone(), inlines_alt(inlines), target.clone());
+            let inline = Inline::Image(combined, label, target);
             let html = html::inline(&inline, self.options, self.context)?;
             return Ok(cat![self.html_block(&html), blankline()]);
         }
@@ -1846,12 +1846,8 @@ impl Renderer<'_> {
             let contents = contents.chomp();
             return Ok(cat![prefixed(marker, contents), blankline()]);
         }
-        let (contents, unmarked) = if self.variant == Variant::Plain {
-            (contents.clone().chomp(), contents)
-        } else {
-            let contents = contents.chomp();
-            (contents.clone(), contents)
-        };
+        let unchomped = contents.clone();
+        let contents = contents.chomp();
         if self.on("fenced_divs") {
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
             let info = match (attr.classes.as_slice(), attr.identifier.is_empty()) {
@@ -1883,12 +1879,17 @@ impl Renderer<'_> {
             return Ok(cat![
                 open,
                 blankline(),
-                contents,
+                unchomped,
                 blankline(),
                 "</div>",
                 blankline(),
             ]);
         }
+        let unmarked = if self.variant == Variant::Plain {
+            unchomped
+        } else {
+            contents
+        };
         Ok(cat![unmarked, blankline()])
     }
 
@@ -1932,12 +1933,5 @@ impl Renderer<'_> {
         } else {
             cat![blanklines(1), out]
         })
-    }
-}
-
-fn inlines_alt(inlines: &[Inline]) -> Vec<Inline> {
-    match inlines {
-        [Inline::Image(_, alt, _)] => alt.clone(),
-        _ => Vec::new(),
     }
 }

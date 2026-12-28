@@ -230,23 +230,3 @@ pub(super) fn breakable(html: &str) -> Doc {
     out.push(word);
     out
 }
-
-/// Add `markdown="1"` to raw HTML that is a single opening tag.
-pub(super) fn with_markdown_attribute(raw: &str) -> String {
-    let start = raw.len() - raw.trim_start().len();
-    let tag = &raw[start..];
-    let name = tag
-        .strip_prefix('<')
-        .map(|rest| rest.trim_start_matches('?'))
-        .filter(|rest| rest.starts_with(|ch: char| ch.is_ascii_alphabetic()))
-        .and_then(|rest| rest.find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-')))
-        .map(|length| length + tag.find(|ch: char| ch.is_ascii_alphabetic()).unwrap_or(1));
-    let alone = tag.trim_end().find('>') == Some(tag.trim_end().len().saturating_sub(1));
-    match name {
-        Some(end) if alone && !tag.trim_end().ends_with("/>") && !tag.contains("markdown=") => {
-            let end = start + end;
-            format!("{} markdown=\"1\"{}", &raw[..end], &raw[end..])
-        }
-        _ => raw.to_owned(),
-    }
-}
