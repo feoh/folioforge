@@ -430,14 +430,18 @@ impl State<'_> {
         if inlines.is_empty() {
             return Doc::default();
         }
-        // Space at the start stays, but only once.
-        let trimmed = trim_inlines(&inlines);
-        let spaced = matches!(inlines.first(), Some(Inline::Space | Inline::SoftBreak));
-        let mut whole = cat!["."];
-        if spaced && !trimmed.is_empty() {
-            whole.push(" ");
+        // Spaces next to each other are one space, also at the start.
+        let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+        let mut single: Vec<Inline> = Vec::with_capacity(inlines.len());
+        for inline in inlines {
+            if !(is_space(&inline) && single.last().is_some_and(is_space)) {
+                single.push(inline);
+            }
         }
-        cat![whole, self.inlines(trimmed).nowrap(), cr()]
+        while single.last().is_some_and(is_space) {
+            single.pop();
+        }
+        cat![".", self.inlines(&single).nowrap(), cr()]
     }
 
     fn table(&mut self, table: &Table) -> Doc {
