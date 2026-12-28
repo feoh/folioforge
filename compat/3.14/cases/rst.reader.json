@@ -679,7 +679,6 @@
       "preserve-tabs",
       "lists"
     ],
-    "known_gap": "With --preserve-tabs, a tab after the list marker sets the item's column further right in Pandoc, so a text line behind one tab is a block quote after the list; the reader puts it in the item.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -694,6 +693,23 @@
     "feature_ids": [
       "rst-reader",
       "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-tabs-indenting-list-items",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/tabs-indenting-list-items.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/tabs-indenting-list-items.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader-tabs-indenting-list-items"
     ],
     "expected_exit": 0,
     "expected_errors": [],

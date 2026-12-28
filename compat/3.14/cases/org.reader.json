@@ -458,7 +458,6 @@
       "include",
       "todo-keywords"
     ],
-    "known_gap": "A #+todo line in an included file comes after the heading that uses the outer words. Pandoc reads settings in order; the reader applies those of the whole file first, so the outer word becomes text.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -490,8 +489,80 @@
     "id": "org-reader-sweep-f5d9769b",
     "input": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-f5d9769b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-f5d9769b.expected.json",
-    "known_gap": "Verbatim or code that goes on over a line break keeps the indentation of the next line in Pandoc, also what a list item takes off; the reader joins the lines with one space.",
     "reader": "org",
     "writer": "json"
+  },
+  {
+    "id": "org-reader-settings-in-order",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/settings-in-order.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/settings-in-order.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-settings-in-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-indentation-over-a-line-end",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/indentation-over-a-line-end.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/indentation-over-a-line-end.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-indentation-over-a-line-end"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-options-after-headings",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/include/options-after-headings.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/options-after-headings.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-options-after-headings"
+    ],
+    "known_gap": "Export options (todo, tags, H) in an included file also apply to headings before the include in Pandoc; the reader applies them only from the include on.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-options-in-list-item",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/options-in-list-item.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/options-in-list-item.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-options-in-list-item"
+    ],
+    "known_gap": "A settings line after the text of a list item makes the list loose in Pandoc; the reader keeps it tight.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-block-at-the-marker-of-a-nested-item",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/block-at-the-marker-of-a-nested-item.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/block-at-the-marker-of-a-nested-item.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-block-at-the-marker-of-a-nested-item"
+    ],
+    "known_gap": "A block that starts in the column of a nested item's marker belongs to that nested item in Pandoc; the reader puts it in the outer item.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
