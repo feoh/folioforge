@@ -494,10 +494,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-direction.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-direction"
     ],
-    "known_gap": "Two attempts to seed DOCX paragraph and run direction from document and CLI metadata still leave this mismatch; the CLI dir override is not reflected in the rendered DOCX metadata context.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
