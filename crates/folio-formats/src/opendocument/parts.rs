@@ -6,6 +6,7 @@ use super::{
 use crate::{
     highlight::looks::Palette,
     image_size::{ImageSize, Length, round_number, show_number},
+    media_types,
     package::{Package, PackageLimits},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,
@@ -130,12 +131,21 @@ fn frame_size(attr: &Attr, natural: Option<ImageSize>, text_width: f64) -> (Stri
     (attributes, natural.is_some())
 }
 
+/// The ending of a picture in the package: that of its type, else its own.
 fn extension(url: &str, media_type: Option<&str>) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let is_data = url
         .get(..5)
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"));
+    let media_type = if is_data {
+        media_type
+    } else {
+        media_types::from_path(name)
+    };
+    if let Some(extension) = media_type.and_then(media_types::extension) {
+        return format!(".{extension}");
+    }
     if !is_data
         && let Some((stem, extension)) = name.rsplit_once('.')
         && !stem.is_empty()
@@ -145,35 +155,7 @@ fn extension(url: &str, media_type: Option<&str>) -> String {
     {
         return format!(".{extension}");
     }
-    match media_type {
-        Some("image/png") => ".png",
-        Some("image/jpeg") => ".jpg",
-        Some("image/gif") => ".gif",
-        Some("image/svg+xml") => ".svg",
-        Some("image/webp") => ".webp",
-        Some("image/tiff") => ".tiff",
-        Some("image/bmp") => ".bmp",
-        Some("application/pdf") => ".pdf",
-        _ => "",
-    }
-    .to_owned()
-}
-
-fn media_type_for(extension: &str) -> Option<&'static str> {
-    Some(match extension.to_ascii_lowercase().as_str() {
-        ".png" => "image/png",
-        ".jpg" | ".jpeg" => "image/jpeg",
-        ".gif" => "image/gif",
-        ".svg" => "image/svg+xml",
-        ".webp" => "image/webp",
-        ".tif" | ".tiff" => "image/tiff",
-        ".bmp" => "image/bmp",
-        ".pdf" => "application/pdf",
-        ".eps" => "application/postscript",
-        ".emf" => "application/emf",
-        ".wmf" => "application/wmf",
-        _ => return None,
-    })
+    String::new()
 }
 
 const FORMULA_SETTINGS: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>
@@ -218,7 +200,7 @@ impl Objects for PackagedObjects<'_> {
             );
         }
         let extension = extension(&target.url, asset.media_type.as_deref());
-        let media_type = media_type_for(&extension)
+        let media_type = media_types::from_path(&extension)
             .map(str::to_owned)
             .or_else(|| asset.media_type.clone())
             .unwrap_or_default();
@@ -387,7 +369,7 @@ fn embed_pictures(xml: &str, members: &BTreeMap<String, Vec<u8>>) -> Result<Stri
                 };
                 output.push_str("<draw:image");
                 let extension = path.rfind('.').map_or("", |dot| &path[dot..]);
-                if let Some(media_type) = media_type_for(extension) {
+                if let Some(media_type) = media_types::from_path(extension) {
                     let _ = write!(output, " draw:mime-type=\"{media_type}\"");
                 }
                 for (name, value) in &attributes {
@@ -624,7 +606,7 @@ fn guess_type(path: &str) -> &'static str {
         ".txt" => "text/plain",
         ".ttf" => "font/ttf",
         ".otf" => "font/otf",
-        extension => media_type_for(extension).unwrap_or("application/octet-stream"),
+        extension => media_types::from_path(extension).unwrap_or("application/octet-stream"),
     }
 }
 

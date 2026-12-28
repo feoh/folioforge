@@ -1058,5 +1058,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-sweep-a49ae76a"
+    ],
+    "id": "ansi-writer-sweep-a49ae76a",
+    "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a49ae76a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a49ae76a.json",
+    "known_gap": "A link whose text is only a line break, as the whole of a standalone document: Pandoc writes no line end before the final reset of the link, Folioforge writes one.",
+    "reader": "json",
+    "writer": "ansi",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

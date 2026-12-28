@@ -329,11 +329,7 @@ impl<'a> Evaluator<'a> {
                 // A sort key keeps text that stands in for variables.
                 let is_sort_key = self.mode == Mode::Sort && self.depth == 1;
                 if called && self.filled == 0 && !is_sort_key {
-                    // A place for names stays, although nobody is there.
-                    node = match node.find(Tag::Names) {
-                        Some(_) => Node::Tagged(Tag::Names, Box::default()),
-                        None => Node::Empty,
-                    };
+                    node = Node::Empty;
                 }
                 (self.called, self.filled) = (outer, outer_filled);
                 // A macro that asks for no variable never empties a group.
@@ -428,7 +424,7 @@ impl<'a> Evaluator<'a> {
             strip_periods(&mut inlines);
         }
         if let Some(case) = format.text_case.filter(|_| self.comparing.is_none()) {
-            inlines = text_case::apply(case, inlines, english);
+            inlines = text_case::apply(case, inlines, english, format.italic == Some(true));
         }
         *node = Node::Text(inlines);
     }

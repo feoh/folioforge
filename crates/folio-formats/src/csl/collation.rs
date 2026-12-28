@@ -60,6 +60,7 @@ fn expansion(letter: char) -> (&'static str, Option<char>) {
         'œ' => ("oe", Some(letter)),
         'ø' => ("o", Some('\u{338}')),
         'ł' => ("l", Some('\u{335}')),
+        'ð' => ("d", Some('\u{335}')),
         _ => ("", None),
     }
 }
@@ -80,7 +81,17 @@ pub(super) fn key(text: &str, language: &str) -> CollationKey {
     let normalizer = DecomposingNormalizer::new_nfd();
     let mut result = CollationKey::default();
     let mut word = Word::default();
-    for character in text.chars() {
+    let mut characters = text.chars().peekable();
+    while let Some(mut character) = characters.next() {
+        // Danish and Norwegian take "aa" for the letter that replaced it.
+        if matches!(language, "da" | "nb" | "nn" | "no")
+            && matches!(character, 'a' | 'A')
+            && characters
+                .next_if(|next| matches!(next, 'a' | 'A'))
+                .is_some()
+        {
+            character = 'å';
+        }
         if character.is_whitespace() || matches!(character, '\'' | '’' | ',') {
             if !word.ignored.is_empty() {
                 result.words.push(std::mem::take(&mut word));
@@ -188,5 +199,9 @@ mod tests {
             "Wa Ya Üb Yc Z"
         );
         assert_eq!(sorted(&["ñu", "nz", "o"], "es-ES"), "nz ñu o");
+        assert_eq!(
+            sorted(&["Åse", "Aalto", "Zorn", "Abel", "Østen"], "da-DK"),
+            "Abel Zorn Østen Aalto Åse"
+        );
     }
 }

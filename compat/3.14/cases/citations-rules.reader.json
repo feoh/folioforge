@@ -933,5 +933,476 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-danish-double-a",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/danish-double-a.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/danish-double-a.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=danish-double-a.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-danish-double-a"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sentence-case-in-italics",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sentence-case-in-italics.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sentence-case-in-italics.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sentence-case-in-italics.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sentence-case-in-italics"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-no-slant-without-spaces",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-slant-without-spaces.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-slant-without-spaces.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=no-slant-without-spaces.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-no-slant-without-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-note-numbers-of-the-document",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/note-numbers-of-the-document.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/note-numbers-of-the-document.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=note-numbers-of-the-document.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-note-numbers-of-the-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-citation-before-example-with-bracket",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/citation-before-example-with-bracket.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/citation-before-example-with-bracket.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=citation-before-example-with-bracket.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-citation-before-example-with-bracket"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-author-quotation-before-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-quotation-before-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-quotation-before-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-quotation-before-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-quotation-before-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-after-last-citation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-after-last-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-after-last-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-after-last-citation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-after-last-citation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sentence-case-in-linked-title",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sentence-case-in-linked-title.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sentence-case-in-linked-title.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sentence-case-in-linked-title.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sentence-case-in-linked-title"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Where the bibliography links a title to its DOI or URL, Pandoc changes the case of the text inside the link, so that the last word also starts a sentence after \"v.\". Folioforge links the title after changing its case."
+  },
+  {
+    "id": "citations-default-locale-collation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/default-locale-collation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/default-locale-collation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=default-locale-collation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-default-locale-collation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sort-by-date-range-macro",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sort-by-date-range-macro.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sort-by-date-range-macro.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sort-by-date-range-macro.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sort-by-date-range-macro"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a macro sort key, Pandoc puts August 2003 before 2003-2004. Folioforge puts the range first."
+  },
+  {
+    "id": "citations-sort-by-name-particles",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sort-by-name-particles.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sort-by-name-particles.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sort-by-name-particles.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sort-by-name-particles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a sort by the author variable, Pandoc puts \"van Novak\" (dropping) before \"van der Novak\" (non-dropping). Folioforge puts them the other way round."
+  },
+  {
+    "id": "citations-collapse-other-date",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/collapse-other-date.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/collapse-other-date.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=collapse-other-date.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-collapse-other-date"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc collapses repeated items that only show another date than \"issued\". Folioforge repeats them."
+  },
+  {
+    "id": "citations-date-without-parts",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/date-without-parts.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/date-without-parts.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=date-without-parts.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-date-without-parts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A date element that shows none of its parts still counts as output in Pandoc: a linked citation shows \"()\". Folioforge shows nothing."
+  },
+  {
+    "id": "citations-note-numbers-after-nocite",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/note-numbers-after-nocite.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/note-numbers-after-nocite.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=note-numbers-after-nocite.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-note-numbers-after-nocite"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Year suffixes also look at one later citation of each reference, in notes that are numbered on from the last one. Here, with nocite, Folioforge takes such a note as no longer near and adds suffixes; Pandoc adds none."
+  },
+  {
+    "id": "citations-range-of-numbers-before-suffix",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/range-of-numbers-before-suffix.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/range-of-numbers-before-suffix.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=range-of-numbers-before-suffix.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-range-of-numbers-before-suffix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc puts the after-collapse delimiter behind a range of citation numbers also where the next item has a suffix. Folioforge uses the delimiter of the layout."
+  },
+  {
+    "id": "citations-collapse-with-et-al-subsequent",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/collapse-with-et-al-subsequent.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/collapse-with-et-al-subsequent.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=collapse-with-et-al-subsequent.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-collapse-with-et-al-subsequent"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Two lists of names of which only the later citation shortens one do not group in Pandoc."
+  },
+  {
+    "id": "citations-partly-repeated-authors-removed",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/partly-repeated-authors-removed.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/partly-repeated-authors-removed.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=partly-repeated-authors-removed.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-partly-repeated-authors-removed"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Where an empty substitute removes several names of a longer list, Pandoc leaves one delimiter in front of the rest. Folioforge leaves one for each name."
+  },
+  {
+    "id": "citations-uncertain-date-year-suffix",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/uncertain-date-year-suffix.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/uncertain-date-year-suffix.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=uncertain-date-year-suffix.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-uncertain-date-year-suffix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc gives \"[2010?]\" and \"2010\" of the same author a year suffix. Folioforge takes them as different."
+  },
+  {
+    "id": "citations-added-names-told-apart-by-particle",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/added-names-told-apart-by-particle.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/added-names-told-apart-by-particle.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=added-names-told-apart-by-particle.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-added-names-told-apart-by-particle"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "When added names only split the references into groups that stay ambiguous, Pandoc goes back to \"et al.\", but Folioforge keeps the names."
+  },
+  {
+    "id": "citations-given-name-with-suppressed-peer",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-name-with-suppressed-peer.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-name-with-suppressed-peer.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-name-with-suppressed-peer.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-name-with-suppressed-peer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc shows no given name for a name that only the later names of another reference already set apart; Folioforge does."
+  },
+  {
+    "id": "citations-author-with-label-before-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-with-label-before-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-with-label-before-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-with-label-before-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-with-label-before-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "After an author that ends in \"(eds.)\" Pandoc drops the period of the sentence in front of a note."
+  },
+  {
+    "id": "citations-default-style-without-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/default-style-without-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/default-style-without-names.md",
+    "writer_options": [
+      "--citeproc"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-default-style-without-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A reference without any names in the default style: Pandoc keeps a place for them, so that repeated items stay in order and a space comes before an author-in-text citation. Keeping an empty names element in every macro fixed this but made 26 of 4,800 random documents worse."
+  },
+  {
+    "id": "citations-collapse-label-after-same-year",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/collapse-label-after-same-year.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/collapse-label-after-same-year.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=collapse-label-after-same-year.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-collapse-label-after-same-year"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc collapses a later item of the same year that shows the label of its locator. Folioforge repeats the year."
+  },
+  {
+    "id": "citations-years-as-numbers",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/years-as-numbers.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/years-as-numbers.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=years-as-numbers.yaml"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-years-as-numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a YAML bibliography, Pandoc reads \"issued: 0999\" as no date and \"issued: 1e3\" as the year 1000. Folioforge reads 999 and no date."
   }
 ]
