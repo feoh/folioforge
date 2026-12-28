@@ -1163,13 +1163,11 @@
     "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-combining-heading-width"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 12: reference \"\\u{200b}\\u{200b}a\", Folioforge \"\\u{200b}\\u{200b} a\""
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-image-fragment-leading-newline",
@@ -1179,12 +1177,10 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "ms-writer-image-fragment-leading-newline"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 4: reference \"\\\\\\\" .IMAGE \\\"\", Folioforge \"\\\\\\\" .IMAGE \\\"%0A#.b\\\"\""
+    "expected_warnings": []
   }
 ]

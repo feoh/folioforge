@@ -66,7 +66,7 @@ struct RunFormat {
     underline: bool,
     subscript: bool,
     superscript: bool,
-    right_to_left: Option<bool>,
+    right_to_left: bool,
     language: Option<String>,
 }
 
@@ -103,10 +103,8 @@ impl RunFormat {
         if self.superscript {
             xml.push_str("<w:vertAlign w:val=\"superscript\" />");
         }
-        match self.right_to_left {
-            Some(true) => xml.push_str("<w:rtl />"),
-            Some(false) => xml.push_str("<w:rtl w:val=\"0\" />"),
-            None => {}
+        if self.right_to_left {
+            xml.push_str("<w:rtl />");
         }
         if let Some(language) = &self.language {
             xml.push_str(&format!("<w:lang w:val=\"{}\" />", escape(language)));
@@ -150,6 +148,15 @@ impl RunFormat {
         } else {
             format!("<w:r><w:rPr>{properties}</w:rPr>{content}</w:r>")
         }
+    }
+}
+
+/// The direction that `dir` sets, if any. Left to right leaves no mark.
+fn is_right_to_left(attr: &Attr) -> Option<bool> {
+    match attribute(attr, "dir") {
+        Some("rtl") => Some(true),
+        Some("ltr") => Some(false),
+        _ => None,
     }
 }
 
@@ -203,7 +210,7 @@ struct ListPlace {
 struct BlockFormat {
     style: Option<String>,
     alignment: Option<&'static str>,
-    right_to_left: Option<bool>,
+    right_to_left: bool,
     list: Option<ListPlace>,
     in_table: bool,
     hanging: bool,
@@ -227,7 +234,7 @@ struct DocumentWriter<'a> {
     comments: Vec<String>,
     in_note: bool,
     /// Direction, language and tightness of the paragraph being written.
-    note_context: (Option<bool>, Option<String>, bool),
+    note_context: (bool, Option<String>, bool),
     insertions: usize,
     deletions: usize,
     comment_insertions: usize,
@@ -308,12 +315,7 @@ impl DocumentWriter<'_> {
                 .insert(folded(style), style.to_owned());
             format.style = Some(self.character_style(style));
         }
-        // Pandoc marks RTL runs but does not emit an explicit LTR run override.
-        match attribute(attr, "dir") {
-            Some("rtl") => format.right_to_left = Some(true),
-            Some("ltr") => format.right_to_left = None,
-            _ => {}
-        }
+        format.right_to_left = is_right_to_left(attr).unwrap_or(format.right_to_left);
         if let Some(language) = attribute(attr, "lang") {
             format.language = Some(language.to_owned());
         }
@@ -347,10 +349,8 @@ impl DocumentWriter<'_> {
                 indentation = Some(720 * (place.level + 1));
             }
         }
-        match format.right_to_left {
-            Some(true) => xml.push_str("<w:bidi />"),
-            Some(false) => xml.push_str("<w:bidi w:val=\"0\" />"),
-            None => {}
+        if format.right_to_left {
+            xml.push_str("<w:bidi />");
         }
         if format.line_spacing.is_some() || format.entry_spacing.is_some() {
             xml.push_str("<w:spacing");
@@ -403,7 +403,7 @@ impl DocumentWriter<'_> {
     fn blocks(&mut self, blocks: &[Block], format: &BlockFormat, run: &RunFormat) -> Vec<String> {
         let mut output = Vec::new();
         let mut follows_table = false;
-        // Heading attributes can scope language and CSL hanging indentation through a section.
+        // Heading attributes can scope language, direction and CSL hanging indentation through a section.
         let mut section_contexts: Vec<(i64, BlockFormat, RunFormat)> = Vec::new();
         let mut current_format = (*format).clone();
         let mut current_run = (*run).clone();
@@ -429,6 +429,10 @@ impl DocumentWriter<'_> {
                 if self.containers == 0 {
                     if let Some(language) = attribute(attr, "lang") {
                         current_run.language = Some(language.to_owned());
+                    }
+                    if let Some(right_to_left) = is_right_to_left(attr) {
+                        current_format.right_to_left = right_to_left;
+                        current_run.right_to_left = right_to_left;
                     }
                 }
                 section_contexts.push((*level, current_format.clone(), current_run.clone()));
@@ -664,21 +668,6 @@ impl DocumentWriter<'_> {
         format: &BlockFormat,
         run: &RunFormat,
     ) -> String {
-        let mut heading_format = format.clone();
-        let mut heading_run = run.clone();
-        match attribute(attr, "dir") {
-            Some("rtl") => {
-                heading_format.right_to_left = Some(true);
-                heading_run.right_to_left = Some(true);
-            }
-            Some("ltr") => {
-                heading_format.right_to_left = Some(false);
-                heading_run.right_to_left = Some(false);
-            }
-            _ => {}
-        }
-        let format = &heading_format;
-        let run = &heading_run;
         let outer_note_context = std::mem::replace(
             &mut self.note_context,
             (
@@ -827,16 +816,9 @@ impl DocumentWriter<'_> {
                 .insert(folded(style), style.to_owned());
             inner.style = Some(self.paragraph_style(style));
         }
-        match attribute(attr, "dir") {
-            Some("rtl") => {
-                inner.right_to_left = Some(true);
-                inner_run.right_to_left = Some(true);
-            }
-            Some("ltr") => {
-                inner.right_to_left = Some(false);
-                inner_run.right_to_left = Some(false);
-            }
-            _ => {}
+        if let Some(right_to_left) = is_right_to_left(attr) {
+            inner.right_to_left = right_to_left;
+            inner_run.right_to_left = right_to_left;
         }
         if let Some(language) = attribute(attr, "lang") {
             inner_run.language = Some(language.to_owned());
@@ -1048,7 +1030,7 @@ fn encode(
         notes: BTreeMap::new(),
         comments: Vec::new(),
         in_note: false,
-        note_context: (None, None, false),
+        note_context: (false, None, false),
         insertions: 0,
         deletions: 0,
         comment_insertions: 0,
