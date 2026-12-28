@@ -303,6 +303,11 @@ impl Parser<'_> {
         {
             return false;
         }
+        if !self.rest().contains('"') {
+            sequence::text(out, "\u{201c}");
+            return true;
+        }
+        let saved = self.checkpoint();
         let outer = std::mem::replace(&mut self.quote, QuoteContext::Double);
         let (inlines, closed) = self.deeper(|parser| {
             let mut inlines = Vec::new();
@@ -321,8 +326,9 @@ impl Parser<'_> {
             let inlines = sequence::trim(inlines);
             sequence::push(out, Inline::Quoted(QuoteType::DoubleQuote, inlines));
         } else {
+            // The marks behind it can start quotations of their own.
+            self.restore(saved);
             sequence::text(out, "\u{201c}");
-            sequence::extend(out, inlines);
         }
         true
     }
@@ -701,7 +707,7 @@ impl Parser<'_> {
         }
         let mut attr = Attr::empty();
         if self.ext.inline_code_attributes
-            && let Some((parsed, length)) = attributes(self.rest())
+            && let Some((parsed, length)) = attributes(self.rest(), self.ext.all_symbols_escapable)
         {
             attr = parsed;
             self.source.pos += length;
@@ -912,7 +918,10 @@ impl Parser<'_> {
             return true;
         }
         if self.ext.bracketed_spans
-            && let Some((attr, length)) = attributes(&self.source.text[close + 1..])
+            && let Some((attr, length)) = attributes(
+                &self.source.text[close + 1..],
+                self.ext.all_symbols_escapable,
+            )
         {
             let text = self.source.text[start + 1..close].to_owned();
             self.source.pos = close + 1 + length;
@@ -954,7 +963,8 @@ impl Parser<'_> {
             target.url = self.rebased(target.url);
             let mut attr = Attr::empty();
             if self.ext.link_attributes
-                && let Some((parsed, length)) = attributes(&text[end..])
+                && let Some((parsed, length)) =
+                    attributes(&text[end..], self.ext.all_symbols_escapable)
             {
                 attr = parsed;
                 end += length;
@@ -987,7 +997,8 @@ impl Parser<'_> {
                 return self.unresolved(start, close, end, image, out);
             };
             if self.ext.link_attributes
-                && let Some((parsed, length)) = attributes(&text[end..])
+                && let Some((parsed, length)) =
+                    attributes(&text[end..], self.ext.all_symbols_escapable)
             {
                 attr = parsed;
                 end += length;
@@ -1039,7 +1050,7 @@ impl Parser<'_> {
         self.source.pos = end;
         self.source.last_word = usize::MAX;
         if self.ext.link_attributes
-            && let Some((_, length)) = attributes(self.rest())
+            && let Some((_, length)) = attributes(self.rest(), self.ext.all_symbols_escapable)
         {
             self.source.pos += length;
         }
@@ -1106,11 +1117,7 @@ impl Parser<'_> {
                 pos = end;
             }
             pos += scan::spaces(&text[pos..]);
-            if !text[pos..].starts_with(')')
-                || (validate_base64
-                    && self.options.invalid_base64_data_uri_is_text
-                    && invalid_base64_data_uri(url))
-            {
+            if !text[pos..].starts_with(')') || (validate_base64 && invalid_base64_data_uri(url)) {
                 return None;
             }
             let target = Target {
@@ -1389,7 +1396,8 @@ impl Parser<'_> {
     fn is_link_tail(&mut self, at: usize) -> bool {
         let text = self.text();
         self.inline_target(at).is_some()
-            || (self.ext.bracketed_spans && attributes(&text[at..]).is_some())
+            || (self.ext.bracketed_spans
+                && attributes(&text[at..], self.ext.all_symbols_escapable).is_some())
             || (text[at..].starts_with('[')
                 && note_label(&text[at..]).is_none()
                 && self.matching_bracket(at).is_some())
@@ -1515,7 +1523,8 @@ impl Parser<'_> {
             let mut link = link;
             self.source.pos += length;
             if self.ext.link_attributes
-                && let Some((parsed, length)) = attributes(self.rest())
+                && let Some((parsed, length)) =
+                    attributes(self.rest(), self.ext.all_symbols_escapable)
             {
                 if let Inline::Link(attr, _, _) = &mut link {
                     *attr = parsed;
@@ -1638,7 +1647,7 @@ impl Parser<'_> {
         if self.ext.all_symbols_escapable {
             !is_word(ch) && ch != '\n'
         } else {
-            "\\`*_{}[]()>#+-.!".contains(ch)
+            super::attributes::BASIC_ESCAPABLE.contains(ch)
                 || (self.ext.angle_brackets_escapable && matches!(ch, '<' | '~' | '"'))
         }
     }

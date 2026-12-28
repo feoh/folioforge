@@ -346,6 +346,9 @@ fn adds_only_an_identifier(div: &Attr, heading: &Heading<'_>) -> bool {
     (div.identifier.is_empty()
         || heading.identifier.is_empty()
         || div.identifier == heading.identifier)
-        && div.classes.iter().all(|class| class == "section")
-        && (div.key_values.is_empty() || div.key_values == heading.attr.key_values)
+        && (div.classes.iter())
+            .all(|class| class == "section" || heading.attr.classes.contains(class))
+        // The values of the heading win.
+        && (div.key_values.iter())
+            .all(|(name, _)| heading.attr.key_values.iter().any(|(own, _)| own == name))
 }

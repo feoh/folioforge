@@ -121,11 +121,11 @@ impl TopLevelDivision {
     /// section (1), subsection (2) and so on, when level-one headings use
     /// this division.
     pub fn depth(self, level: i64) -> i64 {
-        let level = level.max(1);
         match self {
-            Self::Part => level.saturating_sub(2),
-            Self::Chapter => level.saturating_sub(1),
-            Self::Section | Self::Default => level,
+            Self::Part => level.max(1) - 2,
+            // A level above the chapters is a part.
+            Self::Chapter => level.max(0) - 1,
+            Self::Section | Self::Default => level.max(1),
         }
     }
 }

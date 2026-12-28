@@ -19,14 +19,21 @@ impl Writer for ManWriter {
         let mut writer = Roff::new(options, Dialect::Man);
         let title = template::line_field(document, "title");
         let title = FragmentWriter::inlines(&mut writer, &title)?;
+        // The title starts a line of its own before the template takes it.
+        let title = crate::layout::text(&title.render(None));
         let template_wanted = template::is_wanted(options);
         let mut variables = None;
         if template_wanted {
-            writer.forget_notes();
-            let mut metadata = template::metadata_context(document, options, &mut writer)?;
-            // What the title gives is not part of `meta-json`.
+            // The title comes first, also with its notes, and what it gives is
+            // not part of `meta-json`.
+            let mut others = Document {
+                metadata: document.metadata.clone(),
+                ..Document::empty()
+            };
+            let had_title = others.metadata.remove("title").is_some();
+            let mut metadata = template::metadata_context(&others, options, &mut writer)?;
             let mut fields = TemplateContext::new();
-            if metadata.remove("title").is_some() {
+            if metadata.remove("title").is_some() || had_title {
                 fields.insert("title", title);
             }
             split_title(&mut fields);
@@ -34,7 +41,10 @@ impl Writer for ManWriter {
             for (name, value) in fields.fields() {
                 metadata.define(name, value.clone());
             }
-            metadata.define("has-tables", has_tables(&document.blocks));
+            metadata.define(
+                "has-tables",
+                writer.has_tables() || has_tables(&document.blocks),
+            );
             variables = Some(metadata);
         }
         let body = writer.render(&document.blocks)?;

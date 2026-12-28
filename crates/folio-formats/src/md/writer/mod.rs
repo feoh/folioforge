@@ -100,7 +100,19 @@ impl Writer for MarkdownWriter {
             variables = Some(context);
         }
         let blocks = renderer.without_bibliography(&document.blocks);
-        let mut body = renderer.blocks_and_notes(blocks)?;
+        let body = renderer.blocks_and_notes(blocks)?;
+        let columns = crate::layout::blocks::wrap_columns(options);
+        let mut body = laid_out_between_breaks(body, columns);
+        if options.markup.reference_location == BlockPosition::Document {
+            if renderer.ends_with_links {
+                body = body.chomp();
+            } else if !renderer.notes.is_empty()
+                && (renderer.on("footnotes") || renderer.variant == Variant::Markua)
+            {
+                // A line end that the template cannot take away.
+                body = cat![body.chomp(), crate::layout::prefixed("", cr())];
+            }
+        }
         // Notes of the metadata before the first heading start a paragraph.
         if options.markup.reference_location == BlockPosition::Section
             && metadata_has_notes
@@ -108,11 +120,27 @@ impl Writer for MarkdownWriter {
             && matches!(blocks.first(), Some(Block::Header(..)))
         {
             body = cat![blankline(), body];
+        } else if matches!(body.nodes().first(), Some(Node::Blank(_))) {
+            // Other blank lines before the contents are dropped, not merged.
+            body = body.nestle();
         }
-        let columns = crate::layout::blocks::wrap_columns(options);
-        let body = laid_out_between_breaks(body, columns);
         let output = match variables {
-            Some(variables) => template::fill(self.format, options, variables, body)?,
+            Some(variables) => {
+                // Link targets end without a line end, and notes with one that
+                // does not merge with those of the template.
+                let at_end = options.markup.reference_location == BlockPosition::Document;
+                let body = if at_end && renderer.ends_with_links {
+                    body.chomp()
+                } else if at_end
+                    && renderer.ends_with_notes
+                    && (renderer.on("footnotes") || renderer.variant == Variant::Markua)
+                {
+                    cat![body.chomp(), Node::Lines("\n".into())]
+                } else {
+                    body
+                };
+                template::fill(self.format, options, variables, body)?
+            }
             None => {
                 let mut output = body.render(None);
                 if !output.ends_with('\n') {
@@ -138,11 +166,6 @@ fn laid_out_between_breaks(mut body: Doc, columns: Option<usize>) -> Doc {
     if !nodes.is_empty() && nodes.iter().all(is_gap) {
         return blankline();
     }
-    // Blank lines before the contents are dropped, not merged.
-    if matches!(nodes.first(), Some(Node::Blank(_))) {
-        body = body.nestle();
-    }
-    let nodes = body.nodes_mut();
     let end = nodes
         .iter()
         .rposition(|node| !is_break(node))
@@ -249,6 +272,8 @@ struct Renderer<'a> {
     references: References,
     /// Whether the last notes and link targets had any link targets.
     ends_with_links: bool,
+    /// Whether they had notes and no link targets.
+    ends_with_notes: bool,
     /// Whether a label alone is a link here.
     shortcut: bool,
     identifiers: IdentifierRegistry,
@@ -286,6 +311,7 @@ impl<'a> Renderer<'a> {
             written_notes: 0,
             references: References::default(),
             ends_with_links: false,
+            ends_with_notes: false,
             shortcut: true,
             identifiers: IdentifierRegistry::default(),
             depth: 0,
@@ -354,6 +380,7 @@ impl<'a> Renderer<'a> {
         let notes = self.notes()?;
         let links = self.link_definitions();
         self.ends_with_links = !links.is_empty();
+        self.ends_with_notes = !notes.is_empty() && links.is_empty();
         Ok(cat![notes, links])
     }
 

@@ -203,23 +203,24 @@ impl StarMath {
     }
 
     fn sequence(self, sequence: &[Expr]) -> String {
+        self.sequence_with(sequence, true)
+    }
+
+    /// `is_completed` says whether operators at the ends get `{}` for the
+    /// operand that they lack. Fences do without.
+    fn sequence_with(self, sequence: &[Expr], is_completed: bool) -> String {
         let mut out = String::new();
         let mut word = false;
         let mut operator = false;
-        let mut punctuation = false;
         let mut push = |piece: Piece| {
-            if piece.text.is_empty() {
+            if piece.text.is_empty() || piece.text == " " && operator {
                 return;
             }
-            let continues = if punctuation {
-                !piece.text.starts_with(')')
-            } else if operator {
-                !piece.text.starts_with([')', ',', ';'])
-            } else {
-                word && piece.text.starts_with(|first: char| {
-                    first.is_alphanumeric() || matches!(first, '%' | '{')
-                })
-            };
+            let continues = operator
+                || word
+                    && piece.text.starts_with(|first: char| {
+                        first.is_alphanumeric() || matches!(first, '%' | '{')
+                    });
             let apart = piece.apart && (piece.operator || !out.ends_with('('));
             if !out.is_empty() && !out.ends_with(' ') && (apart || continues) {
                 out.push(' ');
@@ -230,8 +231,7 @@ impl StarMath {
             }
             out.push_str(&piece.text);
             word = piece.word;
-            punctuation = piece.text.ends_with([',', ';']);
-            operator = piece.operator || punctuation;
+            operator = piece.operator || piece.text.ends_with([',', ';']);
         };
         let last = sequence.len().saturating_sub(1);
         let mut index = 0;
@@ -287,7 +287,7 @@ impl StarMath {
             };
             let infix = INFIX_SYMBOLS.contains(&symbol_text);
             let signed = PREFIX_OR_INFIX_SYMBOLS.contains(&symbol_text);
-            let leads = (joins || infix) && index == 0;
+            let leads = is_completed && (joins || infix) && index == 0;
             if leads {
                 push(Piece::tight("{}"));
             }
@@ -296,11 +296,46 @@ impl StarMath {
             piece.operator = (joins || infix || SPACED_SYMBOLS.contains(&symbol_text))
                 && symbol_text != "−"
                 && apart;
+            if symbol_text == "−" && !(is_completed && index == last) {
+                let opens = index
+                    .checked_sub(1)
+                    .is_some_and(|before| matches!(sequence[before], Expr::Symbol(Class::Open, _)));
+                match sequence.get(index + 1) {
+                    Some(Expr::Symbol(Class::Close | Class::Punctuation, _)) => piece.apart = false,
+                    Some(Expr::Script { base, .. })
+                        if matches!(base.as_ref(), Expr::Symbol(Class::Close, _)) =>
+                    {
+                        piece.apart = !opens;
+                        piece.operator = true;
+                    }
+                    _ if opens => piece.apart = false,
+                    _ => {
+                        // After an operand it is a difference, else a sign.
+                        piece.operator = index.checked_sub(1).is_some_and(|before| {
+                            !matches!(
+                                sequence[before],
+                                Expr::Symbol(
+                                    Class::Binary | Class::Relation | Class::Punctuation,
+                                    _
+                                )
+                            )
+                        });
+                    }
+                }
+            }
+            if symbol_text == "−"
+                && matches!(
+                    sequence.get(index + 1),
+                    Some(Expr::Fraction(..) | Expr::Root(..))
+                )
+            {
+                piece.word = false;
+            }
             if leads && !apart {
                 // Pandoc separates its implicit empty group from an unlisted leading operator.
                 piece.apart = true;
             }
-            let completes = (joins || infix || signed) && index == last;
+            let completes = is_completed && (joins || infix || signed) && index == last;
             if completes && signed {
                 piece.text.push_str("{}");
             }
@@ -318,7 +353,7 @@ impl StarMath {
             [single] => self
                 .lone_operator_text(single)
                 .unwrap_or_else(|| self.sequence(content).trim_start().to_owned()),
-            _ => self.sequence(content).trim_start().to_owned(),
+            _ => self.sequence_with(content, false).trim_start().to_owned(),
         };
         Piece::word(format!(
             "left {} {} right {}",
@@ -333,7 +368,7 @@ impl StarMath {
         let text = self.group(expression);
         match expression {
             Expr::Number(_) | Expr::Identifier(_) | Expr::Function(_) | Expr::Text(..) => text,
-            Expr::Symbol(Class::Ordinary | Class::Operator, _) => text,
+            Expr::Symbol(Class::Ordinary | Class::Operator, _) => text.trim_start().to_owned(),
             Expr::Symbol(_, name) if symbol(name).text.starts_with(char::is_alphabetic) => {
                 symbol(name).text
             }
@@ -357,16 +392,20 @@ impl StarMath {
     }
 
     /// A lone operator used as a script or fraction part needs empty operands.
-    fn operator_operand(self, expression: &Expr) -> String {
-        let Some(text) = self.lone_operator_text(expression) else {
-            return self.operand(expression);
-        };
-        let content = if text.starts_with(char::is_alphabetic) {
-            format!("{{}} {text} {{}}")
-        } else {
+    fn completed_operator(self, expression: &Expr) -> Option<String> {
+        let text = self.lone_operator_text(expression)?;
+        Some(if matches!(text.as_str(), "+" | "-") {
             format!("{{}}{text}{{}}")
-        };
-        format!("{{{content}}}")
+        } else {
+            format!("{{}} {text} {{}}")
+        })
+    }
+
+    fn operator_operand(self, expression: &Expr) -> String {
+        self.completed_operator(expression).map_or_else(
+            || self.operand(expression),
+            |content| format!("{{{content}}}"),
+        )
     }
 
     fn root_content(self, expression: &Expr) -> String {
@@ -536,7 +575,14 @@ impl StarMath {
                         base => self.piece(base).text,
                     };
                     if text.starts_with('=') {
-                        return tex();
+                        return if over.is_none() {
+                            Piece {
+                                word: false,
+                                ..self.scripted(base, ["_", "^"], under, over)
+                            }
+                        } else {
+                            tex()
+                        };
                     }
                     if let Some(under) = under {
                         text.push_str(&format!(" csub {{{}}}", self.group(under)));
@@ -566,6 +612,10 @@ impl StarMath {
                 (Expr::Accent { mark, base, .. }, None, Some(label)) if mark == "⏞" => {
                     self.brace(base, "overbrace", Some(label))
                 }
+                (base, Some(_), None) if !matches!(base, Expr::Stacked { .. }) => Piece {
+                    word: false,
+                    ..self.scripted(base, ["_", "^"], under, over)
+                },
                 _ => tex(),
             },
             Expr::Accent { mark, base, .. } => {
@@ -598,8 +648,10 @@ impl StarMath {
             }
             Expr::Fraction(FractionKind::NoLine, numerator, denominator) => Piece::word(format!(
                 "binom{{{}}}{{{}}}",
-                self.group(numerator),
-                self.group(denominator)
+                self.completed_operator(numerator)
+                    .unwrap_or_else(|| self.group(numerator)),
+                self.completed_operator(denominator)
+                    .unwrap_or_else(|| self.group(denominator))
             )),
             Expr::Fraction(kind, numerator, denominator) => {
                 let small = match kind {
@@ -645,7 +697,11 @@ impl StarMath {
     }
 
     fn brace(self, base: &Expr, command: &str, label: Option<&Expr>) -> Piece {
-        let label = label.map_or_else(|| "{}".to_owned(), |label| self.operand(label));
-        Piece::tight(format!("{{{} {command} {label}}}", self.operand(base)))
+        let bare = |part: &Expr| {
+            self.lone_operator_text(part)
+                .unwrap_or_else(|| self.operand(part))
+        };
+        let label = label.map_or_else(|| "{}".to_owned(), bare);
+        Piece::tight(format!("{{{} {command} {label}}}", bare(base)))
     }
 }

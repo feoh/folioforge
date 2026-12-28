@@ -170,7 +170,7 @@ fn skip_space(text: &str, at: usize) -> usize {
 }
 
 /// Recognize one HTML tag, comment or declaration at the start of `text`.
-pub(super) fn html_tag(text: &str, commonmark_attributes: bool) -> Option<Tag> {
+pub(super) fn html_tag(text: &str) -> Option<Tag> {
     let rest = text.strip_prefix('<')?;
     let other = |kind, name: &str, length| {
         Some(Tag {
@@ -213,9 +213,16 @@ pub(super) fn html_tag(text: &str, commonmark_attributes: bool) -> Option<Tag> {
     let mut self_closing = false;
     let mut adjacent_quoted = false;
     loop {
-        let next = skip_space(text, at);
-        let separated = next > at;
-        at = next;
+        let start = at;
+        loop {
+            at = skip_space(text, at);
+            // A slash also comes between attributes.
+            if !text[at..].starts_with('/') || text[at..].starts_with("/>") {
+                break;
+            }
+            at += 1;
+        }
+        let separated = at > start;
         if text[at..].starts_with('>') {
             at += 1;
             break;
@@ -225,17 +232,14 @@ pub(super) fn html_tag(text: &str, commonmark_attributes: bool) -> Option<Tag> {
             at += 2;
             break;
         }
-        if (!separated && !adjacent_quoted) || kind == TagKind::Close {
+        if !separated && !adjacent_quoted {
             return None;
         }
         adjacent_quoted = false;
         let key_length = text[at..]
-            .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_' | ':' | '.' | '@')))
+            .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_' | ':')))
             .unwrap_or(text.len() - at);
-        if key_length == 0
-            || !text[at..]
-                .starts_with(|ch: char| ch.is_ascii_alphabetic() || matches!(ch, '_' | ':'))
-        {
+        if !text[at..].starts_with(char::is_alphabetic) {
             return None;
         }
         let key = text[at..at + key_length].to_owned();
@@ -255,20 +259,13 @@ pub(super) fn html_tag(text: &str, commonmark_attributes: bool) -> Option<Tag> {
             value
         } else {
             let length = text[at..]
-                .find(|ch: char| {
-                    is_space(ch)
-                        || ch == '>'
-                        || commonmark_attributes && matches!(ch, '"' | '\'' | '=' | '<' | '`')
-                })
+                .find(|ch: char| is_space(ch) || ch == '>')
                 .unwrap_or(text.len() - at);
-            if length == 0 && commonmark_attributes {
-                return None;
-            }
             let value = &text[at..at + length];
             at += length;
             value
         };
-        adjacent_quoted = quoted && !commonmark_attributes;
+        adjacent_quoted = quoted;
         attributes.push((key, decode_references(value)));
     }
     Some(Tag {
@@ -282,8 +279,8 @@ pub(super) fn html_tag(text: &str, commonmark_attributes: bool) -> Option<Tag> {
 }
 
 /// Balanced `<name>...</name>` starting at an opening tag; returns its length.
-pub(super) fn html_balanced(text: &str, commonmark_attributes: bool) -> Option<usize> {
-    let open = html_tag(text, commonmark_attributes)?;
+pub(super) fn html_balanced(text: &str) -> Option<usize> {
+    let open = html_tag(text)?;
     if open.kind != TagKind::Open || open.self_closing {
         return None;
     }
@@ -291,7 +288,7 @@ pub(super) fn html_balanced(text: &str, commonmark_attributes: bool) -> Option<u
         let mut at = open.length;
         loop {
             at += text[at..].find("</")?;
-            if let Some(close) = html_tag(&text[at..], commonmark_attributes)
+            if let Some(close) = html_tag(&text[at..])
                 && close.is_close(&open.name)
             {
                 return Some(at + close.length);
@@ -303,7 +300,7 @@ pub(super) fn html_balanced(text: &str, commonmark_attributes: bool) -> Option<u
     let mut at = open.length;
     loop {
         at += text[at..].find('<')?;
-        let Some(tag) = html_tag(&text[at..], commonmark_attributes) else {
+        let Some(tag) = html_tag(&text[at..]) else {
             at += 1;
             continue;
         };

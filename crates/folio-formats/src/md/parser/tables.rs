@@ -269,7 +269,8 @@ impl Parser<'_> {
         loop {
             if self.ext.table_attributes
                 && self.rest().starts_with('{')
-                && let Some((parsed, length)) = attributes(self.rest())
+                && let Some((parsed, length)) =
+                    attributes(self.rest(), self.ext.all_symbols_escapable)
                 && self.blank_at(self.source.pos + length)
                 && self.blank_at(self.next_line(self.source.pos + length))
             {
