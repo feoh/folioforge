@@ -475,7 +475,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     };
     let mut metadata = BTreeMap::new();
     for path in &cli.metadata_files {
-        metadata.extend(defaults::load_metadata_file(&cli, path)?);
+        metadata.extend(defaults::load_metadata_file(&cli, path, &from.0, &from.1)?);
     }
     let mut variables = TemplateContext::new();
     for (name, value) in std::mem::take(&mut cli.variables) {
