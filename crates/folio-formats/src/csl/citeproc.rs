@@ -45,11 +45,13 @@ fn process_within(
     budget: &Budget,
 ) -> Result<CiteprocReport, String> {
     let style = parse_style(style.unwrap_or(DEFAULT_STYLE))?;
-    let language = text_option(document, "lang")
-        .filter(|language| !language.is_empty())
-        .or_else(|| style.default_locale.clone())
-        .unwrap_or_else(|| "en-US".into());
-    let locales = Locales::select(&style.locales, &language)?;
+    let language = text_option(document, "lang").filter(|language| !language.is_empty());
+    let of_style = style.default_locale.as_deref();
+    let wanted = language.as_deref().or(of_style).unwrap_or("en-US");
+    let mut locales = Locales::select(&style.locales, wanted)?;
+    if language.is_none() {
+        locales.sort_language = "en-US".into();
+    }
     let mut collected = Collected {
         groups: Vec::new(),
         nocite: Vec::new(),

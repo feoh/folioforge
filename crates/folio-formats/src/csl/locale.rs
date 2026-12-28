@@ -82,6 +82,9 @@ pub(super) struct Locale {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Locales {
     pub(super) language: String,
+    /// The language whose order sorting follows. The default of a style does
+    /// not count.
+    pub(super) sort_language: String,
     chain: Vec<Locale>,
     /// Where the locales of the style end in the chain.
     styled: usize,
@@ -274,6 +277,7 @@ impl Locales {
         let language = if known { language } else { "en-US" };
         Ok(Self {
             language: language.to_owned(),
+            sort_language: language.to_owned(),
             styled: own,
             chain,
         })
