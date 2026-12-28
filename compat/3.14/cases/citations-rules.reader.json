@@ -1088,24 +1088,23 @@
     "known_gap": "Where the bibliography links a title to its DOI or URL, Pandoc changes the case of the text inside the link, so that the last word also starts a sentence after \"v.\". Folioforge links the title after changing its case."
   },
   {
-    "id": "citations-danish-u-umlaut-after-note-sort",
+    "id": "citations-default-locale-collation",
     "reader": "markdown",
     "writer": "json",
-    "input": "crates/folio-formats/tests/compat/citations/danish-u-umlaut-after-note-sort.md",
-    "json_document": "crates/folio-formats/tests/compat/citations/danish-u-umlaut-after-note-sort.md",
+    "input": "crates/folio-formats/tests/compat/citations/default-locale-collation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/default-locale-collation.md",
     "writer_options": [
       "--citeproc",
-      "--csl=danish-u-umlaut-after-note-sort.csl"
+      "--csl=default-locale-collation.csl"
     ],
     "compare_as": "json",
     "feature_ids": [
       "citeproc",
-      "citations-danish-u-umlaut-after-note-sort"
+      "citations-default-locale-collation"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "With a default-locale of the style and no document language, Pandoc sorts by the root collation: \"Ü\" goes with \"U\". Folioforge uses the default-locale and sorts \"Ü\" with \"Y\"."
+    "expected_warnings": []
   },
   {
     "id": "citations-sort-by-date-range-macro",
@@ -1125,7 +1124,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "In a macro sort key, Pandoc puts a month before a range that starts in the same year. Folioforge puts the range first."
+    "known_gap": "In a macro sort key, Pandoc puts August 2003 before 2003-2004. Folioforge puts the range first."
   },
   {
     "id": "citations-sort-by-name-particles",
@@ -1145,7 +1144,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "With demote-non-dropping-particle=\"never\", Pandoc sorts names by their non-dropping particle first. Folioforge sorts a names variable by the family name."
+    "known_gap": "In a sort by the author variable, Pandoc puts \"van Novak\" (dropping) before \"van der Novak\" (non-dropping). Folioforge puts them the other way round."
   },
   {
     "id": "citations-collapse-other-date",
@@ -1205,7 +1204,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Year suffixes also look at one later citation of each reference. Without nocite, Pandoc numbers these notes on from the last one; with nocite, its count is one lower, which decides whether a note is near."
+    "known_gap": "Year suffixes also look at one later citation of each reference, in notes that are numbered on from the last one. Here, with nocite, Folioforge takes such a note as no longer near and adds suffixes; Pandoc adds none."
   },
   {
     "id": "citations-range-of-numbers-before-suffix",
@@ -1268,26 +1267,6 @@
     "known_gap": "Where an empty substitute removes several names of a longer list, Pandoc leaves one delimiter in front of the rest. Folioforge leaves one for each name."
   },
   {
-    "id": "citations-year-suffix-order-with-primary-name",
-    "reader": "markdown",
-    "writer": "json",
-    "input": "crates/folio-formats/tests/compat/citations/year-suffix-order-with-primary-name.md",
-    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-order-with-primary-name.md",
-    "writer_options": [
-      "--citeproc",
-      "--csl=year-suffix-order-with-primary-name.csl"
-    ],
-    "compare_as": "json",
-    "feature_ids": [
-      "citeproc",
-      "citations-year-suffix-order-with-primary-name"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc shows no year suffix after a date element that shows none of its parts."
-  },
-  {
     "id": "citations-uncertain-date-year-suffix",
     "reader": "markdown",
     "writer": "json",
@@ -1305,6 +1284,125 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Pandoc compares dates without their affixes, so that \"[2010?]\" and \"2010\" both take a year suffix. Folioforge takes them as different."
+    "known_gap": "Pandoc gives \"[2010?]\" and \"2010\" of the same author a year suffix. Folioforge takes them as different."
+  },
+  {
+    "id": "citations-added-names-told-apart-by-particle",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/added-names-told-apart-by-particle.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/added-names-told-apart-by-particle.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=added-names-told-apart-by-particle.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-added-names-told-apart-by-particle"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "When added names only split the references into groups that stay ambiguous, Pandoc goes back to \"et al.\", but Folioforge keeps the names."
+  },
+  {
+    "id": "citations-given-name-with-suppressed-peer",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-name-with-suppressed-peer.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-name-with-suppressed-peer.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-name-with-suppressed-peer.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-name-with-suppressed-peer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc shows no given name for a name that only the later names of another reference already set apart; Folioforge does."
+  },
+  {
+    "id": "citations-author-with-label-before-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-with-label-before-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-with-label-before-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-with-label-before-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-with-label-before-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "After an author that ends in \"(eds.)\" Pandoc drops the period of the sentence in front of a note."
+  },
+  {
+    "id": "citations-default-style-without-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/default-style-without-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/default-style-without-names.md",
+    "writer_options": [
+      "--citeproc"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-default-style-without-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A reference without any names in the default style: Pandoc keeps a place for them, so that repeated items stay in order and a space comes before an author-in-text citation. Keeping an empty names element in every macro fixed this but made 26 of 4,800 random documents worse."
+  },
+  {
+    "id": "citations-collapse-label-after-same-year",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/collapse-label-after-same-year.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/collapse-label-after-same-year.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=collapse-label-after-same-year.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-collapse-label-after-same-year"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc collapses a later item of the same year that shows the label of its locator. Folioforge repeats the year."
+  },
+  {
+    "id": "citations-years-as-numbers",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/years-as-numbers.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/years-as-numbers.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=years-as-numbers.yaml"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-years-as-numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a YAML bibliography, Pandoc reads \"issued: 0999\" as no date and \"issued: 1e3\" as the year 1000. Folioforge reads 999 and no date."
   }
 ]
