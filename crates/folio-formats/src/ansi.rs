@@ -5,8 +5,8 @@
 //! turns into complete style settings wherever the visible style changes.
 
 use crate::creole::uri::is_haskell_space;
-use crate::highlight::Token;
 use crate::highlight::looks::{Palette, terminal_settings};
+use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
 use crate::layout::width as text_width;
 use crate::plain::{quotation_marks, subscript, superscript};
