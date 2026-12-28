@@ -3,7 +3,6 @@
 use crate::extensions::Extensions;
 use crate::highlight::{Token, TokenKind};
 use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
-use crate::layout::blocks::wrap_columns;
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
 };
@@ -51,14 +50,9 @@ impl Writer for ContextWriter {
             return Err(error);
         }
         let ending = body.trailing_blank_line();
-        let output = if let Some(variables) = variables {
-            let mut body = crate::layout::Doc::from(body.chomp());
-            body.push(ending);
-            template::finish("context", options, Some(variables), body)?
-        } else {
-            let body = body.render_with_leading_space_breaks(wrap_columns(options));
-            template::finish_text("context", options, None, &body, ending)?
-        };
+        let mut body = crate::layout::Doc::from(body.chomp());
+        body.push(ending);
+        let output = template::finish("context", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))
     }
@@ -113,7 +107,13 @@ impl Renderer<'_> {
 
     /// A wrapper around one section lends it its identifier.
     fn section_div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
-        if let Some(section) = Section::of_div(attr, children) {
+        // A nested section of the same or a higher level ends this one early.
+        if let Some(section) = Section::of_div(attr, children)
+            && !section
+                .content
+                .iter()
+                .any(|block| leading_heading(block).is_some_and(|inner| inner <= section.level))
+        {
             let mut heading = section.heading.clone();
             if !attr.identifier.is_empty() {
                 heading.identifier.clone_from(&attr.identifier);

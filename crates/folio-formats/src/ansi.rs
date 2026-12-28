@@ -884,8 +884,10 @@ impl Renderer<'_> {
             .map(|column| column.width.map_or(rest, share))
             .collect();
         let rule = || {
+            // A column without any width has no gap either.
+            let lines = widths.iter().filter(|width| **width > 0);
             join(
-                widths.iter().map(|width| Doc::from("─".repeat(*width))),
+                lines.map(|width| Doc::from("─".repeat(*width))),
                 &Doc::space(),
             )
         };
@@ -968,7 +970,8 @@ impl Renderer<'_> {
                 }
                 let gap = width.saturating_sub(text_width(&visible(text)));
                 let lead = match alignment {
-                    _ if text.is_empty() => 0,
+                    // An empty line inside the cell is aligned like the others.
+                    _ if text.is_empty() && (cell.len() < 2 || line >= cell.len()) => 0,
                     Alignment::Right => gap,
                     Alignment::Center => gap / 2,
                     Alignment::Left | Alignment::Default => 0,
