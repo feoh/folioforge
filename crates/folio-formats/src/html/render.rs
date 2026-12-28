@@ -365,9 +365,10 @@ impl<'a> Renderer<'a> {
                 let without_class;
                 let attr = match (attr.classes.split_first(), blocks.split_first()) {
                     // A section that readers put around a heading and its contents.
-                    (Some((section, classes)), Some((Block::Header(level, heading, title), rest)))
-                        if section == "section" && !self.options.section_divs =>
-                    {
+                    (
+                        Some((section, classes)),
+                        Some((Block::Header(level, heading, title), rest)),
+                    ) if section == "section" && !self.options.section_divs => {
                         let names_heading = attr.identifier.is_empty()
                             || heading.identifier.is_empty()
                             || attr.identifier == heading.identifier;
