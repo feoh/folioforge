@@ -23,18 +23,17 @@ pub fn width(text: &str) -> usize {
 /// The column that Pandoc counts for a first character without width.
 pub(crate) fn leading_mark_width(text: &str) -> usize {
     let first = text.chars().next();
-    let counts = first.is_some_and(|ch| {
-        !ch.is_control() && UnicodeWidthChar::width(ch) == Some(0) && holds_line(text)
-    });
+    let counts = first.is_some_and(|ch| UnicodeWidthChar::width(ch) == Some(0) && holds_line(text));
     usize::from(counts)
 }
 
 /// Whether a space after this text at the start of a line is kept. Pandoc
-/// takes text that starts with a format character for no text at all, but not
-/// other text without width, such as a combining mark.
+/// takes text that starts with a format or control character for no text at
+/// all, but not other text without width, such as a combining mark.
 pub(crate) fn holds_line(text: &str) -> bool {
     text.chars().next().is_some_and(|ch| {
-        !matches!(ch,
+        !ch.is_control()
+            && !matches!(ch,
             '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}'
             | '\u{890}'..='\u{891}' | '\u{8e2}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
             | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}'
