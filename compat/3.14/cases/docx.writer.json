@@ -1886,5 +1886,6 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
-  }
+  },
+  {"id": "docx-writer-repeated-section-identifier", "reader": "json", "writer": "docx", "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "writer_options": ["--reference-doc=tests/compat/docx/writer/reference.docx"], "compare_as": "zip", "normalization_exceptions": ["docx-core-created-modified-timestamps"], "feature_ids": ["docx-writer", "headings"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "A heading in a list item that starts a section of its own: with an identifier that another heading has as well, Pandoc places the start of the bookmark before the list paragraph; Folioforge places it in the paragraph."}
 ]
