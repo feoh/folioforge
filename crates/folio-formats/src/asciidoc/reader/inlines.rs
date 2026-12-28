@@ -7,6 +7,7 @@ use crate::layout::blocks::is_punctuation;
 use crate::rst::walk_inlines;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 const NARROW_DASH: &str = "\u{2009}\u{2014}\u{2009}";
 /// `indexterm2` and `footnoteref` have the longest names.
@@ -27,6 +28,7 @@ fn fragment(source: &str, session: &mut Session<'_>) -> Result<Inlines, Failure>
         after_markup: false,
         pending_break: false,
         no_email_before: 0,
+        last_marks: HashMap::new(),
         literal: String::new(),
         output: Inlines::default(),
         session,
@@ -46,6 +48,9 @@ struct Scanner<'t, 's, 'c> {
     /// the break to show.
     pending_break: bool,
     no_email_before: usize,
+    /// Where each closing mark stands last, so that markup that nothing closes
+    /// is not searched for from every place it could start.
+    last_marks: HashMap<&'static str, Option<usize>>,
     literal: String,
     output: Inlines,
     session: &'s mut Session<'c>,
@@ -61,6 +66,15 @@ impl<'t> Scanner<'t, '_, '_> {
 
     fn previous(&self) -> Option<char> {
         self.source[..self.position].chars().next_back()
+    }
+
+    fn has_mark_ahead(&mut self, mark: &'static str) -> bool {
+        let source = self.source;
+        let last = self
+            .last_marks
+            .entry(mark)
+            .or_insert_with(|| source.rfind(mark));
+        last.is_some_and(|last| last >= self.position)
     }
 
     fn flush(&mut self) {
@@ -336,6 +350,16 @@ impl<'t> Scanner<'t, '_, '_> {
     }
 
     fn bracket(&mut self, rest: &str) -> Result<Match, Failure> {
+        let close = if rest.starts_with("[[[") {
+            "]]]"
+        } else if rest.starts_with("[[") {
+            "]]"
+        } else {
+            "]"
+        };
+        if !self.has_mark_ahead(close) {
+            return Ok(None);
+        }
         if let Some(content) = rest.strip_prefix("[[") {
             let (body, length) = match content.strip_prefix('[') {
                 Some(body) => match body.find("]]]") {
@@ -386,6 +410,9 @@ impl<'t> Scanner<'t, '_, '_> {
 
     fn angle(&mut self, rest: &str) -> Result<Match, Failure> {
         if let Some(content) = rest.strip_prefix("<<") {
+            if !self.has_mark_ahead(">>") {
+                return Ok(None);
+            }
             let line = content.find('\n').map_or(content, |end| &content[..end]);
             self.session.charge(line.len())?;
             return match line.find(">>") {
