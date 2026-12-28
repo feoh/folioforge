@@ -1535,7 +1535,7 @@ fn contains(inlines: &[Inline], wanted: &impl Fn(&Inline) -> bool) -> bool {
 }
 
 /// Text without markup, but with its quotation marks.
-fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
+pub(crate) fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut result = Vec::new();
     for inline in inlines {
         if matches!(inline, Inline::Note(_)) {

@@ -16,11 +16,11 @@ impl Writer for MsWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, "ms")?;
-        let mut writer = Roff::new(options, Dialect::Ms);
+        let mut writer = Roff::new(options, Dialect::Ms).with_outline(context);
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
             let title = template::line_field(document, "title");
