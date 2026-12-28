@@ -1,0 +1,7 @@
+<article><title>Harbor</title>
+<section id="s1"><para id="p1">To <xref linkend="s1"/>, <xref linkend="p1"/>, <xref linkend="none"/>, <xref linkend="f1"/>, <xref linkend="l1"/>, <xref linkend="e1"/>.</para>
+<figure id="f1"><mediaobject><imageobject><imagedata fileref="quay.png"/></imageobject></mediaobject></figure>
+<itemizedlist id="l1"><listitem id="n1"><para>rope</para></listitem></itemizedlist>
+<example id="e1"><para>knot</para></example>
+</section>
+<section id="s2"><title/><para>Back to <xref linkend="s2"/> and <xref linkend="n1"/>.</para></section></article>

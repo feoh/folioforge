@@ -1272,5 +1272,19 @@
     "known_gap": "\\mathbf{x_{1}}: Pandoc writes the subscript inside the bold group as a superscript digit (x¹), Folioforge as a subscript digit.",
     "reader": "json",
     "writer": "plain"
+  },
+  {
+    "id": "plain-writer-bibliography-display",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "csl-display"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

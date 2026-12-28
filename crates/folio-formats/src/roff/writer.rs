@@ -272,22 +272,44 @@ impl<'a> Roff<'a> {
         let mut entry = Doc::from(".CSLENTRY");
         for block in children {
             let part = match block {
-                Block::Para(inlines) | Block::Plain(inlines) => match inlines.as_slice() {
-                    [Inline::Span(attr, label), rest @ ..]
-                        if has_class(attr, "csl-left-margin") =>
-                    {
-                        Doc::from(".IP \"")
-                            .then(self.inlines(label))
-                            .then("\" 5")
-                            .above(self.inlines(rest))
-                    }
-                    _ => Doc::from(".CSLP").above(self.inlines(inlines)),
-                },
+                Block::Para(inlines) | Block::Plain(inlines) => self.reference_text(inlines),
                 block => self.block(block),
             };
             entry = entry.above(part);
         }
         self.first_paragraph = true;
+        entry
+    }
+
+    /// The text of a bibliography entry. Its parts that a style displays apart
+    /// start paragraphs of their own.
+    fn reference_text(&mut self, inlines: &[Inline]) -> Doc {
+        let is_part = |inline: &Inline, class| matches!(inline, Inline::Span(attr, _) if attr.classes == [class]);
+        let is_apart =
+            |inline: &Inline| is_part(inline, "csl-block") || is_part(inline, "csl-left-margin");
+        let next = |inlines: &[Inline]| inlines.iter().position(is_apart).unwrap_or(inlines.len());
+        let (before, mut rest) = inlines.split_at(next(inlines));
+        let mut entry = if before.is_empty() && !rest.is_empty() {
+            Doc::default()
+        } else {
+            Doc::from(".CSLP").above(self.inlines(before_part(before, rest)))
+        };
+        while let [first @ Inline::Span(attr, part), after @ ..] = rest {
+            let (text, following) = after.split_at(next(after));
+            let text = before_part(text, following);
+            entry = if has_class(attr, "csl-left-margin")
+                && after
+                    .first()
+                    .is_some_and(|after| is_part(after, "csl-right-inline"))
+            {
+                let label = Doc::from(".IP \"").then(self.inlines(part)).then("\" 5");
+                entry.above(label).above(self.inlines(text))
+            } else {
+                let whole = [std::slice::from_ref(first), text].concat();
+                entry.above(".LP").above(self.inlines(&whole))
+            };
+            rest = following;
+        }
         entry
     }
 
@@ -1281,4 +1303,14 @@ pub(crate) fn expand_spans(rows: &[Row], columns: usize) -> Vec<Vec<&[Block]>> {
         result.push(cells);
     }
     result
+}
+
+/// Text without the spaces at its end when a part on its own line follows.
+fn before_part<'a>(mut text: &'a [Inline], following: &[Inline]) -> &'a [Inline] {
+    while !following.is_empty()
+        && let [kept @ .., Inline::Space | Inline::SoftBreak] = text
+    {
+        text = kept;
+    }
+    text
 }

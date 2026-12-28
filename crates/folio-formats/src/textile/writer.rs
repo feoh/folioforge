@@ -554,7 +554,8 @@ fn html_attributes(attr: &Attr) -> String {
         ));
     }
     for (key, value) in &attr.key_values {
-        let known = HTML_ATTRIBUTES.contains(&key.as_str())
+        let known = crate::html::is_html5_attribute(key)
+            || HTML_ATTRIBUTES.contains(&key.as_str())
             || key.starts_with("data-")
             || key.starts_with("aria-")
             || key.contains(':');

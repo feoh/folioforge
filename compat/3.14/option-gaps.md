@@ -8,8 +8,6 @@ Differences from the pinned Pandoc 3.14 that probes of every option on every tex
 | --- | --- | --- |
 | Syntax definitions | `P --syntax-definition=FILE.xml` where a rule enters or includes `##Python` or `##C` | Pandoc uses its own definition of that language; Folioforge leaves the text plain |
 | Syntax definitions, jats | `P -t jats --syntax-definition=FILE.xml`, code of the defined language | Pandoc writes `code` with `language`; Folioforge writes `preformat` |
-| docx templates | `P guide.json -t docx -B before.html`, also `-A`, `--template` and `default.openxml` in a data directory | Pandoc fills them in; Folioforge ignores them |
-| docx, odt, fodt language | `P guide.json -t docx -V lang=de` | Pandoc takes the language from the variable; Folioforge only from the metadata |
 | pdf | `P skipped-levels.json -t pdf -N`, also `--top-level-division`, `--incremental`, `--lof` and `--lot` | Folioforge refuses them |
 | Template bodies | a template `TEXT $body$` for latex and context | Pandoc wraps the first line with the text before it; Folioforge lays the body out alone. An indented `$body$` also indents code environments |
 | Breakable templates | `$~$` in templates for bbcode, dokuwiki, jira, mediawiki, rtf, t2t, xwiki and zimwiki | Pandoc does not wrap; Folioforge does |
@@ -34,4 +32,5 @@ These protect the user from untrusted documents and are not to be closed:
 
 - Folioforge does not read files outside the working directory, the directory of the input and the `--resource-path` directories for a document. Pandoc embeds `../FILE` without question.
 - Folioforge never uses the network, so remote stylesheets, scripts, templates, images and WebTeX pictures are not fetched.
+- Folioforge leaves `-B` and `-A` files out of docx, with a warning, unless they are well-formed OpenXML. Pandoc copies any text into `word/document.xml`, which Word then cannot open.
 - Folioforge runs no filters and no Lua, and accepts only listed PDF engines and engine options.

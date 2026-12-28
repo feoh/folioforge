@@ -1236,5 +1236,19 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "ms-writer-bibliography-display",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "csl-display"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1,7 +1,7 @@
 //! Typst math from the expression tree.
 
 use super::typst_names::TYPST_NAMES;
-use super::{Array, Class, Expr, FractionKind, Strike, Style, tex};
+use super::{Array, Class, ColumnAlignment, Expr, FractionKind, Strike, Style, tex};
 
 /// Typst source for a TeX formula, without the dollar signs.
 pub(crate) fn from_tex(source: &str) -> Result<String, String> {
@@ -268,7 +268,7 @@ fn delimited(open: &str, close: &str, content: &[Expr]) -> String {
     {
         return format!("binom({}, {})", contents(above), contents(below));
     }
-    if let [Expr::Array(Array { rows, .. })] = content {
+    if let [Expr::Array(Array { rows, columns, .. })] = content {
         let cells = |separator: &str, row: &[Vec<Expr>], is_matrix: bool| {
             row.iter()
                 .map(|cell| {
@@ -281,7 +281,12 @@ fn delimited(open: &str, close: &str, content: &[Expr]) -> String {
                 .collect::<Vec<_>>()
                 .join(separator)
         };
-        if open == "{" && close.is_empty() {
+        // The shape of the `cases` environment, whose first row sets the columns.
+        let is_cases = matches!(
+            columns.as_slice(),
+            [ColumnAlignment::Left, ColumnAlignment::Left]
+        ) && rows.first().is_some_and(|row| row.len() == 2);
+        if open == "{" && close.is_empty() && is_cases {
             let rows: Vec<_> = rows.iter().map(|row| cells(" & ", row, false)).collect();
             return format!("cases(delim: \"{{\", {})", rows.join(", "));
         }
@@ -360,10 +365,9 @@ fn word(ch: char) -> String {
 
 /// Operators that Typst typesets upright on its own.
 const KNOWN_OPERATORS: &[&str] = &[
-    "Pr", "arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "csch", "ctg",
-    "deg", "det", "dim", "exp", "gcd", "hom", "id", "im", "inf", "ker", "lg", "lim", "liminf",
-    "limsup", "ln", "log", "max", "min", "mod", "sec", "sech", "sin", "sinc", "sinh", "sup", "tan",
-    "tanh", "tg", "tr",
+    "Pr", "arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "ctg", "deg",
+    "det", "dim", "exp", "gcd", "hom", "inf", "ker", "lg", "lim", "liminf", "limsup", "ln", "log",
+    "max", "min", "mod", "sec", "sin", "sinh", "sup", "tan", "tanh", "tg",
 ];
 
 fn name_of(ch: char) -> Option<&'static str> {

@@ -4,6 +4,7 @@
 use super::budget::Budget;
 use super::locale::Locales;
 use super::markup::{may_merge, push_inline};
+use super::render_names::is_spaced_script;
 use super::style::{Display, Format, Vertical};
 use folio_core::model::{Attr, Inline};
 
@@ -189,17 +190,6 @@ impl Node {
         }
     }
 
-    pub(super) fn has_fixed_case(&self) -> bool {
-        match self {
-            Self::NoCase(_) => true,
-            Self::Join(_, children) => children.iter().any(Self::has_fixed_case),
-            Self::Format(_, child) | Self::Tagged(_, child) | Self::Link(_, child) => {
-                child.has_fixed_case()
-            }
-            Self::Empty | Self::Text(_) => false,
-        }
-    }
-
     pub(super) fn take_all_names(&mut self) {
         while self.take(Tag::Names).is_some() {}
     }
@@ -339,9 +329,15 @@ fn apply_format(format: &Format, content: Vec<Inline>) -> Vec<Inline> {
     }
 }
 
+/// Whether all letters are from scripts without spaces, such as Chinese.
+fn is_never_slanted(content: &[Inline]) -> bool {
+    let text = crate::layout::blocks::stringify(content);
+    text.contains(char::is_alphabetic) && !text.contains(is_spaced_script)
+}
+
 /// Formatting without quotation marks, affixes and display.
 pub(super) fn decorated(format: &Format, mut content: Vec<Inline>) -> Vec<Inline> {
-    if format.italic == Some(true) {
+    if format.italic == Some(true) && !is_never_slanted(&content) {
         content = vec![Inline::Emph(content)];
     }
     if format.small_caps == Some(true) {

@@ -681,12 +681,19 @@ impl StarMath {
             Expr::Array(array) => self.array(array),
             Expr::Text(style, text) => {
                 let quoted = || format!("\"{}\"", text.replace('"', "\\\""));
+                // What follows needs no space after a quotation mark or brace.
+                let closed = |text| Piece {
+                    word: false,
+                    ..Piece::word(text)
+                };
                 match style {
-                    Style::Bold | Style::BoldItalic => {
-                        Piece::word(format!("bold {{{}}}", quoted()))
+                    Style::Bold | Style::BoldItalic => closed(format!("bold {{{}}}", quoted())),
+                    Style::Italic if text.chars().count() == 1 => {
+                        Piece::word(format!("ital {text}"))
                     }
-                    Style::Italic => Piece::word(format!("ital {{{text}}}")),
-                    Style::Monospace => Piece::word(format!("font fixed {}", quoted())),
+                    Style::Italic => closed(format!("ital {{{text}}}")),
+                    Style::Monospace => closed(format!("font fixed {}", quoted())),
+                    Style::SansSerif => closed(format!("font sans {}", quoted())),
                     _ => Piece::tight(quoted()),
                 }
             }

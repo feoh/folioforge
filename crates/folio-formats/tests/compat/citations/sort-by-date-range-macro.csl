@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>sort-by-date-range-macro</title>
+    <id>sort-by-date-range-macro</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <macro name="year">
+    <date variable="issued" form="text" />
+  </macro>
+  <citation>
+    <layout delimiter="; ">
+      <text variable="title" />
+    </layout>
+  </citation>
+  <bibliography>
+    <sort>
+      <key macro="year" />
+    </sort>
+    <layout suffix=".">
+      <text variable="title" />
+    </layout>
+  </bibliography>
+</style>

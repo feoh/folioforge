@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>author-with-label-before-note</title>
+    <id>author-with-label-before-note</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout prefix="(" suffix=")">
+      <names variable="author" delimiter=", ">
+        <name and="symbol" name-as-sort-order="all" />
+        <label form="short" prefix=" (" suffix=")" />
+        <substitute>
+          <names variable="editor" />
+        </substitute>
+      </names>
+      <text variable="title" />
+    </layout>
+  </citation>
+</style>

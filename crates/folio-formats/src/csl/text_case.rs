@@ -84,11 +84,18 @@ enum State {
     Middle,
 }
 
-pub(super) fn apply(case: TextCase, mut inlines: Vec<Inline>, english: bool) -> Vec<Inline> {
+/// Change the case of a text. A text that is all in one format has no last
+/// word of its own.
+pub(super) fn apply(
+    case: TextCase,
+    mut inlines: Vec<Inline>,
+    english: bool,
+    formatted: bool,
+) -> Vec<Inline> {
     if case == TextCase::Title && !english {
         return inlines;
     }
-    let last = last_word(&inlines);
+    let last = last_word(&inlines).filter(|_| !formatted);
     let mut state = State::Start;
     for (index, inline) in inlines.iter_mut().enumerate() {
         let last = last.and_then(|(at, offset)| (at == index).then_some(offset));
@@ -269,7 +276,7 @@ mod tests {
     use crate::layout::blocks::stringify;
 
     fn cased(case: TextCase, text: &str) -> String {
-        stringify(&apply(case, text_inlines(text), true))
+        stringify(&apply(case, text_inlines(text), true, false))
     }
 
     #[test]
@@ -323,7 +330,12 @@ mod tests {
 
     #[test]
     fn other_languages_have_no_title_case() {
-        let inlines = apply(TextCase::Title, text_inlines("un livre rouge"), false);
+        let inlines = apply(
+            TextCase::Title,
+            text_inlines("un livre rouge"),
+            false,
+            false,
+        );
         assert_eq!(stringify(&inlines), "un livre rouge");
     }
 }
