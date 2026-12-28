@@ -313,6 +313,7 @@ fn render_intermediate(
     let registry = FormatRegistry::builtins();
     let mut intermediate_options = options.clone();
     intermediate_options.standalone = true;
+    intermediate_options.project_section_options(name);
     intermediate_options.pdf_engine =
         (route.intermediate == Intermediate::Ms).then(|| route.engine.to_owned());
     let mut output = BufferedOutput::default();
@@ -540,7 +541,7 @@ fn run_engine_with_timeout_options(
             command.args([input, "-o", output]);
         }
         "groff" => {
-            command.args(["-e", "-Tpdf", "-ms", input]);
+            command.args(["-ms", "-Tpdf", "-e", "-t", "-k", "-KUTF-8", input]);
         }
         "pdfroff" => {
             command.args(["-ms", input]);

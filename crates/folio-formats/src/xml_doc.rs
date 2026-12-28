@@ -466,9 +466,18 @@ pub(crate) fn key_value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
 /// language is kept as written, and a file extension, alone or at the end of a
 /// file name, becomes the name of its language. A short name such as `php`
 /// counts for neither, although code of that class is highlighted.
-pub(crate) fn code_language(attr: &Attr) -> Option<String> {
+pub(crate) fn code_language(
+    attr: &Attr,
+    definitions: &[crate::highlight::CustomSyntaxDefinition],
+) -> Option<String> {
     use crate::highlight::{file_name_language, reference_language, short_name_language};
     attr.classes.iter().find_map(|class| {
+        let defined = definitions
+            .iter()
+            .find_map(|definition| definition.name_for_class(class));
+        if defined.is_some() {
+            return defined;
+        }
         let is_full_name = !class.eq_ignore_ascii_case("php")
             && reference_language(class)
                 // Of the names in this table, only those with a space are full.

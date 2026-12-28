@@ -148,7 +148,7 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
         ),
         (
             "groff",
-            vec!["-e", "-Tpdf", "-ms", "document.ms"],
+            vec!["-ms", "-Tpdf", "-e", "-t", "-k", "-KUTF-8", "document.ms"],
             "ms",
             ".pdfhref",
         ),

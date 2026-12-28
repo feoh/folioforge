@@ -1,0 +1,14 @@
+<language name="Outer" extensions="*.outer">
+  <highlighting>
+    <contexts>
+      <context name="Normal" attribute="Normal" lineEndContext="#stay">
+        <StringDetect String="{{" attribute="Mark" context="##Python"/>
+        <IncludeRules context="##C"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal" defStyleNum="dsNormal"/>
+      <itemData name="Mark" defStyleNum="dsKeyword"/>
+    </itemDatas>
+  </highlighting>
+</language>

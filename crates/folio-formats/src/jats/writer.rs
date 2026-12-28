@@ -3,6 +3,7 @@ use super::element_citations;
 use crate::creole::uri::is_haskell_space;
 use crate::csl::item::Item;
 use crate::extensions::Extensions;
+use crate::highlight::CustomSyntaxDefinition;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
@@ -71,6 +72,7 @@ impl Writer for JatsWriter {
             number_sections: options.number_sections,
             notes: Vec::new(),
             identifier_prefix: &options.identifier_prefix,
+            definitions: &options.syntax_definition,
             demotes: false,
             references: Extensions::of_writer(self.profile.format(), options)
                 .has("element_citations")
@@ -220,6 +222,7 @@ struct Jats<'a> {
     /// Rendered footnotes, for the tag sets that keep them in the back matter.
     notes: Vec<XmlDoc>,
     identifier_prefix: &'a str,
+    definitions: &'a [CustomSyntaxDefinition],
     /// Whether headings here are paragraphs, as in lists and notes.
     demotes: bool,
     /// What a reference list holds instead of its text, if that is wanted.
@@ -346,8 +349,8 @@ impl Jats<'_> {
                 self.doc.close_block("disp-quote");
             }
             Block::CodeBlock(attr, code) => {
-                let attributes = code_attributes(self.identifier_prefix, attr);
-                let tag = if code_language(attr).is_some() {
+                let attributes = code_attributes(self.identifier_prefix, attr, self.definitions);
+                let tag = if code_language(attr, self.definitions).is_some() {
                     "code"
                 } else {
                     "preformat"
@@ -804,8 +807,10 @@ impl Jats<'_> {
             }
             Inline::Cite(_, children) => self.inlines(children),
             Inline::Code(attr, text) => {
-                self.doc
-                    .open("monospace", &code_attributes(self.identifier_prefix, attr));
+                self.doc.open(
+                    "monospace",
+                    &code_attributes(self.identifier_prefix, attr, self.definitions),
+                );
                 self.doc.text(text);
                 self.doc.close("monospace");
             }
@@ -1065,9 +1070,14 @@ fn known_attributes(attr: &Attr, names: &[&str]) -> Attributes {
         .collect()
 }
 
-fn code_attributes(prefix: &str, attr: &Attr) -> Attributes {
+fn code_attributes(
+    prefix: &str,
+    attr: &Attr,
+    definitions: &[CustomSyntaxDefinition],
+) -> Attributes {
     let mut attributes = id_attribute(prefix, attr);
-    attributes.extend(code_language(attr).map(|language| attribute("language", language)));
+    attributes
+        .extend(code_language(attr, definitions).map(|language| attribute("language", language)));
     attributes.extend(known_attributes(
         attr,
         &[

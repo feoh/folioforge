@@ -524,6 +524,15 @@ const HAVE_CONTENTS: [&str; 15] = [
     "zimwiki",
 ];
 
+/// Formats that never wrap text, not even the breakable parts of a template.
+fn wraps(format: &str) -> bool {
+    !format.starts_with("bbcode")
+        && !matches!(
+            format,
+            "dokuwiki" | "jira" | "mediawiki" | "rtf" | "t2t" | "xwiki" | "zimwiki"
+        )
+}
+
 /// Put the body and the variables into the template of the format.
 pub fn fill(
     format: &str,
@@ -543,6 +552,9 @@ pub fn fill(
         .template
         .load(format)
         .and_then(|template| template.render(context))
-        .map(|doc| doc.render(crate::layout::blocks::wrap_columns(options)))
+        .map(|doc| {
+            let columns = crate::layout::blocks::wrap_columns(options);
+            doc.render(columns.filter(|_| wraps(format)))
+        })
         .map_err(|error| FormatError::new(format, error.to_string()))
 }

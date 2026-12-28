@@ -1,4 +1,5 @@
 //! DocBook 4 and 5 output from the shared document model.
+use crate::highlight::CustomSyntaxDefinition;
 use crate::html::page::author_lines;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
@@ -60,6 +61,7 @@ impl Writer for DocBookWriter {
             standalone: template::is_wanted(options),
             mathml: uses_mathml(options),
             identifier_prefix: &options.identifier_prefix,
+            definitions: &options.syntax_definition,
         };
         let variables = if writer.standalone {
             let mut metadata = template::metadata_context(&document, options, &mut writer)?;
@@ -105,6 +107,7 @@ struct DocBook<'a> {
     /// Whether math is MathML rather than ordinary text.
     mathml: bool,
     identifier_prefix: &'a str,
+    definitions: &'a [CustomSyntaxDefinition],
 }
 
 impl FragmentWriter for DocBook<'_> {
@@ -279,7 +282,7 @@ impl DocBook<'_> {
                 self.doc.close_block("blockquote");
             }
             Block::CodeBlock(attr, code) => {
-                let language = code_language(attr)
+                let language = code_language(attr, self.definitions)
                     .map(|language| attribute("language", language))
                     .into_iter()
                     .collect::<Vec<_>>();

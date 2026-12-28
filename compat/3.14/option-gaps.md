@@ -6,15 +6,7 @@ Differences from the pinned Pandoc 3.14 that probes of every option on every tex
 
 | Route | Command | Difference |
 | --- | --- | --- |
-| Syntax definitions | `P --syntax-definition=FILE.xml` where a rule enters or includes `##Python` or `##C` | Pandoc uses its own definition of that language; Folioforge leaves the text plain |
-| Syntax definitions, jats | `P -t jats --syntax-definition=FILE.xml`, code of the defined language | Pandoc writes `code` with `language`; Folioforge writes `preformat` |
-| pdf | `P skipped-levels.json -t pdf -N`, also `--top-level-division`, `--incremental`, `--lof` and `--lot` | Folioforge refuses them |
-| Template bodies | a template `TEXT $body$` for latex and context | Pandoc wraps the first line with the text before it; Folioforge lays the body out alone. An indented `$body$` also indents code environments |
-| Breakable templates | `$~$` in templates for bbcode, dokuwiki, jira, mediawiki, rtf, t2t, xwiki and zimwiki | Pandoc does not wrap; Folioforge does |
-| vimdoc | `P guide.json -s -t vimdoc --columns=30` | The title lines wrap elsewhere |
-| EPUB with `--sandbox` | document without `lang` | Pandoc ignores the locale and writes `en-US` |
 | Terminal escapes in notebooks | `--ipynb-output=all -t plain` with colored output | Pandoc passes the escape character on, Folioforge shows a symbol for it |
-| Messages | `P guide.json -t ansi` with display math; other writers too | Folioforge does not warn that TeX math could not be converted |
 
 `--lang` is not an option of Pandoc 3.14; it is Folioforge's own.
 

@@ -1,5 +1,6 @@
 //! TEI Simple output writer.
 
+use crate::highlight::CustomSyntaxDefinition;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
 use crate::template::{self, FragmentWriter};
@@ -38,6 +39,7 @@ impl Writer for TeiWriter {
                 .unwrap_or(TopLevelDivision::Default),
             shallowest: shallowest_heading(&document),
             identifier_prefix: &options.identifier_prefix,
+            definitions: &options.syntax_definition,
         };
         let variables = template::begin(&document, options, &mut tei)?;
         let blocks = std::mem::take(&mut document.blocks);
@@ -62,6 +64,7 @@ struct Tei<'a> {
     division: TopLevelDivision,
     shallowest: i64,
     identifier_prefix: &'a str,
+    definitions: &'a [CustomSyntaxDefinition],
 }
 
 impl FragmentWriter for Tei<'_> {
@@ -135,7 +138,7 @@ impl Tei<'_> {
                 self.doc.close_block("quote");
             }
             Block::CodeBlock(attr, code) => {
-                let language = code_language(attr).unwrap_or_default();
+                let language = code_language(attr, self.definitions).unwrap_or_default();
                 self.doc.raw(&format!("<ab type='codeblock {language}'>"));
                 self.doc.fresh_line();
                 self.doc.flush_start();

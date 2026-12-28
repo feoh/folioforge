@@ -234,6 +234,10 @@ impl ConversionContext {
     pub fn deny_local_files(&mut self) {
         self.sandbox = true;
     }
+    /// Whether local files and the environment are out of reach.
+    pub fn is_sandboxed(&self) -> bool {
+        self.sandbox
+    }
     /// Go on with another input, whose directory becomes readable.
     pub fn set_source(&mut self, input_base: &Path, source: &str) -> Result<(), Diagnostic> {
         self.input_base = canonical_dir(input_base, Some(source))?;
