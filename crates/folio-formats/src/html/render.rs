@@ -361,9 +361,43 @@ impl<'a> Renderer<'a> {
                     renderer.block(block, out);
                 });
             }
-            Block::Div(attr, blocks) => self.div(attr, out, |renderer, spacing, out| {
-                renderer.blocks_spaced(blocks, spacing, out);
-            }),
+            Block::Div(attr, blocks) => {
+                let without_class;
+                let attr = match (attr.classes.split_first(), blocks.split_first()) {
+                    // A section that readers put around a heading and its contents.
+                    (Some((section, classes)), Some((Block::Header(level, heading, title), rest)))
+                        if section == "section" && !self.options.section_divs =>
+                    {
+                        let names_heading = attr.identifier.is_empty()
+                            || heading.identifier.is_empty()
+                            || attr.identifier == heading.identifier;
+                        if names_heading
+                            && classes == heading.classes
+                            && attr.key_values == heading.key_values
+                        {
+                            self.named_heading(&attr.identifier, *level, heading, title, out);
+                            if !rest.is_empty() {
+                                out.newline();
+                                self.blocks(rest, out);
+                            }
+                            return;
+                        }
+                        if self.html5 {
+                            attr
+                        } else {
+                            without_class = Attr {
+                                classes: classes.to_vec(),
+                                ..attr.clone()
+                            };
+                            &without_class
+                        }
+                    }
+                    _ => attr,
+                };
+                self.div(attr, out, |renderer, spacing, out| {
+                    renderer.blocks_spaced(blocks, spacing, out);
+                });
+            }
             Block::BulletList(items) => self.bullet_list(items, out),
             Block::OrderedList(attributes, items) => {
                 let attributes = self.ordered_list_attributes(*attributes);
@@ -373,6 +407,33 @@ impl<'a> Renderer<'a> {
             Block::Figure(attr, caption, blocks) => self.figure(attr, caption, blocks, out),
             Block::Table(table) => self.table(table, out),
         }
+    }
+
+    /// The heading of a section without an element, whose identifier it shows
+    /// unless it has its own.
+    fn named_heading(
+        &mut self,
+        identifier: &str,
+        level: i64,
+        attr: &Attr,
+        title: &[Inline],
+        out: &mut Markup,
+    ) {
+        let heading = Heading {
+            level,
+            attr,
+            identifier,
+            title,
+            number: None,
+            merged: true,
+        };
+        let mut attributes = Attributes::new();
+        push_identifier(&mut attributes, self.naming(), &attr.identifier);
+        attributes.extend(self.heading_attributes(&heading));
+        if attr.identifier.is_empty() {
+            push_identifier(&mut attributes, self.naming(), identifier);
+        }
+        self.heading(&heading, heading_tag(level), attributes, out);
     }
 
     /// Heading attributes apart from the identifier, whose place depends on
