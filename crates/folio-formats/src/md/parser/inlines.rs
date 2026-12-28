@@ -196,9 +196,13 @@ impl Parser<'_> {
             && self.rest().starts_with(' ')
         {
             let spaces = scan::spaces(self.rest());
-            let next = self.rest()[spaces..].chars().next();
-            if next.is_some_and(|ch| {
-                !matches!(ch, '\n' | '@' | '[') || ch == '[' && !self.cites(spaces)
+            let next = &self.rest()[spaces..];
+            if next.chars().next().is_some_and(|ch| match ch {
+                '\n' => false,
+                '@' => !self.names_source(next),
+                '-' if next.starts_with("-@") => !self.names_source(&next[1..]),
+                '[' => !self.cites(spaces),
+                _ => true,
             }) {
                 self.source.pos += spaces;
                 sequence::text(out, "\u{a0}");
@@ -211,6 +215,21 @@ impl Parser<'_> {
             Some(given) => given.iter().any(|abbreviation| abbreviation == word),
             None => ABBREVIATIONS.binary_search(&word).is_ok(),
         }
+    }
+
+    /// Whether text that starts with `@` has the key of a source, not the label
+    /// of an example before it.
+    fn names_source(&self, text: &str) -> bool {
+        let key = text[1..].trim_start_matches('{');
+        let end = key
+            .find(|ch: char| !(is_word(ch) || matches!(ch, '-' | '_')))
+            .unwrap_or(key.len());
+        let starts = key.starts_with(|ch: char| is_word(ch) || matches!(ch, '_' | '*'));
+        // Keys may go on after punctuation, but labels end there.
+        let mut rest = key[end..].chars();
+        let longer = rest.next().is_some_and(|ch| ":.#$%&+?<>~/".contains(ch))
+            && rest.next().is_some_and(is_word);
+        starts && (longer || !self.defined.examples.contains_key(&key[..end]))
     }
 
     /// Whether a citation or note follows the next `skip` bytes.
@@ -1435,8 +1454,20 @@ impl Parser<'_> {
                 CitationMode::NormalCitation
             };
             let prefix = part[..at - usize::from(suppressed)].to_owned();
+            // A space after an abbreviation only stays before the label of an
+            // example.
+            let abbreviated = self.ext.smart
+                && !self.names_source(&part[at..])
+                && prefix.trim_end_matches(' ').len() < prefix.len()
+                && prefix
+                    .split_whitespace()
+                    .next_back()
+                    .is_some_and(|word| self.is_abbreviation(word));
             let (id, end) = self.nested(part.to_owned(), |parser| parser.citation_key(at + 1))?;
-            let prefix = sequence::trim(self.nested_inlines(prefix));
+            let mut prefix = sequence::trim(self.nested_inlines(prefix));
+            if abbreviated {
+                sequence::text(&mut prefix, "\u{a0}");
+            }
             let suffix = part[end..].to_owned();
             let spaced = suffix.starts_with(scan::is_space);
             let mut suffix_inlines = self.nested_inlines(suffix);

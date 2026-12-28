@@ -1,0 +1,14 @@
+{
+  "text-color": "#102030",
+  "background-color": "#fafbfc",
+  "line-number-color": "#99aabb",
+  "line-number-background-color": "#eeeeee",
+  "text-styles": {
+    "Keyword": {"text-color": "#AA0011", "bold": true},
+    "DataType": {"text-color": null, "italic": true},
+    "DecVal": {"text-color": "#00aa77", "background-color": "#ffffcc"},
+    "String": {"text-color": "#334455", "underline": true},
+    "Comment": {"text-color": "#667788", "italic": true, "bold": false},
+    "Function": {"bold": true}
+  }
+}

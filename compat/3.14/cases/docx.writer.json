@@ -494,10 +494,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/docx-writer-direction.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "docx-writer-direction"
     ],
-    "known_gap": "Two attempts to seed DOCX paragraph and run direction from document and CLI metadata still leave this mismatch; the CLI dir override is not reflected in the rendered DOCX metadata context.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -878,7 +876,6 @@
     "id": "docx-writer-sweep-c9269694",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-c9269694.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-c9269694.json",
-    "known_gap": "Two attempts to switch list paragraphs inside notes to FootnoteText also changed existing note-list paragraph styles that Pandoc emits as Compact; list style depends on note context beyond a general in-note rule.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],

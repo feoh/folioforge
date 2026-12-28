@@ -5,14 +5,11 @@ use crate::{
         reader::{relationships_part, resolve_target},
         xml::{self, escape},
     },
-    highlight::{
-        BUILT_IN_STYLES,
-        looks::{background, look_of_macro},
-    },
+    highlight::{BUILT_IN_STYLES, looks::Palette},
     html::terms,
     opendocument::HIGHLIGHT_TOKENS,
     package::{NodeBudget, Package, PackageError, PackageLimits, write_deterministic},
-    registry::{FormatOptions, SyntaxHighlighting},
+    registry::SyntaxHighlighting,
 };
 use folio_core::{
     model::{Block, Inline, MetaValue},
@@ -636,14 +633,6 @@ pub(crate) fn utc_timestamp() -> String {
     )
 }
 
-/// The built-in style that highlighted code takes its colors from.
-pub(crate) fn highlight_style(options: &FormatOptions) -> &str {
-    match &options.syntax_highlighting {
-        SyntaxHighlighting::Style(name) => name,
-        _ => "pygments",
-    }
-}
-
 /// Package path of the header or footer that a relationship names.
 fn furniture_part(relationship: &Fragment) -> Option<String> {
     resolve_target("word", relationship.attr("Target")?)
@@ -651,7 +640,7 @@ fn furniture_part(relationship: &Fragment) -> Option<String> {
 
 const CUSTOM_STYLE: &str = "w:customStyle=\"1\" w:styleId";
 
-fn token_styles(known: &StyleIds, style: &str) -> String {
+fn token_styles(known: &StyleIds, palette: &Palette<'_>) -> String {
     let mut output = String::new();
     // Word shades each run, so all of them carry the color behind the code.
     let shading = |color: Option<&str>| {
@@ -665,7 +654,7 @@ fn token_styles(known: &StyleIds, style: &str) -> String {
     if !known.contains(StyleKind::Paragraph, "Source Code") {
         output.push_str(&format!(
         "<w:style w:type=\"paragraph\" {CUSTOM_STYLE}=\"SourceCode\"><w:name w:val=\"Source Code\" /><w:basedOn w:val=\"Normal\" /><w:link w:val=\"VerbatimChar\" /><w:pPr><w:wordWrap w:val=\"off\" />{}</w:pPr></w:style>",
-        shading(background(style))
+        shading(palette.background)
         ));
     }
     for token in HIGHLIGHT_TOKENS {
@@ -673,7 +662,7 @@ fn token_styles(known: &StyleIds, style: &str) -> String {
         if known.contains(StyleKind::Character, &name) {
             continue;
         }
-        let look = look_of_macro(style, &name);
+        let look = palette.look(token);
         let mut run = String::new();
         if look.bold {
             run.push_str("<w:b />");
@@ -725,50 +714,12 @@ impl DocumentWriter<'_> {
             .find(|(key, _)| key == "dir")
             .map(|(_, value)| metadata_text(value))
             .or_else(|| self.metadata("dir").map(metadata_text));
-        let right_to_left = match direction.as_deref() {
-            Some("rtl") => Some(true),
-            Some("ltr") => Some(false),
-            _ => None,
-        };
+        let right_to_left = direction.as_deref() == Some("rtl");
         let run = super::RunFormat {
             language: self.language(),
             right_to_left,
             ..super::RunFormat::default()
         };
-        let mut lines = Vec::new();
-        let styles = &self.reference.styles;
-        let mut heading = |style: &str, runs: String| {
-            let style = escape(&styles.id(StyleKind::Paragraph, style));
-            lines.push(format!(
-                "    <w:p>\n      <w:pPr>\n        <w:pStyle w:val=\"{style}\" />\n      </w:pPr>\n      {runs}\n    </w:p>"
-            ));
-        };
-        for (key, style) in [
-            ("title", "Title"),
-            ("subtitle", "Subtitle"),
-            ("author", "Author"),
-            ("date", "Date"),
-        ] {
-            let values = self
-                .metadata(key)
-                .filter(|value| key != "author" || !matches!(value, MetaValue::Blocks(_)))
-                .map(|value| match value {
-                    MetaValue::List(_) if key != "author" => Vec::new(),
-                    _ => metadata_list(value),
-                })
-                .unwrap_or_default()
-                .into_iter()
-                .map(metadata_inlines)
-                .filter(|content| !content.is_empty())
-                .collect::<Vec<_>>();
-            for content in values {
-                let outer_note_context =
-                    std::mem::replace(&mut self.note_context, (None, run.language.clone(), false));
-                let runs = self.inlines(&content, &run);
-                self.note_context = outer_note_context;
-                heading(style, runs);
-            }
-        }
         let format = super::BlockFormat {
             right_to_left,
             ..super::BlockFormat::default()
@@ -785,28 +736,68 @@ impl DocumentWriter<'_> {
             }
             None => vec![],
         };
-        let mut elements = Vec::new();
-        if let Some(value) = self.metadata("include-before") {
-            let blocks = include_blocks(value);
-            elements.append(&mut self.blocks(&blocks, &format, &run));
+        // Pandoc numbers the notes and links of the abstract first, then those
+        // of the author after the date.
+        let abstract_format = super::BlockFormat {
+            style: Some(self.paragraph_style("Abstract")),
+            ..format.clone()
+        };
+        let mut abstract_elements = self.blocks(&summary, &abstract_format, &run);
+        let mut title_lines = Vec::new();
+        let styles = &self.reference.styles;
+        let mut heading = |place: usize, style: &str, runs: String| {
+            let style = escape(&styles.id(StyleKind::Paragraph, style));
+            title_lines.push((place, format!(
+                "    <w:p>\n      <w:pPr>\n        <w:pStyle w:val=\"{style}\" />\n      </w:pPr>\n      {runs}\n    </w:p>"
+            )));
+        };
+        for (place, key, style) in [
+            (0, "title", "Title"),
+            (1, "subtitle", "Subtitle"),
+            (3, "date", "Date"),
+            (2, "author", "Author"),
+        ] {
+            let values = self
+                .metadata(key)
+                .filter(|value| key != "author" || !matches!(value, MetaValue::Blocks(_)))
+                .map(|value| match value {
+                    MetaValue::List(_) if key != "author" => Vec::new(),
+                    _ => metadata_list(value),
+                })
+                .unwrap_or_default()
+                .into_iter()
+                .map(metadata_inlines)
+                .filter(|content| !content.is_empty())
+                .collect::<Vec<_>>();
+            for content in values {
+                let outer_note_context = std::mem::replace(
+                    &mut self.note_context,
+                    (right_to_left, run.language.clone(), false),
+                );
+                let runs = self.inlines(&content, &run);
+                self.note_context = outer_note_context;
+                heading(place, style, runs);
+            }
         }
+        let mut elements = Vec::new();
         if !summary.is_empty() {
             let title = self.metadata("abstract-title").map_or_else(
                 || terms::abstract_title(&run.language.clone().unwrap_or_default()).to_owned(),
                 metadata_text,
             );
             heading(
+                4,
                 "AbstractTitle",
                 format!(
                     "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>",
                     escape(&title)
                 ),
             );
-            let format = super::BlockFormat {
-                style: Some(self.paragraph_style("Abstract")),
-                ..format.clone()
-            };
-            elements.append(&mut self.blocks(&summary, &format, &run));
+            elements.append(&mut abstract_elements);
+        }
+        if let Some(value) = self.metadata("include-before") {
+            let blocks = include_blocks(value);
+            elements.append(&mut self.blocks(&blocks, &format, &run));
         }
         let summary_end = elements.len();
         let contents_lists = self.contents_lists(&run);
@@ -830,6 +821,8 @@ impl DocumentWriter<'_> {
         if elements.is_empty() {
             elements.push(String::new());
         }
+        title_lines.sort_by_key(|(place, _)| *place);
+        let mut lines: Vec<_> = title_lines.into_iter().map(|(_, line)| line).collect();
         lines.extend(elements.into_iter().map(|element| format!("    {element}")));
         lines.push(self.reference.section_properties());
         lines.join("\n")
@@ -933,11 +926,13 @@ impl DocumentWriter<'_> {
         let highlights = match &self.options.syntax_highlighting {
             SyntaxHighlighting::None => false,
             SyntaxHighlighting::Style(style) => BUILT_IN_STYLES.contains(&style.as_str()),
-            SyntaxHighlighting::Theme(_) => false,
-            SyntaxHighlighting::Default | SyntaxHighlighting::Idiomatic => true,
+            SyntaxHighlighting::Theme(_)
+            | SyntaxHighlighting::Default
+            | SyntaxHighlighting::Idiomatic => true,
         };
         if highlights {
-            added.push_str(&token_styles(known, highlight_style(self.options)));
+            let palette = Palette::of(&self.options.syntax_highlighting);
+            added.push_str(&token_styles(known, &palette));
         }
         let (root, _) = fragments(source, &["styles"])?;
         let mut styles = without_declaration(source).to_owned();

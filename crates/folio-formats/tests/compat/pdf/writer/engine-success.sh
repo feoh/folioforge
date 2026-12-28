@@ -2,6 +2,7 @@
 fixture_dir=$(dirname "$0")
 printf '%s\n' "$@" > "$fixture_dir/args.log"
 pwd > "$fixture_dir/cwd.log"
+echo run >> "$fixture_dir/runs.log"
 for arg in "$@"; do
     case "$arg" in
         *.tex|*.html|*.ms|*.typ)

@@ -512,11 +512,11 @@ impl Renderer {
     }
 
     fn link(&mut self, label: &[Inline], url: &str) {
+        // A space around the address already makes it a label of its own.
+        let is_autolink = is_autolink(label, url);
         let label = trim_spaces(label);
         if is_uri(url) {
-            if is_autolink(label, url)
-                && !url.chars().any(|character| matches!(character, '\\' | '|'))
-            {
+            if is_autolink && !url.chars().any(|character| matches!(character, '\\' | '|')) {
                 self.out.text(url);
             } else {
                 self.wrapped(&format!("[{url} "), label, "]");

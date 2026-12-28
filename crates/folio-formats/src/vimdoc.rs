@@ -11,7 +11,7 @@ use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat, join, stack};
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
-    Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MetaValue,
+    Alignment, Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberStyle, MetaValue,
     QuoteType, Row, Table,
 };
 use folio_core::resource::ConversionContext;
@@ -449,22 +449,18 @@ impl Renderer {
             .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
             .chain(&table.foot.rows)
             .collect();
-        let is_simple = table
-            .head
-            .rows
-            .iter()
-            .chain(rows.iter().copied())
-            .flat_map(|row| &row.cells)
-            .all(|cell| {
-                cell.row_span == 1
-                    && cell.column_span == 1
-                    && (cell
-                        .blocks
-                        .iter()
-                        .all(|block| matches!(block, Block::Plain(_)))
-                        || matches!(cell.blocks.as_slice(), [] | [Block::Para(_)]))
-            });
-        if !is_simple {
+        let cells = || {
+            let rows = table.head.rows.iter().chain(rows.iter().copied());
+            rows.flat_map(|row| &row.cells)
+        };
+        let is_simple = !has_widths(table) && cells().all(is_one_line);
+        let is_written = cells().all(|cell| cell.row_span == 1 && cell.column_span == 1)
+            && (is_simple
+                || cells().all(|cell| {
+                    let mut blocks = cell.blocks.iter();
+                    blocks.all(|block| matches!(block, Block::Plain(_)))
+                }));
+        if !is_written {
             // The table is not written, but its cells are laid out for their
             // notes. A cell that the spans leave no column for is dropped.
             let head = crate::roff::writer::expand_spans(&table.head.rows, table.columns.len());
@@ -491,7 +487,7 @@ impl Renderer {
             .map(|row| self.row(row, table.columns.len()))
             .collect();
         body.extend(rows.iter().map(|row| self.row(row, table.columns.len())));
-        let content = simple_table(self.columns, table, &head, &body);
+        let content = table_rows(self.columns, table, !is_simple, &head, &body);
         Doc::blank()
             .then(content.above_blank(caption).nest(4))
             .then(Doc::blank())
@@ -611,8 +607,36 @@ impl Renderer {
     }
 }
 
-fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
-    let has_widths = table.columns.iter().any(|column| column.width.is_some());
+fn has_widths(table: &Table) -> bool {
+    let mut widths = table.columns.iter().filter_map(|column| column.width);
+    widths.any(|width| width != 0.0)
+}
+
+/// Whether the cell is at most one paragraph without a line break, also not in
+/// a note.
+fn is_one_line(cell: &Cell) -> bool {
+    if !matches!(
+        cell.blocks.as_slice(),
+        [] | [Block::Plain(_) | Block::Para(_)]
+    ) {
+        return false;
+    }
+    let mut has_line_break = false;
+    crate::walk::blocks(&mut cell.blocks.clone(), &mut |part| {
+        has_line_break |= matches!(part, crate::walk::Part::Inline(Inline::LineBreak));
+    });
+    !has_line_break
+}
+
+/// The rows of a table, with blank lines between them if it is `spaced`.
+fn table_rows(
+    line_width: usize,
+    table: &Table,
+    spaced: bool,
+    head: &[Doc],
+    body: &[Vec<Doc>],
+) -> Doc {
+    let has_widths = has_widths(table);
     let empty_unheaded_body_row = !has_widths
         && table.columns.len() == 1
         && head.is_empty()
@@ -706,36 +730,8 @@ fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>
     };
     let head_lines = lines(head, " ~");
     let body_lines: Vec<Vec<String>> = body.iter().map(|row| lines(row, "")).collect();
-    let has_line_break = table
-        .head
-        .rows
-        .iter()
-        .chain(
-            table
-                .bodies
-                .iter()
-                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-        )
-        .chain(table.foot.rows.iter())
-        .flat_map(|row| &row.cells)
-        .any(|cell| {
-            cell.blocks.iter().any(|block| match block {
-                Block::Plain(inlines) | Block::Para(inlines) => inlines
-                    .iter()
-                    .any(|inline| matches!(inline, Inline::LineBreak)),
-                _ => false,
-            })
-        });
-    let is_multiline = has_widths
-        || has_line_break
-        || head_lines.len() > 1
-        || body_lines.iter().any(|row| row.len() > 1);
     let row_doc = |lines: &[String]| Doc::text(&lines.join("\n"));
-    let separator = if is_multiline {
-        Doc::blank()
-    } else {
-        Doc::cr()
-    };
+    let separator = if spaced { Doc::blank() } else { Doc::cr() };
     let mut docs = Vec::new();
     if !head.is_empty() {
         docs.push(row_doc(&head_lines));

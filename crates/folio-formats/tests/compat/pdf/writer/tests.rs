@@ -49,7 +49,7 @@ fn fake_engine(scratch: &Scratch, engine: &str, mode: &str) -> PathBuf {
     let executable = scratch.0.join(engine);
     assert!(matches!(
         mode,
-        "success" | "timeout" | "failure" | "empty_pdf"
+        "success" | "timeout" | "failure" | "empty_pdf" | "no_pages" | "rerun" | "contents"
     ));
     // Link to a checked-in executable rather than writing an executable while
     // other tests spawn processes: an inherited write descriptor can make a
@@ -411,6 +411,148 @@ fn raw_tex_is_rejected_before_it_can_execute_inside_an_engine() {
     assert!(output.main.is_empty());
 }
 
+fn converted(
+    document: &Document,
+    executable: &Path,
+    context: &mut ConversionContext,
+) -> Result<Vec<u8>, crate::registry::FormatError> {
+    let options = FormatOptions {
+        pdf_engine: Some(executable.to_string_lossy().into_owned()),
+        ..FormatOptions::default()
+    };
+    let mut output = BufferedOutput::default();
+    PdfWriter
+        .write(document, &options, context, &mut output)
+        .map(|()| output.main)
+}
+
+#[test]
+fn only_raw_markup_that_the_intermediate_copies_is_refused() {
+    for (engine, copied, dropped) in [
+        ("pdflatex", &["latex", "TeX"][..], &["html", "context"][..]),
+        ("context", &["context", "tex"], &["html", "latex"]),
+        ("wkhtmltopdf", &["html", "html5", "latex"], &["typst", "ms"]),
+        ("groff", &["ms"], &["html", "man"]),
+        ("typst", &["typst"], &["html", "tex"]),
+    ] {
+        for (formats, is_refused) in [(copied, true), (dropped, false)] {
+            for format in formats {
+                for is_block in [false, true] {
+                    let scratch = Scratch::new();
+                    let executable = fake_engine(&scratch, engine, "success");
+                    let mut document = Document::empty();
+                    document.blocks.push(if is_block {
+                        Block::RawBlock((*format).into(), "tide".into())
+                    } else {
+                        Block::Para(vec![Inline::Note(vec![Block::Para(vec![
+                            Inline::RawInline((*format).into(), "tide".into()),
+                        ])])])
+                    });
+                    let result = converted(&document, &executable, &mut empty_conversion_context());
+                    assert_eq!(result.is_err(), is_refused, "{engine} {format}: {result:?}");
+                    let source = fs::read_to_string(scratch.0.join("input.log"));
+                    assert_eq!(source.is_err(), is_refused, "{engine} {format}");
+                    assert!(source.is_err() || !source.unwrap().contains("tide"));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn metadata_that_the_template_does_not_read_is_not_judged() {
+    let raw = || {
+        MetaValue::Inlines(vec![
+            Inline::RawInline("latex".into(), r"\input{tide}".into()),
+            Inline::Math(MathType::InlineMath, r"\input{tide}".into()),
+        ])
+    };
+    for (field, value, is_refused) in [
+        ("references", raw(), false),
+        ("tide-notes", raw(), false),
+        ("draft", MetaValue::Bool(true), false),
+        ("lang", MetaValue::String("en-GB".into()), false),
+        ("title", raw(), true),
+        ("header-includes", raw(), true),
+        ("include-before", raw(), true),
+        ("geometry", MetaValue::String("margin=1in".into()), true),
+        ("lang", MetaValue::String("fr".into()), true),
+    ] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, "pdflatex", "success");
+        let mut document = Document::empty();
+        document.metadata.insert(field.into(), value);
+        document.blocks.push(Block::Para(vec![Inline::Math(
+            MathType::InlineMath,
+            "x^2".into(),
+        )]));
+        let result = converted(&document, &executable, &mut empty_conversion_context());
+        assert_eq!(result.is_err(), is_refused, "{field}: {result:?}");
+        let source = fs::read_to_string(scratch.0.join("input.log"));
+        assert_eq!(source.is_err(), is_refused, "{field}");
+        assert!(source.is_err() || !source.unwrap().contains(r"\input{tide}"));
+    }
+}
+
+#[test]
+fn a_document_without_pages_gives_empty_output() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "no_pages");
+    let output = converted(
+        &Document::empty(),
+        &executable,
+        &mut empty_conversion_context(),
+    );
+    assert_eq!(output.unwrap(), b"");
+}
+
+#[test]
+fn tex_runs_again_for_a_table_of_contents_and_when_its_log_asks() {
+    for (engine, mode, runs) in [
+        ("pdflatex", "success", 1),
+        ("pdflatex", "contents", 3),
+        ("xelatex", "rerun", 4),
+        ("latexmk", "rerun", 1),
+    ] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, engine, mode);
+        let document = json::decode(include_bytes!("ordinary-report.json")).unwrap();
+        converted(&document, &executable, &mut empty_conversion_context()).unwrap();
+        let log = fs::read_to_string(scratch.0.join("runs.log")).unwrap();
+        assert_eq!(log.lines().count(), runs, "{engine} {mode}");
+    }
+}
+
+#[test]
+fn a_missing_image_is_replaced_by_its_description() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    let mut context = image_context(&scratch, ResourceQuotas::default());
+    converted(&image_document(&["missing.png"]), &executable, &mut context).unwrap();
+    let source = fs::read_to_string(scratch.0.join("input.log")).unwrap();
+    assert!(source.contains("Swatch"));
+    assert!(!source.contains("missing.png"));
+    let warnings = context.take_warnings();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].message.contains("missing.png"));
+}
+
+#[test]
+fn engine_failures_carry_the_exit_status_of_pandoc() {
+    let scratch = Scratch::new();
+    let failing = fake_engine(&scratch, "pdflatex", "failure");
+    let missing = scratch.0.join("absent/pdflatex");
+    for (executable, status) in [(failing, 43), (missing, 47)] {
+        let error = converted(
+            &Document::empty(),
+            &executable,
+            &mut empty_conversion_context(),
+        )
+        .unwrap_err();
+        assert_eq!(error.engine_status, Some(status), "{error}");
+    }
+}
+
 #[test]
 fn supported_formulae_reach_only_the_validated_tex_routes() {
     for engine in [
@@ -508,7 +650,7 @@ fn accepted_tex_formulae_require_the_reviewed_document_configuration() {
             "documentclass" => {
                 document
                     .metadata
-                    .insert(field.into(), MetaValue::String("article".into()));
+                    .insert(field.into(), MetaValue::String("memoir".into()));
             }
             "metadata formula" => {
                 document
@@ -720,7 +862,6 @@ fn unavailable_or_unsupported_pdf_images_fail_before_launch() {
     let executable = fake_engine(&scratch, "pdflatex", "success");
     for (path, message) in [
         ("outside.png", "outside explicitly allowed roots"),
-        ("missing.png", "resource was not found"),
         (
             "https://example.invalid/raster.png",
             "remote images are not supported",

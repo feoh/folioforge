@@ -70,12 +70,17 @@ pub(crate) fn trim_spaces(mut inlines: &[Inline]) -> &[Inline] {
 /// link target; `None` as soon as the label carries any markup.
 pub(crate) fn unformatted_label(inlines: &[Inline]) -> Option<String> {
     let mut label = String::new();
+    let mut after_space = false;
     for inline in inlines {
+        let is_space = matches!(inline, Inline::Space | Inline::SoftBreak);
         match inline {
             Inline::Str(text) => label.push_str(text),
-            Inline::Space | Inline::SoftBreak => label.push(' '),
+            // Neighbouring spaces are written as one.
+            _ if is_space && after_space => {}
+            _ if is_space => label.push(' '),
             _ => return None,
         }
+        after_space = is_space;
     }
     Some(label)
 }

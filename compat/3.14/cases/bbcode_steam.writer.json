@@ -203,13 +203,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/table-rows.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "bbcode-steam-writer-table-rows"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 2: reference \"[tr][td]w[/td][td][/td][/tr]\", Folioforge \"[tr][/tr]\""
+    "expected_warnings": []
   },
   {
     "id": "bbcode-steam-writer-table-cells",
@@ -219,12 +217,10 @@
     "json_document": "crates/folio-formats/tests/compat/muse/writer/table-cells.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "bbcode-steam-writer-table-cells"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 6: reference \"[table]\", Folioforge \"C\""
+    "expected_warnings": []
   }
 ]

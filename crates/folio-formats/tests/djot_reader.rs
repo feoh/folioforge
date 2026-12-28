@@ -48,7 +48,7 @@ fn djot_reader_parses_document_structure_and_inline_markup() {
 }
 
 #[test]
-fn djot_reader_rejects_invalid_utf8_and_unimplemented_extensions() {
+fn djot_reader_rejects_invalid_utf8_and_records_source_positions() {
     assert!(
         read(&[0xff], FormatOptions::default())
             .unwrap_err()
@@ -60,11 +60,12 @@ fn djot_reader_rejects_invalid_utf8_and_unimplemented_extensions() {
         name: "sourcepos".into(),
         enabled: true,
     });
-    assert!(
-        read(b"text\n", options)
-            .unwrap_err()
-            .contains("not implemented")
-    );
+    let native = read(b"> a *b*\n\nc *d `e` f\n", options)
+        .unwrap()
+        .to_string();
+    for range in ["1:1-1:7", "1:3-1:4", "1:5-1:7", "3:1-4:0", "3:1-3:10"] {
+        assert!(native.contains(range), "{range} in {native}");
+    }
 }
 
 #[test]

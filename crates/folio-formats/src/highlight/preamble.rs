@@ -2,8 +2,8 @@
 //!
 //! The definitions of the tokens come from Folioforge's color table.
 
-use super::css::{self, Style};
-use crate::opendocument::{HIGHLIGHT_TOKENS, highlight_token_colors};
+use super::looks::{Look, Palette};
+use crate::opendocument::HIGHLIGHT_TOKENS;
 
 /// From skylighting-format-latex 0.1 (BSD-3-Clause, see LICENSES.md).
 const LATEX: &str = r#"\usepackage{color}
@@ -53,37 +53,26 @@ const TYPST: &str = r##"/* Function definitions for syntax highlighting generate
 }
 "##;
 
-/// How a token looks in a style.
-struct Look<'a> {
-    token: &'a str,
-    color: Option<&'a str>,
-    background: Option<&'a str>,
-    bold: bool,
-    italic: bool,
-    underlined: bool,
+/// The look of each token, by name. Only its own background counts, because
+/// the one of the style lies behind the whole block.
+fn looks<'a>(
+    palette: &Palette<'a>,
+    tokens: impl IntoIterator<Item = &'static str>,
+) -> Vec<(&'static str, Look<'a>)> {
+    tokens
+        .into_iter()
+        .map(|token| {
+            let own = palette.own_look(token);
+            let color = own.color.or(palette.text);
+            (token, Look { color, ..own })
+        })
+        .collect()
 }
 
-/// The look of each token, by name.
-fn looks(style: &Style) -> Vec<Look<'static>> {
-    let mut tokens = HIGHLIGHT_TOKENS.to_vec();
+fn sorted_looks<'a>(palette: &Palette<'a>) -> Vec<(&'static str, Look<'a>)> {
+    let mut tokens = HIGHLIGHT_TOKENS;
     tokens.sort_unstable();
-    tokens.into_iter().map(|token| look(style, token)).collect()
-}
-
-fn look(style: &Style, token: &'static str) -> Look<'static> {
-    let entry = highlight_token_colors(style.name, token).unwrap_or_default();
-    let mut fields = entry.split(' ');
-    let mut color = || fields.next().filter(|color| color.starts_with('#'));
-    let (color, background) = (color(), color());
-    let flags = fields.next().unwrap_or_default();
-    Look {
-        token,
-        color: color.or(style.text),
-        background,
-        bold: flags.contains('b'),
-        italic: flags.contains('i'),
-        underlined: flags.contains('u'),
-    }
+    looks(palette, tokens)
 }
 
 fn components(color: &str) -> [u8; 3] {
@@ -96,8 +85,7 @@ fn fractions(color: &str) -> [String; 3] {
     components(color).map(|component| format!("{:.2}", f64::from(component) / 255.0))
 }
 
-pub(crate) fn latex(name: &str) -> String {
-    let style = css::style_named(name);
+pub(crate) fn latex(style: &Palette<'_>) -> String {
     let mut output = LATEX.to_owned();
     match style.background {
         Some(color) => {
@@ -106,7 +94,7 @@ pub(crate) fn latex(name: &str) -> String {
         }
         None => output.push_str(LATEX_UNFRAMED),
     }
-    for look in looks(style) {
+    for (token, look) in sorted_looks(style) {
         let mut body = "#1".to_owned();
         if let Some(color) = look.background {
             body = format!(
@@ -129,23 +117,19 @@ pub(crate) fn latex(name: &str) -> String {
                 fractions(color).join(",")
             );
         }
-        output.push_str(&format!(
-            "\\newcommand{{\\{}Tok}}[1]{{{body}}}\n",
-            look.token
-        ));
+        output.push_str(&format!("\\newcommand{{\\{}Tok}}[1]{{{body}}}\n", token));
     }
     output
 }
 
-pub(crate) fn context(name: &str) -> String {
-    let style = css::style_named(name);
+pub(crate) fn context(style: &Palette<'_>) -> String {
     let mut output = String::new();
     if let Some(color) = style.background {
         let color = color.trim_start_matches('#');
         output.push_str(&format!("\\definecolor[shadecolor][x={color}]\n"));
     }
     output.push_str(CONTEXT);
-    for look in looks(style) {
+    for (token, look) in sorted_looks(style) {
         let mut body = "#1".to_owned();
         if look.underlined {
             body = format!("\\underbar{{{body}}}");
@@ -160,13 +144,12 @@ pub(crate) fn context(name: &str) -> String {
             let [red, green, blue] = fractions(color);
             body = format!("\\colored[r={red},g={green},b={blue}]{{{body}}}");
         }
-        output.push_str(&format!("\\define[1]\\{}Tok{{{body}}}\n", look.token));
+        output.push_str(&format!("\\define[1]\\{}Tok{{{body}}}\n", token));
     }
     output
 }
 
-pub(crate) fn typst(name: &str) -> String {
-    let style = css::style_named(name);
+pub(crate) fn typst(style: &Palette<'_>) -> String {
     let fill = |color: &str| format!("rgb(\"{color}\")");
     let background = style.background.map_or_else(|| "none".to_owned(), fill);
     let mut output = TYPST.replace("BACKGROUND", &background);
@@ -174,7 +157,7 @@ pub(crate) fn typst(name: &str) -> String {
         Some(color) => output.replace("LINE_NUMBER", &fill(color)),
         None => output.replace("fill: LINE_NUMBER, ", ""),
     };
-    for look in looks(style) {
+    for (token, look) in sorted_looks(style) {
         let mut settings = String::new();
         if look.bold {
             settings.push_str("weight: \"bold\",");
@@ -189,22 +172,25 @@ pub(crate) fn typst(name: &str) -> String {
         if look.underlined {
             body = format!("underline({body})");
         }
-        output.push_str(&format!("#let {}Tok(s) = {body}\n", look.token));
+        output.push_str(&format!("#let {}Tok(s) = {body}\n", token));
     }
     output
 }
 
 /// Colors and strings for groff's `ms` macros.
-pub(crate) fn ms(name: &str) -> String {
-    let style = css::style_named(name);
-    let looks = HIGHLIGHT_TOKENS.map(|token| look(style, token));
+pub(crate) fn ms(style: &Palette<'_>) -> String {
+    let looks = looks(style, HIGHLIGHT_TOKENS);
     let mut colors = vec![
         style.text,
         style.background,
         style.line_number,
         style.line_number_background,
     ];
-    colors.extend(looks.iter().flat_map(|look| [look.color, look.background]));
+    colors.extend(
+        looks
+            .iter()
+            .flat_map(|(_, look)| [look.color, look.background]),
+    );
     let mut output = String::new();
     let mut defined = Vec::new();
     for color in colors.into_iter().flatten() {
@@ -214,7 +200,7 @@ pub(crate) fn ms(name: &str) -> String {
             output.push_str(&format!(".defcolor {name} rgb #{name}\n"));
         }
     }
-    for look in looks {
+    for (token, look) in looks {
         let font = match (look.bold, look.italic) {
             (true, true) => "CBI",
             (true, false) => "CB",
@@ -229,7 +215,7 @@ pub(crate) fn ms(name: &str) -> String {
             let color = color.trim_start_matches('#');
             body = format!(r"\\m[{color}]{body}\\m[]");
         }
-        output.push_str(&format!(".ds {}Tok \\&{body}\n", look.token));
+        output.push_str(&format!(".ds {}Tok \\&{body}\n", token));
     }
     output
 }

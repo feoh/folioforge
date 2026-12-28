@@ -5,6 +5,7 @@
 //! become glyph names.
 
 use crate::highlight::TokenKind;
+use crate::highlight::looks::Palette;
 use crate::latex::engine::{attribute, has_class, token_lines};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
@@ -375,7 +376,7 @@ impl<'a> Roff<'a> {
                 if !is_highlighted {
                     out.push_str(&content);
                 } else if self.is_man() {
-                    match man_font(self.options.style_name(), token.kind) {
+                    match man_font(self.options, token.kind) {
                         Some(font) => out.push_str(&format!("\\f[{font}]{content}\\f[R]")),
                         None => out.push_str(&content),
                     }
@@ -602,7 +603,7 @@ impl<'a> Roff<'a> {
                 .unwrap_or_else(|| {
                     format!(
                         "\\\" .IMAGE \"{}\"{}",
-                        self.escape_url(&target.url),
+                        self.image_address(&target.url, true),
                         points(attr)
                     )
                     .into()
@@ -634,7 +635,7 @@ impl<'a> Roff<'a> {
         Some(
             format!(
                 "{request} \"{}\"{}",
-                self.escape_text(target, false),
+                self.image_address(target, false),
                 points(attr)
             )
             .into(),
@@ -939,11 +940,7 @@ impl<'a> Roff<'a> {
                     .then(Doc::text(&format!(
                         "[IMAGE: {}] \\\" \"{}\"{}",
                         self.escape(&crate::layout::blocks::stringify(alt)),
-                        if self.is_man() {
-                            self.escape_text(&target.url, false)
-                        } else {
-                            self.escape_text(&target.url, false).replace("\\(ti", "~")
-                        },
+                        self.image_address(&target.url, true),
                         points(attr)
                     )))
                     .then(Doc::cr()),
@@ -1091,6 +1088,28 @@ impl<'a> Roff<'a> {
         encoded
     }
 
+    /// The address of an image, as it stands in a comment. What acts as a
+    /// request or an escape elsewhere is guarded: a line break in the address
+    /// ends the comment.
+    fn image_address(&self, address: &str, in_comment: bool) -> String {
+        let guarded = |text: &str| text.replace('\\', "\\(rs").replace('"', "\\(dq");
+        let mut lines = address.split('\n');
+        let first = lines.next().unwrap_or_default();
+        let mut out = if in_comment {
+            first.to_owned()
+        } else {
+            guarded(first)
+        };
+        for line in lines {
+            out.push('\n');
+            if line.starts_with(['.', '\'']) {
+                out.push_str("\\&");
+            }
+            out.push_str(&guarded(line));
+        }
+        out
+    }
+
     /// Escape text. A period after a line break inside the text would start a
     /// request, such as `.so`, which includes a file.
     pub(crate) fn escape(&self, text: &str) -> String {
@@ -1197,8 +1216,11 @@ fn points(attr: &Attr) -> String {
 }
 
 /// The font for a token of a style, unless it is the regular one.
-fn man_font(style: &str, kind: TokenKind) -> Option<&'static str> {
-    let look = crate::highlight::looks::look(style, kind);
+fn man_font(options: &FormatOptions, kind: TokenKind) -> Option<&'static str> {
+    if kind == TokenKind::Normal {
+        return None;
+    }
+    let look = Palette::of(&options.syntax_highlighting).token_look(kind);
     match (look.bold, look.italic || look.underlined) {
         (true, true) => Some("BI"),
         (true, false) => Some("B"),
