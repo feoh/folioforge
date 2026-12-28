@@ -479,5 +479,138 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-positions-after-sorting",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/positions-after-sorting.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/positions-after-sorting.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=positions-after-sorting.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-positions-after-sorting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-repeated-author-without-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/repeated-author-without-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/repeated-author-without-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=repeated-author-without-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-repeated-author-without-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-link-punctuation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-link-punctuation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-link-punctuation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-link-punctuation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-link-punctuation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-link-in-notes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-link-in-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-link-in-notes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-link-in-notes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-link-in-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-without-output",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-without-output.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-without-output.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-without-output.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-without-output"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sorted-author-in-text",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sorted-author-in-text.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sorted-author-in-text.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sorted-author-in-text.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sorted-author-in-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sorted-author-in-numbers",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sorted-author-in-numbers.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sorted-author-in-numbers.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sorted-author-in-numbers.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sorted-author-in-numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
