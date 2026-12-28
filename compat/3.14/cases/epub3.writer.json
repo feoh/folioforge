@@ -346,5 +346,81 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "epub3-writer-html-tags-and-quotations-markdown",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub3-writer-html-tags-and-quotations-markdown"
+    ],
+    "known_gap": "deliberate: raw HTML with unclosed tags makes the chapter of both programs XHTML that is not well-formed, so there is nothing sound to match.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub3-writer-html-tags-and-quotations-markdown-github",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown_github.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown_github.expected.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub3-writer-html-tags-and-quotations-markdown-github"
+    ],
+    "known_gap": "deliberate: raw HTML with unclosed tags makes the chapter of both programs XHTML that is not well-formed, so there is nothing sound to match.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub3-writer-sections-in-list-items",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub3-writer-sections-in-list-items"
+    ],
+    "known_gap": "A Div of class section without an identifier, in a list item: Pandoc gives the section the identifier of its heading, Folioforge gives it none. The document also repeats identifiers, so links lead to other chapters.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub3-writer-attribute-name-with-space",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub3-writer-attribute-name-with-space"
+    ],
+    "known_gap": "deliberate: Pandoc writes the attribute name \"a b\" with its space, which makes two attributes, the first without a value: not well-formed XHTML. Folioforge leaves the attribute out.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]

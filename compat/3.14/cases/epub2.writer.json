@@ -462,7 +462,7 @@
     "id": "epub2-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub2-writer-sweep-22a3a9e6.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "A heading with the attribute \"number\": Pandoc shows its value before the heading in the table of contents, Folioforge does not.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -470,6 +470,63 @@
     "writer": "epub2",
     "writer_options": [
       "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ]
+  },
+  {
+    "id": "epub2-writer-html-tags-and-quotations-markdown",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub2-writer-html-tags-and-quotations-markdown"
+    ],
+    "known_gap": "deliberate: raw HTML with unclosed tags makes the chapter of both programs XHTML that is not well-formed, so there is nothing sound to match.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub2-writer-html-tags-and-quotations-markdown-github",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown_github.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown_github.expected.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub2-writer-html-tags-and-quotations-markdown-github"
+    ],
+    "known_gap": "deliberate: raw HTML with unclosed tags makes the chapter of both programs XHTML that is not well-formed, so there is nothing sound to match.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub2-writer-sections-in-list-items",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub2-writer-sections-in-list-items"
+    ],
+    "known_gap": "A Div of class section without an identifier, in a list item: Pandoc gives the section the identifier of its heading, Folioforge gives it none. The document also repeats identifiers, so links lead to other chapters.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
     ]
   }
 ]
