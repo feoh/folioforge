@@ -143,7 +143,10 @@ fn laid_out_between_breaks(mut body: Doc, columns: Option<usize>) -> Doc {
         body = body.nestle();
     }
     let nodes = body.nodes_mut();
-    let end = nodes.iter().rposition(|node| !is_break(node)).map_or(0, |last| last + 1);
+    let end = nodes
+        .iter()
+        .rposition(|node| !is_break(node))
+        .map_or(0, |last| last + 1);
     let after = nodes.split_off(end);
     let start = nodes.iter().take_while(|node| is_break(node)).count();
     let contents = nodes.split_off(start);
