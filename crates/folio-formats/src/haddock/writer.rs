@@ -54,7 +54,8 @@ impl State<'_> {
         while items.len() < self.notes.len() {
             let note = std::mem::take(&mut self.notes[items.len()]);
             let empty = note.is_empty();
-            compact &= matches!(note.as_slice(), [Block::Plain(_)]) || empty;
+            compact &=
+                empty || list_is_tight(std::slice::from_ref(&note)) && blocks_end_in_line(&note);
             let marker = format!("{}.", items.len() + 1);
             let contents = self.blocks(&note);
             items.push(hang(4, format!("{marker:3} "), contents));
@@ -342,8 +343,10 @@ fn blocks_end_in_line(blocks: &[Block]) -> bool {
     }
 }
 
+/// Text before the definition list makes the item end in a line.
 fn ends_with_definition_list(blocks: &[Block]) -> bool {
     matches!(blocks.last(), Some(Block::DefinitionList(_)))
+        && !matches!(blocks.first(), Some(Block::Plain(_)))
 }
 
 fn escape(source: &str) -> String {

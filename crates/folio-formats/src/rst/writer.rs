@@ -1215,14 +1215,9 @@ fn flatten(outer: Inline) -> Vec<Inline> {
     };
     let mut result: Vec<Inline> = Vec::new();
     let mut open: Vec<Inline> = Vec::new();
-    for part in inner {
-        let same_link = matches!(
-            (&outer, &part),
-            (
-                Inline::Link(outer_attr, _, outer_target),
-                Inline::Link(inner_attr, _, inner_target)
-            ) if outer_attr == inner_attr && outer_target == inner_target
-        );
+    for (index, part) in inner.into_iter().enumerate() {
+        // Only at the start does a link to the same place join the outer one.
+        let same_link = index == 0 && same_link(&outer, &part);
         let keep = matches!(outer, Inline::Quoted(..))
             || matches!(part, Inline::Quoted(..))
             || plain_span(&outer)
@@ -1249,6 +1244,15 @@ fn flatten(outer: Inline) -> Vec<Inline> {
         result.push(with_children(open));
     }
     result
+}
+
+fn same_link(outer: &Inline, inner: &Inline) -> bool {
+    match (outer, inner) {
+        (Inline::Link(outer_attr, _, outer), Inline::Link(inner_attr, _, inner)) => {
+            outer_attr == inner_attr && outer == inner
+        }
+        _ => false,
+    }
 }
 
 /// Whether inline markup may start after `before`.
