@@ -160,7 +160,6 @@ type FailedConstructs = HashSet<(Construct, usize)>;
 /// One text being parsed, with look-ups memoized for that text only.
 struct Source {
     text: Rc<str>,
-    commonmark_html_attributes: bool,
     pos: usize,
     /// Position right after the last word, for intraword checks.
     last_word: usize,
@@ -210,10 +209,9 @@ struct CodeMarks {
 }
 
 impl Source {
-    fn new(text: Rc<str>, commonmark_html_attributes: bool) -> Self {
+    fn new(text: Rc<str>) -> Self {
         Self {
             text,
-            commonmark_html_attributes,
             pos: 0,
             last_word: usize::MAX,
             brackets: None,
@@ -303,7 +301,7 @@ impl Source {
                 return None;
             }
         }
-        scan::html_tag(text, self.commonmark_html_attributes)
+        scan::html_tag(text)
     }
 
     /// Whether a `'` that can close a quotation comes after `at`.
@@ -440,7 +438,7 @@ pub(crate) fn parse(source: &str, options: &MarkdownOptions) -> Result<Parsed, M
 impl<'o> Parser<'o> {
     fn new(text: Rc<str>, options: &'o MarkdownOptions, known: Option<Definitions>) -> Self {
         Self {
-            source: Source::new(text, options.commonmark_html_attributes),
+            source: Source::new(text),
             options,
             ext: Extensions::new(options),
             known,
@@ -573,7 +571,7 @@ impl<'o> Parser<'o> {
         self.deeper(|parser| {
             let text: Rc<str> = text.into();
             let key = (Rc::clone(&text), parser.links_allowed);
-            let mut source = Source::new(text, self.options.commonmark_html_attributes);
+            let mut source = Source::new(text);
             if let Some(failed) = parser.nested_failures.get(&key) {
                 source.failed.clone_from(failed);
             }
