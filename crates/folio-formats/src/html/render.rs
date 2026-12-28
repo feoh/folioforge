@@ -528,19 +528,18 @@ impl<'a> Renderer<'a> {
         let mut pairs = borrow_pairs(div)
             .filter(|(name, _)| attribute(heading, name).is_none())
             .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
-            .chain(self.heading_pairs(heading))
+            .chain(borrow_pairs(heading))
             .collect::<Vec<_>>();
-        pairs.sort_by_key(|(name, _)| !is_role(name));
+        // In the parts of a book the last role counts, and comes first.
+        if matches!(self.format, "epub2" | "epub3" | "chunkedhtml")
+            && let Some(at) = pairs.iter().rposition(|(name, _)| is_role(name))
+        {
+            let role = pairs.remove(at);
+            pairs.retain(|(name, _)| !is_role(name));
+            pairs.insert(0, role);
+        }
         attributes.extend(key_values(pairs, self.html5));
         attributes
-    }
-
-    /// Attributes a section takes over from its heading. In EPUB 3 its role in
-    /// the book comes first.
-    fn heading_pairs<'h>(&self, heading: &'h Attr) -> Vec<(&'h str, &'h str)> {
-        let mut pairs = borrow_pairs(heading).collect::<Vec<_>>();
-        pairs.sort_by_key(|(name, _)| !is_role(name));
-        pairs
     }
 
     pub(crate) fn section_tag(&self) -> &'static str {
@@ -555,16 +554,14 @@ impl<'a> Renderer<'a> {
             .key_values
             .iter()
             .any(|(name, _)| name == "role");
-        let kinds: &[&str] =
-            if has_role && (self.slides.is_some() || matches!(self.format, "html" | "html4")) {
-                &[]
-            } else {
-                match (section.flat, self.html5) {
-                    (true, _) => &[],
-                    (false, true) => &[&level],
-                    (false, false) => &["section", &level],
-                }
-            };
+        let kinds: &[&str] = match (
+            section.flat || has_role && self.slides.is_some(),
+            self.html5,
+        ) {
+            (true, _) => &[],
+            (false, true) => &[&level],
+            (false, false) => &["section", &level],
+        };
         let attributes = self.section_attributes(section, kinds);
         let tag = self.section_tag();
         out.open(tag, &attributes);

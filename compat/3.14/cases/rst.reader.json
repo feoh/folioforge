@@ -683,5 +683,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-missing-includes",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-includes.rst",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-includes.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

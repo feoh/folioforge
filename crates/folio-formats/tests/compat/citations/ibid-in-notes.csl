@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info><title>Positions</title><id>folioforge-ibid-in-notes</id><updated>2026-12-28T00:00:00+00:00</updated></info>
+  <citation><layout delimiter="; " suffix=".">
+    <group delimiter=" ">
+      <text variable="title"/>
+      <choose>
+        <if position="ibid-with-locator"><text value="ibid-with-locator"/></if>
+        <else-if position="ibid"><text value="ibid"/></else-if>
+        <else-if position="subsequent"><text value="subsequent"/></else-if>
+        <else><text value="first"/></else>
+      </choose>
+      <text variable="locator"/>
+    </group>
+  </layout></citation>
+  <bibliography><layout><text variable="title"/></layout></bibliography>
+</style>
