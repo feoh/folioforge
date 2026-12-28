@@ -71,7 +71,7 @@ impl Node {
     }
 
     pub(super) fn formatted(self, format: &Format, budget: &Budget) -> Self {
-        if self.is_empty() || !budget.format(format) {
+        if !self.is_output() || !budget.format(format) {
             return Self::Empty;
         }
         match self.only_link() {
@@ -87,6 +87,12 @@ impl Node {
             }
             _ => Self::Format(Box::new(format.clone()), Box::new(self)),
         }
+    }
+
+    /// Whether later steps may look at this: a names element that found nobody
+    /// still has its place.
+    pub(super) fn is_output(&self) -> bool {
+        !self.is_empty() || self.find(Tag::Names).is_some()
     }
 
     pub(super) fn plain(&self, budget: &Budget) -> String {
@@ -251,7 +257,7 @@ impl Node {
         }
         match self {
             Self::Join(_, children) => {
-                let first = children.iter_mut().find(|child| !child.is_empty());
+                let first = children.iter_mut().find(|child| child.is_output());
                 first.and_then(|child| child.leading_mut(tag))
             }
             Self::Format(_, child)

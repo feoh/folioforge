@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>forms-of-localized-date-parts</title>
+    <id>forms-of-localized-date-parts</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout delimiter="; ">
+      <date variable="issued" form="numeric">
+        <date-part name="month" suffix="!" prefix="x" />
+        <date-part name="day" />
+      </date>
+      <date variable="issued" form="text" prefix=" ">
+        <date-part name="day" suffix="*" />
+      </date>
+    </layout>
+  </citation>
+  <bibliography subsequent-author-substitute="---">
+    <layout suffix=".">
+      <names variable="author" />
+    </layout>
+  </bibliography>
+</style>

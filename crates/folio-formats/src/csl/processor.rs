@@ -900,7 +900,7 @@ impl<'a> Processor<'a> {
         let options = &self.style.bibliography_options;
         let budget = self.budget;
         let mut rendered = Vec::new();
-        let mut before = Repeated::default();
+        let mut before = None;
         for &index in &self.listed {
             let entry = &self.entries[index];
             let held = budget.held();
@@ -928,11 +928,11 @@ impl<'a> Processor<'a> {
             let (mut evaluator, mut nodes) = evaluate(None)?;
             // An entry that does not show its address links its titles to it
             // or, without one, all of itself.
-            let mut address = None;
-            if self.link_bibliography && !evaluator.shows_address {
-                address = item_address(&entry.item);
-                if evaluator.shows_title && address.is_some() {
-                    (evaluator, nodes) = evaluate(address.take())?;
+            let mut address = item_address(&entry.item).filter(|_| !evaluator.shows_address);
+            if evaluator.shows_title {
+                let address = address.take().filter(|_| self.link_bibliography);
+                if address.is_some() {
+                    (evaluator, nodes) = evaluate(address)?;
                 }
             }
             if let Some(error) = evaluator.error {
@@ -949,7 +949,7 @@ impl<'a> Processor<'a> {
             if let Some(substitute) = &options.subsequent_author_substitute {
                 match nodes
                     .iter_mut()
-                    .find(|node| !node.is_empty())
+                    .find(|node| node.is_output())
                     .and_then(|node| node.leading_mut(Tag::Names))
                 {
                     Some(target) => {
@@ -965,19 +965,24 @@ impl<'a> Processor<'a> {
                         };
                         budget.texts(1 + count, substitute);
                         budget.check()?;
-                        // An entry that is all link keeps its names.
+                        // An entry that is all link keeps its names, also where
+                        // the document wants no links.
                         let rule = address.is_none().then_some(options.substitute_rule);
                         let shown = Repeated {
                             text,
                             names,
                             listed: std::mem::take(&mut evaluator.listed),
                         };
-                        substitute_names(target, shown, &mut before, substitute, rule);
+                        if let Some(before) = &mut before {
+                            substitute_names(target, shown, before, substitute, rule);
+                        } else {
+                            before = Some(shown);
+                        }
                     }
-                    None => before = Repeated::default(),
+                    None => before = None,
                 }
             }
-            if let Some(address) = address {
+            if let Some(address) = address.filter(|_| self.link_bibliography) {
                 link_entry(&mut nodes, address, options.second_field_align, budget);
             }
             if area.format.strip_periods {
@@ -1195,7 +1200,6 @@ fn name_texts(node: &Node, budget: &Budget, texts: &mut Vec<String>) {
 }
 
 /// The names that were last spelled out, or the text that stood in for them.
-#[derive(Default)]
 struct Repeated {
     /// What the shown names look like, or the text that stood in for them.
     text: String,

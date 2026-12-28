@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>empty-names-in-nested-macros</title>
+    <id>empty-names-in-nested-macros</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <macro name="empty" />
+  <macro name="inner">
+    <group>
+      <names variable="composer">
+        <substitute>
+          <text macro="empty" />
+        </substitute>
+      </names>
+    </group>
+  </macro>
+  <macro name="outer">
+    <text macro="inner" />
+  </macro>
+  <citation collapse="year">
+    <layout delimiter="; " prefix="{" suffix="}">
+      <text macro="outer" />
+      <names variable="author" prefix="/" />
+      <text variable="title" prefix=" " />
+      <text term="no date" form="short" prefix=" " />
+    </layout>
+  </citation>
+  <bibliography subsequent-author-substitute="---">
+    <layout suffix=".">
+      <text macro="outer" />
+      <text variable="title" />
+      <names variable="author" />
+    </layout>
+  </bibliography>
+</style>

@@ -168,11 +168,11 @@ impl Evaluator<'_> {
         let inherited = self.inherited_names.clone().map(|inherited| {
             let label = names.label.as_ref().or(inherited.label.as_ref()).cloned();
             // Where the element says nothing about names, its label goes to
-            // the place of the other label, which leads if it is alone.
+            // the place of the other label.
             let label_first = if names.has_name && names.label.is_some() {
                 names.label_first
             } else {
-                inherited.label_first || (!inherited.has_name && inherited.label.is_some())
+                inherited.label_first
             };
             let base = if names.has_name { names } else { &inherited };
             let mut options = base.options.clone();
