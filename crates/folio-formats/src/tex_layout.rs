@@ -285,6 +285,20 @@ impl Doc {
         }
     }
 
+    /// Turn the breakable spaces at both ends into literal ones, so that they
+    /// are written also where a line starts or ends.
+    #[must_use]
+    pub fn with_literal_edge_spaces(mut self) -> Self {
+        let is_space = |token: &&mut Token| **token == Token::Space;
+        for token in self.tokens.iter_mut().take_while(is_space) {
+            *token = Token::Text(" ".into(), 1);
+        }
+        for token in self.tokens.iter_mut().rev().take_while(is_space) {
+            *token = Token::Text(" ".into(), 1);
+        }
+        self
+    }
+
     /// Turn breakable spaces into literal ones, collapsing adjacent spaces.
     #[must_use]
     pub fn nowrap(mut self) -> Self {
@@ -309,21 +323,18 @@ impl Doc {
         self
     }
 
-    /// Turn the spaces that follow a matching text into line breaks. A space
-    /// kept apart by something invisible then starts the line as roff's unbreakable one.
+    /// Turn the spaces that follow a matching text into line breaks.
     pub fn break_after(&mut self, matches: impl Fn(&str) -> bool) {
-        for index in 1..self.tokens.len() {
-            if self.tokens[index] == Token::Space
-                && let Token::Text(text, _) = &self.tokens[index - 1]
-                && matches(text)
-            {
-                self.tokens[index] = Token::NewLine;
-                let is_invisible = |token: &&Token| **token == Token::Control(String::new());
-                let hidden = self.tokens[index + 1..].iter().take_while(is_invisible);
-                let next = index + 1 + hidden.count();
-                if next > index + 1 && self.tokens.get(next) == Some(&Token::Space) {
-                    self.tokens[next] = Token::Text("\\ ".into(), 2);
+        let mut follows_match = false;
+        for token in &mut self.tokens {
+            match token {
+                Token::Space if follows_match => {
+                    *token = Token::NewLine;
+                    follows_match = false;
                 }
+                Token::Text(text, _) => follows_match = matches(text),
+                Token::AfterBreak(_) => {}
+                _ => follows_match = false,
             }
         }
     }

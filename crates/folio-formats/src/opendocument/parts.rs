@@ -492,7 +492,8 @@ pub(crate) fn build(
     // The text is not needed once it is written.
     let blocks = std::mem::take(&mut document.blocks);
     let document = &document;
-    let styles = StyleSheet::parse(&reference.styles, metadata::language(document))
+    let language = metadata::language(document, options);
+    let styles = StyleSheet::parse(&reference.styles, language.as_ref())
         .map_err(|error| fail(format!("reference document: styles.xml: {}", error.message)))?;
     let mut options = options.clone();
     options.wrap = WrapMode::None;
@@ -532,7 +533,7 @@ pub(crate) fn build(
             .with_token_styles(&token_styles)
             .with_list_styles()
             .serialize(),
-        meta: metadata::document_meta(document),
+        meta: metadata::document_meta(document, language.as_ref()),
         entries,
         formulas,
         reference,
@@ -806,7 +807,7 @@ fn read_attributes(
 
 impl StyleSheet {
     /// Split a part, declaring `language` wherever the part sets one.
-    fn parse(xml: &[u8], language: Option<(String, Option<String>)>) -> Result<Self, FormatError> {
+    fn parse(xml: &[u8], language: Option<&metadata::Language>) -> Result<Self, FormatError> {
         let malformed = |error: String| fail(format!("malformed OpenDocument part: {error}"));
         let mut reader = XmlReader::from_reader(xml);
         reader.config_mut().trim_text(false);
@@ -834,7 +835,7 @@ impl StyleSheet {
                         depth = usize::from(opens);
                         continue;
                     }
-                    if let Some((code, country)) = &language {
+                    if let Some((code, country)) = language {
                         for (name, value) in &mut attributes {
                             match name.as_str() {
                                 "fo:language" => value.clone_from(code),

@@ -1214,7 +1214,6 @@
     "id": "texinfo-writer-sweep-91baba46",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-91baba46.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-91baba46.json",
-    "known_gap": "found by xtask sweep in 3 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -1230,7 +1229,6 @@
     "id": "texinfo-writer-sweep-33258590",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-33258590.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-33258590.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -1246,7 +1244,6 @@
     "id": "texinfo-writer-sweep-eb137d81",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-eb137d81.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-eb137d81.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -1262,7 +1259,7 @@
     "id": "texinfo-writer-sweep-0622d609-2",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609-2.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes `@url{http://example.org/{id}|raw}` with bare braces, which makeinfo rejects (\"misplaced {\"). Folioforge writes `@uref` with the address encoded and the text escaped.",
     "reader": "json",
     "writer": "texinfo"
   },
@@ -1278,7 +1275,6 @@
     "id": "texinfo-writer-sweep-80acc123",
     "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-80acc123.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-80acc123.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "texinfo",
     "writer_options": [

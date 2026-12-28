@@ -21,7 +21,7 @@ use crate::registry::{
 };
 use crate::slides::SlideFormat;
 use crate::template;
-pub(crate) use attributes::output_identifier;
+pub(crate) use attributes::{is_html5_attribute, output_identifier};
 pub(crate) use contents::without_links_and_notes;
 use flow::{FlowBuilder, Source};
 use folio_core::model::{Attr, DiagnosticCode, Document};

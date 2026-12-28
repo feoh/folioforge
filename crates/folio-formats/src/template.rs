@@ -88,6 +88,7 @@ fn bundled(name: &str) -> Option<&'static str> {
         "default.jats_articleauthoring",
         "default.jats_publishing",
         "default.opendocument",
+        "default.openxml",
         "default.opml",
         "default.revealjs",
         "default.s5",
@@ -142,6 +143,7 @@ fn template_format(format: &str) -> &str {
         "html" => "html5",
         "docbook" => "docbook5",
         "epub" => "epub3",
+        "docx" => "openxml",
         "odt" => "opendocument",
         "jats" => "jats_archiving",
         "gfm" | "commonmark_x" => "commonmark",
@@ -386,12 +388,16 @@ pub fn line_field(document: &Document, name: &str) -> Vec<Inline> {
         .unwrap_or_default()
 }
 
-/// The authors that are text of a single paragraph.
+/// The authors that are text. A lone author given as blocks is none, though
+/// a list may have authors of a single paragraph.
 pub fn authors(document: &Document) -> Vec<Vec<Inline>> {
     match document.metadata.get("author") {
         Some(MetaValue::List(values)) => values.iter().filter_map(value_line).collect(),
-        Some(value) => value_line(value).into_iter().collect(),
-        None => Vec::new(),
+        Some(MetaValue::Blocks(_)) | None => Vec::new(),
+        Some(value) => value_line(value)
+            .into_iter()
+            .filter(|author| !author.is_empty() || matches!(value, MetaValue::String(_)))
+            .collect(),
     }
 }
 

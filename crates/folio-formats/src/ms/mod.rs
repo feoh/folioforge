@@ -27,7 +27,7 @@ impl Writer for MsWriter {
             let title_text = FragmentWriter::inlines(&mut writer, &title)?;
             if !title.is_empty() {
                 variables.insert("title", title_text);
-            } else if options.template.variables.value("title").is_none() {
+            } else {
                 variables.remove("title");
             }
             variables.define("title-meta", writer.escape(&stringify(&title)));

@@ -181,7 +181,8 @@ impl Parser<'_> {
                 && self.source.text[at..].starts_with('`')
                 && self.code_fence(at).is_some())
             || (!self.ext.blank_before_header
-                && self.source.text[at..].starts_with(self.atx_mark()))
+                && (self.source.text[at..].starts_with(self.atx_mark())
+                    || !self.blank_at(at) && self.setext_underline(at).is_some()))
             || (self.ext.lists_without_preceding_blankline
                 && !self.in_list_item
                 && (self.list_start(at).is_some() || self.closes_html_block(at)))
@@ -290,7 +291,7 @@ impl Parser<'_> {
         let rest = info[word..].trim_start_matches(scan::BLANK);
         let mut attr = Attr::empty();
         if self.ext.fenced_code_attributes
-            && let Some((parsed, length)) = attributes(rest)
+            && let Some((parsed, length)) = attributes(rest, self.ext.all_symbols_escapable)
         {
             if length != rest.len() {
                 return None;
@@ -639,7 +640,8 @@ impl Parser<'_> {
         at += scan::spaces(&text[at..]);
         if self.ext.header_attributes
             && text[at..].starts_with('{')
-            && let Some((parsed, length)) = attributes(&text[at..line_end])
+            && let Some((parsed, length)) =
+                attributes(&text[at..line_end], self.ext.all_symbols_escapable)
         {
             attr = parsed;
             at += length;
@@ -650,21 +652,30 @@ impl Parser<'_> {
             .then_some(attr)
     }
 
-    fn setext_heading(&mut self, out: &mut Vec<Block>) -> bool {
-        let start = self.source.pos;
-        let text = self.text();
-        let content = start + scan::spaces(&text[start..]);
-        let underline = self.next_line(start);
+    /// The level and the start of the underline below the line at `at`.
+    fn setext_underline(&self, at: usize) -> Option<(i64, usize)> {
+        let text = &self.source.text;
+        let underline = self.next_line(at);
         let mark = text[underline..].chars().next();
         let level = match mark {
             Some('=') => 1,
             Some('-') => 2,
-            _ => return false,
+            _ => return None,
         };
-        let line = text[underline..self.line_end(underline)].trim_end_matches(scan::BLANK);
-        if !line.chars().all(|ch| Some(ch) == mark) {
+        text[underline..self.line_end(underline)]
+            .trim_end_matches(scan::BLANK)
+            .chars()
+            .all(|ch| Some(ch) == mark)
+            .then_some((level, underline))
+    }
+
+    fn setext_heading(&mut self, out: &mut Vec<Block>) -> bool {
+        let start = self.source.pos;
+        let text = self.text();
+        let content = start + scan::spaces(&text[start..]);
+        let Some((level, underline)) = self.setext_underline(start) else {
             return false;
-        }
+        };
         let Some((mut attr, inlines, raw)) = self
             .heading_text(&text[content..self.line_end(start)], false)
             .filter(|(_, inlines, _)| !inlines.is_empty())
@@ -711,18 +722,19 @@ impl Parser<'_> {
             return false;
         }
         let body = body.trim_matches(scan::BLANK);
-        let (attr, rest) = if let Some((attr, length)) = attributes(body) {
-            (attr, &body[length..])
-        } else {
-            let word = body.find(scan::is_space).unwrap_or(body.len());
-            let mut attr = Attr::empty();
-            if word > 0 && !body.starts_with('{') {
-                attr.classes.push(body[..word].to_owned());
+        let (attr, rest) =
+            if let Some((attr, length)) = attributes(body, self.ext.all_symbols_escapable) {
+                (attr, &body[length..])
             } else {
-                return false;
-            }
-            (attr, &body[word..])
-        };
+                let word = body.find(scan::is_space).unwrap_or(body.len());
+                let mut attr = Attr::empty();
+                if word > 0 && !body.starts_with('{') {
+                    attr.classes.push(body[..word].to_owned());
+                } else {
+                    return false;
+                }
+                (attr, &body[word..])
+            };
         if !rest.trim_matches(scan::BLANK).trim_matches(':').is_empty() {
             return false;
         }
@@ -806,8 +818,7 @@ impl Parser<'_> {
             let closes = self.source.closes_element(&tag.name, start);
             if verbatim
                 && closes
-                && let Some(length) =
-                    scan::html_balanced(self.rest(), self.options.commonmark_html_attributes)
+                && let Some(length) = scan::html_balanced(self.rest())
             {
                 self.raw_html_block(start + length, out);
                 return true;
@@ -830,8 +841,7 @@ impl Parser<'_> {
             }
             if !tag.is_inline()
                 && closes
-                && let Some(length) =
-                    scan::html_balanced(self.rest(), self.options.commonmark_html_attributes)
+                && let Some(length) = scan::html_balanced(self.rest())
             {
                 self.raw_html_block(start + length, out);
                 return true;
@@ -1050,7 +1060,9 @@ impl Parser<'_> {
         let mut attr = Attr::empty();
         if self.ext.link_attributes {
             let next = self.skip_spaces_newline(at);
-            if let Some((parsed, length)) = attributes(&text[next..]) {
+            if let Some((parsed, length)) =
+                attributes(&text[next..], self.ext.all_symbols_escapable)
+            {
                 attr = parsed;
                 at = next + length;
             }
@@ -1059,7 +1071,8 @@ impl Parser<'_> {
             loop {
                 let next = self.skip_spaces_newline(at);
                 let Some((key, value, length)) =
-                    super::attributes::key_value(&text[next..]).filter(|_| next > at)
+                    super::attributes::key_value(&text[next..], self.ext.all_symbols_escapable)
+                        .filter(|_| next > at)
                 else {
                     break;
                 };
@@ -1101,10 +1114,11 @@ impl Parser<'_> {
         let next = self.skip_spaces_newline(at);
         let rest = &self.source.text[next..];
         (self.definition_title(at).is_some()
-            || (self.ext.link_attributes && attributes(rest).is_some())
+            || (self.ext.link_attributes
+                && attributes(rest, self.ext.all_symbols_escapable).is_some())
             || (self.ext.mmd_link_attributes
                 && next > at
-                && super::attributes::key_value(rest).is_some()))
+                && super::attributes::key_value(rest, self.ext.all_symbols_escapable).is_some()))
         .then_some(())
     }
 

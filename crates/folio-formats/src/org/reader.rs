@@ -1,4 +1,5 @@
 mod blocks;
+mod includes;
 mod inlines;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
@@ -57,6 +58,12 @@ fn normalize_source(
     Ok(std::borrow::Cow::Owned(normalized))
 }
 const MAX_NESTING: usize = 64;
+
+/// How many inline objects may be tried in all.
+fn steps_for(lines: &[&str]) -> usize {
+    let length: usize = lines.iter().map(|line| line.len()).sum();
+    length.saturating_mul(16).saturating_add(100_000)
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Extensions {
@@ -128,7 +135,7 @@ impl Reader for OrgReader {
             return Err(FormatError::new("org", "input exceeds 100000 line limit"));
         }
         let extensions = Extensions::from_options(options)?;
-        let mut document = blocks::read_document(&lines, extensions)?;
+        let mut document = blocks::read_document(&lines, extensions, context)?;
         resolve_org_images(&mut document, context)?;
         Ok(document)
     }

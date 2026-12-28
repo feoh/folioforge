@@ -5,7 +5,7 @@
 //! dropped.
 
 use crate::layout::Justify;
-use crate::layout::blocks::{stringify, wrap_columns};
+use crate::layout::blocks::{escape_uri, stringify, wrap_columns};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat, join, stack};
@@ -44,7 +44,10 @@ impl Writer for VimdocWriter {
             renderer.define_variables(variables, document, options);
             renderer.notes.truncate(notes);
         }
-        body = body.above_blank(renderer.note_section());
+        let note_section = renderer.note_section();
+        if !note_section.is_empty() {
+            body = body.then(Doc::blank()).then(note_section);
+        }
         // Lines are wrapped whatever the option says.
         let wrapped = FormatOptions {
             wrap: WrapMode::Auto,
@@ -120,30 +123,21 @@ impl Renderer {
         };
         let title = self.inlines(&template::line_field(document, "title"));
         let title = crate::layout::Doc::from(title);
+        // A line breaks between authors, but not within a name.
         let mut authors = crate::layout::Doc::default();
-        for author in template::authors(document) {
-            if authors.is_empty() {
-                authors.push("by");
+        for (index, author) in template::authors(document).iter().enumerate() {
+            if index > 0 {
+                authors.push(",");
                 authors.push(crate::layout::space());
-            } else {
-                authors.push(", ");
             }
-            authors.push(self.inlines(&author));
+            authors.push(crate::layout::Doc::from(self.inlines(author)).nowrap());
+        }
+        if !authors.is_empty() {
+            authors = crate::layout::hsep(["by".into(), authors]);
         }
         if !(title.is_empty() && authors.is_empty()) {
-            let has_authors = !authors.is_empty();
             let title = crate::layout::hsep([title, authors]);
-            let title_columns = if has_authors
-                && matches!(
-                    document.metadata.get("abstract"),
-                    Some(MetaValue::Inlines(_))
-                ) {
-                let footnote_markers = title.render(None).matches("|footnote").count();
-                columns.saturating_sub(footnote_markers.max(1)).max(1)
-            } else {
-                columns
-            };
-            let wrapped = crate::layout::text(&title.render(Some(title_columns)));
+            let wrapped = crate::layout::text(&title.render(Some(columns)));
             let centered = line(Justify::Center, wrapped).render(None);
             variables.define("combined-title", crate::layout::text(&centered));
         }
@@ -182,11 +176,12 @@ impl Renderer {
     fn contents(
         &mut self,
         items: &[Vec<Block>],
-        depth: usize,
+        indent: usize,
         numbered: bool,
         lines: &mut Vec<String>,
     ) {
         for item in items {
+            let mut inner = indent + 2;
             for block in item {
                 match block {
                     Block::Plain(inlines) => {
@@ -194,11 +189,14 @@ impl Renderer {
                             [Inline::Link(_, title, target)] => (title.as_slice(), &*target.url),
                             title => (title, ""),
                         };
-                        let mut label = "  ".repeat(depth);
+                        let mut label = " ".repeat(indent);
                         let title = match title {
                             [Inline::Span(_, number), Inline::Space, title @ ..] if numbered => {
-                                let dot = if depth == 0 { "." } else { "" };
-                                label.push_str(&format!("{}{dot} ", stringify(number)));
+                                let number = stringify(number);
+                                let dot = if number.contains('.') { "" } else { "." };
+                                label.push_str(&format!("{number}{dot} "));
+                                // Titles below one with a number start after it.
+                                inner = indent + number.len() + 1;
                                 title
                             }
                             title => title,
@@ -216,7 +214,7 @@ impl Renderer {
                         };
                         lines.push(self.contents_line(&label, &tag));
                     }
-                    Block::BulletList(items) => self.contents(items, depth + 1, numbered, lines),
+                    Block::BulletList(items) => self.contents(items, inner, numbered, lines),
                     _ => {}
                 }
             }
@@ -356,38 +354,19 @@ impl Renderer {
     }
 
     fn definition_term(&mut self, inlines: &[Inline]) -> Doc {
-        let edge_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
-        let leading = inlines
-            .iter()
-            .take_while(|inline| edge_space(inline))
-            .count();
-        if leading == inlines.len() {
-            return Doc::text(&" ".repeat(leading));
-        }
-        let trailing = inlines
-            .iter()
-            .rev()
-            .take_while(|inline| edge_space(inline))
-            .count();
-        let content = &inlines[leading..inlines.len() - trailing];
-        let mut term = match content {
+        let term = match inlines {
             [Inline::Span(attr, children)] if !attr.identifier.is_empty() => {
-                let title = self.inlines(children).render(None);
+                let title = self.inlines(children).with_literal_edge_spaces();
+                let title = title.render(None);
                 let tag = format!("*{}{}*", self.prefix, attr.identifier);
                 let gap = (self.columns + HIDDEN_MARKS)
                     .saturating_sub(title.chars().count() + tag.chars().count())
                     .max(1);
                 Doc::text(&format!("{title}{}{tag}", " ".repeat(gap)))
             }
-            _ => self.inlines(content),
+            _ => self.inlines(inlines),
         };
-        if leading > 0 {
-            term = Doc::text(&" ".repeat(leading)).then(term);
-        }
-        if trailing > 0 {
-            term = term.then(Doc::text(&" ".repeat(trailing)));
-        }
-        term
+        term.with_literal_edge_spaces()
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
@@ -488,8 +467,10 @@ impl Renderer {
             .collect();
         body.extend(rows.iter().map(|row| self.row(row, table.columns.len())));
         let content = table_rows(self.columns, table, !is_simple, &head, &body);
+        // The blank line inside does not merge with those of the template.
         Doc::blank()
-            .then(content.above_blank(caption).nest(4))
+            .then(content.above_blank(caption))
+            .nest(4)
             .then(Doc::blank())
     }
 
@@ -577,7 +558,8 @@ impl Renderer {
                 // An autolink, also one that spells out `mailto:`, shows once.
                 if crate::layout::blocks::is_uri(&target.url)
                     && matches!(children.as_slice(),
-                        [Inline::Str(text)] if text == address || *text == target.url)
+                        [Inline::Str(text)] if text == address || *text == target.url
+                            || [address, &target.url].contains(&escape_uri(text).as_str()))
                 {
                     return Doc::text(address);
                 }

@@ -102,7 +102,6 @@ pub(crate) fn render(
         }
     }
     let position = options.markup.reference_location;
-    let metadata_has_notes = renderer.has_pending();
     let blocks = renderer.without_bibliography(&document.blocks);
     let mut body = renderer.blocks_and_notes(blocks)?;
     if options.wrap == crate::writer::WrapMode::Auto
@@ -114,14 +113,8 @@ pub(crate) fn render(
     if renderer.ends_with_links && position == BlockPosition::Document {
         body = body.chomp();
     }
-    // Notes of the metadata before the first heading, or without any text,
-    // start a paragraph.
-    let starts_with_notes = metadata_has_notes
-        && match blocks.first() {
-            None => true,
-            Some(block) => position == BlockPosition::Section && matches!(block, Block::Header(..)),
-        };
-    if !starts_with_notes || variables.is_none() {
+    // A blank line at the start merges with those of the template.
+    if variables.is_none() {
         body = match body.nodes().first() {
             Some(Node::Blank(count)) if *count > 1 || body.nodes().len() == 1 => body,
             _ => body.trim_start_blanks(),

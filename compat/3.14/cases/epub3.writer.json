@@ -326,5 +326,25 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "epub3-writer-section-repeated-role",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/epub/writer/section-repeated-role.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/section-repeated-role.json",
+    "writer_options": [
+      "--css=book.css"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "section-role-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]
