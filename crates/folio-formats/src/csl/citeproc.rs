@@ -98,20 +98,6 @@ fn process_within(
             processor.first_notes[entry].get_or_insert(group.note);
         }
     }
-    let entries = 0..processor.entries.len();
-    let mut uses = entries
-        .clone()
-        .map(|entry| (entry, Position::First))
-        .collect::<Vec<_>>();
-    if style.varies_by_position {
-        // Later citations have to differ too, even where there are none.
-        let later = if style.is_note {
-            Position::NearNote
-        } else {
-            Position::Subsequent
-        };
-        uses.extend(entries.map(|entry| (entry, later)));
-    }
     // Citations that leave out the author do not count.
     let shows_author = |item: &&CitationItem| item.mode != CitationMode::SuppressAuthor;
     let cited = groups.iter().chain(&later).flatten().filter(shows_author);
@@ -122,7 +108,7 @@ fn process_within(
         };
         Some((item.entry?, position))
     });
-    processor.disambiguate(&uses, &cited.collect::<Vec<_>>())?;
+    processor.disambiguate(&cited.collect::<Vec<_>>())?;
     let mut rendered = Vec::with_capacity(groups.len());
     for group in &groups {
         rendered.push(processor.citation(group)?);

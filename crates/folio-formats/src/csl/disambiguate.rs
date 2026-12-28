@@ -106,7 +106,7 @@ struct Disambiguator<'p, 'a> {
 impl Processor<'_> {
     /// Tell the references apart in all uses. Year suffixes follow the
     /// citations of the document and those that could come after them.
-    pub(super) fn disambiguate(&mut self, uses: &[Use], cited: &[Use]) -> Result<(), String> {
+    pub(super) fn disambiguate(&mut self, uses: &[Use]) -> Result<(), String> {
         let budget = self.budget;
         let held = budget.held();
         let disambiguator = Disambiguator {
@@ -116,14 +116,14 @@ impl Processor<'_> {
             compared: Compared::Text,
             whole_lists: false,
         };
-        disambiguator.run(uses, cited)?;
+        disambiguator.run(uses)?;
         budget.release(held, 0);
         budget.check()
     }
 }
 
 impl Disambiguator<'_, '_> {
-    fn run(mut self, uses: &[Use], cited: &[Use]) -> Result<(), String> {
+    fn run(mut self, uses: &[Use]) -> Result<(), String> {
         let options = self.processor.style.citation_options.clone();
         let mut known = HashSet::new();
         let seen = uses
@@ -155,7 +155,7 @@ impl Disambiguator<'_, '_> {
             }
         }
         if options.add_year_suffix {
-            for entries in self.suffix_groups(cited)? {
+            for entries in self.suffix_groups(&seen)? {
                 for (index, entry) in entries.into_iter().enumerate() {
                     self.change(entry).year_suffix = Some(index);
                 }
@@ -172,12 +172,9 @@ impl Disambiguator<'_, '_> {
     /// References that look the same, in the order that they get year suffixes:
     /// that of the bibliography, or else as they are cited. Where groups
     /// overlap, the last one counts.
-    fn suffix_groups(&mut self, cited: &[Use]) -> Result<Vec<Vec<usize>>, String> {
-        let mut known = HashSet::new();
-        let uses = cited.iter().copied();
-        let uses = uses.filter(|used| known.insert(*used)).collect::<Vec<_>>();
+    fn suffix_groups(&mut self, uses: &[Use]) -> Result<Vec<Vec<usize>>, String> {
         // These are in the order of their text.
-        let groups = self.classes(&uses)?.into_iter().map(|group| {
+        let groups = self.classes(uses)?.into_iter().map(|group| {
             let mut known = HashSet::new();
             let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
             entries.retain(|entry| known.insert(*entry));

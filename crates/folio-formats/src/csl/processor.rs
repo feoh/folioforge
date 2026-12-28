@@ -845,11 +845,14 @@ impl<'a> Processor<'a> {
         }
         let core = self.linked(piece, core);
         let mut output = piece.item.prefix.clone();
-        if !output.is_empty() {
+        let suffix = &piece.item.suffix;
+        // Spaces around a link without content become one.
+        let shows_link = output::past_empty_links(&core).is_empty() && !core.is_empty();
+        let spaced = shows_link && output::first_character(suffix) == Some(' ');
+        if !output.is_empty() && !spaced {
             append(&mut output, vec![Inline::Space]);
         }
         append(&mut output, core);
-        let suffix = &piece.item.suffix;
         if output::first_character(suffix).map_or(!suffix.is_empty(), char::is_alphanumeric) {
             append(&mut output, output::style_text(", "));
         }
