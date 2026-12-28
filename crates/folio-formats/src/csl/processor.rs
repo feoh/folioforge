@@ -5,6 +5,7 @@ use super::budget::{self, Budget};
 use super::disambiguate::Disambiguation;
 use super::evaluate::{
     Cite, Compared, Entry, Evaluator, Mode, UndefinedMacros, identifier_url, is_english,
+    recase_layout, strip_periods,
 };
 use super::item::Item;
 use super::locale::{self, Locales};
@@ -310,7 +311,9 @@ impl<'a> Processor<'a> {
         let text = if named.says_ibid {
             String::new()
         } else {
-            output::text_without_marks(&node.render(self.budget)) + mark
+            let mut values = String::new();
+            node.values(self.budget, &mut values);
+            values + mark
         };
         self.budget.check()?;
         let people = (named.people.len() + named.lists.len()) * 2 * size_of::<usize>();
@@ -547,7 +550,11 @@ impl<'a> Processor<'a> {
         let mut whole = output::style_text(&format.prefix);
         output::append_across_links(&mut whole, body);
         output::append_across_links(&mut whole, output::style_text(&format.suffix));
-        let whole = output::decorated(format, whole);
+        let mut whole = output::decorated(format, whole);
+        if format.strip_periods {
+            strip_periods(&mut whole);
+        }
+        let whole = recase_layout(format, whole);
         Ok(RenderedCitation {
             author,
             body: {
@@ -879,20 +886,33 @@ impl<'a> Processor<'a> {
                 first_note: self.first_notes[index],
                 ..Cite::default()
             };
-            let mut evaluator = Evaluator::new(
-                self.style,
-                self.locales,
-                budget,
-                entry,
-                &cite,
-                Mode::Bibliography,
-                area,
-            );
-            evaluator.links = self.link_bibliography;
-            evaluator.explicit_year_suffix = self.explicit_suffix;
-            evaluator.undefined_macros = Some(&self.undefined_macros);
-            let mut nodes = evaluator.sequence(&area.children);
-            budget.check()?;
+            let evaluate = |title_address: Option<String>| {
+                let mut evaluator = Evaluator::new(
+                    self.style,
+                    self.locales,
+                    budget,
+                    entry,
+                    &cite,
+                    Mode::Bibliography,
+                    area,
+                );
+                evaluator.links = self.link_bibliography;
+                evaluator.title_address = title_address;
+                evaluator.explicit_year_suffix = self.explicit_suffix;
+                evaluator.undefined_macros = Some(&self.undefined_macros);
+                let nodes = evaluator.sequence(&area.children);
+                budget.check().map(|()| (evaluator, nodes))
+            };
+            let (mut evaluator, mut nodes) = evaluate(None)?;
+            // An entry that does not show its address links its titles to it
+            // or, without one, all of itself.
+            let mut address = None;
+            if self.link_bibliography && !evaluator.shows_address {
+                address = item_address(&entry.item);
+                if evaluator.shows_title && address.is_some() {
+                    (evaluator, nodes) = evaluate(address.take())?;
+                }
+            }
             if let Some(error) = evaluator.error {
                 return Err(error);
             }
@@ -904,19 +924,6 @@ impl<'a> Processor<'a> {
                 ));
             }
             let parts = nodes.iter().filter(|node| !node.is_empty()).count();
-            let address = if self.link_bibliography {
-                unshown_address(&nodes, &entry.item)
-            } else {
-                None
-            };
-            let title = nodes.iter_mut().find_map(|node| node.find_mut(Tag::Title));
-            let address = match (address, title) {
-                (Some(address), Some(title)) => {
-                    *title = Node::Link(address, Box::new(std::mem::take(title)));
-                    None
-                }
-                (address, _) => address,
-            };
             if let Some(substitute) = &options.subsequent_author_substitute {
                 match nodes
                     .iter_mut()
@@ -951,7 +958,21 @@ impl<'a> Processor<'a> {
             if let Some(address) = address {
                 link_entry(&mut nodes, address, options.second_field_align, budget);
             }
-            let format = &area.format;
+            if area.format.strip_periods {
+                for node in &mut nodes {
+                    let mut inlines = node.render(budget);
+                    strip_periods(&mut inlines);
+                    *node = Node::Text(inlines);
+                }
+            }
+            // The formatting of the layout covers its affixes.
+            let format = &Format {
+                prefix: area.format.prefix.clone(),
+                suffix: area.format.suffix.clone(),
+                display: area.format.display,
+                quotes: area.format.quotes,
+                ..Format::default()
+            };
             let inlines = if options.second_field_align {
                 aligned(nodes, format, budget)
             } else {
@@ -959,7 +980,9 @@ impl<'a> Processor<'a> {
                 let mut inlines = Node::Join(String::new(), nodes).render(budget);
                 finish_displayed(&mut inlines, format, parts == 1, budget)
             };
-            let mut inlines = output::mark_quotations(trimmed(inlines), self.locales, budget);
+            let inlines = output::decorated(&area.format, trimmed(inlines));
+            let inlines = recase_layout(&area.format, inlines);
+            let mut inlines = output::mark_quotations(inlines, self.locales, budget);
             budget.check()?;
             output::move_punctuation(&mut inlines, self.locales);
             budget.release(held, budget::weight(&inlines));
@@ -1255,21 +1278,8 @@ fn is_name(node: &Node) -> bool {
     matches!(node, Node::Tagged(Tag::Name, _))
 }
 
-fn has_link(node: &Node) -> bool {
-    match node {
-        Node::Link(..) => true,
-        Node::Join(_, children) => children.iter().any(has_link),
-        Node::Format(_, child) | Node::Tagged(_, child) | Node::NoCase(child) => has_link(child),
-        Node::Empty | Node::Text(_) => false,
-    }
-}
-
-/// The address of an item, unless the entry already shows one. It goes to the
-/// title or, without one, to the whole entry.
-fn unshown_address(nodes: &[Node], item: &Item) -> Option<String> {
-    if nodes.iter().any(has_link) {
-        return None;
-    }
+/// The web address of an item.
+fn item_address(item: &Item) -> Option<String> {
     ["DOI", "PMCID", "PMID", "URL"]
         .into_iter()
         .find_map(|name| {
