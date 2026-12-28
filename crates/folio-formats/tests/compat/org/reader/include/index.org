@@ -1,0 +1,14 @@
+#+title: Harbour log
+#+include: "parts/tides.org"
+
+* Tools
+#+include: "parts/gauge.py" src python :lines "1-3"
+#+include: "parts/gauge.py" example
+#+include: "parts/note.html" export html
+#+include: "parts/tides.org" :minlevel 2
+
+- item
+  #+include: "parts/plain.txt"
+
+#+include: "parts/gauge.py" src python -n 5
+#+include: unquoted.org

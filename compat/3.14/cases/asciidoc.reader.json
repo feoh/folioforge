@@ -339,5 +339,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-include-attributes",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/include-source/attributes.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/include-attributes.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "asciidoc-reader-bounded-includes",
+      "include-source-block"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
