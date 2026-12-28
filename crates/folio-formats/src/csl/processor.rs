@@ -16,7 +16,7 @@ use super::render_names::{Identities, Identity};
 use super::sort;
 use super::style::{Area, Collapse, Display, Format, Position, Style, SubstituteRule};
 use folio_core::model::{CitationMode, Inline};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -57,7 +57,8 @@ pub(super) struct Processor<'a> {
     pub(super) locales: &'a Locales,
     pub(super) budget: &'a Budget,
     pub(super) entries: Vec<Entry>,
-    /// Position of each entry for assigning year suffixes.
+    /// Rank of each entry among the sort keys of the bibliography, which year
+    /// suffixes follow.
     pub(super) order: Vec<usize>,
     /// Entries in the order that the bibliography lists them.
     listed: Vec<usize>,
@@ -157,15 +158,12 @@ impl Piece<'_> {
 }
 
 impl<'a> Processor<'a> {
-    /// Number the cited references and put them in bibliography order. Those
-    /// in `unnamed_first` are cited without their authors at first, and get
-    /// their year suffixes last.
+    /// Number the cited references and put them in bibliography order.
     pub(super) fn new(
         style: &'a Style,
         locales: &'a Locales,
         budget: &'a Budget,
         items: Vec<(usize, Item)>,
-        unnamed_first: &HashSet<usize>,
         abbreviations: Rc<Abbreviations>,
     ) -> Result<Self, String> {
         let explicit = |area: &super::style::Area| {
@@ -176,7 +174,7 @@ impl<'a> Processor<'a> {
             style,
             locales,
             budget,
-            order: (0..items.len()).collect(),
+            order: vec![0; items.len()],
             first_notes: vec![None; items.len()],
             listed: (0..items.len()).collect(),
             entries: items
@@ -200,41 +198,27 @@ impl<'a> Processor<'a> {
             explicit_suffix: explicit(&style.citation)
                 || style.bibliography.as_ref().is_some_and(explicit),
         };
-        let (named, mut unnamed): (Vec<_>, Vec<_>) =
-            (0..processor.entries.len()).partition(|entry| {
-                let item = &processor.entries[*entry];
-                let nameless =
-                    item.identities.is_empty() && !item.item.variables.contains_key("title");
-                nameless || !unnamed_first.contains(entry)
-            });
-        unnamed.reverse();
-        let cited = named.into_iter().chain(unnamed).collect::<Vec<_>>();
-        for (position, entry) in cited.iter().enumerate() {
-            processor.order[*entry] = position;
-        }
-        processor.sort_bibliography(cited)?;
+        processor.sort_bibliography()?;
         Ok(processor)
     }
 
-    /// Sort the entries, which are given in the order that year suffixes follow.
-    fn sort_bibliography(&mut self, cited: Vec<usize>) -> Result<(), String> {
+    fn sort_bibliography(&mut self) -> Result<(), String> {
         if let Some(area) = &self.style.bibliography
             && !area.sort.is_empty()
         {
             let keys = self.keys(area)?;
-            let mut sorted = cited;
-            sorted.sort_by(|left, right| sort::compare(area, &keys[*left], &keys[*right]));
-            for (position, entry) in sorted.iter().enumerate() {
-                self.order[*entry] = position;
-            }
-            // Among equals, year suffixes follow the citations, but the list
-            // follows the source of the references.
+            // Among equals, the list follows the source of the references.
+            let mut sorted = self.listed.clone();
             sorted.sort_by(|left, right| {
                 sort::compare(area, &keys[*left], &keys[*right])
                     .then(self.entries[*left].source.cmp(&self.entries[*right].source))
             });
             for (position, entry) in sorted.iter().enumerate() {
                 self.entries[*entry].number = position + 1;
+            }
+            for pair in sorted.windows(2) {
+                let differs = sort::compare(area, &keys[pair[0]], &keys[pair[1]]).is_ne();
+                self.order[pair[1]] = self.order[pair[0]] + usize::from(differs);
             }
             self.listed = sorted;
         }
@@ -299,9 +283,11 @@ impl<'a> Processor<'a> {
         compared: Compared,
     ) -> Result<(String, Named), String> {
         let cite = Cite {
-            position,
-            // In a note style, later citations count as near the first.
-            near_note: self.style.is_note && position != Position::First,
+            position: match position {
+                Position::NearNote => Position::Subsequent,
+                position => position,
+            },
+            near_note: position == Position::NearNote,
             first_note: self.first_notes[entry],
             ..Cite::default()
         };

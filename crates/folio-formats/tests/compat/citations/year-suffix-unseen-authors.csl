@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>year-suffix-unseen-authors</title>
+    <id>year-suffix-unseen-authors</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true">
+    <layout delimiter="; ">
+      <names variable="author" />
+      <date variable="issued" prefix=" ">
+        <date-part name="year" />
+      </date>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout>
+      <text variable="title" />
+      <date variable="issued" prefix=" ">
+        <date-part name="year" />
+      </date>
+    </layout>
+  </bibliography>
+</style>

@@ -324,8 +324,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In a note-style citation, a suppressed-author first cite of one same-author/year item does not get year suffixes alongside a normally cited peer in Pandoc. Splitting suffix groups by suppression mode matched this reproduction but made five random variants worse; the current disambiguation use model does not preserve mode-specific ambiguity."
+    "expected_warnings": []
   },
   {
     "id": "citations-year-suffix-first-named-order",
@@ -344,8 +343,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Year suffix order should follow each reference's first author-shown citation, not its earlier suppressed-author cite. Reordering all processor items to that order matched this case but made 74 of 1,200 baseline random variants worse; suffix order must be separated from citation/reference indexing first."
+    "expected_warnings": []
   },
   {
     "id": "citations-empty-before-locator",
@@ -779,6 +777,63 @@
     "feature_ids": [
       "citeproc",
       "citations-abbreviation-before-example-label"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-by-later-form",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-by-later-form.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-by-later-form.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-by-later-form.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-by-later-form"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-never-by-ibid",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-never-by-ibid.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-never-by-ibid.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-never-by-ibid.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-never-by-ibid"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-unseen-authors",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-unseen-authors.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-unseen-authors.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-unseen-authors.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-unseen-authors"
     ],
     "expected_exit": 0,
     "expected_errors": [],
