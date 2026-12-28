@@ -425,7 +425,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
         {
             properties.push_str(&markup);
         }
-        if let Some(color) = format.color {
+        if let Some(color) = &format.color {
             properties.push_str(&format!(
                 "<a:solidFill><a:srgbClr val=\"{}\" /></a:solidFill>",
                 color.to_ascii_uppercase()

@@ -717,8 +717,8 @@ fn define_variables(
         references.is_some_and(|attr| has_class(attr, "hanging-indent")),
     );
     if highlights {
-        let style = options.syntax_highlighting.style_name();
-        let commands = crate::highlight::preamble::context(style);
+        let palette = crate::highlight::looks::Palette::of(&options.syntax_highlighting);
+        let commands = crate::highlight::preamble::context(&palette);
         variables.define("highlighting-commands", commands);
     }
     let text = |name: &str| variables.text(name).map(|value| value.render(None));

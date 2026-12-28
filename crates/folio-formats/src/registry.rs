@@ -156,16 +156,6 @@ pub enum SyntaxHighlighting {
     /// Use a parsed KDE theme file.
     Theme(HighlightTheme),
 }
-impl SyntaxHighlighting {
-    /// The name of the selected style; empty for the default one.
-    pub fn style_name(&self) -> &str {
-        match self {
-            Self::Style(name) => name,
-            _ => "",
-        }
-    }
-}
-
 /// Compatibility envelope used by the current adapter traits.
 ///
 /// The CLI keeps effective settings separated as [`ReaderOptions`],
@@ -377,14 +367,6 @@ impl FormatOptions {
             .rev()
             .find(|extension| extension.name == name)
             .map_or(default, |extension| extension.enabled)
-    }
-
-    /// The built-in style that shows highlighted code.
-    pub fn style_name(&self) -> &str {
-        match &self.syntax_highlighting {
-            SyntaxHighlighting::Style(name) => name,
-            _ => "pygments",
-        }
     }
 
     /// Most formats have no highlighting of their own, and write plain code

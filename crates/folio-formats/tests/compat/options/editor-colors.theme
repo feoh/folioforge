@@ -1,0 +1,14 @@
+{
+  "text-styles": {
+    "Normal": {"text-color": "#112211", "background-color": "#dddddd", "bold": true},
+    "Import": {"text-color": "#abcdef"},
+    "Alpha": {"text-color": "#445566"},
+    "Other": {"text-color": "#556677"},
+    "Zeta": {"text-color": "#667788"}
+  },
+  "editor-colors": {
+    "background-color": "#fffff1",
+    "line-numbers": "#a0a0a1",
+    "icon-border": "#f0f0f1"
+  }
+}
