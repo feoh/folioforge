@@ -7,7 +7,6 @@ pub(crate) use reader::is_symbol;
 pub(crate) mod table;
 pub(crate) mod variables;
 
-use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use engine::Engine;
@@ -43,13 +42,7 @@ impl Writer for LatexWriter {
             variables::define(variables, document, options, &engine);
         }
         engine.finish()?;
-        let output = match variables {
-            Some(variables) => template::finish("latex", options, Some(variables), body.into())?,
-            None => {
-                let body = body.render_with_leading_space_breaks(wrap_columns(options));
-                template::finish_text("latex", options, None, &body, Default::default())?
-            }
-        };
+        let output = template::finish("latex", options, variables, body.into())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("latex", format!("failed writing output: {error}")))
     }
