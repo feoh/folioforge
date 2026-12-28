@@ -1495,7 +1495,7 @@ impl Renderer<'_> {
                 _ => begin_beside(contents, item),
             }
         } else if self.variant == Variant::Markua {
-            match item.first() {
+            match opening_block(item) {
                 Some(Block::Header(_, attr, _)) if is_empty_attr(attr) => cat![cr(), contents],
                 Some(Block::BlockQuote(_)) => begin_beside(contents, item),
                 _ => contents,
