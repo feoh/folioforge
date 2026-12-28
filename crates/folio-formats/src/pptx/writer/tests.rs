@@ -90,20 +90,23 @@ fn text_and_link_targets_are_escaped() {
 }
 
 #[test]
-fn missing_absolute_file_uris_are_not_resource_path_errors() {
-    assert!(!is_missing_resource(
-        "file 'file:///de' not found in resource path"
-    ));
-    assert!(!is_missing_resource(
-        "file '/de' not found in resource path"
-    ));
-    assert!(is_missing_resource(
-        "file 'missing.png' not found in resource path"
-    ));
-    assert!(is_missing_resource(
-        "file 'file://server/share.png' not found in resource path"
-    ));
-    assert!(!is_missing_resource("could not read image"));
+fn the_address_of_a_missing_picture_decides_the_failure() {
+    let failure = |source: &str| {
+        let message = format!("file '{source}{NOT_FOUND}");
+        let source = missing_picture(&message).expect("names the picture");
+        let error = FormatError::missing_resource(FORMAT, source);
+        (error.resource_missing, error.fetch_failed)
+    };
+    for source in ["missing.png", "file:missing.png", "C:/missing.png"] {
+        assert_eq!(failure(source), (true, false), "{source}");
+    }
+    for source in ["/de", "file:///de", "file://server/share.png"] {
+        assert_eq!(failure(source), (false, false), "{source}");
+    }
+    for source in ["xfile:///de", "http://127.0.0.1:9/x.png", "ab:x"] {
+        assert_eq!(failure(source), (false, true), "{source}");
+    }
+    assert_eq!(missing_picture("could not read image"), None);
 }
 
 #[test]
