@@ -1122,8 +1122,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In a macro sort key, Pandoc puts August 2003 before 2003-2004. Folioforge puts the range first."
+    "expected_warnings": []
   },
   {
     "id": "citations-sort-by-name-particles",
@@ -1455,6 +1454,25 @@
     "feature_ids": [
       "citeproc",
       "citations-year-suffix-despite-affixes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sort-by-shown-date-parts",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sort-by-shown-date-parts.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sort-by-shown-date-parts.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sort-by-shown-date-parts.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sort-by-shown-date-parts"
     ],
     "expected_exit": 0,
     "expected_errors": [],

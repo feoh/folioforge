@@ -84,7 +84,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
         }
         SortTarget::Variable(name) => {
             let text = if let Some(date) = entry.item.date(name) {
-                sortable_date(date, 3)
+                sortable_date(date)
             } else if entry.item.names(name).is_some() {
                 evaluator.sorts_variable = true;
                 evaluator.sort_names = NameOptions::default();
@@ -145,26 +145,44 @@ fn whole_names(variable: &str) -> Names {
 
 /// A date as digits that sort in time order, years before the common era
 /// first.
-pub(super) fn sortable_date(date: &Date, precision: usize) -> String {
+fn sortable_date(date: &Date) -> String {
     // A date given as text has no time, but it is there: it comes first.
     if date.literal.is_some() {
         return "0".to_owned();
     }
-    if date.parts.is_empty() {
-        return String::new();
-    }
-    date.parts
-        .iter()
-        .take(2)
-        .map(|parts| {
-            let part = |index: usize| parts.get(index).copied().unwrap_or(0);
-            let year = part(0).clamp(-100_000, 800_000) + 100_000;
-            let mut text = format!("{year:06}");
-            for index in 1..precision {
-                text.push_str(&format!("{:02}", part(index).clamp(0, 99)));
-            }
-            text
-        })
-        .collect::<Vec<_>>()
-        .join("-")
+    let ends = date.parts.iter().take(2).enumerate();
+    // The open end of a range does not count.
+    let ends = ends.filter(|(index, parts)| *index == 0 || !parts.is_empty());
+    let texts = ends.map(|(_, parts)| {
+        let part = |index: usize| parts.get(index).copied().unwrap_or(0);
+        let year = part(0).clamp(-100_000, 800_000) + 100_000;
+        let (month, day) = (part(1).clamp(0, 99), part(2).clamp(0, 99));
+        format!("{year:06}{month:02}{day:02}")
+    });
+    texts.collect::<Vec<_>>().join("-")
+}
+
+/// A date as digits in a macro. Only the parts that the macro shows count:
+/// the year, the month and the day.
+pub(super) fn sortable_shown_date(date: &Date, wanted: [bool; 3]) -> String {
+    let texts = date.parts.iter().take(2).map(|parts| {
+        let part = |index: usize| {
+            let part = parts.get(index).copied().filter(|part| *part != 0);
+            part.filter(|_| wanted[index])
+        };
+        let season = date.season.filter(|_| wanted[1] && parts.len() < 2);
+        let mut text = String::new();
+        if let Some(year) = part(0) {
+            // The first digit is higher than that of any month or day, so that
+            // the end of a range comes after a more exact start.
+            let year = year.clamp(-4_000_000, 4_999_999) + 5_000_000;
+            text.push_str(&format!("{year:07}"));
+        }
+        let month = part(1).or(season.map(|season| season + 12));
+        for part in [month, part(2)].into_iter().flatten() {
+            text.push_str(&format!("{:02}", part.clamp(0, 99)));
+        }
+        text
+    });
+    texts.collect::<Vec<_>>().join("-")
 }

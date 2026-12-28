@@ -37,19 +37,13 @@ impl Evaluator<'_> {
         }
         if self.mode == Mode::Sort {
             let has = |name: DatePartName| parts.iter().any(|part| part.name == name);
-            let precision = if has(DatePartName::Day) {
-                3
-            } else if has(DatePartName::Month) {
-                2
-            } else {
-                1
-            };
+            let names = [DatePartName::Year, DatePartName::Month, DatePartName::Day];
             let affixes = Format {
                 prefix: format.prefix.clone(),
                 suffix: format.suffix.clone(),
                 ..Format::default()
             };
-            let digits = self.text(&super::sort::sortable_date(date, precision));
+            let digits = self.text(&super::sort::sortable_shown_date(date, names.map(has)));
             return self.styled(digits, &affixes);
         }
         if self.substituting {
