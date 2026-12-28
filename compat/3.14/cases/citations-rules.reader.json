@@ -745,5 +745,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-collapsed-before-prefix",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/collapsed-before-prefix.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/collapsed-before-prefix.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=collapsed-before-prefix.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-collapsed-before-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-abbreviation-before-example-label",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/abbreviation-before-example-label.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/abbreviation-before-example-label.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=abbreviation-before-example-label.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-abbreviation-before-example-label"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -507,13 +507,20 @@ impl<'a> Processor<'a> {
             .after_collapse_delimiter
             .as_deref()
             .unwrap_or(layout);
+        let mut collapsed = false;
         for chunk in chunks {
-            let chunk = self.join_pieces(chunk, std::mem::take(&mut lead));
-            if !body.is_empty() && self.takes_delimiter(&chunk) {
-                let delimiter = if by_year { after } else { layout };
+            let was_collapsed = collapsed;
+            let joined;
+            (joined, collapsed) = self.join_pieces(chunk, std::mem::take(&mut lead));
+            if !body.is_empty() && self.takes_delimiter(&joined) {
+                let delimiter = if by_year || was_collapsed {
+                    after
+                } else {
+                    layout
+                };
                 output::append_across_links(&mut body, output::style_text(delimiter));
             }
-            append_pieces(&mut body, chunk);
+            append_pieces(&mut body, joined);
         }
         let format = &self.style.citation.format;
         if body.is_empty() {
@@ -605,8 +612,9 @@ impl<'a> Processor<'a> {
         }
     }
 
-    /// Append the items to what stands before them.
-    fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> Vec<Inline> {
+    /// Append the items to what stands before them. Tells whether the last of
+    /// them collapsed with others of the same names.
+    fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> (Vec<Inline>, bool) {
         let options = &self.style.citation_options;
         let layout = &self.style.citation.format.delimiter;
         let collapse = options.collapse.is_some_and(Collapse::is_by_year);
@@ -636,7 +644,7 @@ impl<'a> Processor<'a> {
                 }
                 index += 1;
             }
-            return output;
+            return (output, false);
         }
         let within = options.cite_group_delimiter.as_deref().unwrap_or(", ");
         let after = options
@@ -645,14 +653,10 @@ impl<'a> Processor<'a> {
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
         let groups = grouped(pieces);
-        let mut previous_size = 0;
+        let mut collapsed = false;
         for mut group in groups {
-            let between: &str = if by_year || (previous_size > 1 && collapse) {
-                after
-            } else {
-                layout
-            };
-            previous_size = group.len();
+            let between: &str = if by_year || collapsed { after } else { layout };
+            let several = group.len() > 1;
             if collapse {
                 for piece in group.iter_mut().skip(1).filter(|piece| !piece.is_name()) {
                     piece.node.take_all_names();
@@ -680,6 +684,9 @@ impl<'a> Processor<'a> {
                     && group.iter().any(|piece| piece.has_names)
                     && group.iter().any(|piece| !piece.is_plain())
             };
+            // Without names, items only collapse with others of their year.
+            let named = group.iter().any(|piece| piece.has_names);
+            collapsed = collapse && several && (named || apart);
             let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
@@ -699,7 +706,7 @@ impl<'a> Processor<'a> {
                 self.append_suffixes(&mut group, run, &mut output);
             }
         }
-        output
+        (output, collapsed)
     }
 
     fn year_suffix(&self, piece: &Piece<'_>) -> Option<usize> {
