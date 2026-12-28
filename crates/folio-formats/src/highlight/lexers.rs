@@ -4,8 +4,11 @@
 use super::{Token, TokenKind};
 
 mod bash;
+mod build;
 mod c;
+mod cmake;
 mod css;
+mod curly;
 mod diff;
 mod go;
 mod haskell;
@@ -22,7 +25,9 @@ mod python;
 mod r;
 mod ruby;
 mod rust;
+mod shell;
 mod sql;
+mod table;
 mod toml;
 mod xml;
 mod yaml;
@@ -56,6 +61,13 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
         "xml" => xml::run(&mut lexer),
         "yaml" => yaml::run(&mut lexer),
         "typescript" => javascript::run(&mut lexer, true),
+        "c#" => table::run(&mut lexer, &curly::CSHARP),
+        "cmake" => cmake::run(&mut lexer),
+        "dockerfile" => table::run(&mut lexer, &build::DOCKERFILE),
+        "kotlin" => table::run(&mut lexer, &curly::KOTLIN),
+        "powershell" => table::run(&mut lexer, &shell::POWERSHELL),
+        "scala" => table::run(&mut lexer, &curly::SCALA),
+        "swift" => table::run(&mut lexer, &curly::SWIFT),
         _ => return None,
     }
     Some(lexer.tokens)
@@ -306,25 +318,32 @@ mod tests {
     const LANGUAGES: &[&str] = &[
         "bash",
         "c",
+        "c#",
         "c++",
+        "cmake",
         "css",
         "diff",
+        "dockerfile",
         "go",
         "haskell",
         "html",
         "java",
         "javascript",
         "json",
+        "kotlin",
         "latex",
         "lua",
         "makefile",
         "perl",
         "php",
+        "powershell",
         "python",
         "r script",
         "ruby",
         "rust",
+        "scala",
         "sql",
+        "swift",
         "toml",
         "typescript",
         "xml",

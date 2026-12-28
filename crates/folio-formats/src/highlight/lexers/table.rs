@@ -1,0 +1,547 @@
+//! One lexer for many languages, each described by a table: contexts with
+//! rules in the order in which they are tried. The tables were written from
+//! the tokens that pinned Pandoc 3.14 gives to code, one behavior at a time.
+use super::{Lexer, TokenKind};
+use regex_automata::{
+    Anchored, Input,
+    meta::Regex,
+    util::{captures::Captures, primitives::PatternID},
+};
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
+/// How far one pattern looks ahead, which keeps long lines linear.
+const NEARBY: usize = 4096;
+/// Moves between contexts at one position before a character is taken.
+const MAX_IDLE_MOVES: usize = 32;
+const MAX_DEPTH: usize = 256;
+
+/// Where to go on after a rule or at the end of a line.
+#[derive(Clone, Copy)]
+pub(super) enum Go {
+    Stay,
+    /// Leave this many contexts.
+    Leave(usize),
+    Enter(&'static str),
+    /// Leave the context for another one.
+    Swap(&'static str),
+}
+
+#[derive(Clone, Copy)]
+enum Matcher {
+    /// A pattern, tried where the last token ended. Its first group, if it has
+    /// one, is the token, and the rest must only follow.
+    Pattern(&'static str),
+    /// A pattern that counts only where nothing but white space comes before it
+    /// on the line.
+    First(&'static str),
+    /// Whole words, separated by white space here.
+    Words(&'static str),
+    /// The rules of another context.
+    Include(&'static str),
+    /// Text of another language, whose length the first function tells.
+    Embed(fn(&str) -> usize, fn(&mut Lexer<'_>)),
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Rule {
+    matcher: Matcher,
+    kind: TokenKind,
+    go: Go,
+    /// The line end after this token does not leave the context.
+    joins_lines: bool,
+    /// The rule only moves to another context.
+    is_look: bool,
+}
+
+pub(super) const fn rule(pattern: &'static str, kind: TokenKind) -> Rule {
+    Rule {
+        matcher: Matcher::Pattern(pattern),
+        kind,
+        go: Go::Stay,
+        joins_lines: false,
+        is_look: false,
+    }
+}
+
+pub(super) const fn first(pattern: &'static str, kind: TokenKind) -> Rule {
+    Rule {
+        matcher: Matcher::First(pattern),
+        ..rule("", kind)
+    }
+}
+
+pub(super) const fn words(kind: TokenKind, list: &'static str) -> Rule {
+    Rule {
+        matcher: Matcher::Words(list),
+        ..rule("", kind)
+    }
+}
+
+pub(super) const fn include(context: &'static str) -> Rule {
+    Rule {
+        matcher: Matcher::Include(context),
+        ..rule("", TokenKind::Normal)
+    }
+}
+
+pub(super) const fn embed(length: fn(&str) -> usize, run: fn(&mut Lexer<'_>)) -> Rule {
+    Rule {
+        matcher: Matcher::Embed(length, run),
+        ..rule("", TokenKind::Normal)
+    }
+}
+
+/// Go elsewhere, without a token, where a pattern matches.
+pub(super) const fn look(pattern: &'static str, go: Go) -> Rule {
+    Rule {
+        go,
+        is_look: true,
+        ..rule(pattern, TokenKind::Normal)
+    }
+}
+
+impl Rule {
+    pub(super) const fn go(self, go: Go) -> Self {
+        Self { go, ..self }
+    }
+
+    pub(super) const fn enter(self, context: &'static str) -> Self {
+        self.go(Go::Enter(context))
+    }
+
+    pub(super) const fn swap(self, context: &'static str) -> Self {
+        self.go(Go::Swap(context))
+    }
+
+    pub(super) const fn leave(self) -> Self {
+        self.go(Go::Leave(1))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Context {
+    name: &'static str,
+    /// The kind of text that no rule matches.
+    kind: TokenKind,
+    rules: &'static [Rule],
+    line_end: Go,
+    /// Where to go when no rule matches.
+    otherwise: Option<Go>,
+    /// The text is a comment, in which some words stand out.
+    is_comment: bool,
+}
+
+pub(super) const fn context(
+    name: &'static str,
+    kind: TokenKind,
+    rules: &'static [Rule],
+) -> Context {
+    Context {
+        name,
+        kind,
+        rules,
+        line_end: Go::Stay,
+        otherwise: None,
+        is_comment: false,
+    }
+}
+
+/// A comment from its start to the end of the line.
+pub(super) const fn line_comment(name: &'static str) -> Context {
+    Context {
+        is_comment: true,
+        ..context(name, TokenKind::Comment, &[]).line_end(Go::Leave(1))
+    }
+}
+
+/// A comment up to the rule that leaves it.
+pub(super) const fn block_comment(name: &'static str, rules: &'static [Rule]) -> Context {
+    Context {
+        is_comment: true,
+        ..context(name, TokenKind::Comment, rules)
+    }
+}
+
+impl Context {
+    pub(super) const fn line_end(self, line_end: Go) -> Self {
+        Self { line_end, ..self }
+    }
+
+    pub(super) const fn otherwise(self, go: Go) -> Self {
+        Self {
+            otherwise: Some(go),
+            ..self
+        }
+    }
+}
+
+/// A language: its contexts, of which the first one is where code starts.
+pub(super) struct Grammar {
+    contexts: &'static [Context],
+    /// Characters that part words, besides white space.
+    separators: &'static str,
+    ignores_case: bool,
+    compiled: OnceLock<Vec<CompiledContext>>,
+}
+
+const SEPARATORS: &str = "!%&()*+,-./:;<=>?[\\]^{|}~";
+
+impl Grammar {
+    pub(super) const fn new(contexts: &'static [Context]) -> Self {
+        Self {
+            contexts,
+            separators: SEPARATORS,
+            ignores_case: false,
+            compiled: OnceLock::new(),
+        }
+    }
+
+    pub(super) const fn separators(mut self, separators: &'static str) -> Self {
+        self.separators = separators;
+        self
+    }
+
+    pub(super) const fn ignores_case(mut self) -> Self {
+        self.ignores_case = true;
+        self
+    }
+}
+
+struct CompiledContext {
+    steps: Vec<Step>,
+}
+
+/// Rules that are tried together.
+enum Step {
+    Patterns {
+        regex: Regex,
+        rules: Vec<(Move, bool)>,
+        only_first: bool,
+    },
+    Words {
+        list: HashMap<String, Move>,
+    },
+    Embed(fn(&str) -> usize, fn(&mut Lexer<'_>), Move),
+}
+
+#[derive(Clone, Copy)]
+struct Move {
+    kind: TokenKind,
+    go: Target,
+    joins_lines: bool,
+    is_look: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Stay,
+    Leave(usize),
+    Enter(usize),
+    Swap(usize),
+}
+
+impl Grammar {
+    fn index(&self, name: &str) -> usize {
+        let index = self
+            .contexts
+            .iter()
+            .position(|context| context.name == name);
+        debug_assert!(index.is_some(), "no context {name}");
+        index.unwrap_or(0)
+    }
+
+    fn target(&self, go: Go) -> Target {
+        match go {
+            Go::Stay => Target::Stay,
+            Go::Leave(count) => Target::Leave(count),
+            Go::Enter(name) => Target::Enter(self.index(name)),
+            Go::Swap(name) => Target::Swap(self.index(name)),
+        }
+    }
+
+    fn flatten(&self, context: usize, seen: &mut HashSet<usize>, rules: &mut Vec<Rule>) {
+        if !seen.insert(context) {
+            return;
+        }
+        for rule in self.contexts[context].rules {
+            match rule.matcher {
+                Matcher::Include(name) => self.flatten(self.index(name), seen, rules),
+                _ => rules.push(*rule),
+            }
+        }
+    }
+
+    fn compile(&self, context: usize) -> CompiledContext {
+        let mut rules = Vec::new();
+        self.flatten(context, &mut HashSet::new(), &mut rules);
+        let mut steps = Vec::new();
+        let mut patterns: Vec<(&str, Move)> = Vec::new();
+        let mut patterns_are_first = false;
+        for rule in rules {
+            let step = Move {
+                kind: rule.kind,
+                go: self.target(rule.go),
+                joins_lines: rule.joins_lines,
+                is_look: rule.is_look,
+            };
+            match rule.matcher {
+                Matcher::Pattern(pattern) => {
+                    if patterns_are_first {
+                        add_patterns(&mut steps, &mut patterns, true);
+                    }
+                    patterns_are_first = false;
+                    patterns.push((pattern, step));
+                }
+                Matcher::First(pattern) => {
+                    if !patterns_are_first {
+                        add_patterns(&mut steps, &mut patterns, false);
+                    }
+                    patterns_are_first = true;
+                    patterns.push((pattern, step));
+                }
+                Matcher::Words(list) => {
+                    add_patterns(&mut steps, &mut patterns, patterns_are_first);
+                    let entries = list.split_whitespace().map(|word| {
+                        let word = if self.ignores_case {
+                            word.to_lowercase()
+                        } else {
+                            word.to_owned()
+                        };
+                        (word, step)
+                    });
+                    // Lists that follow each other are one step; the first counts.
+                    if let Some(Step::Words { list }) = steps.last_mut() {
+                        for (word, step) in entries {
+                            list.entry(word).or_insert(step);
+                        }
+                    } else {
+                        steps.push(Step::Words {
+                            list: entries.collect(),
+                        });
+                    }
+                }
+                Matcher::Embed(length, run) => {
+                    add_patterns(&mut steps, &mut patterns, patterns_are_first);
+                    steps.push(Step::Embed(length, run, step));
+                }
+                Matcher::Include(_) => {}
+            }
+        }
+        add_patterns(&mut steps, &mut patterns, patterns_are_first);
+        CompiledContext { steps }
+    }
+
+    fn compiled(&self) -> &[CompiledContext] {
+        self.compiled.get_or_init(|| {
+            (0..self.contexts.len())
+                .map(|context| self.compile(context))
+                .collect()
+        })
+    }
+}
+
+fn add_patterns(steps: &mut Vec<Step>, patterns: &mut Vec<(&str, Move)>, only_first: bool) {
+    let patterns = std::mem::take(patterns);
+    if patterns.is_empty() {
+        return;
+    }
+    let sources = patterns
+        .iter()
+        .map(|(pattern, _)| *pattern)
+        .collect::<Vec<_>>();
+    let regex = Regex::new_many(&sources);
+    debug_assert!(regex.is_ok(), "{sources:?}: {:?}", regex.err());
+    if let Ok(regex) = regex {
+        let rules = patterns
+            .iter()
+            .enumerate()
+            .map(|(index, (_, step))| {
+                let has_group = PatternID::new(index)
+                    .is_ok_and(|pattern| regex.group_info().group_len(pattern) > 1);
+                (*step, has_group)
+            })
+            .collect();
+        steps.push(Step::Patterns {
+            regex,
+            rules,
+            only_first,
+        });
+    }
+}
+
+pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
+    let compiled = grammar.compiled();
+    let mut stack = vec![0usize];
+    while !lexer.rest().is_empty() {
+        let line_start = lexer.position;
+        let line_end = line_start + lexer.line_length();
+        let mut joins_lines = false;
+        let mut idle_moves = 0;
+        while lexer.position < line_end {
+            let current = stack.last().copied().unwrap_or(0);
+            let context = &grammar.contexts[current];
+            let found = compiled[current]
+                .steps
+                .iter()
+                .find_map(|step| find(step, lexer, grammar, line_start, line_end));
+            if let Some(found) = found {
+                let position = lexer.position;
+                match found.run {
+                    Some(run) => embedded(lexer, found.length, run),
+                    None => lexer.take(found.step.kind, found.length),
+                }
+                apply(&mut stack, found.step.go);
+                if lexer.position > position {
+                    joins_lines = found.step.joins_lines;
+                    idle_moves = 0;
+                    continue;
+                }
+                idle_moves += 1;
+                if idle_moves < MAX_IDLE_MOVES {
+                    continue;
+                }
+            } else if let Some(go) = context.otherwise.filter(|_| idle_moves < MAX_IDLE_MOVES) {
+                apply(&mut stack, grammar.target(go));
+                idle_moves += 1;
+                continue;
+            }
+            idle_moves = 0;
+            joins_lines = false;
+            if context.is_comment {
+                comment_text(lexer, line_end);
+            } else {
+                lexer.take_char(context.kind);
+            }
+        }
+        // An embedded language may have gone on to other lines.
+        if lexer.position > line_end {
+            continue;
+        }
+        if !joins_lines {
+            for _ in 0..MAX_IDLE_MOVES {
+                let current = stack.last().copied().unwrap_or(0);
+                let go = grammar.contexts[current].line_end;
+                apply(&mut stack, grammar.target(go));
+                if !matches!(go, Go::Leave(_)) || stack.len() == 1 {
+                    break;
+                }
+            }
+        }
+        lexer.take(TokenKind::Normal, usize::from(!lexer.rest().is_empty()));
+    }
+}
+
+/// Take a word of a comment, or a character that may start a rule.
+fn comment_text(lexer: &mut Lexer<'_>, line_end: usize) {
+    let is_word = |character: char| character.is_alphanumeric() || matches!(character, '_' | '#');
+    let word = lexer.span(is_word);
+    if word == 0 {
+        lexer.take_char(TokenKind::Comment);
+    } else {
+        lexer.comment(word.min(line_end - lexer.position));
+    }
+}
+
+fn embedded(lexer: &mut Lexer<'_>, length: usize, run: fn(&mut Lexer<'_>)) {
+    let mut inner = Lexer::new(&lexer.rest()[..length]);
+    run(&mut inner);
+    for token in inner.tokens {
+        super::super::push_token(&mut lexer.tokens, token.kind, &token.text);
+    }
+    lexer.position += length;
+}
+
+fn apply(stack: &mut Vec<usize>, target: Target) {
+    match target {
+        Target::Stay => {}
+        Target::Leave(count) => stack.truncate(stack.len().saturating_sub(count).max(1)),
+        Target::Enter(context) if stack.len() < MAX_DEPTH => stack.push(context),
+        Target::Enter(context) | Target::Swap(context) => {
+            if stack.len() > 1 {
+                stack.pop();
+            }
+            stack.push(context);
+        }
+    }
+}
+
+struct Found {
+    step: Move,
+    length: usize,
+    run: Option<fn(&mut Lexer<'_>)>,
+}
+
+fn find(
+    step: &Step,
+    lexer: &Lexer<'_>,
+    grammar: &Grammar,
+    line_start: usize,
+    line_end: usize,
+) -> Option<Found> {
+    match step {
+        Step::Patterns {
+            regex,
+            rules,
+            only_first,
+        } => {
+            if *only_first && !lexer.at_line_start() {
+                return None;
+            }
+            let line = &lexer.source[line_start..line_end];
+            let start = lexer.position - line_start;
+            let end = (start + NEARBY..line.len())
+                .find(|end| line.is_char_boundary(*end))
+                .unwrap_or(line.len());
+            let input = Input::new(line).range(start..end).anchored(Anchored::Yes);
+            let found = regex.search_half(&input)?;
+            let (step, has_group) = rules[found.pattern().as_usize()];
+            let length = if step.is_look {
+                0
+            } else if has_group {
+                let mut captures: Captures = regex.create_captures();
+                let input = input.anchored(Anchored::Pattern(found.pattern()));
+                regex.search_captures(&input, &mut captures);
+                captures.get_group(1).map_or(0, |group| group.end - start)
+            } else {
+                found.offset() - start
+            };
+            Some(Found {
+                step,
+                length,
+                run: None,
+            })
+        }
+        Step::Words { list } => {
+            let is_separator = |character: char| {
+                character.is_whitespace() || grammar.separators.contains(character)
+            };
+            if lexer
+                .previous()
+                .is_some_and(|previous| !is_separator(previous))
+            {
+                return None;
+            }
+            let length = lexer.span(|character| !is_separator(character));
+            let word = &lexer.rest()[..length];
+            let step = if grammar.ignores_case {
+                list.get(&word.to_lowercase())
+            } else {
+                list.get(word)
+            };
+            step.filter(|_| length > 0).map(|step| Found {
+                step: *step,
+                length,
+                run: None,
+            })
+        }
+        Step::Embed(length, run, step) => {
+            let length = length(lexer.rest());
+            (length > 0).then_some(Found {
+                step: *step,
+                length,
+                run: Some(*run),
+            })
+        }
+    }
+}

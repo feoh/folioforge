@@ -433,7 +433,7 @@ fn number(lexer: &mut Lexer<'_>) {
 }
 
 /// A documentation comment, whose text is markup.
-fn documentation(lexer: &mut Lexer<'_>) {
+pub(super) fn documentation(lexer: &mut Lexer<'_>) {
     let end = lexer.position + lexer.length_through(3, "*/");
     let mut in_inline_tag = false;
     let mut is_reference = false;
