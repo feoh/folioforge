@@ -329,6 +329,13 @@ pub(super) enum Collapse {
     YearSuffixRanged,
 }
 
+impl Collapse {
+    /// Whether items with the same names are grouped.
+    pub(super) fn is_by_year(self) -> bool {
+        self != Self::CitationNumber
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum GivenNameRule {
     AllNames,

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>sorted-author-in-text</title>
+    <id>sorted-author-in-text</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="year" after-collapse-delimiter=" A ">
+    <sort>
+      <key variable="title" />
+    </sort>
+    <layout delimiter=" L " prefix="(" suffix=")">
+      <group delimiter=" ">
+        <names variable="author" />
+        <date variable="issued">
+          <date-part name="year" />
+        </date>
+      </group>
+    </layout>
+  </citation>
+</style>

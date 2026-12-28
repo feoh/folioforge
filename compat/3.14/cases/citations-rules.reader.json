@@ -479,5 +479,309 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-positions-after-sorting",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/positions-after-sorting.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/positions-after-sorting.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=positions-after-sorting.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-positions-after-sorting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-repeated-author-without-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/repeated-author-without-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/repeated-author-without-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=repeated-author-without-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-repeated-author-without-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-link-punctuation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-link-punctuation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-link-punctuation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-link-punctuation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-link-punctuation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-link-in-notes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-link-in-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-link-in-notes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-link-in-notes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-link-in-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-without-output",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-without-output.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-without-output.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-without-output.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-without-output"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sorted-author-in-text",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sorted-author-in-text.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sorted-author-in-text.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sorted-author-in-text.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sorted-author-in-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sorted-author-in-numbers",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sorted-author-in-numbers.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sorted-author-in-numbers.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sorted-author-in-numbers.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sorted-author-in-numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-substitute-label-place",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/substitute-label-place.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/substitute-label-place.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=substitute-label-place.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-substitute-label-place"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-match-any-without-conditions",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/match-any-without-conditions.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/match-any-without-conditions.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=match-any-without-conditions.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-match-any-without-conditions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-unspaced-name-formats",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/unspaced-name-formats.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/unspaced-name-formats.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=unspaced-name-formats.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-unspaced-name-formats"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sort-by-substitute-text",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sort-by-substitute-text.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sort-by-substitute-text.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sort-by-substitute-text.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sort-by-substitute-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-initials-in-full-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/initials-in-full-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/initials-in-full-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=initials-in-full-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-initials-in-full-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-subsequent-author-by-text",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/subsequent-author-by-text.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/subsequent-author-by-text.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=subsequent-author-by-text.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-subsequent-author-by-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-subsequent-author-removed",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/subsequent-author-removed.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/subsequent-author-removed.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=subsequent-author-removed.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-subsequent-author-removed"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-collapsed-before-prefix",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/collapsed-before-prefix.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/collapsed-before-prefix.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=collapsed-before-prefix.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-collapsed-before-prefix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-abbreviation-before-example-label",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/abbreviation-before-example-label.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/abbreviation-before-example-label.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=abbreviation-before-example-label.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-abbreviation-before-example-label"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
