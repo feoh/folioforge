@@ -1161,8 +1161,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc collapses repeated items that only show another date than \"issued\". Folioforge repeats them."
+    "expected_warnings": []
   },
   {
     "id": "citations-date-without-parts",
@@ -1181,8 +1180,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A date element that shows none of its parts still counts as output in Pandoc: a linked citation shows \"()\". Folioforge shows nothing."
+    "expected_warnings": []
   },
   {
     "id": "citations-note-numbers-after-nocite",
@@ -1379,8 +1377,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc collapses a later item of the same year that shows the label of its locator. Folioforge repeats the year."
+    "expected_warnings": []
   },
   {
     "id": "citations-years-as-numbers",
@@ -1473,6 +1470,25 @@
     "feature_ids": [
       "citeproc",
       "citations-sort-by-shown-date-parts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-collapse-by-years-of-dates",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/collapse-by-years-of-dates.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/collapse-by-years-of-dates.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=collapse-by-years-of-dates.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-collapse-by-years-of-dates"
     ],
     "expected_exit": 0,
     "expected_errors": [],
