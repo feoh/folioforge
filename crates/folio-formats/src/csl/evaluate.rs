@@ -147,6 +147,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) listed: Vec<usize>,
     /// The variable that holds that list.
     pub(super) listed_as: String,
+    /// Whether the output refers to the citation before it.
+    pub(super) says_ibid: bool,
     /// Whether any list of names was cut short.
     pub(super) truncated: bool,
     called: usize,
@@ -224,6 +226,7 @@ impl<'a> Evaluator<'a> {
             lists: Vec::new(),
             listed: Vec::new(),
             listed_as: String::new(),
+            says_ibid: false,
             truncated: false,
             called: 0,
             filled: 0,
@@ -340,6 +343,7 @@ impl<'a> Evaluator<'a> {
             Kind::Term { name, form, plural } => {
                 let text = self.locales.text(name, *form, *plural).unwrap_or_default();
                 let mut node = self.text(text);
+                self.says_ibid |= name == "ibid";
                 if name == "no date"
                     && self.mode != Mode::Sort
                     && !self.explicit_year_suffix

@@ -153,21 +153,20 @@ impl Disambiguator<'_, '_> {
             }
         }
         if options.add_year_suffix {
-            // Later citations may leave out the year, which the suffix is for.
-            let first = seen.iter().copied();
-            let first = first.filter(|(_, position)| *position == Position::First);
-            for group in self.ambiguous(&first.collect::<Vec<_>>())? {
+            let mut groups = self.ambiguous(&seen)?;
+            groups.sort_by_key(|group| {
+                group
+                    .iter()
+                    .all(|(_, position)| *position != Position::First)
+            });
+            for group in groups {
                 let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
                 entries.sort_unstable_by_key(|entry| self.processor.order[*entry]);
                 entries.dedup();
-                if entries
-                    .iter()
-                    .any(|entry| self.state(*entry).year_suffix.is_some())
-                {
-                    continue;
-                }
                 for (index, entry) in entries.into_iter().enumerate() {
-                    self.change(entry).year_suffix = Some(index);
+                    if self.state(entry).year_suffix.is_none() {
+                        self.change(entry).year_suffix = Some(index);
+                    }
                 }
             }
         }

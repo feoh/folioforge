@@ -83,6 +83,7 @@ pub(super) struct Named {
     /// The variable that holds that list.
     listed_as: String,
     truncated: bool,
+    says_ibid: bool,
     warnings: Vec<String>,
 }
 
@@ -282,6 +283,7 @@ impl<'a> Processor<'a> {
                     listed: evaluator.listed,
                     listed_as: evaluator.listed_as,
                     truncated: evaluator.truncated,
+                    says_ibid: evaluator.says_ibid,
                     warnings: evaluator.warnings,
                 },
             )),
@@ -289,6 +291,7 @@ impl<'a> Processor<'a> {
     }
 
     /// The text of a citation without locators and affixes, and who it names.
+    /// There is none for "ibid.", which is never ambiguous.
     pub(super) fn plain_citation(
         &self,
         entry: usize,
@@ -297,6 +300,8 @@ impl<'a> Processor<'a> {
     ) -> Result<(String, Named), String> {
         let cite = Cite {
             position,
+            // In a note style, later citations count as near the first.
+            near_note: self.style.is_note && position != Position::First,
             first_note: self.first_notes[entry],
             ..Cite::default()
         };
@@ -308,7 +313,11 @@ impl<'a> Processor<'a> {
         } else {
             ""
         };
-        let text = output::text_without_marks(&node.render(self.budget)) + mark;
+        let text = if named.says_ibid {
+            String::new()
+        } else {
+            output::text_without_marks(&node.render(self.budget)) + mark
+        };
         self.budget.check()?;
         let people = (named.people.len() + named.lists.len()) * 2 * size_of::<usize>();
         self.budget.release(held, (text.len() + people) as u64);
