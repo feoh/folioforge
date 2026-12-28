@@ -1,0 +1,188 @@
+{
+    "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+    ],
+    "meta": {},
+    "blocks": [
+        {
+            "t": "Para",
+            "c": [
+                {
+                    "t": "Str",
+                    "c": "\tleading"
+                }
+            ]
+        },
+        {
+            "t": "Para",
+            "c": [
+                {
+                    "t": "Str",
+                    "c": "before\tinside\tafter"
+                }
+            ]
+        },
+        {
+            "t": "CodeBlock",
+            "c": [
+                [
+                    "",
+                    [],
+                    []
+                ],
+                "left\tinside\n"
+            ]
+        },
+        {
+            "t": "BulletList",
+            "c": [
+                [
+                    {
+                        "t": "Plain",
+                        "c": [
+                            {
+                                "t": "Str",
+                                "c": "outer"
+                            }
+                        ]
+                    },
+                    {
+                        "t": "BulletList",
+                        "c": [
+                            [
+                                {
+                                    "t": "Plain",
+                                    "c": [
+                                        {
+                                            "t": "Str",
+                                            "c": "inner\ttext"
+                                        }
+                                    ]
+                                }
+                            ]
+                        ]
+                    }
+                ]
+            ]
+        },
+        {
+            "t": "Table",
+            "c": [
+                [
+                    "",
+                    [],
+                    []
+                ],
+                [
+                    null,
+                    []
+                ],
+                [
+                    [
+                        {
+                            "t": "AlignDefault"
+                        },
+                        {
+                            "t": "ColWidthDefault"
+                        }
+                    ],
+                    [
+                        {
+                            "t": "AlignDefault"
+                        },
+                        {
+                            "t": "ColWidthDefault"
+                        }
+                    ]
+                ],
+                [
+                    [
+                        "",
+                        [],
+                        []
+                    ],
+                    []
+                ],
+                [
+                    [
+                        [
+                            "",
+                            [],
+                            []
+                        ],
+                        0,
+                        [],
+                        [
+                            [
+                                [
+                                    "",
+                                    [],
+                                    []
+                                ],
+                                [
+                                    [
+                                        [
+                                            "",
+                                            [],
+                                            []
+                                        ],
+                                        {
+                                            "t": "AlignDefault"
+                                        },
+                                        1,
+                                        1,
+                                        [
+                                            {
+                                                "t": "Plain",
+                                                "c": [
+                                                    {
+                                                        "t": "Str",
+                                                        "c": "left\tcell"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    ],
+                                    [
+                                        [
+                                            "",
+                                            [],
+                                            []
+                                        ],
+                                        {
+                                            "t": "AlignDefault"
+                                        },
+                                        1,
+                                        1,
+                                        [
+                                            {
+                                                "t": "Plain",
+                                                "c": [
+                                                    {
+                                                        "t": "Str",
+                                                        "c": "right"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ],
+                [
+                    [
+                        "",
+                        [],
+                        []
+                    ],
+                    []
+                ]
+            ]
+        }
+    ]
+}

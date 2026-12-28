@@ -2,9 +2,27 @@
 //! Pandoc's conversion rules are applied.
 use super::attr::Attr;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SourcePos {
+    pub(super) start_line: u32,
+    pub(super) start_column: u32,
+    pub(super) end_line: u32,
+    pub(super) end_column: u32,
+}
+
+impl SourcePos {
+    pub(super) fn display(self) -> String {
+        format!(
+            "{}:{}-{}:{}",
+            self.start_line, self.start_column, self.end_line, self.end_column
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Inline {
     pub(super) attr: Attr,
+    pub(super) source_pos: Option<SourcePos>,
     pub(super) kind: InlineKind,
 }
 
@@ -12,6 +30,7 @@ impl Inline {
     pub(super) fn new(kind: InlineKind) -> Self {
         Self {
             attr: Attr::default(),
+            source_pos: None,
             kind,
         }
     }
@@ -58,7 +77,18 @@ pub(super) enum InlineKind {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Block {
     pub(super) attr: Attr,
+    pub(super) source_pos: Option<SourcePos>,
     pub(super) kind: BlockKind,
+}
+
+impl Block {
+    pub(super) fn new(attr: Attr, kind: BlockKind) -> Self {
+        Self {
+            attr,
+            source_pos: None,
+            kind,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
