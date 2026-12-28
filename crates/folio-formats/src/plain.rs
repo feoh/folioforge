@@ -74,7 +74,7 @@ pub(crate) fn subscript(ch: char) -> Option<char> {
 mod tests {
     use super::*;
     use crate::registry::SyntaxHighlighting;
-    use folio_core::model::{Block, Inline};
+    use folio_core::model::{Block, Inline, MathType, MetaValue};
 
     const CODE: &str = "\x1b[22m\x1b[23m\x1b[31m\x1b[49m\x1b[24m\x1b[29m";
     use crate::registry::BufferedOutput;
@@ -421,6 +421,36 @@ mod tests {
         let plain_output = convert("plain", &document, FormatOptions::default());
         assert!(!plain_output.contains('\u{001b}'));
         assert!(plain_output.contains("fn answer() { 42 }"));
+    }
+
+    #[test]
+    fn plain_writer_renders_tex_spacing_math_as_unicode() {
+        let mut document = Document::empty();
+        document.blocks.push(Block::Para(vec![Inline::Math(
+            MathType::InlineMath,
+            "\\quad".into(),
+        )]));
+        assert_eq!(
+            convert("plain", &document, Default::default()),
+            "\u{200a}\u{2001}\n"
+        );
+    }
+
+    #[test]
+    fn standalone_plain_writer_preserves_an_empty_paragraph_line_end() {
+        let mut document = Document::empty();
+        document.metadata.insert(
+            "identifier".into(),
+            MetaValue::Inlines(vec![Inline::Str("urn:test:percent".into())]),
+        );
+        document
+            .blocks
+            .push(Block::Para(vec![Inline::Span(Attr::empty(), Vec::new())]));
+        let options = FormatOptions {
+            standalone: true,
+            ..FormatOptions::default()
+        };
+        assert_eq!(convert("plain", &document, options), "\n");
     }
 
     #[test]

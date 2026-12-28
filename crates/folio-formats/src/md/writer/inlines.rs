@@ -443,19 +443,10 @@ impl Renderer<'_> {
             }
         }
         match crate::texmath::tex_to_inlines(source) {
-            Ok(inlines)
-                if (self.variant == Variant::Plain
-                    && (source.trim_end().ends_with('\\')
-                        && source.chars().last().is_some_and(char::is_whitespace)
-                        || !inlines.is_empty()
-                            && inlines.iter().all(|inline| match inline {
-                                Inline::Space | Inline::SoftBreak => true,
-                                Inline::Str(text) => text.chars().all(char::is_whitespace),
-                                _ => false,
-                            }))
-                    || self.variant == Variant::CommonMark
-                        && source.trim_end().ends_with('\\')
-                        && source.chars().last().is_some_and(char::is_whitespace)) =>
+            Ok(_)
+                if matches!(self.variant, Variant::Plain | Variant::CommonMark)
+                    && source.trim_end().ends_with('\\')
+                    && source.chars().last().is_some_and(char::is_whitespace) =>
             {
                 Ok(if self.variant == Variant::CommonMark {
                     self.string(&format!("${}$", source.trim()))
