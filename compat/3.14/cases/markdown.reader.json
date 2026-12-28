@@ -1378,5 +1378,6 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-17fe0f36.expected.json",
     "reader": "markdown",
     "writer": "json"
-  }
+  },
+  {"id": "markdown-reader-html-tags-and-quotations", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json", "compare_as": "json", "feature_ids": ["html-tags-and-quotations"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
