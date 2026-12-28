@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>author-quotation-before-note</title>
+    <id>author-quotation-before-note</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout delimiter="; ">
+      <names variable="author">
+        <substitute>
+          <text variable="title" quotes="true" />
+        </substitute>
+      </names>
+      <text value="x" />
+    </layout>
+  </citation>
+</style>

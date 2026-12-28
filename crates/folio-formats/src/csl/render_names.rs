@@ -537,14 +537,8 @@ impl Evaluator<'_> {
             suffix: String::new(),
             ..format.clone()
         };
-        // A name part in a script without spaces is never slanted.
-        let part_node = |value: &str, format: &Format| {
-            let mut format = bare(format);
-            if !value.contains(is_spaced_script) {
-                format.italic = None;
-            }
-            self.styled(self.literal(value), &format)
-        };
+        let part_node =
+            |value: &str, format: &Format| self.styled(self.literal(value), &bare(format));
         let family_node = |value: &str| part_node(value, &family_format);
         let given_node = |value: &str| part_node(value, &given_format);
         let affixed = |node: Node, format: &Format| {

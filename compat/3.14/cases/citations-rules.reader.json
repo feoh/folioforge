@@ -914,5 +914,138 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-danish-double-a",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/danish-double-a.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/danish-double-a.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=danish-double-a.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-danish-double-a"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sentence-case-in-italics",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sentence-case-in-italics.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sentence-case-in-italics.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sentence-case-in-italics.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sentence-case-in-italics"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-no-slant-without-spaces",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-slant-without-spaces.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-slant-without-spaces.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=no-slant-without-spaces.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-no-slant-without-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-note-numbers-of-the-document",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/note-numbers-of-the-document.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/note-numbers-of-the-document.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=note-numbers-of-the-document.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-note-numbers-of-the-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-citation-before-example-with-bracket",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/citation-before-example-with-bracket.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/citation-before-example-with-bracket.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=citation-before-example-with-bracket.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-citation-before-example-with-bracket"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-author-quotation-before-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-quotation-before-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-quotation-before-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-quotation-before-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-quotation-before-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-after-last-citation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-after-last-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-after-last-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-after-last-citation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-after-last-citation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

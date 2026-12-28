@@ -53,7 +53,6 @@ fn process_within(
     let mut collected = Collected {
         groups: Vec::new(),
         nocite: Vec::new(),
-        note: 0,
         budget,
     };
     collected.document(document);
@@ -68,7 +67,29 @@ fn process_within(
 
     let words = locales.locator_words();
     let order = |items: &[(Option<usize>, bool, bool)]| processor.citation_order(items);
-    let groups = positioned(&collected.groups, &by_id, &words, style.is_note, order);
+    // Pandoc also looks at how each reference would be cited after the last
+    // citation, one at a time.
+    let count = collected.groups.len();
+    let mut ids = by_id.keys().collect::<Vec<_>>();
+    ids.sort_unstable();
+    let mut note = collected.groups.last().map_or(0, |group| group.note);
+    let later = ids.into_iter().map(|id| {
+        note += 1;
+        Group {
+            citations: vec![Citation {
+                id: id.clone(),
+                mode: CitationMode::NormalCitation,
+                prefix: Vec::new(),
+                suffix: Vec::new(),
+                note_number: note,
+                hash: 0,
+            }],
+            note,
+        }
+    });
+    collected.groups.extend(later);
+    let mut groups = positioned(&collected.groups, &by_id, &words, style.is_note, order);
+    let later = groups.split_off(count);
     for (group, items) in collected.groups.iter().zip(&groups) {
         for entry in items
             .iter()
@@ -91,13 +112,15 @@ fn process_within(
         };
         uses.extend(entries.map(|entry| (entry, later)));
     }
-    let cited = groups.iter().flatten().filter_map(|item| {
+    // Citations that leave out the author do not count.
+    let shows_author = |item: &&CitationItem| item.mode != CitationMode::SuppressAuthor;
+    let cited = groups.iter().chain(&later).flatten().filter(shows_author);
+    let cited = cited.filter_map(|item| {
         let position = match item.cite.position {
             Position::Subsequent if item.cite.near_note => Position::NearNote,
             position => position,
         };
-        let hides_author = item.mode == CitationMode::SuppressAuthor;
-        Some(((item.entry?, position), hides_author))
+        Some((item.entry?, position))
     });
     processor.disambiguate(&uses, &cited.collect::<Vec<_>>())?;
     let mut rendered = Vec::with_capacity(groups.len());
@@ -240,8 +263,6 @@ impl Place {
 
 /// Something done to every citation in document order.
 trait Visitor {
-    fn enter_note(&mut self) {}
-
     /// Handle one citation. `last` is set when nothing follows it.
     fn cite(
         &mut self,
@@ -290,7 +311,6 @@ trait Visitor {
                     self.inlines(children, place.inside());
                 }
                 Inline::Note(blocks) => {
-                    self.enter_note();
                     if let Some((Block::Para(first) | Block::Plain(first), rest)) =
                         blocks.split_first_mut()
                     {
@@ -373,11 +393,11 @@ trait Visitor {
     }
 }
 
-/// The citations of a document, numbered by the notes they are or would be in.
+/// The citations of a document. The reader numbered the notes that they are
+/// or would be in.
 struct Collected<'a> {
     groups: Vec<Group>,
     nocite: Vec<String>,
-    note: i64,
     budget: &'a Budget,
 }
 
@@ -399,10 +419,6 @@ impl Collected<'_> {
 }
 
 impl Visitor for Collected<'_> {
-    fn enter_note(&mut self) {
-        self.note += 1;
-    }
-
     fn cite(
         &mut self,
         citations: &mut Vec<Citation>,
@@ -410,23 +426,14 @@ impl Visitor for Collected<'_> {
         place: Place,
         _last: bool,
     ) {
-        if place == Place::Text {
-            self.note += 1;
-        }
         let index = self.groups.len();
         self.groups.push(Group {
             citations: Vec::new(),
             note: 0,
         });
         for citation in citations.iter_mut() {
-            let note = self.note;
             self.inlines(&mut citation.prefix, place);
             self.inlines(&mut citation.suffix, place);
-            citation.note_number = if citation.mode == CitationMode::AuthorInText {
-                note
-            } else {
-                self.note
-            };
         }
         // Citations inside others are copied with each of them.
         let affixes = |citation: &Citation| {
@@ -437,9 +444,7 @@ impl Visitor for Collected<'_> {
         }
         self.groups[index] = Group {
             citations: citations.clone(),
-            note: citations
-                .first()
-                .map_or(self.note, |first| first.note_number),
+            note: citations.first().map_or(0, |first| first.note_number),
         };
     }
 }
@@ -805,8 +810,16 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
             index += 2;
             continue;
         }
+        let ends_in_period = |content: &[Inline]| {
+            // A footnote follows the author, whose period counts.
+            let text = match content {
+                [author @ .., Inline::Note(_)] => author,
+                all => all,
+            };
+            output::last_shown_character(text) == Some('.')
+        };
         if let Inline::Cite(_, content) = &inlines[index]
-            && output::last_shown_character(content) == Some('.')
+            && ends_in_period(content)
             && let Some(Inline::Str(text)) = inlines.get_mut(index + 1)
             && text.starts_with('.')
         {
@@ -827,7 +840,17 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                         .unwrap_or(0);
                     let before = output::last_character(&content[..at]);
                     if !before.is_some_and(|before| stops.contains(&before)) {
-                        content.insert(at, Inline::Str(marks));
+                        // The mark goes into a quotation, but after its end.
+                        match at.checked_sub(1).map(|last| &mut content[last]) {
+                            Some(Inline::Span(_, quotation))
+                                if in_quotes
+                                    && marks.starts_with(['.', ','])
+                                    && matches!(quotation.last(), Some(Inline::Str(mark)) if mark == close) =>
+                            {
+                                quotation.push(Inline::Str(marks));
+                            }
+                            _ => content.insert(at, Inline::Str(marks)),
+                        }
                     }
                 }
             }

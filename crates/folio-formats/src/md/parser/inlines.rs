@@ -1286,9 +1286,14 @@ impl Parser<'_> {
                 .unwrap_or(rest.len());
             if length > 0 && !self.unresolved {
                 let label = rest[..length].to_owned();
-                if let Some(number) = self.definitions().examples.get(&label).copied() {
+                let forward = !self.defined.examples.contains_key(&label);
+                // Before the example, a bracket after the key makes it a citation.
+                let next = self.skip_spaces_newline(start + 1 + length);
+                let cites = self.ext.citations && forward && self.text()[next..].starts_with('[');
+                if let Some(number) = self.definitions().examples.get(&label).copied()
+                    && !cites
+                {
                     self.source.pos += 1 + length;
-                    let forward = !self.defined.examples.contains_key(&label);
                     self.note_number += i64::from(self.ext.citations && forward);
                     sequence::text(out, &number.to_string());
                     return true;
