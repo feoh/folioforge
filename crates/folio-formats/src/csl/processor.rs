@@ -2,7 +2,6 @@
 
 use super::Abbreviations;
 use super::budget::{self, Budget};
-use super::collation::CollationKey;
 use super::disambiguate::Disambiguation;
 use super::evaluate::{
     Cite, Compared, Entry, Evaluator, Mode, UndefinedMacros, identifier_url, is_english,
@@ -455,13 +454,8 @@ impl<'a> Processor<'a> {
                 number: None,
                 unprinted: false,
             };
-            let mut name_keys = keys[0].to_vec();
-            name_keys
-                .iter_mut()
-                .skip(1)
-                .for_each(|key| *key = Some(sort::Key::Text(CollationKey::default())));
             pieces.insert(0, name);
-            keys.insert(0, name_keys.into());
+            keys.insert(0, Rc::clone(&keys[0]));
         }
         let mut chunks = self.sorted_chunks(pieces.into_iter().zip(keys).collect());
         let shows_nothing = |piece: &Piece<'_>| piece.unprinted && !piece.is_affixed();
@@ -529,7 +523,12 @@ impl<'a> Processor<'a> {
                 } else {
                     layout
                 };
-                output::append_across_links(&mut body, output::style_text(delimiter));
+                let delimiter = output::style_text(delimiter);
+                if collapses && !numbers {
+                    output::append_across_links(&mut body, delimiter);
+                } else {
+                    append_pieces(&mut body, delimiter);
+                }
             }
             joined.is_open |= joined.inlines.is_empty();
             append_pieces(&mut body, std::mem::take(&mut joined.inlines));
@@ -672,7 +671,7 @@ impl<'a> Processor<'a> {
         let mut is_open = false;
         for mut group in groups {
             let between: &str = if by_year || collapsed { after } else { layout };
-            let several = group.len() > 1;
+            let several = group.iter().filter(|piece| !piece.is_name()).count() > 1;
             if collapse {
                 for piece in group.iter_mut().skip(1).filter(|piece| !piece.is_name()) {
                     piece.node.take_all_names();
@@ -1094,6 +1093,8 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
     for piece in pieces {
         let found = piece.groups.iter().find_map(|key| known.get(key).copied());
+        // An author on its own does not join citations before it.
+        let found = found.filter(|_| !piece.is_name());
         let group = found.unwrap_or(groups.len());
         for key in &piece.groups {
             known.entry(key.clone()).or_insert(group);

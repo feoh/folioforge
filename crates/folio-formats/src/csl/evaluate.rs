@@ -333,7 +333,11 @@ impl<'a> Evaluator<'a> {
                 // A sort key keeps text that stands in for variables.
                 let is_sort_key = self.mode == Mode::Sort && self.depth == 1;
                 if called && self.filled == 0 && !is_sort_key {
-                    node = Node::Empty;
+                    // A place for names stays, although nobody is there.
+                    node = match node.find(Tag::Names) {
+                        Some(_) => Node::Tagged(Tag::Names, Box::default()),
+                        None => Node::Empty,
+                    };
                 }
                 (self.called, self.filled) = (outer, outer_filled);
                 // A macro that asks for no variable never empties a group.
