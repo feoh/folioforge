@@ -2,6 +2,7 @@
 use super::content::{escape, split_language};
 use crate::docx::writer::package::keywords;
 use crate::docx::writer::package::name_text;
+use crate::registry::FormatOptions;
 use folio_core::model::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -109,8 +110,14 @@ fn indent_metadata_lines(text: &str) -> String {
     text.replace('\n', "\n    ")
 }
 
-/// The language and country the document declares, if they are valid.
-pub(super) fn language(document: &Document) -> Option<(String, Option<String>)> {
+/// A language and a country.
+pub(super) type Language = (String, Option<String>);
+
+/// The language that a variable or the document declares, if it is valid.
+pub(super) fn language(document: &Document, options: &FormatOptions) -> Option<Language> {
+    if let Some(tag) = options.template.variables.text("lang") {
+        return split_language(&tag.render(None));
+    }
     document
         .metadata
         .get("lang")
@@ -119,7 +126,7 @@ pub(super) fn language(document: &Document) -> Option<(String, Option<String>)> 
 }
 
 /// The `office:meta` element, two spaces deep.
-pub(super) fn office_meta(document: &Document) -> String {
+pub(super) fn office_meta(document: &Document, language: Option<&Language>) -> String {
     let field = |name: &str| document.metadata.get(name).map(plain).unwrap_or_default();
     let without_bool = |name: &str| match document.metadata.get(name) {
         Some(MetaValue::Bool(_)) => String::new(),
@@ -172,8 +179,11 @@ pub(super) fn office_meta(document: &Document) -> String {
         format!("<dc:subject>{}</dc:subject>", escape(&subject)),
         format!("<meta:keyword>{}</meta:keyword>", escape(&keywords)),
     ];
-    if let Some((language, country)) = language(document) {
-        let tag = country.map_or(language.clone(), |country| format!("{language}-{country}"));
+    if let Some((language, country)) = language {
+        let tag = match country {
+            Some(country) => format!("{language}-{country}"),
+            None => language.clone(),
+        };
         lines.push(format!("<dc:language>{}</dc:language>", escape(&tag)));
     }
     lines.extend([
@@ -208,10 +218,10 @@ pub(super) fn office_meta(document: &Document) -> String {
     meta
 }
 
-pub(super) fn document_meta(document: &Document) -> String {
+pub(super) fn document_meta(document: &Document, language: Option<&Language>) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<office:document-meta xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" office:version=\"1.3\">\n  {}\n</office:document-meta>",
-        office_meta(document)
+        office_meta(document, language)
     )
 }
 

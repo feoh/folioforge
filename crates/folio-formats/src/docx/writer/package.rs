@@ -7,12 +7,14 @@ use crate::{
     },
     highlight::{BUILT_IN_STYLES, looks::Palette},
     html::terms,
+    layout::Doc,
     opendocument::HIGHLIGHT_TOKENS,
     package::{NodeBudget, Package, PackageError, PackageLimits, write_deterministic},
-    registry::SyntaxHighlighting,
+    registry::{FormatError, SyntaxHighlighting},
+    template::{self, FragmentWriter, TemplateContext},
 };
 use folio_core::{
-    model::{Block, Inline, MetaValue},
+    model::{Block, DiagnosticCode, Inline, MetaValue},
     resource::ConversionContext,
 };
 use quick_xml::events::Event;
@@ -461,13 +463,13 @@ impl Reference {
 
     fn section_properties(&self) -> String {
         if self.section.is_empty() {
-            return "    <w:sectPr />".to_owned();
+            return "<w:sectPr />".to_owned();
         }
-        let mut output = "    <w:sectPr>\n".to_owned();
+        let mut output = "<w:sectPr>\n".to_owned();
         for fragment in &self.section {
-            indent(&fragment.source, 6, &mut output);
+            indent(&fragment.source, 2, &mut output);
         }
-        output.push_str("    </w:sectPr>");
+        output.push_str("</w:sectPr>");
         output
     }
 }
@@ -685,26 +687,77 @@ fn token_styles(known: &StyleIds, palette: &Palette<'_>) -> String {
     output
 }
 
+/// Whether a text is well-formed XML that can stand in the body: elements of
+/// known namespaces and no text around them.
+fn is_body_markup(source: &str) -> bool {
+    let is_known = |name: &[u8]| {
+        std::str::from_utf8(name)
+            .ok()
+            .and_then(|name| name.split_once(':'))
+            .is_some_and(|(prefix, _)| {
+                let declaration = format!("xmlns:{prefix}=");
+                TEXT_NAMESPACES.contains(&declaration) || source.contains(&declaration)
+            })
+    };
+    let mut reader = quick_xml::Reader::from_str(source);
+    let mut depth = 0_usize;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(element)) if is_known(element.name().as_ref()) => depth += 1,
+            Ok(Event::Empty(element)) if is_known(element.name().as_ref()) => {}
+            Ok(Event::Start(_) | Event::Empty(_) | Event::Decl(_) | Event::DocType(_)) => {
+                return false;
+            }
+            Ok(Event::End(_)) => depth -= 1,
+            Ok(Event::Text(text)) if depth == 0 => {
+                if !text.iter().all(u8::is_ascii_whitespace) {
+                    return false;
+                }
+            }
+            Ok(Event::Eof) => return depth == 0,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+}
+
+/// Renders metadata as runs and paragraphs.
+struct MetadataWriter<'a, 'b> {
+    writer: &'a mut DocumentWriter<'b>,
+    run: super::RunFormat,
+}
+
+impl FragmentWriter for MetadataWriter<'_, '_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(crate::layout::text(
+            &self.writer.inlines(inlines, &self.run),
+        ))
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let format = super::BlockFormat::default();
+        let elements = self.writer.blocks(blocks, &format, &self.run);
+        Ok(crate::layout::text(&elements.join("\n")))
+    }
+}
+
 impl DocumentWriter<'_> {
     fn metadata(&self, key: &str) -> Option<&MetaValue> {
         self.document.metadata.get(key)
     }
 
     fn language(&self) -> Option<String> {
-        self.metadata("lang")
-            .map(metadata_text)
+        let template = &self.options.template;
+        template
+            .variables
+            .text("lang")
+            .map(|language| language.render(None))
+            .or_else(|| self.metadata("lang").map(metadata_text))
             .filter(|language| !language.is_empty())
-            .or_else(|| match self.options.template.variables.value("lang") {
-                Some(crate::template::TemplateValue::Text(language)) => {
-                    let language = language.render(None);
-                    (!language.is_empty()).then_some(language)
-                }
-                _ => None,
-            })
     }
 
-    /// Lines of the body, from the title to the section properties.
-    pub(super) fn document_body(&mut self) -> String {
+    /// The main part, made from a template.
+    pub(super) fn main_part(&mut self) -> Result<String, FormatError> {
         let direction = self
             .options
             .template
@@ -742,21 +795,10 @@ impl DocumentWriter<'_> {
             style: Some(self.paragraph_style("Abstract")),
             ..format.clone()
         };
-        let mut abstract_elements = self.blocks(&summary, &abstract_format, &run);
-        let mut title_lines = Vec::new();
-        let styles = &self.reference.styles;
-        let mut heading = |place: usize, style: &str, runs: String| {
-            let style = escape(&styles.id(StyleKind::Paragraph, style));
-            title_lines.push((place, format!(
-                "    <w:p>\n      <w:pPr>\n        <w:pStyle w:val=\"{style}\" />\n      </w:pPr>\n      {runs}\n    </w:p>"
-            )));
-        };
-        for (place, key, style) in [
-            (0, "title", "Title"),
-            (1, "subtitle", "Subtitle"),
-            (3, "date", "Date"),
-            (2, "author", "Author"),
-        ] {
+        let abstract_elements = self.blocks(&summary, &abstract_format, &run);
+        let mut fields = TemplateContext::new();
+        for key in ["title", "subtitle", "date", "author"] {
+            let mut texts = Vec::new();
             let values = self
                 .metadata(key)
                 .filter(|value| key != "author" || !matches!(value, MetaValue::Blocks(_)))
@@ -776,82 +818,99 @@ impl DocumentWriter<'_> {
                 );
                 let runs = self.inlines(&content, &run);
                 self.note_context = outer_note_context;
-                heading(place, style, runs);
+                texts.push(runs);
             }
+            fields.insert(key, texts);
         }
-        let mut elements = Vec::new();
-        if !summary.is_empty() {
-            let title = self.metadata("abstract-title").map_or_else(
-                || terms::abstract_title(&run.language.clone().unwrap_or_default()).to_owned(),
-                metadata_text,
-            );
-            heading(
-                4,
-                "AbstractTitle",
-                format!(
-                    "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>",
-                    escape(&title)
-                ),
-            );
-            elements.append(&mut abstract_elements);
-        }
+        fields.insert("abstract", abstract_elements.join("\n"));
+        // The language of a variable does not translate the title.
+        let title = self.metadata("abstract-title").map_or_else(
+            || {
+                let language = self.metadata("lang").map(metadata_text);
+                terms::abstract_title(&language.unwrap_or_default()).to_owned()
+            },
+            metadata_text,
+        );
+        fields.insert("abstract-title", escape(&title));
+        let mut included = TemplateContext::new();
         if let Some(value) = self.metadata("include-before") {
             let blocks = include_blocks(value);
-            elements.append(&mut self.blocks(&blocks, &format, &run));
+            let elements = self.blocks(&blocks, &format, &run);
+            included.insert("include-before", elements);
         }
-        let summary_end = elements.len();
-        let contents_lists = self.contents_lists(&run);
-        let has_contents_lists = !contents_lists.is_empty();
-        elements.extend(contents_lists);
+        for (name, list) in ["toc", "lof", "lot"]
+            .into_iter()
+            .zip(self.contents_lists(&run))
+        {
+            fields.insert(name, list.unwrap_or_default());
+        }
         let document = self.document;
         let body = self.blocks(&document.blocks, &format, &run);
-        if !summary.is_empty() && body.is_empty() {
-            elements.insert(summary_end, String::new());
-        }
-        if has_contents_lists && body.is_empty() {
-            // Pandoc leaves a blank line after generated contents when no body blocks follow.
-            elements.push(String::new());
-        }
-        elements.extend(body);
         if let Some(value) = self.metadata("include-after") {
             let blocks = include_blocks(value);
-            elements.append(&mut self.blocks(&blocks, &format, &run));
+            let elements = self.blocks(&blocks, &format, &run);
+            included.insert("include-after", elements);
         }
-        self.metadata_links(&run);
-        if elements.is_empty() {
-            elements.push(String::new());
+        for (name, style) in [
+            ("title-style-id", "Title"),
+            ("subtitle-style-id", "Subtitle"),
+            ("author-style-id", "Author"),
+            ("date-style-id", "Date"),
+            ("abstract-title-style-id", "AbstractTitle"),
+        ] {
+            let id = self.reference.styles.id(StyleKind::Paragraph, style);
+            fields.insert(name, escape(&id));
         }
-        title_lines.sort_by_key(|(place, _)| *place);
-        let mut lines: Vec<_> = title_lines.into_iter().map(|(_, line)| line).collect();
-        lines.extend(elements.into_iter().map(|element| format!("    {element}")));
-        lines.push(self.reference.section_properties());
-        lines.join("\n")
+        fields.insert("sectpr", self.reference.section_properties());
+        let body = crate::layout::text(&body.join("\n"));
+        fields.insert("body", body.clone());
+        let mut variables = self.metadata_variables(run)?;
+        variables.replace(included);
+        let mut variables = template::with_user_variables(variables, self.options)?;
+        for name in ["include-before", "include-after"] {
+            self.keep_openxml(name, &mut variables);
+        }
+        variables.replace(fields);
+        template::fill("docx", self.options, variables, body)
     }
 
-    /// Pandoc renders all metadata, which is where it relates to the links in
-    /// fields that the document does not show. Notes in them come to nothing.
-    fn metadata_links(&mut self, run: &super::RunFormat) {
-        let mut values: Vec<_> = self.document.metadata.values().collect();
-        values.reverse();
-        let (notes, comments) = (self.notes.clone(), self.comments.len());
-        while let Some(value) = values.pop() {
-            match value {
-                MetaValue::List(list) => values.extend(list.iter().rev()),
-                MetaValue::Map(map) => values.extend(map.values().rev()),
-                MetaValue::Blocks(blocks) => {
-                    self.blocks(blocks, &super::BlockFormat::default(), run);
-                }
-                value => {
-                    self.inlines(&metadata_inlines(value), run);
-                }
-            }
+    /// Leave out included texts that Word could not read. Pandoc puts them in
+    /// the document, which breaks it.
+    fn keep_openxml(&mut self, name: &str, variables: &mut TemplateContext) {
+        let texts = variables.texts(name);
+        let count = texts.len();
+        let readable = texts
+            .into_iter()
+            .filter(|text| is_body_markup(&text.render(None)))
+            .collect::<Vec<_>>();
+        if readable.len() < count {
+            self.context.warn(
+                DiagnosticCode::InvalidResourceUri,
+                format!("{name} is not OpenXML and is not rendered in DOCX output"),
+                None,
+            );
+            variables.insert(name, readable);
         }
+    }
+
+    /// All metadata as a template can use it. This is also where Pandoc relates
+    /// to the links in fields that the document does not show. Notes in them
+    /// come to nothing.
+    fn metadata_variables(
+        &mut self,
+        run: super::RunFormat,
+    ) -> Result<TemplateContext, FormatError> {
+        let (notes, comments) = (self.notes.clone(), self.comments.len());
+        let metadata = &self.document.metadata;
+        let variables =
+            TemplateContext::from_metadata(metadata, &mut MetadataWriter { writer: self, run });
         self.notes = notes;
         self.comments.truncate(comments);
+        variables
     }
 
     /// Fields that Word fills in: contents, figures and tables.
-    fn contents_lists(&self, run: &super::RunFormat) -> Vec<String> {
+    fn contents_lists(&self, run: &super::RunFormat) -> [Option<String>; 3] {
         let title = self
             .metadata("toc-title")
             .map_or_else(|| "Table of Contents".to_owned(), metadata_text);
@@ -885,20 +944,20 @@ impl DocumentWriter<'_> {
                 "TOC \\h \\z \\t \"Table Caption\" \\c".to_owned(),
             ),
         ]
-        .into_iter()
-        .filter(|(wanted, ..)| *wanted)
-        .map(|(_, gallery, title, instruction)| {
+        .map(|(wanted, gallery, title, instruction)| {
+            if !wanted {
+                return None;
+            }
             let heading_style = escape(&self.reference.styles.id(StyleKind::Paragraph, "TOC Heading"));
             let title = run.run(&format!(
                 "<w:t xml:space=\"preserve\">{}</w:t>",
                 escape(&title)
             ));
-            format!(
+            Some(format!(
                 "<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val=\"{gallery}\" /><w:docPartUnique /></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:pPr><w:pStyle w:val=\"{heading_style}\" /></w:pPr>{title}</w:p><w:p><w:r><w:fldChar w:fldCharType=\"begin\" w:dirty=\"true\" /><w:instrText xml:space=\"preserve\">{}</w:instrText><w:fldChar w:fldCharType=\"separate\" /><w:fldChar w:fldCharType=\"end\" /></w:r></w:p></w:sdtContent></w:sdt>",
                 escape(&instruction)
-            )
+            ))
         })
-        .collect()
     }
 
     fn styles(&self) -> Result<String, String> {
@@ -1161,7 +1220,7 @@ impl DocumentWriter<'_> {
         output
     }
 
-    pub(super) fn package(mut self, body: &str) -> Result<Vec<u8>, String> {
+    pub(super) fn package(mut self, main_part: String) -> Result<Vec<u8>, String> {
         self.pictures
             .sort_by(|left, right| left.source.cmp(&right.source));
         let mut members = BTreeMap::new();
@@ -1191,12 +1250,7 @@ impl DocumentWriter<'_> {
                 "{DECLARATION}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{OFFICE}/officeDocument\" Target=\"word/document.xml\" /><Relationship Id=\"rId4\" Type=\"{OFFICE}/extended-properties\" Target=\"docProps/app.xml\" /><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\" /><Relationship Id=\"rId5\" Type=\"{OFFICE}/custom-properties\" Target=\"docProps/custom.xml\" /></Relationships>"
             ),
         );
-        insert(
-            "word/document.xml",
-            format!(
-                "{DECLARATION}\n<w:document {TEXT_NAMESPACES}>\n<w:body>\n{body}\n  </w:body>\n</w:document>\n"
-            ),
-        );
+        insert("word/document.xml", main_part);
         insert("word/_rels/document.xml.rels", document_relationships);
         insert("word/_rels/footnotes.xml.rels", note_relationships);
         insert("word/styles.xml", self.styles()?);
