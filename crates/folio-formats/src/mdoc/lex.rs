@@ -74,29 +74,31 @@ pub(super) fn tokens(args: &[String]) -> Vec<Tok> {
     args.iter().map(|arg| classify(arg)).collect()
 }
 
-/// Remove a `\"` comment, skipping over other escapes.
-fn strip_comment(line: &str) -> &str {
+/// Remove a `\"` or `\#` comment, skipping over other escapes. The second
+/// kind takes the line end with it, which the flag tells.
+fn strip_comment(line: &str) -> (&str, bool) {
     let bytes = line.as_bytes();
     let mut index = 0;
     while index < bytes.len() {
         if bytes[index] == b'\\' {
-            if bytes.get(index + 1) == Some(&b'"') {
-                return &line[..index];
+            if let Some(mark @ (b'"' | b'#')) = bytes.get(index + 1) {
+                return (&line[..index], *mark == b'#');
             }
             index += 2;
         } else {
             index += 1;
         }
     }
-    line
+    (line, false)
 }
 
 pub(super) fn lex(source: &str) -> Result<Vec<Line>, ParseError> {
     let mut lines = Vec::new();
-    for (index, raw) in source.lines().enumerate() {
+    let mut source_lines = source.lines().enumerate();
+    while let Some((index, raw)) = source_lines.next() {
         let number = index + 1;
         if let Some(control) = raw.strip_prefix('.') {
-            let control = strip_comment(control);
+            let (control, _) = strip_comment(control);
             if control.trim().is_empty() {
                 lines.push(Line::Empty);
                 continue;
@@ -115,13 +117,19 @@ pub(super) fn lex(source: &str) -> Result<Vec<Line>, ParseError> {
                 number,
             }));
         } else {
-            let text = strip_comment(raw);
+            let (text, mut is_open) = strip_comment(raw);
+            let mut text = text.to_owned();
+            while is_open && let Some((_, next)) = source_lines.next() {
+                let (more, continues) = strip_comment(next);
+                text.push_str(more);
+                is_open = continues;
+            }
             if raw.trim().is_empty() {
                 lines.push(Line::Blank);
             } else if text.trim().is_empty() {
                 lines.push(Line::Empty);
             } else {
-                lines.push(Line::Text(text.to_owned()));
+                lines.push(Line::Text(text));
             }
         }
     }
