@@ -494,15 +494,23 @@ fn positioned(
 ) -> Vec<Vec<CitationItem>> {
     let mut last_note: HashMap<String, (i64, i64)> = HashMap::new();
     let mut previous: Option<(String, Option<locator::Locator>)> = None;
+    // What the note at hand cites first, and whether it cites anything else.
+    let mut work: Option<&String> = None;
+    let mut cites_several = false;
     let mut positioned = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
-        // "Ibid." cannot refer to a note that holds several citations.
-        if let [.., before, last] = &groups[..index]
-            && last.note != group.note
-            && before.note == last.note
-        {
+        // "Ibid." cannot refer to a note that cites several works so far.
+        if cites_several {
             previous = None;
         }
+        if index == 0 || groups[index - 1].note != group.note {
+            work = group.citations.first().map(|citation| &citation.id);
+            cites_several = false;
+        }
+        cites_several |= group
+            .citations
+            .iter()
+            .any(|citation| Some(&citation.id) != work);
         let mut items: Vec<CitationItem> = Vec::with_capacity(group.citations.len());
         for citation in &group.citations {
             let (found, suffix) = locator::split(&citation.suffix, words);

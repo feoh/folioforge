@@ -181,14 +181,14 @@ impl State<'_> {
                 cat![self.inlines(inlines, self.outermost), blankline()]
             }
             Block::LineBlock(lines) => {
-                let mut contents = Doc::default();
-                for (index, line) in lines.iter().enumerate() {
-                    if index > 0 {
-                        contents.push(cat!["\\", cr()]);
+                let mut lines = lines.clone();
+                for line in &mut lines {
+                    while line.last() == Some(&Inline::Space) {
+                        line.pop();
                     }
-                    contents.push(self.inlines(line, false));
                 }
-                cat![contents, blankline()]
+                let lines = lines.join(&Inline::LineBreak);
+                cat![self.inlines(&lines, false), blankline()]
             }
             Block::RawBlock(format, source) => {
                 if format == "djot" {
@@ -219,6 +219,14 @@ impl State<'_> {
                 let mut attr = attr.clone();
                 if self.outermost && attr.identifier == identifier(&stringify(inlines)) {
                     attr.identifier.clear();
+                }
+                // Its section takes the last role, which comes first.
+                if self.outermost
+                    && let Some(at) = attr.key_values.iter().rposition(|(key, _)| key == "role")
+                {
+                    let role = attr.key_values.remove(at);
+                    attr.key_values.retain(|(key, _)| key != "role");
+                    attr.key_values.insert(0, role);
                 }
                 let heading = if marks.is_empty() || contents.is_empty() {
                     cat![marks, contents]

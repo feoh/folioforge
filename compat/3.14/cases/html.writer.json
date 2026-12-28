@@ -1290,5 +1290,36 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "html-writer-section-role-order",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "section-role-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-section-role-with-section-divs",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/section-role-order.json",
+    "writer_options": [
+      "--section-divs"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "section-role-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

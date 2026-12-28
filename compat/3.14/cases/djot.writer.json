@@ -1146,5 +1146,37 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "djot-writer-line-block-spaces",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/line-block-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/line-block-spaces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-writer",
+      "line-block"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-writer-section-repeated-role",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/section-repeated-role.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/section-repeated-role.json",
+    "writer_options": [
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "section-role-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

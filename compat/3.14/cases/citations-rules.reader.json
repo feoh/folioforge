@@ -479,5 +479,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-ibid-in-notes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/ibid-in-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/ibid-in-notes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=ibid-in-notes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ibid-in-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

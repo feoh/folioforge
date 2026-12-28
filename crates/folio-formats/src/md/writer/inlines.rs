@@ -755,11 +755,16 @@ impl Renderer<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
-        let csl_block = attr.classes.iter().any(|class| class == "csl-block");
-        if self.variant == Variant::Plain && csl_block {
+        // Parts of a bibliography entry that a style displays apart.
+        let break_before = attr.classes.iter().any(|class| {
+            matches!(
+                class.as_str(),
+                "csl-block" | "csl-left-margin" | "csl-indent"
+            )
+        });
+        if self.variant == Variant::Plain && break_before {
             return Ok(cat![cr(), self.inlines(inner)?]);
         }
-        let break_before = self.variant == Variant::Markdown && csl_block;
         if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
         {
@@ -772,7 +777,7 @@ impl Renderer<'_> {
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
             return Ok(cat![
-                if csl_block { cr() } else { Doc::default() },
+                if break_before { cr() } else { Doc::default() },
                 "`",
                 contents,
                 "`",

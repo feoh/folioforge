@@ -1186,5 +1186,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "shown by a new test document, not by a change: line 4: reference \"\\\\\\\" .IMAGE \\\"\", Folioforge \"\\\\\\\" .IMAGE \\\"%0A#.b\\\"\""
+  },
+  {
+    "id": "ms-writer-bibliography-display",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "csl-display"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
