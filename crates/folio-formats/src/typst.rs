@@ -4,7 +4,6 @@ pub(crate) mod reader;
 use crate::extensions::Extensions;
 use crate::highlight::{CustomSyntaxDefinition, Token};
 use crate::latex::engine::{attribute, has_class, token_lines};
-use crate::layout::blocks::wrap_columns;
 use crate::registry::{
     ArtifactSink, CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, Writer,
 };
@@ -49,45 +48,13 @@ impl Writer for TypstWriter {
         if let Some(error) = writer.error.take() {
             return Err(FormatError::new("typst", error));
         }
-        let body = if options.wrap == WrapMode::Auto
-            && begins_with_leading_space_before_wide_word(&document.blocks, options.columns)
-        {
-            Doc::text("\n").then(body)
-        } else {
-            body
-        };
         let ending = body.trailing_blank_line();
-        let body = body.render(wrap_columns(options));
-        let output = template::finish_text("typst", options, variables, &body, ending)?;
+        let mut body = crate::layout::Doc::from(body.chomp());
+        body.push(ending);
+        let output = template::finish("typst", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
     }
-}
-
-fn begins_with_leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
-    let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.first() else {
-        return false;
-    };
-    let leading_spaces = inlines
-        .iter()
-        .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
-        .count();
-    if leading_spaces == 0 {
-        return false;
-    }
-    let text = crate::layout::blocks::stringify(inlines);
-    let first_word_start = text
-        .find(|character: char| !character.is_whitespace())
-        .unwrap_or(text.len());
-    let leading_text = &text[..first_word_start];
-    if !leading_text.chars().all(|character| character == ' ') {
-        return false;
-    }
-    let first_word = text[first_word_start..]
-        .split_whitespace()
-        .next()
-        .unwrap_or_default();
-    crate::layout::width(first_word) + crate::layout::width(leading_text) > columns
 }
 
 fn define_variables(variables: &mut TemplateContext, document: &Document, options: &FormatOptions) {
@@ -712,11 +679,13 @@ impl Renderer {
                     .iter()
                     .any(|(key, value)| key == "reference-type" && value == "ref");
                 match target.url.strip_prefix('#') {
-                    Some(identifier) if is_reference && is_plain_label(identifier) => {
-                        format!("@{identifier}").into()
-                    }
                     Some(identifier) if is_reference => {
-                        format!("#ref(label({}))", string(identifier)).into()
+                        let identifier = crate::latex::escape::percent_decode(identifier);
+                        if identifier.is_empty() || is_plain_label(&identifier) {
+                            format!("@{identifier}").into()
+                        } else {
+                            format!("#ref(label({}))", string(&identifier)).into()
+                        }
                     }
                     _ => self.link(children, &target.url),
                 }
@@ -758,6 +727,7 @@ impl Renderer {
 
     fn link(&self, children: &[Inline], target: &str) -> Doc {
         let destination = match target.strip_prefix('#') {
+            Some("") => String::new(),
             Some(identifier) => {
                 let identifier = crate::latex::escape::percent_decode(identifier);
                 if is_plain_label(&identifier) {
@@ -936,12 +906,13 @@ fn is_plain_label(identifier: &str) -> bool {
 }
 
 fn label(identifier: &str) -> Doc {
+    let identifier = crate::latex::escape::percent_decode(identifier);
     if identifier.is_empty() {
         Doc::empty()
-    } else if is_plain_label(identifier) {
+    } else if is_plain_label(&identifier) {
         format!("<{identifier}>").into()
     } else {
-        format!("#label({})", string(identifier)).into()
+        format!("#label({})", string(&identifier)).into()
     }
 }
 

@@ -163,9 +163,14 @@ impl<'a> Runner<'a> {
 
 impl Runner<'_> {
     /// The arguments of a conversion and the exceptions of its comparison.
-    fn arguments(&self, reader: &str, writer: &str) -> (Vec<String>, Vec<String>) {
+    fn arguments(
+        &self,
+        reader: &str,
+        writer: &str,
+        standalone: bool,
+    ) -> (Vec<String>, Vec<String>) {
         let mut args = command_args("pair", reader, writer);
-        if self.standalone {
+        if standalone {
             args.push("--standalone".into());
         }
         args.extend(self.extra.map(str::to_owned));
@@ -193,7 +198,23 @@ impl Runner<'_> {
 
     /// How the programs differ on INPUT, or `None` when they agree.
     pub(super) fn difference(&self, reader: &str, writer: &str, input: &Path) -> Option<String> {
-        let (args, exceptions) = self.arguments(reader, writer);
+        self.difference_as(self.standalone, reader, writer, input)
+    }
+
+    /// Whether the programs differ on the complete document only, and agree
+    /// on the fragment. A case for the fragment does not hold such a gap.
+    fn standalone_only(&self, reader: &str, writer: &str, input: &Path) -> bool {
+        self.standalone && self.difference_as(false, reader, writer, input).is_none()
+    }
+
+    fn difference_as(
+        &self,
+        standalone: bool,
+        reader: &str,
+        writer: &str,
+        input: &Path,
+    ) -> Option<String> {
+        let (args, exceptions) = self.arguments(reader, writer, standalone);
         let config = self.config;
         let reference = match run_reference(&config.pandoc, self.home, &[], &args, Some(input), &[])
         {
@@ -239,7 +260,7 @@ impl Runner<'_> {
         if reader != "json" {
             return Vec::new();
         }
-        let (args, _) = self.arguments(reader, writer);
+        let (args, _) = self.arguments(reader, writer, self.standalone);
         let config = self.config;
         let reference = run_reference(&config.pandoc, self.home, &[], &args, Some(input), &[]);
         let candidate = run_candidate(&config.folioforge, self.home, &[], &args, input, &[]);
@@ -279,17 +300,28 @@ impl Runner<'_> {
     }
 
     /// Whether TEXT, as a file beside the media of its fixture, shows a
-    /// difference of the same kind as DETAIL.
-    fn still(&self, job: &Job, directory: &Path, text: &[u8], detail: &str) -> bool {
+    /// difference of the same kind as DETAIL. With STANDALONE_ONLY, the
+    /// fragment must also still match.
+    fn still(
+        &self,
+        job: &Job,
+        directory: &Path,
+        text: &[u8],
+        detail: &str,
+        standalone_only: bool,
+    ) -> bool {
         let name = format!("shrunk-{}", self.next.fetch_add(1, Ordering::Relaxed));
         let extension = job.input.extension().unwrap_or_default();
         let input = directory.join(name).with_extension(extension);
         if fs::write(&input, text).is_err() {
             return false;
         }
-        let found = self.difference(&job.reader, &job.writer, &input);
+        let same = self
+            .difference(&job.reader, &job.writer, &input)
+            .is_some_and(|found| kind_of(&found) == kind_of(detail))
+            && (!standalone_only || self.standalone_only(&job.reader, &job.writer, &input));
         let _ = fs::remove_file(&input);
-        found.is_some_and(|found| kind_of(&found) == kind_of(detail))
+        same
     }
 }
 
@@ -704,11 +736,31 @@ fn media_directory(scratch: &Scratch, fixture: &Path, number: usize) -> PathBuf 
     directory
 }
 
+/// Whether a case can hold a difference that a sweep found. A complete document
+/// can differ where its fragment does not, so a fragment case holds only what
+/// the fragment also shows, and a fragment sweep counts fragment cases alone.
+fn can_hold(case: &Case, standalone: bool, standalone_only: bool) -> bool {
+    let complete = case
+        .writer_options
+        .iter()
+        .any(|option| option == "--standalone" || option == "-s");
+    case.known_gap.is_some()
+        && if complete {
+            standalone
+        } else {
+            !standalone_only
+        }
+}
+
 /// The shapes that cases with `known_gap` already hold, by reader and writer.
-fn pinned_shapes(cases: &[Case]) -> BTreeSet<(String, String, String)> {
+fn pinned_shapes(
+    cases: &[Case],
+    standalone: bool,
+    standalone_only: bool,
+) -> BTreeSet<(String, String, String)> {
     cases
         .iter()
-        .filter(|case| case.known_gap.is_some())
+        .filter(|case| can_hold(case, standalone, standalone_only))
         .filter_map(|case| {
             let text = fs::read_to_string(&case.input).ok()?;
             let signature = if case.reader == "json" {
@@ -755,7 +807,8 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
         .iter()
         .collect::<Vec<_>>();
     groups.sort_by_key(|group| std::cmp::Reverse(group["members"].as_array().map_or(0, Vec::len)));
-    let held = pinned_shapes(cases);
+    let held = [false, true]
+        .map(|standalone_only| pinned_shapes(cases, runner.standalone, standalone_only));
     let taken = cases
         .iter()
         .map(|case| case.id.clone())
@@ -767,6 +820,7 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
                 field(group, "reader"),
                 field(group, "writer"),
                 field(group, "shape"),
+                group["standalone_only"] == true,
             )
         })
         .collect::<BTreeSet<_>>();
@@ -782,10 +836,18 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             |reader: &str, writer: &str| (reader.to_owned(), writer.to_owned(), signature.clone());
         let shared = key(main_name(&reader), main_name(&writer));
         let own = key(&reader, &writer);
+        let standalone_only = group["standalone_only"] == true;
+        let held = &held[usize::from(standalone_only)];
         if group["pinned"] == true
             || held.contains(&own)
             || held.contains(&shared)
-            || (shared != own && in_report.contains(&shared))
+            || (shared != own
+                && in_report.contains(&(
+                    shared.0.clone(),
+                    shared.1.clone(),
+                    shared.2.clone(),
+                    standalone_only,
+                )))
         {
             continue;
         }
@@ -810,7 +872,11 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
         });
         let digest = format!(
             "{:x}",
-            Sha256::digest(format!("{signature}{}", runner.standalone))
+            Sha256::digest(format!(
+                "{signature}{}{}",
+                runner.standalone,
+                if standalone_only { " only" } else { "" }
+            ))
         );
         let base = format!("{}-{direction}-sweep-{digest:.8}", name.replace('_', "-"));
         // A closed case may have had the same shape. Its files stay.
@@ -882,7 +948,7 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             &runner.config.pandoc,
             runner.home,
             &[],
-            &runner.arguments(&reader, &writer).0,
+            &runner.arguments(&reader, &writer, runner.standalone).0,
             Some(&input),
             &[],
         )?;
@@ -1192,8 +1258,9 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let shrunk = in_parallel(&differing, jobs, |(number, (job, detail))| {
         let bytes = fs::read(&job.input).unwrap_or_default();
         let directory = media_directory(&scratch, &job.input, *number);
-        let still = |text: &[u8]| runner.still(job, &directory, text, detail);
-        let result = if !still(&bytes) {
+        let standalone_only = runner.standalone_only(&job.reader, &job.writer, &job.input);
+        let still = |text: &[u8]| runner.still(job, &directory, text, detail, standalone_only);
+        let (signature, smallest) = if !still(&bytes) {
             // The difference depends on where the fixture is.
             (None, None)
         } else if job.reader == "json" {
@@ -1207,42 +1274,55 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
             (None, None)
         };
         let _ = fs::remove_dir_all(&directory);
-        result
+        (signature, smallest, standalone_only)
     });
 
-    let known = cases
-        .iter()
-        .filter(|case| case.known_gap.is_some())
-        .flat_map(|case| {
-            let writer = base_format(&case.writer).to_owned();
-            [&case.input, &case.json_document].map(|path| {
-                (
-                    writer.clone(),
-                    fs::canonicalize(path).unwrap_or_else(|_| path.clone()),
-                )
+    let known = [false, true].map(|standalone_only| {
+        cases
+            .iter()
+            .filter(|case| can_hold(case, standalone, standalone_only))
+            .flat_map(|case| {
+                let writer = base_format(&case.writer).to_owned();
+                [&case.input, &case.json_document].map(|path| {
+                    (
+                        writer.clone(),
+                        fs::canonicalize(path).unwrap_or_else(|_| path.clone()),
+                    )
+                })
             })
-        })
-        .collect::<BTreeSet<_>>();
-    let held = pinned_shapes(&cases);
-    let mut groups = BTreeMap::<(String, String, String), Vec<Value>>::new();
-    for ((_, (job, detail)), (signature, smallest)) in differing.iter().zip(shrunk) {
+            .collect::<BTreeSet<_>>()
+    });
+    let held =
+        [false, true].map(|standalone_only| pinned_shapes(&cases, standalone, standalone_only));
+    let mut groups = BTreeMap::<(String, String, String, bool), Vec<Value>>::new();
+    for ((_, (job, detail)), (signature, smallest, standalone_only)) in differing.iter().zip(shrunk)
+    {
         let input = job.input.strip_prefix(&root).unwrap_or(&job.input);
         let signature = signature.unwrap_or_else(|| input.display().to_string());
         groups
-            .entry((job.reader.clone(), job.writer.clone(), signature))
+            .entry((
+                job.reader.clone(),
+                job.writer.clone(),
+                signature,
+                standalone_only,
+            ))
             .or_default()
             .push(json!({
                 "input": input.display().to_string(),
                 "detail": detail,
                 "smallest": smallest,
-                "pinned": known.contains(&(job.writer.clone(), job.input.clone())),
+                "pinned": known[usize::from(standalone_only)].contains(&(job.writer.clone(), job.input.clone())),
             }));
     }
     let mut rows = Vec::new();
     let mut counts = BTreeMap::<(String, String), [usize; 3]>::new();
-    for ((reader, writer, signature), members) in groups {
+    for ((reader, writer, signature, standalone_only), members) in groups {
         let holds = |reader: &str, writer: &str| {
-            held.contains(&(reader.to_owned(), writer.to_owned(), signature.clone()))
+            held[usize::from(standalone_only)].contains(&(
+                reader.to_owned(),
+                writer.to_owned(),
+                signature.clone(),
+            ))
         };
         let pinned = members.iter().any(|member| member["pinned"] == true)
             || holds(&reader, &writer)
@@ -1253,7 +1333,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         count[2] += usize::from(!pinned);
         rows.push(json!({
             "reader": reader, "writer": writer, "shape": signature,
-            "pinned": pinned, "members": members,
+            "standalone_only": standalone_only, "pinned": pinned, "members": members,
         }));
     }
     let open = rows.iter().filter(|row| row["pinned"] == false).count();
@@ -1297,6 +1377,22 @@ mod tests {
 
     fn document(blocks: Value) -> Value {
         json!({"pandoc-api-version": [1, 23, 1, 2], "meta": {"title": {"t": "MetaString", "c": "x"}}, "blocks": blocks})
+    }
+
+    #[test]
+    fn a_fragment_case_does_not_hold_what_only_the_complete_document_shows() {
+        let mut case = super::parse_cases().unwrap().remove(0);
+        case.known_gap = Some("gap".into());
+        case.writer_options = Vec::new();
+        assert!(super::can_hold(&case, false, false));
+        assert!(super::can_hold(&case, true, false));
+        assert!(!super::can_hold(&case, true, true));
+        case.writer_options = vec!["--standalone".into()];
+        assert!(!super::can_hold(&case, false, false));
+        assert!(super::can_hold(&case, true, false));
+        assert!(super::can_hold(&case, true, true));
+        case.known_gap = None;
+        assert!(!super::can_hold(&case, true, true));
     }
 
     #[test]

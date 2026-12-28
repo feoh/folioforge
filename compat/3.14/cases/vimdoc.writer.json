@@ -988,7 +988,6 @@
     "id": "vimdoc-writer-sweep-e0ff1a6e",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-e0ff1a6e.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-e0ff1a6e.json",
-    "known_gap": "Pandoc emits [TABLE] for this explicit-width table with a Para body cell; default widths or removing that Para changes the output, but broad width/Para fallback probes caused unrelated Vimdoc table text loss and sweep regressions.",
     "reader": "json",
     "writer": "vimdoc"
   },
@@ -1139,7 +1138,6 @@
     "id": "vimdoc-writer-sweep-49dde868",
     "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-49dde868.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-49dde868.json",
-    "known_gap": "The body cell ends with a SoftBreak in a separate Plain block after Code; Pandoc inserts a blank row separator, but treating SoftBreak or multiple cell blocks as multiline also changes otherwise-matched variants.",
     "reader": "json",
     "writer": "vimdoc"
   },

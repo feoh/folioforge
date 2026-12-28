@@ -931,7 +931,6 @@
     "id": "typst-writer-sweep-6af390b0",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-6af390b0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-6af390b0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -947,7 +946,6 @@
     "id": "typst-writer-sweep-6238c63d",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-6238c63d.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-6238c63d.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst"
   },
@@ -963,7 +961,6 @@
     "id": "typst-writer-sweep-c11e3ce1",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-c11e3ce1.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-c11e3ce1.json",
-    "known_gap": "found by xtask sweep in 15 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst",
     "writer_options": [
@@ -982,7 +979,6 @@
     "id": "typst-writer-sweep-f813ea28",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-f813ea28.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-f813ea28.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst",
     "writer_options": [
@@ -1001,7 +997,6 @@
     "id": "typst-writer-sweep-dbf3bb53",
     "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-dbf3bb53.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-dbf3bb53.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "typst",
     "writer_options": [
