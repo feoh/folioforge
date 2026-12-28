@@ -1071,11 +1071,121 @@
     "id": "ansi-writer-sweep-a49ae76a",
     "input": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a49ae76a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ansi-writer-sweep-a49ae76a.json",
-    "known_gap": "A link whose text is only a line break, as the whole of a standalone document: Pandoc writes no line end before the final reset of the link, Folioforge writes one.",
     "reader": "json",
     "writer": "ansi",
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [
+      "Could not convert TeX math \\foo"
+    ],
+    "feature_ids": [
+      "ansi-writer-tex-math-warning"
+    ],
+    "id": "ansi-writer-tex-math-warning",
+    "input": "crates/folio-formats/tests/compat/plain/writer/unknown-math-command.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/unknown-math-command.json",
+    "reader": "json",
+    "writer": "ansi"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "ansi-writer-styles-without-text"
+    ],
+    "id": "ansi-writer-styles-without-text",
+    "input": "crates/folio-formats/tests/compat/plain/writer/styles-without-text.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/styles-without-text.json",
+    "reader": "json",
+    "writer": "ansi",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "ansi-writer-styled-scripts"
+    ],
+    "id": "ansi-writer-styled-scripts",
+    "input": "crates/folio-formats/tests/compat/plain/writer/styled-scripts.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/styled-scripts.json",
+    "reader": "json",
+    "writer": "ansi"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-code-only-line-end"
+    ],
+    "id": "ansi-writer-code-only-line-end",
+    "input": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-code-only-line-end.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-code-only-line-end.json",
+    "known_gap": "A code block of nothing but a line end: Pandoc keeps the empty line, Folioforge does not. All line ends at the end of the text are cut first.",
+    "reader": "json",
+    "writer": "ansi"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-code-empty-highlighted"
+    ],
+    "id": "ansi-writer-code-empty-highlighted",
+    "input": "crates/folio-formats/tests/compat/known-gaps/code-empty-highlighted.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/code-empty-highlighted.json",
+    "known_gap": "An empty code block with a known language after other text: Pandoc writes the resets of highlighted code, Folioforge leaves the block out.",
+    "reader": "json",
+    "writer": "ansi"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-quote-empty-paragraph"
+    ],
+    "id": "ansi-writer-quote-empty-paragraph",
+    "input": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-quote-empty-paragraph.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-quote-empty-paragraph.json",
+    "known_gap": "A block quote of an empty paragraph at the end: Pandoc ends the line before the final reset, Folioforge does not.",
+    "reader": "json",
+    "writer": "ansi"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ansi-writer-definition-only-space"
+    ],
+    "id": "ansi-writer-definition-only-space",
+    "input": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-definition-only-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-definition-only-space.json",
+    "known_gap": "A definition of only a space for a term without text, at the end: Pandoc writes one more line end than Folioforge.",
+    "reader": "json",
+    "writer": "ansi"
   }
 ]

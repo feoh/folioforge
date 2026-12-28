@@ -1916,7 +1916,9 @@ impl Renderer<'_> {
             ]);
         }
         let native = self.on("native_divs")
-            || (self.on("markdown_in_html_blocks") && self.variant != Variant::Plain);
+            || (self.on("markdown_in_html_blocks")
+                && self.on("raw_html")
+                && self.variant != Variant::Plain);
         let tagged = native
             || (self.on("raw_html")
                 && (self.variant == Variant::CommonMark || self.on("markdown_attribute")));

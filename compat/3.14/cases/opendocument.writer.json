@@ -1003,5 +1003,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: an image with two widths. Pandoc writes svg:width twice on draw:frame, which is not well-formed XML. Folioforge writes the first one."
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "opendocument-writer-code-line-ends"
+    ],
+    "id": "opendocument-writer-code-line-ends",
+    "input": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
+    "known_gap": "A code block of nothing but one line end: Pandoc writes an empty preformatted paragraph, Folioforge leaves the block out. Not tried yet.",
+    "reader": "json",
+    "writer": "opendocument"
   }
 ]

@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Subscript","c":[{"t":"Strong","c":[{"t":"Str","c":"1"}]}]},{"t":"Subscript","c":[{"t":"Str","c":"1"},{"t":"Space"},{"t":"Str","c":"2"}]},{"t":"Superscript","c":[{"t":"Emph","c":[{"t":"Str","c":"2"}]}]},{"t":"Math","c":[{"t":"InlineMath"},"\\mathit{x_1}+\\mathbf{x_1}"]}]}]}
