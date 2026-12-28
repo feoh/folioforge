@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"a\\textbf{}b"]}]},{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"\\text{}_{j}"]}]},{"t":"Para","c":[{"t":"Math","c":[{"t":"InlineMath"},"\\texttt{}+x"]}]},{"t":"Para","c":[{"t":"Str","c":"w"},{"t":"Math","c":[{"t":"InlineMath"},"\\operatorname{}x"]}]}]}

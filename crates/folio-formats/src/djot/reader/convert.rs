@@ -8,7 +8,7 @@
 //! builder rules, which merge adjacent text and spaces.
 use super::ast::{
     Alignment, Block, BlockKind, Cell, Container, Inline, InlineKind, ListKind, OrderedDelim,
-    OrderedStyle, Target,
+    OrderedStyle, SourcePos, Target,
 };
 use super::attr::{self, Attr};
 use super::blocks::Parsed;
@@ -68,7 +68,7 @@ impl<'a> Converter<'a> {
             BlockKind::ThematicBreak => pandoc::Block::HorizontalRule,
             BlockKind::Table { caption, rows } => self.table(caption.as_deref(), rows),
         };
-        add_block_attr(converted, &block.attr)
+        add_block_attr(converted, &with_source_pos(&block.attr, block.source_pos))
     }
 
     fn list(&mut self, kind: &ListKind, tight: bool, items: &[Vec<Block>]) -> pandoc::Block {
@@ -77,10 +77,16 @@ impl<'a> Converter<'a> {
         if let ListKind::Definition = kind {
             let entries = converted
                 .into_iter()
-                .map(|mut blocks| {
-                    let term = match blocks.first() {
-                        Some(pandoc::Block::Para(_)) => match blocks.remove(0) {
+                .zip(items)
+                .map(|(mut blocks, item)| {
+                    // The term loses the attributes of its paragraph.
+                    let term = match item.first().map(|block| &block.kind) {
+                        Some(BlockKind::Para(_)) => match blocks.remove(0) {
                             pandoc::Block::Para(inlines) => inlines,
+                            pandoc::Block::Div(_, mut wrapped) => match wrapped.pop() {
+                                Some(pandoc::Block::Para(inlines)) => inlines,
+                                _ => Vec::new(),
+                            },
                             _ => Vec::new(),
                         },
                         _ => Vec::new(),
@@ -146,6 +152,15 @@ impl<'a> Converter<'a> {
     }
 
     fn table(&mut self, caption: Option<&[Block]>, rows: &[Vec<Cell>]) -> pandoc::Block {
+        // Pandoc makes the cells plain together with the caption, which works
+        // only when the caption holds nothing but bare paragraphs.
+        let loose = caption.is_some_and(|blocks| {
+            blocks.iter().any(|block| {
+                block.source_pos.is_some()
+                    || !block.attr.is_empty()
+                    || !matches!(block.kind, BlockKind::Para(_))
+            })
+        });
         let caption = pandoc::Caption {
             short: None,
             long: caption
@@ -165,8 +180,8 @@ impl<'a> Converter<'a> {
             .unwrap_or_default();
         let is_head = |row: &Vec<Cell>| row.first().is_some_and(|cell| cell.head);
         let (head, rest) = match rows.split_first() {
-            Some((first, rest)) if is_head(first) => (self.row(first), rest),
-            _ => (self.row(&[]), rows),
+            Some((first, rest)) if is_head(first) => (self.row(first, loose), rest),
+            _ => (self.row(&[], loose), rows),
         };
         let split = rest.iter().position(is_head).unwrap_or(rest.len());
         let (body_rows, headed) = rest.split_at(split);
@@ -176,15 +191,15 @@ impl<'a> Converter<'a> {
                 attr: PandocAttr::empty(),
                 row_head_columns: 0,
                 intermediate_head: Vec::new(),
-                body_rows: body_rows.iter().map(|row| self.row(row)).collect(),
+                body_rows: body_rows.iter().map(|row| self.row(row, loose)).collect(),
             });
         }
         if let Some((first, remaining)) = headed.split_first() {
             bodies.push(pandoc::TableBody {
                 attr: PandocAttr::empty(),
                 row_head_columns: 0,
-                intermediate_head: vec![self.row(first)],
-                body_rows: remaining.iter().map(|row| self.row(row)).collect(),
+                intermediate_head: vec![self.row(first, loose)],
+                body_rows: remaining.iter().map(|row| self.row(row, loose)).collect(),
             });
         }
         pandoc::Block::Table(Box::new(pandoc::Table {
@@ -203,7 +218,7 @@ impl<'a> Converter<'a> {
         }))
     }
 
-    fn row(&mut self, cells: &[Cell]) -> pandoc::Row {
+    fn row(&mut self, cells: &[Cell], loose: bool) -> pandoc::Row {
         pandoc::Row {
             attr: PandocAttr::empty(),
             cells: cells
@@ -213,7 +228,11 @@ impl<'a> Converter<'a> {
                     alignment: alignment(cell.alignment),
                     row_span: 1,
                     column_span: 1,
-                    blocks: vec![pandoc::Block::Plain(self.inlines(&cell.inlines))],
+                    blocks: vec![if loose {
+                        pandoc::Block::Para(self.inlines(&cell.inlines))
+                    } else {
+                        pandoc::Block::Plain(self.inlines(&cell.inlines))
+                    }],
                 })
                 .collect(),
         }
@@ -229,7 +248,7 @@ impl<'a> Converter<'a> {
     }
 
     fn inline(&mut self, inline: &Inline) -> Vec<pandoc::Inline> {
-        let mut node_attr = inline.attr.clone();
+        let mut node_attr = with_source_pos(&inline.attr, inline.source_pos);
         let converted = match &inline.kind {
             InlineKind::Str(text) => builder_text(text),
             InlineKind::SoftBreak => vec![pandoc::Inline::SoftBreak],
@@ -278,32 +297,40 @@ impl<'a> Converter<'a> {
                 vec![pandoc::Inline::RawInline(format.clone(), text.clone())]
             }
             InlineKind::Symbol(name) => {
-                vec![
-                    match EMOJI.binary_search_by(|(alias, _)| (*alias).cmp(name.as_str())) {
-                        Ok(index) => pandoc::Inline::Span(
-                            PandocAttr {
-                                classes: vec!["emoji".to_owned()],
-                                key_values: vec![("data-emoji".to_owned(), name.clone())],
-                                ..PandocAttr::empty()
-                            },
-                            vec![pandoc::Inline::Str(EMOJI[index].1.to_owned())],
-                        ),
-                        Err(_) => pandoc::Inline::Span(
-                            PandocAttr {
-                                classes: vec!["symbol".to_owned()],
-                                ..PandocAttr::empty()
-                            },
-                            vec![pandoc::Inline::Str(name.clone())],
-                        ),
+                if let Ok(index) = EMOJI.binary_search_by(|(alias, _)| (*alias).cmp(name.as_str()))
+                {
+                    // The node's own pairs come before `data-emoji`.
+                    let mut attr = PandocAttr {
+                        classes: vec!["emoji".to_owned()],
+                        ..PandocAttr::empty()
+                    };
+                    attr::add_to(&mut attr, &node_attr);
+                    attr.key_values
+                        .push(("data-emoji".to_owned(), name.clone()));
+                    let text = pandoc::Inline::Str(EMOJI[index].1.to_owned());
+                    return vec![pandoc::Inline::Span(attr, vec![text])];
+                }
+                vec![pandoc::Inline::Span(
+                    PandocAttr {
+                        classes: vec!["symbol".to_owned()],
+                        ..PandocAttr::empty()
                     },
-                ]
+                    vec![pandoc::Inline::Str(name.clone())],
+                )]
             }
             InlineKind::Link(children, target) | InlineKind::Image(children, target) => {
                 let children = self.inlines(children);
                 let url = match target {
                     Target::Direct(url) => url.clone(),
                     Target::Reference(label) => match self.lookup(label) {
-                        Some((url, reference_attr)) => {
+                        Some((url, mut reference_attr)) => {
+                            if node_attr.identifier().is_some() {
+                                reference_attr.0.retain(|(key, _)| key != "id");
+                            }
+                            if let Some(source_pos) = inline.source_pos {
+                                node_attr = inline.attr.clone();
+                                node_attr.insert("data-pos", source_pos.display());
+                            }
                             node_attr.merge(&reference_attr);
                             url
                         }
@@ -358,6 +385,12 @@ impl<'a> Converter<'a> {
                 _ => Vec::new(),
             },
         };
+        if inline.source_pos.is_some() {
+            return converted
+                .into_iter()
+                .flat_map(|part| add_inline_attr(vec![part], &node_attr))
+                .collect();
+        }
         add_inline_attr(converted, &node_attr)
     }
 
@@ -374,12 +407,17 @@ impl<'a> Converter<'a> {
     }
 }
 
+/// A `wrapper="1"` node with its `data-pos` value.
+const WRAPPER_WEIGHT: usize =
+    2 * size_of::<pandoc::Inline>() + 2 * size_of::<(String, String)>() + 40;
+
 // Weigh only this note's own tree before conversion. References to other
 // notes and to link definitions are charged when the converter follows them.
 impl Weigh for Block {
     fn weigh(&self) -> usize {
         2 * size_of::<pandoc::Block>()
             + self.attr.weigh()
+            + self.source_pos.map_or(0, |_| WRAPPER_WEIGHT)
             + match &self.kind {
                 BlockKind::Para(inlines) | BlockKind::Heading(_, inlines) => inlines.weigh(),
                 BlockKind::Section(blocks)
@@ -427,6 +465,13 @@ impl Weigh for Inline {
     fn weigh(&self) -> usize {
         2 * size_of::<pandoc::Inline>()
             + 2 * self.attr.weigh()
+            + self.source_pos.map_or(0, |_| match &self.kind {
+                // Each word and each space gets a wrapper.
+                InlineKind::Str(text) => {
+                    (2 * text.matches(' ').count() + 1) * (WRAPPER_WEIGHT + 2 * self.attr.weigh())
+                }
+                _ => WRAPPER_WEIGHT,
+            })
             + match &self.kind {
                 InlineKind::Str(text) => weigh_text(text),
                 InlineKind::Nested(_, children) => children.weigh(),
@@ -465,6 +510,17 @@ fn para_to_plain(block: pandoc::Block) -> pandoc::Block {
         pandoc::Block::Para(inlines) => pandoc::Block::Plain(inlines),
         other => other,
     }
+}
+
+/// The attributes of a node after its source range, if that is recorded.
+fn with_source_pos(attr: &Attr, source_pos: Option<SourcePos>) -> Attr {
+    let Some(source_pos) = source_pos else {
+        return attr.clone();
+    };
+    let mut placed = Attr::default();
+    placed.insert("data-pos", source_pos.display());
+    placed.merge(attr);
+    placed
 }
 
 fn wrapper_attr(attr: &Attr) -> PandocAttr {

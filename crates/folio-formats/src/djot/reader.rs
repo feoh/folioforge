@@ -32,12 +32,6 @@ impl Reader for DjotReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let extensions = Extensions::of_reader("djot", options)?;
-        if extensions.has("sourcepos") {
-            return Err(FormatError::new(
-                "djot",
-                "extension \"sourcepos\" is not implemented by the djot reader",
-            ));
-        }
         let east_asian_line_breaks = extensions.has("east_asian_line_breaks");
         if source.len() > MAX_SOURCE_BYTES {
             return Err(FormatError::new("djot", "input exceeds the 128 MiB limit"));
@@ -64,8 +58,8 @@ impl Reader for DjotReader {
         if !normalized.is_empty() && !normalized.ends_with('\n') {
             normalized.push('\n');
         }
-        let mut blocks =
-            read_text(&normalized).map_err(|message| FormatError::new("djot", message))?;
+        let mut blocks = read_text(&normalized, extensions.has("sourcepos"))
+            .map_err(|message| FormatError::new("djot", message))?;
         if east_asian_line_breaks {
             crate::vimwiki::east_asian_blocks(&mut blocks);
         }
@@ -84,8 +78,8 @@ fn is_space(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n' | '\r')
 }
 
-fn read_text(text: &str) -> Result<Vec<folio_core::model::Block>, String> {
-    let parsed = blocks::parse(text)?;
+fn read_text(text: &str, source_positions: bool) -> Result<Vec<folio_core::model::Block>, String> {
+    let parsed = blocks::parse(text, source_positions)?;
     let mut converter = convert::Converter::new(&parsed);
     Ok(converter.blocks(&parsed.blocks))
 }
@@ -96,9 +90,9 @@ mod tests {
 
     #[test]
     fn deep_nesting_is_an_error_instead_of_a_stack_overflow() {
-        assert!(read_text(&format!("{}x\n", "> ".repeat(400))).is_ok());
+        assert!(read_text(&format!("{}x\n", "> ".repeat(400)), false).is_ok());
         for marker in ["> ", "- "] {
-            let error = read_text(&format!("{}x\n", marker.repeat(5000))).unwrap_err();
+            let error = read_text(&format!("{}x\n", marker.repeat(5000)), true).unwrap_err();
             assert!(error.contains("nesting exceeds 512"), "{error}");
         }
     }

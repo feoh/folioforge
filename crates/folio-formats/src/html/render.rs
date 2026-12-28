@@ -980,10 +980,7 @@ impl<'a> Renderer<'a> {
         };
         // Unlike the target of a link, this one gets no identifier prefix.
         let url = match target.url.strip_prefix('#') {
-            Some(fragment) => format!(
-                "#{}",
-                output_identifier(fragment, self.keeps_identifiers())
-            ),
+            Some(fragment) => format!("#{}", output_identifier(fragment, self.keeps_identifiers())),
             None => target.url.clone(),
         };
         let mut image = vec![(source_name.into(), self.url(&url))];

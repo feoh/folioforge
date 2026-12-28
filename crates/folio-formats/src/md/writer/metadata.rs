@@ -130,9 +130,8 @@ fn is_number_with_final_zero(source: &str) -> bool {
         && mantissa
             .split_once('.')
             .is_some_and(|(whole, fraction)| digits(whole) && digits(fraction))
-        && exponent.is_none_or(|exponent| {
-            digits(exponent.strip_prefix(['+', '-']).unwrap_or(exponent))
-        })
+        && exponent
+            .is_none_or(|exponent| digits(exponent.strip_prefix(['+', '-']).unwrap_or(exponent)))
 }
 
 fn is_number_with_leading_zero(source: &str) -> bool {
@@ -178,28 +177,26 @@ pub(super) fn multimarkdown_block(metadata: &TemplateContext) -> Doc {
     vcat(
         sorted(metadata.fields())
             .into_iter()
-            .filter_map(|(name, value)| {
-                match value {
-                    TemplateValue::Text(doc) if !doc.is_empty() => {
-                        let marker = cat![format!("{name}:"), space()];
-                        Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
-                    }
-                    TemplateValue::List(values) if !values.is_empty() => {
-                        let mut line = cat![format!("{name}:"), space()];
-                        let texts = values.iter().filter_map(|value| match value {
-                            TemplateValue::Text(text) => Some(text),
-                            _ => None,
-                        });
-                        for (index, text) in texts.enumerate() {
-                            if index > 0 {
-                                line.push("; ");
-                            }
-                            line.push(text.clone());
-                        }
-                        Some(line)
-                    }
-                    _ => None,
+            .filter_map(|(name, value)| match value {
+                TemplateValue::Text(doc) if !doc.is_empty() => {
+                    let marker = cat![format!("{name}:"), space()];
+                    Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
                 }
+                TemplateValue::List(values) if !values.is_empty() => {
+                    let mut line = cat![format!("{name}:"), space()];
+                    let texts = values.iter().filter_map(|value| match value {
+                        TemplateValue::Text(text) => Some(text),
+                        _ => None,
+                    });
+                    for (index, text) in texts.enumerate() {
+                        if index > 0 {
+                            line.push("; ");
+                        }
+                        line.push(text.clone());
+                    }
+                    Some(line)
+                }
+                _ => None,
             }),
     )
 }

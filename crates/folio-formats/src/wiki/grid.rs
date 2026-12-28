@@ -117,13 +117,12 @@ pub(crate) fn unspanned_head(table: &Table) -> impl Iterator<Item = Vec<Option<&
     unspanned_rows(table.head.rows.iter(), table.columns.len(), 0)
 }
 
-/// Whether the table has a header line: a first head row with any content.
+/// Whether the table has a header line: a first head row with any content in
+/// the columns of the table.
 pub(crate) fn has_head(table: &Table) -> bool {
-    table
-        .head
-        .rows
-        .first()
-        .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()))
+    unspanned_head(table)
+        .next()
+        .is_some_and(|row| row.iter().flatten().any(|cell| !cell.blocks.is_empty()))
 }
 
 /// Pad every cell to its column's width so that the padding shows the column

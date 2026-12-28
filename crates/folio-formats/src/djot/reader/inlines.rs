@@ -9,7 +9,7 @@
 //! innermost open container. Attributes are attached once a run of inlines
 //! is complete, so they see unmatched openers as the literal text they end
 //! up as.
-use super::ast::{Container, Inline, InlineKind, Target};
+use super::ast::{Container, Inline, InlineKind, SourcePoint, SourcePos, SourceText, Target};
 use super::attr::{self, Attr};
 use super::is_space;
 use crate::common::closing::MarkPlaces;
@@ -91,8 +91,78 @@ impl OpenKind {
 
 enum Piece {
     Node(Inline),
-    Opener(OpenKind),
+    /// An opener and its position in the text.
+    Opener(OpenKind, usize),
     Attr(Attr),
+    /// The end of the scope that starts at the nearest `ScopeStart` before it.
+    ScopeEnd(SourcePoint),
+    /// An opener without a closer, as text. Every node up to its `ScopeEnd`
+    /// has the source range of the whole scope.
+    ScopeStart(Inline),
+}
+
+/// Places of the characters of joined source lines.
+struct Places {
+    /// The first character of each run of consecutive columns, and its place.
+    runs: Vec<(usize, SourcePoint)>,
+    len: usize,
+    padding: u32,
+}
+
+impl Places {
+    fn new(lines: &[SourceText], len: usize) -> Self {
+        let mut runs = Vec::with_capacity(lines.len());
+        let mut index = 0;
+        for line in lines {
+            runs.push((index, line.start));
+            let mut column = line.start.column;
+            for ch in line.text.chars() {
+                index += 1;
+                column = next_column(column, ch);
+                if ch == '\t' {
+                    let line = line.start.line;
+                    runs.push((index, SourcePoint { line, column }));
+                }
+            }
+            index += 1;
+        }
+        Self {
+            runs,
+            len,
+            padding: lines.last().map_or(0, |line| line.padding),
+        }
+    }
+
+    fn start(&self, index: usize) -> SourcePoint {
+        let run = self.runs.partition_point(|(start, _)| *start <= index);
+        let (start, mut point) = self.runs[run.saturating_sub(1)];
+        point.column += (index - start) as u32;
+        point
+    }
+
+    fn end(&self, index: usize) -> SourcePoint {
+        let mut point = self.start(index);
+        point.column -= 1;
+        point
+    }
+
+    /// The end of a text node, which owns the padding after the last one.
+    fn text_end(&self, index: usize) -> SourcePoint {
+        let mut point = self.end(index);
+        if index == self.len {
+            point.column += self.padding;
+        }
+        point
+    }
+}
+
+/// The column after `ch`; a tab stop is four columns wide.
+pub(super) fn next_column(column: u32, ch: char) -> u32 {
+    if ch == '\t' {
+        column + 4 - (column - 1) % 4
+    } else {
+        column + 1
+    }
 }
 
 struct Parser {
@@ -105,11 +175,27 @@ struct Parser {
     /// Nesting depth of the containers in `pieces`, by index.
     depths: BTreeMap<usize, usize>,
     too_deep: bool,
+    places: Option<Places>,
+    /// Where the node that the current step adds starts.
+    node_start: usize,
+    /// The current step adds a node that the reference gives no source range.
+    unplaced: bool,
+    /// `pieces.len()` after a text was split into its last word and the rest.
+    split_word: usize,
 }
 
-/// Parse the inline content of a paragraph, heading, caption or cell.
-pub(super) fn parse(text: &str) -> Result<Vec<Inline>, String> {
+/// Parse the inline content of a paragraph, heading, caption or cell, given as
+/// source lines.
+pub(super) fn parse(lines: &[SourceText], source_positions: bool) -> Result<Vec<Inline>, String> {
+    let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    let text = texts.join("\n");
+    let places =
+        (source_positions && !lines.is_empty()).then(|| Places::new(lines, text.chars().count()));
     let mut parser = Parser {
+        places,
+        node_start: 0,
+        unplaced: false,
+        split_word: 0,
         marks: MarkPlaces::default(),
         chars: text.chars().collect(),
         pos: 0,
@@ -169,7 +255,7 @@ impl Parser {
 
     fn open(&mut self, kind: OpenKind) {
         self.openers.push(self.pieces.len());
-        self.pieces.push(Piece::Opener(kind));
+        self.pieces.push(Piece::Opener(kind, self.pos));
     }
 
     /// Position in `openers` of the nearest opener satisfying `test`.
@@ -177,7 +263,7 @@ impl Parser {
         self.openers
             .iter()
             .rposition(|&index| match self.pieces[index] {
-                Piece::Opener(kind) => test(kind),
+                Piece::Opener(kind, _) => test(kind),
                 _ => false,
             })
     }
@@ -186,7 +272,7 @@ impl Parser {
         self.openers
             .last()
             .and_then(|&index| match self.pieces[index] {
-                Piece::Opener(kind) => Some(kind),
+                Piece::Opener(kind, _) => Some(kind),
                 _ => None,
             })
     }
@@ -198,23 +284,104 @@ impl Parser {
             && matches!(attr::scan(&self.chars, index), attr::Scan::Done(..))
     }
 
+    /// Whether `openers[slot]` is not the first of a run such as `**`.
+    fn continues_run(&self, slot: usize) -> bool {
+        let index = self.openers[slot];
+        slot > 0
+            && self.openers[slot - 1] + 1 == index
+            && match (&self.pieces[index - 1], &self.pieces[index]) {
+                (
+                    Piece::Opener(first @ OpenKind::Delim { brace: false, .. }, _),
+                    Piece::Opener(second, _),
+                ) => first == second,
+                _ => false,
+            }
+    }
+
+    /// Turn the last opener, which has no content yet, into text, together
+    /// with the run that it ends.
+    fn kill_empty(&mut self, kind: OpenKind) {
+        if self.top_opener() != Some(kind) || !self.is_empty_content(self.openers.len() - 1) {
+            return;
+        }
+        self.kill_from(self.run_start(self.openers.len() - 1), self.here());
+    }
+
+    fn run_start(&self, mut slot: usize) -> usize {
+        while self.continues_run(slot) {
+            slot -= 1;
+        }
+        slot
+    }
+
     fn is_empty_content(&self, slot: usize) -> bool {
         self.openers[slot] + 1 == self.pieces.len()
     }
 
-    /// Turn the opener at `openers[slot]` and every later one into text.
-    fn kill_from(&mut self, slot: usize) {
-        for &index in &self.openers[slot..] {
-            if let Piece::Opener(kind) = self.pieces[index] {
-                self.pieces[index] = Piece::Node(Inline::new(InlineKind::Str(kind.literal())));
+    /// Turn the opener at `openers[slot]` and every later one into text. The
+    /// scope of the first one stops at `end`.
+    fn kill_from(&mut self, slot: usize, end: Option<SourcePoint>) {
+        let mut scope = end;
+        for &index in self.openers.get(slot..).unwrap_or_default() {
+            if let Piece::Opener(kind, start) = self.pieces[index] {
+                let mut node = Inline::new(InlineKind::Str(kind.literal()));
+                node.source_pos = self.places.as_ref().map(|places| {
+                    let length = 1 + usize::from(matches!(self.chars[start], '{' | '!'));
+                    SourcePos {
+                        start: places.start(start),
+                        end: places.text_end(start + length),
+                    }
+                });
+                self.pieces[index] = match scope.take() {
+                    Some(end) => {
+                        self.pieces.push(Piece::ScopeEnd(end));
+                        Piece::ScopeStart(node)
+                    }
+                    None => Piece::Node(node),
+                };
             }
         }
         self.openers.truncate(slot);
     }
 
+    /// The place before the current character.
+    fn here(&self) -> Option<SourcePoint> {
+        self.places.as_ref().map(|places| places.end(self.pos))
+    }
+
+    fn span(&self, start: usize, end: usize) -> Option<SourcePos> {
+        self.places.as_ref().map(|places| SourcePos {
+            start: places.start(start),
+            end: places.end(end),
+        })
+    }
+
+    /// Give the nodes that the current step added their source range.
+    fn place_nodes(&mut self) {
+        let unplaced = std::mem::take(&mut self.unplaced);
+        let Some(places) = self.places.as_ref().filter(|_| !unplaced) else {
+            return;
+        };
+        if let Some(Piece::Node(node)) = self.pieces.last_mut() {
+            if node.source_pos.is_none() {
+                node.source_pos = Some(SourcePos {
+                    start: places.start(self.node_start),
+                    end: match node.kind {
+                        InlineKind::Str(_) => places.text_end(self.pos),
+                        _ => places.end(self.pos),
+                    },
+                });
+            }
+        }
+    }
+
     /// Close the opener at `openers[slot]`, returning its resolved content.
     fn close(&mut self, slot: usize) -> Vec<Inline> {
         let index = self.openers[slot];
+        if let Piece::Opener(_, start) = self.pieces[index] {
+            self.node_start = start;
+        }
+        self.kill_from(slot + 1, self.here());
         self.openers.truncate(slot);
         let content: Vec<Piece> = self.pieces.drain(index + 1..).collect();
         self.pieces.truncate(index);
@@ -226,12 +393,14 @@ impl Parser {
     }
 
     fn close_container(&mut self, slot: usize, container: Container) {
+        self.unplaced = self.continues_run(slot);
         let content = self.close(slot);
         self.push(InlineKind::Nested(container, content));
     }
 
     fn run(&mut self) {
         while let Some(ch) = self.peek(0).filter(|_| !self.too_deep) {
+            self.node_start = self.pos;
             match ch {
                 '\\' => self.escape(),
                 '\n' => {
@@ -260,7 +429,11 @@ impl Parser {
                 }
                 _ => self.text(),
             }
+            self.place_nodes();
         }
+        let end = self.places.as_ref();
+        let end = end.map(|places| places.text_end(self.pos));
+        self.kill_from(0, end);
     }
 
     fn text(&mut self) {
@@ -269,8 +442,39 @@ impl Parser {
         while self.peek(0).is_some_and(|ch| !is_special(ch)) {
             self.pos += 1;
         }
-        let text: String = self.chars[start..self.pos].iter().collect();
-        self.push(InlineKind::Str(text));
+        let mut word = start;
+        if self.places.is_some() {
+            // Attributes apply to the last word, so it is a node of its own.
+            word = (start..self.pos)
+                .rfind(|&index| self.chars[index] == ' ')
+                .map_or(start, |space| space + 1);
+        }
+        if word > start && word < self.pos {
+            let mut node = Inline::new(InlineKind::Str(self.chars[start..word].iter().collect()));
+            node.source_pos = self.span(start, word);
+            self.pieces.push(Piece::Node(node));
+            self.split_word = self.pieces.len() + 1;
+            self.node_start = word;
+        } else {
+            word = start;
+        }
+        self.push(InlineKind::Str(self.chars[word..self.pos].iter().collect()));
+    }
+
+    /// The reference counts one column too many for the text before a word
+    /// that attributes follow directly.
+    fn shift_split_word(&mut self) {
+        let word = self.pieces.len();
+        if self.places.is_none() || word < 2 || self.split_word != word {
+            return;
+        }
+        self.split_word = 0;
+        if let [Piece::Node(front), Piece::Node(word)] = &mut self.pieces[word - 2..] {
+            if let (Some(front), Some(word)) = (&mut front.source_pos, &mut word.source_pos) {
+                front.end.column += 1;
+                word.start.column += 1;
+            }
+        }
     }
 
     fn escape(&mut self) {
@@ -279,12 +483,14 @@ impl Parser {
             spaces += 1;
         }
         if spaces > 1 && self.peek(spaces) == Some('\n') {
+            self.trim_before_break();
             self.push(InlineKind::HardBreak);
             self.pos += spaces + 1;
             return;
         }
         match self.peek(1) {
             Some('\n') => {
+                self.trim_before_break();
                 self.push(InlineKind::HardBreak);
                 self.pos += 2;
             }
@@ -299,6 +505,24 @@ impl Parser {
             _ => {
                 self.push_str("\\");
                 self.pos += 1;
+            }
+        }
+    }
+
+    /// A line break absorbs the spaces before it. Without source ranges that
+    /// happens when the inlines are joined.
+    fn trim_before_break(&mut self) {
+        if self.places.is_none() {
+            return;
+        }
+        if let Some(Piece::Node(Inline {
+            kind: InlineKind::Str(text),
+            ..
+        })) = self.pieces.last_mut()
+        {
+            text.truncate(text.trim_end_matches(' ').len());
+            if text.is_empty() {
+                self.pieces.pop();
             }
         }
     }
@@ -451,7 +675,7 @@ impl Parser {
         };
         let image = matches!(
             self.pieces[self.openers[slot]],
-            Piece::Opener(OpenKind::ImageBracket)
+            Piece::Opener(OpenKind::ImageBracket, _)
         );
         let after = self.pos + 1;
         match self.chars.get(after) {
@@ -500,9 +724,10 @@ impl Parser {
             }
             _ => {}
         }
-        self.kill_from(slot);
         self.push_str("]");
         self.pos += 1;
+        self.place_nodes();
+        self.kill_from(slot, self.here());
     }
 
     /// A link destination after `(`: newlines are dropped, backslash escapes
@@ -560,19 +785,30 @@ impl Parser {
             _ => None,
         };
         if let Some(kind) = kind {
-            // `{X}` where `X}` closes an open `{X`: the brace is text.
-            if self.peek(2) == Some('}')
-                && self
-                    .find_opener(|open| open == kind)
-                    .is_some_and(|slot| !self.is_empty_content(slot))
-            {
+            let quote = matches!(kind, OpenKind::DoubleQuote | OpenKind::SingleQuote);
+            let empty = self.peek(2) == Some('}');
+            // In `{X}` the brace is text and `X}` a closer. The brace is also
+            // text where `X` alone closes and cannot open.
+            let closes = match kind {
+                OpenKind::Delim { delim, .. } => {
+                    let bare = OpenKind::Delim {
+                        delim,
+                        brace: false,
+                    };
+                    self.find_opener(|open| open == bare).is_some()
+                        && (self.peek(2) == Some(delim.char()) || self.attributes_at(self.pos + 2))
+                }
+                _ => false,
+            };
+            if closes || empty && (!quote || self.find_opener(|open| open == kind).is_some()) {
                 self.push_str("{");
                 self.pos += 1;
                 return;
             }
-            let quote = matches!(kind, OpenKind::DoubleQuote | OpenKind::SingleQuote);
             if quote || !self.attributes_at(self.pos + 2) {
                 self.open(kind);
+                // `{"}` opens a quote too.
+                self.pos += usize::from(empty);
             } else {
                 self.push(InlineKind::Str(kind.literal()));
             }
@@ -581,7 +817,8 @@ impl Parser {
         }
         if let attr::Scan::Done(attr, end) = attr::scan(&self.chars, self.pos) {
             // Attributes right after an opener have nothing to attach to.
-            if !matches!(self.pieces.last(), Some(Piece::Opener(_))) {
+            if !matches!(self.pieces.last(), Some(Piece::Opener(..))) {
+                self.shift_split_word();
                 self.pieces.push(Piece::Attr(attr));
             }
             self.pos = end;
@@ -604,13 +841,14 @@ impl Parser {
                 self.pos += 2;
                 return;
             }
+            self.kill_empty(OpenKind::Delim { delim, brace: true });
             if let Some(slot) = self.find_opener(|kind| {
                 kind == OpenKind::Delim {
                     delim,
                     brace: false,
                 }
             }) {
-                self.kill_from(slot);
+                self.kill_from(self.run_start(slot), self.here());
             }
         } else if let Some(slot) = self.find_opener(|kind| {
             kind == OpenKind::Delim {
@@ -619,7 +857,7 @@ impl Parser {
             }
         }) {
             if self.prev().is_some_and(is_space) {
-                self.kill_from(slot);
+                self.kill_from(self.run_start(slot), self.here());
             } else if !self.is_empty_content(slot) {
                 self.close_container(slot, delim.container());
                 self.pos += 1;
@@ -636,6 +874,10 @@ impl Parser {
                 brace: false,
             });
         } else {
+            self.kill_empty(OpenKind::Delim {
+                delim,
+                brace: false,
+            });
             self.push(InlineKind::Str(ch.to_string()));
         }
         self.pos += 1;
@@ -654,6 +896,7 @@ impl Parser {
             self.close_container(slot, container);
             self.pos += 2;
         } else {
+            self.kill_empty(wanted);
             self.push(InlineKind::Str(ch.to_string()));
             self.pos += 1;
         }
@@ -669,6 +912,7 @@ impl Parser {
                 self.pos += 2;
                 return;
             }
+            self.kill_empty(OpenKind::Delete);
         }
         let mut run = 0;
         while self.peek(run) == Some('-') {
@@ -713,7 +957,9 @@ impl Parser {
             }
             return;
         }
-        let can_close = self.prev().is_some_and(|prev| !is_space(prev));
+        // A quote mark that cannot open closes even after a space.
+        let can_close =
+            self.prev().is_some_and(|prev| !is_space(prev)) || self.peek(1).is_some_and(is_space);
         if can_close && top_is_quote {
             let slot = self.openers.len() - 1;
             self.close_container(slot, Container::DoubleQuoted);
@@ -756,14 +1002,16 @@ impl Parser {
 /// Turn parsed pieces into inlines: unmatched openers become text, adjacent
 /// text merges, and attributes attach to the node before them (to the last
 /// word of a text node).
-fn resolve(pieces: Vec<Piece>) -> Vec<Inline> {
+fn resolve(mut pieces: Vec<Piece>) -> Vec<Inline> {
+    place_scopes(&mut pieces);
     let mut out: Vec<Inline> = Vec::new();
     for piece in pieces {
         match piece {
-            Piece::Node(node) => push_merged(&mut out, node),
-            Piece::Opener(kind) => {
+            Piece::Node(node) | Piece::ScopeStart(node) => push_merged(&mut out, node),
+            Piece::Opener(kind, _) => {
                 push_merged(&mut out, Inline::new(InlineKind::Str(kind.literal())))
             }
+            Piece::ScopeEnd(_) => {}
             Piece::Attr(attr) => {
                 if attr.is_empty() {
                     continue;
@@ -776,7 +1024,10 @@ fn resolve(pieces: Vec<Piece>) -> Vec<Inline> {
                         let split = text.rfind(' ').map_or(0, |index| index + 1);
                         let (front, word) = text.split_at(split);
                         let (front, word) = (front.to_owned(), word.to_owned());
-                        out.push(Inline::new(InlineKind::Str(front)));
+                        out.push(Inline {
+                            source_pos: last.source_pos,
+                            ..Inline::new(InlineKind::Str(front))
+                        });
                         if !word.is_empty() {
                             out.push(Inline {
                                 attr,
@@ -795,7 +1046,69 @@ fn resolve(pieces: Vec<Piece>) -> Vec<Inline> {
             }
         }
     }
+    if out.iter().any(|node| node.source_pos.is_some()) {
+        let words = std::mem::take(&mut out);
+        for word in words {
+            out.push(word);
+            merge_equal_attr_text(&mut out);
+        }
+    }
     out
+}
+
+/// Give every node in the scope of an unmatched opener the range of that
+/// scope. A scope that holds only text is one text node, which needs no help.
+fn place_scopes(pieces: &mut [Piece]) {
+    // For each open scope from the outside in: its end, and whether it holds
+    // more than text.
+    let mut ends: Vec<(usize, SourcePoint)> = Vec::new();
+    let mut last_other = None;
+    // The outermost scopes with more than text in them, last one first.
+    let mut scopes: Vec<(usize, usize, SourcePoint)> = Vec::new();
+    for (index, piece) in pieces.iter().enumerate().rev() {
+        match piece {
+            Piece::ScopeEnd(point) => ends.push((index, *point)),
+            Piece::ScopeStart(_) => {
+                if let Some((end, point)) = ends.pop() {
+                    if ends.is_empty() && last_other.is_some_and(|other| other < end) {
+                        scopes.push((index, end, point));
+                    }
+                }
+            }
+            Piece::Node(Inline {
+                kind: InlineKind::Str(_),
+                ..
+            })
+            | Piece::Opener(..) => {}
+            Piece::Node(_) | Piece::Attr(_) => last_other = Some(index),
+        }
+    }
+    for (start, end, point) in scopes {
+        let Piece::ScopeStart(Inline {
+            source_pos: Some(first),
+            ..
+        }) = &pieces[start]
+        else {
+            continue;
+        };
+        let scope = SourcePos {
+            start: first.start,
+            end: point,
+        };
+        for piece in &mut pieces[start..end] {
+            if let Piece::Node(node) | Piece::ScopeStart(node) = piece {
+                let range = node.source_pos.unwrap_or(scope);
+                node.source_pos = Some(scope.union(range));
+            }
+        }
+    }
+}
+
+/// Join the range of a node to the range of the text before it.
+fn extend_source_pos(previous: &mut Inline, last: Option<SourcePos>) {
+    if let (Some(range), Some(last)) = (&mut previous.source_pos, last) {
+        *range = range.union(last);
+    }
 }
 
 /// Adjacent text nodes carrying identical attributes are one node.
@@ -807,14 +1120,13 @@ fn merge_equal_attr_text(out: &mut Vec<Inline>) {
         return;
     }
     if let (InlineKind::Str(_), InlineKind::Str(text)) = (&previous.kind, &last.kind) {
-        let text = text.clone();
+        let (text, source_pos) = (text.clone(), last.source_pos);
         out.pop();
-        if let Some(Inline {
-            kind: InlineKind::Str(existing),
-            ..
-        }) = out.last_mut()
-        {
-            existing.push_str(&text);
+        if let Some(previous) = out.last_mut() {
+            extend_source_pos(previous, source_pos);
+            if let InlineKind::Str(existing) = &mut previous.kind {
+                existing.push_str(&text);
+            }
         }
     }
 }
@@ -823,7 +1135,14 @@ fn push_merged(out: &mut Vec<Inline>, node: Inline) {
     if let (Some(last), InlineKind::Str(text)) = (out.last_mut(), &node.kind) {
         if node.attr.is_empty() && last.attr.is_empty() {
             if let InlineKind::Str(existing) = &mut last.kind {
+                // The last word keeps a source range of its own until
+                // attributes have had their chance to apply to it.
+                if node.source_pos.is_some() && existing.ends_with(' ') && !text.ends_with(' ') {
+                    out.push(node);
+                    return;
+                }
                 existing.push_str(text);
+                extend_source_pos(last, node.source_pos);
                 return;
             }
         }

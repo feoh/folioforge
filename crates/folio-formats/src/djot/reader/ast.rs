@@ -2,21 +2,44 @@
 //! Pandoc's conversion rules are applied.
 use super::attr::Attr;
 
+/// A one-based line and column. The end of a range that stops at a line
+/// start has column 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct SourcePoint {
+    pub(super) line: u32,
+    pub(super) column: u32,
+}
+
+/// The source range of a node, recorded for the `sourcepos` extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct SourcePos {
-    pub(super) start_line: u32,
-    pub(super) start_column: u32,
-    pub(super) end_line: u32,
-    pub(super) end_column: u32,
+    pub(super) start: SourcePoint,
+    pub(super) end: SourcePoint,
 }
 
 impl SourcePos {
     pub(super) fn display(self) -> String {
         format!(
             "{}:{}-{}:{}",
-            self.start_line, self.start_column, self.end_line, self.end_column
+            self.start.line, self.start.column, self.end.line, self.end.column
         )
     }
+
+    pub(super) fn union(self, other: Self) -> Self {
+        Self {
+            start: self.start.min(other.start),
+            end: self.end.max(other.end),
+        }
+    }
+}
+
+/// Text taken from one source line, with its place there.
+#[derive(Clone, Debug)]
+pub(super) struct SourceText {
+    pub(super) text: String,
+    pub(super) start: SourcePoint,
+    /// White space after the text that belongs to its last text node.
+    pub(super) padding: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,16 +102,6 @@ pub(super) struct Block {
     pub(super) attr: Attr,
     pub(super) source_pos: Option<SourcePos>,
     pub(super) kind: BlockKind,
-}
-
-impl Block {
-    pub(super) fn new(attr: Attr, kind: BlockKind) -> Self {
-        Self {
-            attr,
-            source_pos: None,
-            kind,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

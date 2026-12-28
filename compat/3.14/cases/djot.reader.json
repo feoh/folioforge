@@ -192,5 +192,120 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/djot-reader-sweep-18e6ec91.expected.json",
     "reader": "djot",
     "writer": "json"
+  },
+  {
+    "id": "djot-reader-block-structure",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/block-structure.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/block-structure.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader",
+      "list-looseness",
+      "table-caption-blocks",
+      "lazy-continuation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-block-structure-sourcepos",
+    "reader": "djot+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/block-structure.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/block-structure-sourcepos.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader",
+      "list-looseness",
+      "table-caption-blocks",
+      "lazy-continuation",
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-delimiter-runs",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/delimiter-runs.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/delimiter-runs.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader",
+      "delimiter-runs",
+      "literal-openers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-delimiter-runs-sourcepos",
+    "reader": "djot+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/delimiter-runs.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/delimiter-runs-sourcepos.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader",
+      "delimiter-runs",
+      "literal-openers",
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-table-in-caption",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/table-in-caption.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/table-in-caption.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader",
+      "table-caption-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-empty-div-after-quote-in-list",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/gap-empty-div-in-list.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/gap-empty-div-in-list.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader",
+      "list-looseness"
+    ],
+    "known_gap": "An unclosed empty div after a block quote in a list item makes the list loose in Pandoc; the reader keeps it tight. The same div as the first block of an item does not.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-attributes-across-items",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/gap-attributes-across-items.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/gap-attributes-across-items.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader",
+      "block-attributes"
+    ],
+    "known_gap": "Attributes that end a list item apply to the first block of the next item in both programs, but Pandoc puts the attributes of that item before them (.j .k); the reader puts them after.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

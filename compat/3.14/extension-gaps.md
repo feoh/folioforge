@@ -10,7 +10,7 @@ labeled `no_effect_observed` only matched on its named input; it does not close 
 
 | Extension | Reproduction | Reason |
 | --- | --- | --- |
-| `sourcepos` in the readers `commonmark`, `commonmark_x`, `gfm` and `djot` | `printf '# a\n' \| folioforge -f commonmark+sourcepos -t native` | The readers do not keep source ranges, so it stays an error. The writers of these formats accept it, as it changes nothing there. The four reader override cases `ext-reader-*-sourcepos-override` pin the source range and refusal diagnostic and keep these readers and their `json` routes `candidate_gap`. |
+| `sourcepos` in the readers `commonmark`, `commonmark_x` and `gfm` | `printf '# a\n' \| folioforge -f commonmark+sourcepos -t native` | The readers do not keep source ranges, so it stays an error. The writers of these formats accept it, as it changes nothing there. The three reader override cases `ext-reader-*-sourcepos-override` pin the source range and refusal diagnostic and keep these readers and their `json` routes `candidate_gap`. |
 
 ## Differences found by extension probes that also occur without extensions
 

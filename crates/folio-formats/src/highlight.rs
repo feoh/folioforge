@@ -582,10 +582,6 @@ pub(crate) fn validate_style(
             format,
             format!("unsupported syntax-highlighting style {style:?}"),
         )),
-        SyntaxHighlighting::Theme(_) => Err(FormatError::new(
-            format,
-            "syntax-highlighting theme files are not supported by this writer",
-        )),
         _ => Ok(()),
     }
 }

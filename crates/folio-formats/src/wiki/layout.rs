@@ -4,6 +4,8 @@
 //! written once more text follows, so neighbouring requests never add up and
 //! nothing is left dangling at a boundary.
 
+use crate::layout::holds_line;
+
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 enum Gap {
     #[default]
@@ -47,7 +49,7 @@ impl Layout {
             Gap::Space => {
                 // A space before a line end, also one in the text, goes away.
                 let ends_line = self.output.ends_with('\n') || text.starts_with('\n');
-                if !self.output.is_empty() && !ends_line {
+                if !ends_line && !self.line_is_empty() {
                     self.output.push(' ');
                 }
             }
@@ -55,6 +57,15 @@ impl Layout {
             Gap::Blank => self.end_with_newlines(2),
         }
         self.output.push_str(text);
+    }
+
+    /// Whether the last line has no text that keeps a space after it.
+    fn line_is_empty(&self) -> bool {
+        self.output
+            .chars()
+            .rev()
+            .take_while(|character| *character != '\n')
+            .all(|character| !holds_line(character.encode_utf8(&mut [0; 4])))
     }
 
     pub(crate) fn space(&mut self) {
@@ -172,6 +183,19 @@ mod tests {
         layout.text("d");
         layout.blank();
         assert_eq!(layout.finish(), "a\n\nb c\nd");
+    }
+
+    #[test]
+    fn a_space_after_only_format_characters_goes_away() {
+        let mut layout = Layout::default();
+        layout.text("\u{ad}");
+        layout.space();
+        layout.text("b\n\u{200b}");
+        layout.space();
+        layout.text("\u{301}");
+        layout.space();
+        layout.text("c");
+        assert_eq!(layout.finish(), "\u{ad}b\n\u{200b}\u{301} c");
     }
 
     #[test]

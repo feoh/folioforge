@@ -94,7 +94,7 @@ pub(super) struct Parser {
     /// For each input, where delimiters last close.
     closings: HashMap<usize, LastMarks>,
     marks: HashMap<usize, MarkPlaces>,
-    /// Bars from which no table row can be read, by (input, position, links
+    /// Bars from which no table can be read, by (input, position, links
     /// allowed).
     unfinished_rows: HashSet<(usize, usize, bool)>,
 }
@@ -657,9 +657,25 @@ impl Parser {
                 p.many1_till(Self::table_header_cell, Self::newline)
                     .map(Some)
             })?;
-            let rows = p.many1(Self::table_row)?;
+            let rows = p.table_rows()?;
             Ok(vec![build_table(head, rows)])
         })
+    }
+
+    /// One or more rows. Text after them that opens a row and does not finish
+    /// it undoes the table, and would undo one that starts at any of its rows.
+    fn table_rows(&mut self) -> Res<Vec<Vec<Vec<Block>>>> {
+        let mut starts = Vec::new();
+        let rows = self.many1(|p| {
+            let start = (p.input_id, p.pos, p.allow_links);
+            let row = p.table_row()?;
+            starts.push(start);
+            Ok(row)
+        });
+        if matches!(rows, Err(Fail::Backtrack)) {
+            self.unfinished_rows.extend(starts);
+        }
+        rows
     }
 
     /// Cells up to a line end. Cells go on over line ends, so what is no row
@@ -1120,11 +1136,13 @@ impl Parser {
         if !rest.starts_with(&['<', '!', '-', '-']) {
             return Err(Fail::Backtrack);
         }
-        let close = rest[4..]
-            .windows(3)
-            .position(|window| window == ['-', '-', '>'])
+        let close = self
+            .marks
+            .entry(self.input_id)
+            .or_default()
+            .next(&self.input, "-->", self.pos + 4)
             .ok_or(Fail::Backtrack)?;
-        self.pos += 4 + close + 3;
+        self.pos = close + 3;
         Ok(Vec::new())
     }
 

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>names-without-output</title>
+    <id>names-without-output</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="year" after-collapse-delimiter=" A " cite-group-delimiter=" G ">
+    <layout delimiter=" L " prefix="(" suffix=")">
+      <names variable="author">
+        <substitute>
+          <text variable="genre" />
+        </substitute>
+      </names>
+      <text variable="locator" prefix="@" />
+    </layout>
+  </citation>
+</style>
