@@ -1464,10 +1464,7 @@ impl<'a> Parser<'a> {
         self.attempt(|p| {
             let parsed = p
                 .class_id_attribute()
-                .or_else(|| {
-                    p.enclosed('{', '}', Self::any_char_prime)
-                        .map(|style| (add_style as Attribute, style))
-                })
+                .or_else(|| p.style_attribute())
                 .or_else(|| {
                     p.enclosed('[', ']', |q| q.eat_if(char::is_alphanumeric))
                         .map(|lang| (add_lang as Attribute, lang))
@@ -1476,6 +1473,27 @@ impl<'a> Parser<'a> {
                 return None;
             }
             Some(parsed)
+        })
+    }
+
+    fn style_attribute(&mut self) -> Option<(Attribute, String)> {
+        self.attempt(|p| {
+            if p.is_unclosed("{style}")
+                || !p.eat('{')
+                || p.peek().is_some_and(|ch| is_space(ch) || ch == '}')
+            {
+                return None;
+            }
+            let start = p.pos;
+            let mut text = String::new();
+            while !p.eat('}') {
+                let Some(ch) = p.any_char_prime() else {
+                    p.unclosed.insert("{style}", start..p.pos);
+                    return None;
+                };
+                text.push(ch);
+            }
+            Some((add_style as Attribute, text))
         })
     }
 

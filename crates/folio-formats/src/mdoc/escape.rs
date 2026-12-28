@@ -1,133 +1,8 @@
 //! Roff escape sequences as interpreted by Pandoc 3.14's mdoc reader.
 //!
-//! Only the sequences observed against the reference are modelled; glyph
-//! names the table does not know become U+FFFD, as in the reference.
+//! Only the sequences observed against the reference are modelled.
 
-/// `\(xx` / `\[xx]` glyph names, with the code points the reference emits.
-const GLYPHS: &[(&str, &str)] = &[
-    ("!=", "\u{2260}"),
-    ("'e", "\u{e9}"),
-    ("+-", "\u{b1}"),
-    (",c", "\u{e7}"),
-    ("->", "\u{2192}"),
-    (":a", "\u{e4}"),
-    (":o", "\u{f6}"),
-    (":u", "\u{fc}"),
-    ("<-", "\u{2190}"),
-    ("<=", "\u{2264}"),
-    ("<>", "\u{2194}"),
-    ("==", "\u{2261}"),
-    (">=", "\u{2265}"),
-    ("*a", "\u{3b1}"),
-    ("*b", "\u{3b2}"),
-    ("*p", "\u{3c0}"),
-    ("12", "\u{bd}"),
-    ("14", "\u{bc}"),
-    ("34", "\u{be}"),
-    ("CR", "\u{21b5}"),
-    ("Eu", "\u{20ac}"),
-    ("Fc", "\u{bb}"),
-    ("Fo", "\u{ab}"),
-    ("OK", "\u{2713}"),
-    ("Po", "\u{a3}"),
-    ("S1", "\u{b9}"),
-    ("S2", "\u{b2}"),
-    ("S3", "\u{b3}"),
-    ("Ye", "\u{a5}"),
-    ("^e", "\u{ea}"),
-    ("`e", "\u{e8}"),
-    ("aq", "'"),
-    ("at", "@"),
-    ("ap", "\u{223c}"),
-    ("ba", "|"),
-    ("bq", "\u{201a}"),
-    ("br", "\u{2502}"),
-    ("bu", "\u{b7}"),
-    ("bv", "\u{23aa}"),
-    ("ci", "\u{25cb}"),
-    ("co", "\u{a9}"),
-    ("cq", "\u{2019}"),
-    ("ct", "\u{a2}"),
-    ("dA", "\u{21d3}"),
-    ("da", "\u{2193}"),
-    ("dd", "\u{2021}"),
-    ("de", "\u{b0}"),
-    ("dg", "\u{2020}"),
-    ("di", "\u{f7}"),
-    ("dq", "\""),
-    ("em", "\u{2014}"),
-    ("en", "\u{2013}"),
-    ("eq", "="),
-    ("fc", "\u{203a}"),
-    ("ff", "\u{fb00}"),
-    ("fi", "\u{fb01}"),
-    ("fl", "\u{fb02}"),
-    ("fm", "\u{2032}"),
-    ("fo", "\u{2039}"),
-    ("ga", "`"),
-    ("hA", "\u{21d4}"),
-    ("ha", "^"),
-    ("hy", "\u{2010}"),
-    ("if", "\u{221e}"),
-    ("lA", "\u{21d0}"),
-    ("lB", "["),
-    ("lC", "{"),
-    ("la", "\u{27e8}"),
-    ("lh", "\u{261c}"),
-    ("lq", "\u{201c}"),
-    ("lz", "\u{25ca}"),
-    ("mi", "\u{2212}"),
-    ("mu", "\u{d7}"),
-    ("no", "\u{ac}"),
-    ("oq", "\u{2018}"),
-    ("or", "|"),
-    ("pc", "\u{b7}"),
-    ("pl", "+"),
-    ("ps", "\u{b6}"),
-    ("pt", "\u{221d}"),
-    ("rA", "\u{21d2}"),
-    ("rB", "]"),
-    ("rC", "}"),
-    ("ra", "\u{27e9}"),
-    ("rg", "\u{ae}"),
-    ("rh", "\u{261e}"),
-    ("rn", "\u{203e}"),
-    ("rq", "\u{201d}"),
-    ("rs", "\\"),
-    ("ru", "_"),
-    ("sc", "\u{a7}"),
-    ("sd", "\u{2033}"),
-    ("sh", "#"),
-    ("sl", "/"),
-    ("sq", "\u{25a1}"),
-    ("ss", "\u{df}"),
-    ("tf", "\u{2234}"),
-    ("ti", "~"),
-    ("tm", "\u{2122}"),
-    ("uA", "\u{21d1}"),
-    ("ua", "\u{2191}"),
-    ("ul", "_"),
-    ("~n", "\u{f1}"),
-    ("~~", "\u{2248}"),
-];
-
-const REPLACEMENT: char = '\u{fffd}';
-
-fn glyph(name: &str, out: &mut String) {
-    if let Some((_, value)) = GLYPHS.iter().find(|(glyph, _)| *glyph == name) {
-        out.push_str(value);
-        return;
-    }
-    if let Some(hex) = name.strip_prefix('u')
-        && (4..=6).contains(&hex.len())
-        && hex.chars().all(|ch| ch.is_ascii_hexdigit())
-        && let Some(ch) = u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
-    {
-        out.push(ch);
-        return;
-    }
-    out.push(REPLACEMENT);
-}
+use crate::roff::resolve_glyph;
 
 /// Skip a roff escape argument of the form `x`, `(xx` or `[...]`.
 fn skip_name(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
@@ -147,14 +22,28 @@ fn skip_name(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
     }
 }
 
-/// Skip a delimited escape argument such as `'1m'`.
-fn skip_delimited(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    if let Some(delimiter) = chars.next() {
-        for ch in chars.by_ref() {
-            if ch == delimiter {
-                break;
-            }
+/// Take a quoted escape argument such as `'1m'`, if there is a complete one.
+fn quoted(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
+    let mut ahead = chars.clone();
+    ahead.next_if_eq(&'\'')?;
+    let mut argument = String::new();
+    loop {
+        match ahead.next()? {
+            '\'' => break,
+            ch => argument.push(ch),
         }
+    }
+    *chars = ahead;
+    Some(argument)
+}
+
+/// Skip a number with an optional sign.
+fn skip_number(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    let mut ahead = chars.clone();
+    ahead.next_if(|ch| matches!(ch, '+' | '-'));
+    if ahead.peek().is_some_and(char::is_ascii_digit) {
+        while ahead.next_if(char::is_ascii_digit).is_some() {}
+        *chars = ahead;
     }
 }
 
@@ -178,10 +67,11 @@ pub(super) fn unescape(raw: &str) -> String {
             '0' => out.push('\u{2007}'),
             '|' => out.push('\u{2006}'),
             '^' => out.push('\u{200a}'),
-            '&' | 'c' | ')' | '/' | ',' | ':' | '%' | 'E' => {}
+            't' => out.push('\t'),
+            '&' | 'a' | 'c' | 'd' | 'p' | 'r' | 'u' | ')' | '/' | ',' | ':' | '%' | 'E' => {}
             '(' => {
                 let name: String = chars.by_ref().take(2).collect();
-                glyph(&name, &mut out);
+                out.push_str(&resolve_glyph(&name));
             }
             '[' => {
                 let mut name = String::new();
@@ -191,24 +81,31 @@ pub(super) fn unescape(raw: &str) -> String {
                     }
                     name.push(ch);
                 }
-                glyph(&name, &mut out);
+                out.push_str(&resolve_glyph(&name));
             }
-            'f' | 'n' => skip_name(&mut chars),
+            'F' | 'M' | 'V' | 'Y' | 'f' | 'g' | 'k' | 'm' | 'n' => skip_name(&mut chars),
             '*' => {}
-            's' => {
-                if matches!(chars.peek(), Some('+' | '-')) {
-                    chars.next();
-                }
-                match chars.peek() {
-                    Some('(' | '[') => skip_name(&mut chars),
-                    Some(ch) if ch.is_ascii_digit() => {
-                        chars.next();
-                    }
-                    _ => {}
-                }
+            's' => match chars.peek() {
+                Some('(' | '[') => skip_name(&mut chars),
+                _ => skip_number(&mut chars),
+            },
+            'A' => match quoted(&mut chars) {
+                // Strings are not defined here, so that the name is not one.
+                Some(_) => {}
+                None => out.push('A'),
+            },
+            'C' => match quoted(&mut chars) {
+                Some(name) => out.push_str(&resolve_glyph(&name)),
+                None => out.push('C'),
+            },
+            'B' | 'D' | 'H' | 'L' | 'N' | 'R' | 'S' | 'X' | 'Z' | 'b' | 'h' | 'l' | 'o' | 'v'
+            | 'w' | 'x' => {
+                quoted(&mut chars);
             }
-            'h' | 'v' | 'w' | 'N' => skip_delimited(&mut chars),
-            'z' | 'k' => {
+            'O' => {
+                chars.next_if(|ch| matches!(ch, '0' | '1'));
+            }
+            'z' => {
                 chars.next();
             }
             other => out.push(other),
@@ -237,5 +134,7 @@ mod tests {
             "x\u{a0}y\u{2007}z\u{2006}w\u{200a}v"
         );
         assert_eq!(unescape("trailing\\"), "trailing");
+        assert_eq!(unescape(r"\u38283?\d\r\p"), "38283?");
+        assert_eq!(unescape(r"a\C'em'b\hc\s-12d\kef"), "a\u{2014}bcdf");
     }
 }

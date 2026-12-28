@@ -14,8 +14,9 @@ use crate::registry::{
     ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
     PdfEngineOption, Writer,
 };
+use crate::walk::{self, Part};
 use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
-use folio_core::model::{Block, Document, Inline, MetaValue, Row};
+use folio_core::model::{Document, Inline};
 use folio_core::resource::ConversionContext;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -133,18 +134,10 @@ impl Writer for PdfWriter {
             ));
         }
         let mut image_count = 0;
-        let mut has_raw_inline = false;
-        let mut has_tex_math = false;
         let route = resolve_route(options.pdf_engine.as_deref())?;
         walk_document_inlines(document, &mut |event| {
-            match event {
-                InlineEvent::Start(InlineStart::Image(..)) => image_count += 1,
-                InlineEvent::Raw(..) => has_raw_inline = true,
-                InlineEvent::Math(_, source) => {
-                    validate_engine_math(route, source)?;
-                    has_tex_math |= route.intermediate == Intermediate::Latex;
-                }
-                _ => {}
+            if matches!(event, InlineEvent::Start(InlineStart::Image(..))) {
+                image_count += 1;
             }
             Ok::<(), FormatError>(())
         })?;
@@ -154,18 +147,6 @@ impl Writer for PdfWriter {
             return Err(FormatError::new(
                 "pdf",
                 "--pdf-engine-opt is supported only for pdflatex, xelatex, and lualatex routes",
-            ));
-        }
-        if has_raw_inline || document_has_raw_block(document) {
-            return Err(FormatError::new(
-                "pdf",
-                "raw markup is unsupported because PDF engines execute intermediate source",
-            ));
-        }
-        if has_tex_math && !tex_math::reviewed_configuration(document, options) {
-            return Err(FormatError::new(
-                "pdf",
-                "math is unsupported with customized TeX templates, non-prose metadata, or language switches",
             ));
         }
         images::check_references(route.engine, image_count, context)?;
@@ -181,6 +162,7 @@ impl Writer for PdfWriter {
             images::stage(&mut engine_document, document, context)?
         };
         let intermediate = render_intermediate(&engine_document, options, route, context)?;
+        check_engine_source(engine_document, &intermediate, options, route, context)?;
         if !images.is_empty() {
             let image_bytes: u64 = images.iter().map(|image| image.bytes.len() as u64).sum();
             if (intermediate.len() as u64).saturating_add(image_bytes) > MAX_ENGINE_OUTPUT {
@@ -213,15 +195,35 @@ impl Writer for PdfWriter {
         }
 
         let executable = options.pdf_engine.as_deref().unwrap_or(route.engine);
-        run_engine_with_options(
-            executable,
-            route.engine,
-            &input_name,
-            temp.path.as_path(),
-            &options.pdf_engine_options,
-        )?;
-        let metadata = fs::metadata(&output_path).map_err(|error| {
-            FormatError::new(
+        let deadline = Instant::now() + ENGINE_TIMEOUT;
+        for runs in 1.. {
+            run_engine_with_timeout_options(
+                executable,
+                route.engine,
+                &input_name,
+                temp.path.as_path(),
+                &options.pdf_engine_options,
+                deadline.saturating_duration_since(Instant::now()),
+            )?;
+            if runs >= tex_runs(route, &temp.path) {
+                break;
+            }
+        }
+        // For a document without pages, pdfTeX leaves an empty file, which
+        // Pandoc passes on. XeTeX leaves none, and Pandoc fails.
+        if route.intermediate == Intermediate::Latex
+            && fs::metadata(&output_path).is_ok_and(|metadata| metadata.len() == 0)
+            && tex_log(&temp.path)
+                .lines()
+                .any(|line| line == "No pages of output.")
+        {
+            return sink.write_main(&[]).map_err(|error| {
+                FormatError::new("pdf", format!("failed writing PDF output: {error}"))
+            });
+        }
+        let metadata = fs::metadata(&output_path).map_err(|error| FormatError {
+            engine_status: Some(43),
+            ..FormatError::new(
                 "pdf",
                 format!("{} did not produce document.pdf: {error}", route.engine),
             )
@@ -341,103 +343,123 @@ fn render_intermediate(
     Ok(output.main)
 }
 
-fn document_has_raw_block(document: &Document) -> bool {
-    blocks_have_raw_markup(&document.blocks) || document.metadata.values().any(meta_has_raw_block)
-}
-
-fn meta_has_raw_block(value: &MetaValue) -> bool {
-    match value {
-        MetaValue::Map(values) => values.values().any(meta_has_raw_block),
-        MetaValue::List(values) => values.iter().any(meta_has_raw_block),
-        MetaValue::Blocks(blocks) => blocks_have_raw_markup(blocks),
-        MetaValue::Inlines(inlines) => inlines_have_raw_block(inlines),
-        MetaValue::Bool(_) | MetaValue::String(_) => false,
-    }
-}
-
-fn blocks_have_raw_markup(blocks: &[Block]) -> bool {
-    blocks.iter().any(|block| match block {
-        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-            inlines_have_raw_block(inlines)
-        }
-        Block::LineBlock(lines) => lines.iter().any(|line| inlines_have_raw_block(line)),
-        Block::RawBlock(_, _) => true,
-        Block::BlockQuote(children) | Block::Div(_, children) => blocks_have_raw_markup(children),
-        Block::OrderedList(_, items) | Block::BulletList(items) => {
-            items.iter().any(|item| blocks_have_raw_markup(item))
-        }
-        Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
-            inlines_have_raw_block(term)
-                || definitions
-                    .iter()
-                    .any(|definition| blocks_have_raw_markup(definition))
-        }),
-        Block::Table(table) => {
-            inlines_have_raw_block(table.caption.short.as_deref().unwrap_or_default())
-                || blocks_have_raw_markup(&table.caption.long)
-                || rows_have_raw_markup(&table.head.rows)
-                || table.bodies.iter().any(|body| {
-                    rows_have_raw_markup(&body.intermediate_head)
-                        || rows_have_raw_markup(&body.body_rows)
-                })
-                || rows_have_raw_markup(&table.foot.rows)
-        }
-        Block::Figure(_, caption, content) => {
-            inlines_have_raw_block(caption.short.as_deref().unwrap_or_default())
-                || blocks_have_raw_markup(&caption.long)
-                || blocks_have_raw_markup(content)
-        }
-        Block::CodeBlock(_, _) | Block::HorizontalRule => false,
-    })
-}
-
-fn rows_have_raw_markup(rows: &[Row]) -> bool {
-    rows.iter().any(|row| {
-        row.cells
-            .iter()
-            .any(|cell| blocks_have_raw_markup(&cell.blocks))
-    })
-}
-
-fn inlines_have_raw_block(inlines: &[Inline]) -> bool {
-    inlines.iter().any(|inline| match inline {
-        Inline::Emph(children)
-        | Inline::Underline(children)
-        | Inline::Strong(children)
-        | Inline::Strikeout(children)
-        | Inline::Superscript(children)
-        | Inline::Subscript(children)
-        | Inline::SmallCaps(children)
-        | Inline::Quoted(_, children)
-        | Inline::Span(_, children)
-        | Inline::Link(_, children, _)
-        | Inline::Image(_, children, _) => inlines_have_raw_block(children),
-        Inline::Cite(citations, children) => {
-            inlines_have_raw_block(children)
-                || citations.iter().any(|citation| {
-                    inlines_have_raw_block(&citation.prefix)
-                        || inlines_have_raw_block(&citation.suffix)
-                })
-        }
-        Inline::Note(blocks) => blocks_have_raw_markup(blocks),
-        Inline::Str(_)
-        | Inline::Code(_, _)
-        | Inline::Math(_, _)
-        | Inline::RawInline(_, _)
-        | Inline::Space
-        | Inline::SoftBreak
-        | Inline::LineBreak => false,
-    })
-}
-
-fn run_engine_with_options(
-    executable: &str,
-    engine: &str,
-    input: &str,
-    cwd: &Path,
-    options: &[PdfEngineOption],
+/// Refuse a document whose own source the engine would execute.
+fn check_engine_source(
+    mut document: Document,
+    intermediate: &[u8],
+    options: &FormatOptions,
+    route: EngineRoute,
+    context: &mut ConversionContext,
 ) -> Result<(), FormatError> {
-    run_engine_with_timeout_options(executable, engine, input, cwd, options, ENGINE_TIMEOUT)
+    let Err(error) = check_raw_and_math(&document, options, route) else {
+        return Ok(());
+    };
+    // Most metadata, such as `references`, is not for the template. If the
+    // engine is given the same source without it, it cannot do harm.
+    let count = document.metadata.len();
+    document
+        .metadata
+        .retain(|name, value| tex_math::prose_field(name, value));
+    if document.metadata.len() == count {
+        return Err(error);
+    }
+    let warnings = context.take_warnings();
+    let without_metadata = render_intermediate(&document, options, route, context);
+    context.take_warnings();
+    for warning in warnings {
+        context.warn(warning.code, warning.message, warning.cause);
+    }
+    if without_metadata? != intermediate {
+        return Err(error);
+    }
+    check_raw_and_math(&document, options, route)
+}
+
+fn check_raw_and_math(
+    document: &Document,
+    options: &FormatOptions,
+    route: EngineRoute,
+) -> Result<(), FormatError> {
+    if has_raw_markup(document, route.intermediate) {
+        return Err(FormatError::new(
+            "pdf",
+            "raw markup is unsupported because PDF engines execute intermediate source",
+        ));
+    }
+    let mut has_tex_math = false;
+    walk_document_inlines(document, &mut |event| {
+        if let InlineEvent::Math(_, source) = event {
+            validate_engine_math(route, source)?;
+            has_tex_math |= route.intermediate == Intermediate::Latex;
+        }
+        Ok::<(), FormatError>(())
+    })?;
+    if has_tex_math && !tex_math::reviewed_configuration(document, options) {
+        return Err(FormatError::new(
+            "pdf",
+            "math is unsupported with customized TeX templates, non-prose metadata, or language switches",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the document has raw markup that the writer of the intermediate
+/// copies. It leaves out raw markup of every other format.
+fn has_raw_markup(document: &Document, intermediate: Intermediate) -> bool {
+    let is_copied = |format: &str| {
+        let format = format.to_ascii_lowercase();
+        match intermediate {
+            Intermediate::Latex => matches!(format.as_str(), "latex" | "tex"),
+            Intermediate::Context => matches!(format.as_str(), "context" | "tex"),
+            // The HTML writer takes TeX environments for math.
+            Intermediate::Html => {
+                format.starts_with("html")
+                    || matches!(
+                        format.as_str(),
+                        "slidy" | "s5" | "slideous" | "dzslides" | "revealjs" | "latex" | "tex"
+                    )
+            }
+            Intermediate::Ms => format == "ms",
+            Intermediate::Typst => format == "typst",
+        }
+    };
+    let mut found = false;
+    walk::document(&mut document.clone(), &mut |part| match part {
+        Part::RawBlock(format, _) | Part::Inline(Inline::RawInline(format, _)) => {
+            found |= is_copied(format);
+        }
+        _ => {}
+    });
+    found
+}
+
+fn tex_log(directory: &Path) -> String {
+    let mut bytes = Vec::new();
+    // Without a log there is nothing to say about the run.
+    let _ = File::open(directory.join("document.log"))
+        .and_then(|file| file.take(MAX_ENGINE_OUTPUT).read_to_end(&mut bytes));
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// How often Pandoc runs TeX on a document, judged by what the last run left.
+/// A table of contents, references and widths of long tables are only right
+/// when TeX reads what an earlier run wrote. Latexmk and Tectonic see to that
+/// themselves.
+fn tex_runs(route: EngineRoute, directory: &Path) -> usize {
+    if !matches!(route.engine, "pdflatex" | "xelatex" | "lualatex") {
+        return 1;
+    }
+    let log = tex_log(directory);
+    let mut warnings = log.lines().filter(|line| line.contains("Warning:"));
+    if warnings.clone().any(|line| line.contains("Rerun")) {
+        4
+    } else if directory.join("document.toc").exists() {
+        3
+    } else if warnings.any(|line| line.contains("There were undefined references")) {
+        2
+    } else {
+        1
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -543,8 +565,9 @@ fn run_engine_with_timeout_options(
         command.stdout(Stdio::from(pdf_stdout));
     }
     command.stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| {
-        FormatError::new(
+    let mut child = command.spawn().map_err(|error| FormatError {
+        engine_status: (error.kind() == io::ErrorKind::NotFound).then_some(47),
+        ..FormatError::new(
             "pdf",
             format!("PDF engine {executable:?} is unavailable or could not start: {error}"),
         )
@@ -607,13 +630,16 @@ fn run_engine_with_timeout_options(
     let stderr = stderr_reader.join().unwrap_or_default();
     if !status.success() {
         let diagnostic = if stderr.is_empty() { stdout } else { stderr };
-        return Err(FormatError::new(
-            "pdf",
-            format!(
-                "PDF engine {engine:?} failed ({status}): {}",
-                String::from_utf8_lossy(&diagnostic).trim()
-            ),
-        ));
+        return Err(FormatError {
+            engine_status: Some(43),
+            ..FormatError::new(
+                "pdf",
+                format!(
+                    "PDF engine {engine:?} failed ({status}): {}",
+                    String::from_utf8_lossy(&diagnostic).trim()
+                ),
+            )
+        });
     }
     Ok(())
 }

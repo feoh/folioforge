@@ -13,6 +13,8 @@ mod tbl;
 mod unicode;
 pub(crate) mod writer;
 
+pub(crate) use lexer::resolve_glyph;
+
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::{IdentifierOptions, IdentifierRegistry};

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>empty-link-in-notes</title>
+    <id>empty-link-in-notes</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout delimiter="; " suffix=".">
+      <names variable="author" />
+    </layout>
+  </citation>
+</style>

@@ -5,14 +5,11 @@ use crate::{
         reader::{relationships_part, resolve_target},
         xml::{self, escape},
     },
-    highlight::{
-        BUILT_IN_STYLES,
-        looks::{background, look_of_macro},
-    },
+    highlight::{BUILT_IN_STYLES, looks::Palette},
     html::terms,
     opendocument::HIGHLIGHT_TOKENS,
     package::{NodeBudget, Package, PackageError, PackageLimits, write_deterministic},
-    registry::{FormatOptions, SyntaxHighlighting},
+    registry::SyntaxHighlighting,
 };
 use folio_core::{
     model::{Block, Inline, MetaValue},
@@ -636,14 +633,6 @@ pub(crate) fn utc_timestamp() -> String {
     )
 }
 
-/// The built-in style that highlighted code takes its colors from.
-pub(crate) fn highlight_style(options: &FormatOptions) -> &str {
-    match &options.syntax_highlighting {
-        SyntaxHighlighting::Style(name) => name,
-        _ => "pygments",
-    }
-}
-
 /// Package path of the header or footer that a relationship names.
 fn furniture_part(relationship: &Fragment) -> Option<String> {
     resolve_target("word", relationship.attr("Target")?)
@@ -651,7 +640,7 @@ fn furniture_part(relationship: &Fragment) -> Option<String> {
 
 const CUSTOM_STYLE: &str = "w:customStyle=\"1\" w:styleId";
 
-fn token_styles(known: &StyleIds, style: &str) -> String {
+fn token_styles(known: &StyleIds, palette: &Palette<'_>) -> String {
     let mut output = String::new();
     // Word shades each run, so all of them carry the color behind the code.
     let shading = |color: Option<&str>| {
@@ -665,7 +654,7 @@ fn token_styles(known: &StyleIds, style: &str) -> String {
     if !known.contains(StyleKind::Paragraph, "Source Code") {
         output.push_str(&format!(
         "<w:style w:type=\"paragraph\" {CUSTOM_STYLE}=\"SourceCode\"><w:name w:val=\"Source Code\" /><w:basedOn w:val=\"Normal\" /><w:link w:val=\"VerbatimChar\" /><w:pPr><w:wordWrap w:val=\"off\" />{}</w:pPr></w:style>",
-        shading(background(style))
+        shading(palette.background)
         ));
     }
     for token in HIGHLIGHT_TOKENS {
@@ -673,7 +662,7 @@ fn token_styles(known: &StyleIds, style: &str) -> String {
         if known.contains(StyleKind::Character, &name) {
             continue;
         }
-        let look = look_of_macro(style, &name);
+        let look = palette.look(token);
         let mut run = String::new();
         if look.bold {
             run.push_str("<w:b />");
@@ -937,11 +926,13 @@ impl DocumentWriter<'_> {
         let highlights = match &self.options.syntax_highlighting {
             SyntaxHighlighting::None => false,
             SyntaxHighlighting::Style(style) => BUILT_IN_STYLES.contains(&style.as_str()),
-            SyntaxHighlighting::Theme(_) => false,
-            SyntaxHighlighting::Default | SyntaxHighlighting::Idiomatic => true,
+            SyntaxHighlighting::Theme(_)
+            | SyntaxHighlighting::Default
+            | SyntaxHighlighting::Idiomatic => true,
         };
         if highlights {
-            added.push_str(&token_styles(known, highlight_style(self.options)));
+            let palette = Palette::of(&self.options.syntax_highlighting);
+            added.push_str(&token_styles(known, &palette));
         }
         let (root, _) = fragments(source, &["styles"])?;
         let mut styles = without_declaration(source).to_owned();

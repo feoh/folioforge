@@ -4,8 +4,8 @@
 //! across line ends. The layout therefore carries markers, which [`apply`]
 //! turns into complete style settings wherever the visible style changes.
 
-use crate::highlight::looks::{line_number_look, look, terminal_settings};
-use crate::highlight::{Token, TokenKind};
+use crate::highlight::Token;
+use crate::highlight::looks::{Palette, terminal_settings};
 use crate::layout::blocks::wrap_columns;
 use crate::layout::width as text_width;
 use crate::plain::{quotation_marks, subscript, superscript};
@@ -28,6 +28,8 @@ const RAW_START: char = '\u{3}';
 const RAW_END: char = '\u{4}';
 const PREFIX_START: &str = "\u{5}";
 const PREFIX_END: &str = "\u{6}";
+/// An empty prefix: nothing to see, but the blank line before it stays.
+const EMPTY_ITEM: &str = "\u{5}\u{6}";
 /// Style numbers follow [`PUSH`] as private-use characters.
 const STYLE_BASE: u32 = 0xf_0000;
 
@@ -122,7 +124,9 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         return Ok(format!("{output}{RESET}{LINK_END}"));
     }
     // Line ends without any text before them are not written.
-    if ends_line && !marked.is_empty() {
+    let last_line = marked.rsplit('\n').next().unwrap_or_default();
+    let is_ended = last_line.ends_with(EMPTY_ITEM) && visible(last_line).is_empty();
+    if ends_line && !marked.is_empty() && !is_ended {
         marked.push('\n');
     }
     let mut output = apply(&marked, &renderer.changes);
@@ -429,6 +433,25 @@ fn cut(line: &str, width: usize) -> Vec<String> {
     balanced_lines(&out)
 }
 
+/// Text whose lines all end in the same column; nothing if it has no text.
+fn aligned_right(content: &Doc, width: usize) -> Doc {
+    let marked = content.render_with(None, PREFIX_START, PREFIX_END);
+    let mut lines = balanced_lines(&marked);
+    while lines.last().is_some_and(|line| visible(line).is_empty()) {
+        lines.pop();
+    }
+    let mut result = Doc::empty();
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 {
+            result.push("\n");
+        }
+        let gap = width.saturating_sub(text_width(&visible(line)));
+        result.push(Doc::text(&" ".repeat(gap)));
+        result.push(marked_line(line));
+    }
+    result
+}
+
 struct Renderer<'a> {
     options: &'a FormatOptions,
     /// Width available to tables.
@@ -690,54 +713,15 @@ impl Renderer<'_> {
         let terms: Vec<Doc> = items
             .iter()
             .map(|(term, _)| {
-                let mut term = term.clone();
-                let line_prefix = match term.first_mut() {
-                    Some(Inline::Str(text)) if text.starts_with('\n') => {
-                        text.remove(0);
-                        true
-                    }
-                    _ => false,
-                };
-                if let Some(Inline::Str(text)) = term.last_mut() {
-                    while text.ends_with('\n') {
-                        text.pop();
-                    }
-                }
-                let term = term.strip_suffix(&[Inline::LineBreak]).unwrap_or(&term);
-                let leading_spaces = term
-                    .iter()
-                    .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
-                    .count();
-                let term = &term[leading_spaces..];
                 let content = self.inlines(term);
-                let content = self.styled(Change::Bold, content);
-                let content = if leading_spaces == 0 {
-                    content
-                } else {
-                    let text = crate::layout::blocks::stringify(term);
-                    let first_word = text.split_whitespace().next().unwrap_or_default();
-                    if first_word.is_empty() {
-                        content
-                    } else if text_width(first_word) + leading_spaces > self.columns {
-                        Doc::text("\n").then(content)
-                    } else {
-                        Doc::text(&" ".repeat(leading_spaces)).then(content)
-                    }
-                };
-                if line_prefix {
-                    Doc::text(" ").then(Doc::text("\n")).then(content)
-                } else {
-                    content
-                }
+                self.styled(Change::Bold, content)
             })
             .collect();
-        let widths: Vec<usize> = terms
-            .iter()
-            .map(|term| text_width(&visible(&term.render(None))))
-            .collect();
-        let widest = widths.iter().copied().max().unwrap_or(0);
+        let widest = terms.iter().map(Doc::offset).max().unwrap_or(0);
+        // Wide terms are all put above their definitions.
+        let is_hanging = widest * 10 <= self.columns * 3;
         let mut result = Doc::empty();
-        for (((_, definitions), term), width) in items.iter().zip(terms).zip(widths) {
+        for ((term, definitions), label) in items.iter().zip(terms) {
             let mut content = Doc::empty();
             for blocks in definitions {
                 let outer = std::mem::replace(&mut self.in_definition, true);
@@ -745,16 +729,24 @@ impl Renderer<'_> {
                 self.in_definition = outer;
                 content = content.above_blank(rendered);
             }
-            let rendered = if width > self.columns / 4 + 1 && !content.is_empty() {
-                term.then(Doc::text("\n")).then(content.nest(4))
-            } else {
-                let start = Doc::text(&" ".repeat(widest - width)).then(term);
-                let start = if content.is_empty() {
+            let rendered = if is_hanging {
+                let start = aligned_right(&label, widest);
+                if start.is_empty() && content.is_empty() {
+                    Doc::control(EMPTY_ITEM)
+                } else if content.is_empty() {
                     start
                 } else {
-                    start.then(" ")
+                    content.hang(widest + 1, start.then(Doc::space()))
+                }
+            } else {
+                let label = if self.options.wrap == WrapMode::Auto
+                    && leading_space_before_wide_word(&[Block::Plain(term.clone())], self.columns)
+                {
+                    Doc::text("\n").then(label)
+                } else {
+                    label
                 };
-                content.hang(widest + 1, start)
+                label.above(content.nest(4))
             };
             result = result.above_blank(rendered);
         }
@@ -843,7 +835,8 @@ impl Renderer<'_> {
                 None
             });
             if tokens.is_some() || is_numbered {
-                return highlighted(attr, tokens, text, is_numbered, self.options.style_name());
+                let palette = Palette::of(&self.options.syntax_highlighting);
+                return highlighted(attr, tokens, text, is_numbered, &palette);
             }
         }
         let (text, ending) = match text.strip_suffix('\n') {
@@ -1138,10 +1131,10 @@ fn highlighted(
     tokens: Option<Vec<Token>>,
     text: &str,
     is_numbered: bool,
-    style: &str,
+    palette: &Palette<'_>,
 ) -> Doc {
-    let settings = |kind| terminal_settings(look(style, kind));
-    let plain = settings(TokenKind::Normal);
+    let settings = |kind| terminal_settings(palette.token_look(kind));
+    let plain = terminal_settings(palette.block_look());
     let raw = |sequence: &str| Doc::zero_width(&format!("{RAW_START}{sequence}{RAW_END}"));
     let start = attr
         .key_values
@@ -1157,7 +1150,7 @@ fn highlighted(
         }
         if is_numbered {
             let number = start.saturating_add(index as i64);
-            result.push(raw(&terminal_settings(line_number_look(style))));
+            result.push(raw(&terminal_settings(palette.line_number_look())));
             result.push(format!("{number}"));
             result.push(raw(&plain));
             result.push("\t");

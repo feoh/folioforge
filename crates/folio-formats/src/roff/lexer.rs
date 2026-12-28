@@ -763,14 +763,8 @@ impl Lexer {
                 let _ = self.quote_arg();
                 Ok(Vec::new())
             }
-            'F' | 'M' | 'Y' | 'g' | 'k' | 'm' | 'n' => {
+            'F' | 'M' | 'V' | 'Y' | 'g' | 'k' | 'm' | 'n' => {
                 if self.escape_arg().is_none() && !self.at_line_end() {
-                    self.pos += 1;
-                }
-                Ok(Vec::new())
-            }
-            'V' => {
-                if self.escape_arg().is_none() && self.peek().is_some_and(char::is_alphanumeric) {
                     self.pos += 1;
                 }
                 Ok(Vec::new())
@@ -1043,7 +1037,8 @@ fn check_macro(body: &[Token], args: &[Arg], mut remaining: usize) -> Option<usi
     Some(remaining)
 }
 
-fn resolve_glyph(name: &str) -> String {
+/// The text of `\(xx` or `\[xx]`; U+FFFD for an unknown name.
+pub(crate) fn resolve_glyph(name: &str) -> String {
     let spaced = name.replace("_u", " u");
     let mut words = spaced.split_whitespace();
     let Some(first) = words.next() else {

@@ -114,10 +114,13 @@ pub(crate) fn render(
     if renderer.ends_with_links && position == BlockPosition::Document {
         body = body.chomp();
     }
-    // Notes of the metadata before the first heading start a paragraph.
-    let starts_with_notes = position == BlockPosition::Section
-        && metadata_has_notes
-        && matches!(blocks.first(), Some(Block::Header(..)));
+    // Notes of the metadata before the first heading, or without any text,
+    // start a paragraph.
+    let starts_with_notes = metadata_has_notes
+        && match blocks.first() {
+            None => true,
+            Some(block) => position == BlockPosition::Section && matches!(block, Block::Header(..)),
+        };
     if !starts_with_notes || variables.is_none() {
         body = match body.nodes().first() {
             Some(Node::Blank(count)) if *count > 1 || body.nodes().len() == 1 => body,

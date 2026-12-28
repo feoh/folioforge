@@ -212,7 +212,12 @@ impl FragmentWriter for Renderer<'_> {
             } else {
                 Renderer::blocks(self, blocks)
             };
-            return Ok(contents?.nestle());
+            let mut contents = contents?;
+            // In metadata a last `Plain` is a paragraph.
+            if contents.nodes().last() == Some(&Node::Cr) {
+                contents.push(blankline());
+            }
+            return Ok(contents);
         }
         if self.options.markup.reference_location == BlockPosition::Block && !blocks.is_empty() {
             return Ok(cat![self.blocks_and_notes(blocks)?.chomp(), blankline()]);
