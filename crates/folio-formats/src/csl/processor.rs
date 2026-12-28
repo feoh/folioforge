@@ -900,7 +900,7 @@ impl<'a> Processor<'a> {
         let options = &self.style.bibliography_options;
         let budget = self.budget;
         let mut rendered = Vec::new();
-        let mut before = Repeated::default();
+        let mut before = None;
         for &index in &self.listed {
             let entry = &self.entries[index];
             let held = budget.held();
@@ -949,7 +949,7 @@ impl<'a> Processor<'a> {
             if let Some(substitute) = &options.subsequent_author_substitute {
                 match nodes
                     .iter_mut()
-                    .find(|node| !node.is_empty())
+                    .find(|node| node.is_output())
                     .and_then(|node| node.leading_mut(Tag::Names))
                 {
                     Some(target) => {
@@ -973,9 +973,13 @@ impl<'a> Processor<'a> {
                             names,
                             listed: std::mem::take(&mut evaluator.listed),
                         };
-                        substitute_names(target, shown, &mut before, substitute, rule);
+                        if let Some(before) = &mut before {
+                            substitute_names(target, shown, before, substitute, rule);
+                        } else {
+                            before = Some(shown);
+                        }
                     }
-                    None => before = Repeated::default(),
+                    None => before = None,
                 }
             }
             if let Some(address) = address.filter(|_| self.link_bibliography) {
@@ -1196,7 +1200,6 @@ fn name_texts(node: &Node, budget: &Budget, texts: &mut Vec<String>) {
 }
 
 /// The names that were last spelled out, or the text that stood in for them.
-#[derive(Default)]
 struct Repeated {
     /// What the shown names look like, or the text that stood in for them.
     text: String,

@@ -307,12 +307,7 @@ impl<'a> Evaluator<'a> {
         self.depth += 1;
         let node = self.evaluate(element);
         self.depth -= 1;
-        // Empty names with substitutes still mark a group; other empty parts do not.
-        if node.is_empty() && node.find(Tag::Names).is_none() {
-            Node::Empty
-        } else {
-            node
-        }
+        if node.is_output() { node } else { Node::Empty }
     }
 
     /// Text of the style, a locale or a variable.
@@ -361,7 +356,7 @@ impl<'a> Evaluator<'a> {
                 }
                 (self.called, self.filled) = (outer, outer_filled);
                 // A macro that asks for no variable never empties a group.
-                self.count(!called || !node.is_empty());
+                self.count(!called || node.is_output());
                 self.styled_term(node, format)
             }
             Kind::Term { name, form, plural } => {
@@ -408,7 +403,7 @@ impl<'a> Evaluator<'a> {
     }
 
     fn styled_as(&self, node: Node, format: &Format, english: bool) -> Node {
-        if node.is_empty() {
+        if !node.is_output() {
             return Node::Empty;
         }
         let changes = format.text_case.is_some() || format.strip_periods;
