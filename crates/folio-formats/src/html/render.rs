@@ -1510,8 +1510,151 @@ enum MediaKind {
     Other,
 }
 
+/// Extensions that Pandoc 3.14 embeds as something else than an image, observed
+/// by probing it with every three-character extension and the common longer
+/// ones. Each table is sorted.
+#[rustfmt::skip]
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "3g2", "3gp", "3gpp", "asf", "asx", "avi", "dif", "dl",
+    "dv", "dvb", "f4v", "fli", "flv", "fvt", "gl", "jpgm",
+    "jpm", "lsf", "lsx", "m1v", "m2v", "m4u", "m4v", "mj2",
+    "mjp2", "mk3d", "mks", "mkv", "mng", "mov", "movie", "mp4",
+    "mpe", "mpeg", "mpg", "mpg4", "mxu", "ogv", "pyv", "qt",
+    "smv", "uvh", "uvm", "uvp", "uvs", "uvu", "uvv", "uvvh",
+    "uvvm", "uvvp", "uvvs", "uvvu", "uvvv", "viv", "vob", "webm",
+    "wm", "wmv", "wmx", "wvx",
+];
+#[rustfmt::skip]
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "aac", "adp", "aif", "aifc", "aiff", "au", "caf", "dra",
+    "dts", "dtshd", "ecelp4800", "ecelp7470", "ecelp9600", "eol", "flac", "gsm",
+    "kar", "lvp", "m2a", "m3a", "m4a", "mid", "midi", "mka",
+    "mp2", "mp3", "mpga", "oga", "ogg", "opus", "pls", "pya",
+    "ra", "ram", "rip", "rm", "rmi", "rmp", "s3m", "sd2",
+    "sid", "sil", "snd", "spx", "uva", "uvva", "wav", "wax",
+    "wma", "xm",
+];
+#[rustfmt::skip]
+const OTHER_EXTENSIONS: &[&str] = &[
+    "123", "323", "3dml", "7z", "aab", "aam", "aas", "abw",
+    "ac", "acc", "ace", "acu", "acutc", "aep", "afm", "afp",
+    "ahead", "ai", "air", "ait", "alc", "ami", "apk", "appcache",
+    "apr", "arc", "asc", "asm", "asn", "aso", "atc", "atom",
+    "atomcat", "atomsvc", "atx", "aw", "azf", "azs", "azw", "b",
+    "bak", "bat", "bcpio", "bdf", "bdm", "bed", "bh2", "bib",
+    "bin", "blb", "bmi", "boo", "box", "boz", "bpk", "bsd",
+    "bz", "bz2", "c", "c++", "c11amc", "c11amz", "c3d", "c4d",
+    "c4f", "c4g", "c4p", "c4u", "cab", "cac", "cap", "car",
+    "cat", "cb7", "cba", "cbr", "cbt", "cbz", "cc", "cco",
+    "cct", "ccxml", "cdbcmsg", "cdf", "cdkey", "cdmia", "cdmic", "cdmid",
+    "cdmio", "cdmiq", "cdx", "cdxml", "cdy", "cef", "cer", "cfs",
+    "chm", "chrt", "cif", "cii", "cil", "cla", "class", "clkk",
+    "clkp", "clkt", "clkw", "clkx", "clp", "cls", "cmc", "cml",
+    "cmp", "cod", "com", "conf", "cpa", "cpio", "cpp", "crd",
+    "crl", "crt", "cryptonote", "csf", "csh", "csm", "csp", "css",
+    "cst", "csv", "ctx", "cu", "cub", "curl", "cww", "cxf",
+    "cxt", "cxx", "d", "dae", "daf", "dart", "dat", "dataless",
+    "davmount", "dbk", "dcr", "dd2", "ddd", "deb", "def", "der",
+    "dfac", "dgc", "dic", "diff", "dir", "dis", "dist", "distz",
+    "dll", "dmg", "dmp", "dms", "dna", "doc", "docm", "docx",
+    "dot", "dotm", "dotx", "dp", "dpg", "dsc", "dssc", "dtb",
+    "dtd", "dvi", "dwf", "dx", "dxp", "dxr", "ear", "edm",
+    "edx", "efif", "ei6", "elc", "emb", "eml", "emma", "emz",
+    "ent", "eot", "eps", "epub", "es3", "esa", "esf", "et3",
+    "etx", "eva", "evy", "exe", "exi", "ext", "ez", "ez2",
+    "ez3", "f", "f77", "f90", "fb", "fcdt", "fch", "fcs",
+    "fdf", "fg5", "fgd", "fig", "flo", "flw", "flx", "fly",
+    "fm", "fnc", "fodt", "for", "frm", "fs", "fsc", "ftc",
+    "fti", "fxp", "fxpl", "fzs", "g2w", "g3w", "gac", "gal",
+    "gam", "gau", "gbr", "gca", "gcd", "gcf", "gcg", "gdl",
+    "gen", "geo", "gex", "gf", "ggb", "ggt", "ghf", "gim",
+    "gjc", "gjf", "gml", "gmx", "gnumeric", "gph", "gpt", "gpx",
+    "gqf", "gqs", "gram", "gre", "grv", "grxml", "gsf", "gtar",
+    "gtm", "gtw", "gv", "gxf", "gxt", "h", "h++", "hal",
+    "hbci", "hdf", "hh", "hin", "hlp", "hpgl", "hpid", "hpp",
+    "hps", "hqx", "hs", "hta", "htc", "htke", "htm", "html",
+    "hvd", "hvp", "hvs", "hxx", "i2g", "ica", "icc", "ice",
+    "icm", "ics", "icz", "ifb", "ifm", "iges", "igl", "igm",
+    "igs", "igx", "iif", "iii", "img", "imp", "ims", "in",
+    "ink", "inkml", "inp", "ins", "iota", "ipfix", "ipk", "irm",
+    "irp", "iso", "isp", "ist", "itp", "ivp", "ivu", "jad",
+    "jam", "jar", "java", "jdx", "jisp", "jlt", "jmz", "jnlp",
+    "joda", "js", "json", "karbon", "key", "kfo", "kia", "kil",
+    "kin", "kml", "kmz", "kne", "knp", "kon", "kpr", "kpt",
+    "ksp", "ktr", "ktz", "kwd", "kwt", "lasxml", "latex", "lbd",
+    "lbe", "les", "lha", "lhs", "link66", "list3820", "listafp", "lnk",
+    "log", "lostxml", "lrf", "lrm", "ltf", "ltx", "lwp", "lyx",
+    "lzh", "lzx", "m13", "m14", "m21", "m3u", "m3u8", "ma",
+    "mads", "mag", "man", "manifest", "mar", "markdown", "mb", "mbk",
+    "mbox", "mc1", "mcd", "mcm", "md", "mdb", "me", "mesh",
+    "meta4", "metalink", "mets", "mfm", "mft", "mgp", "mgz", "mie",
+    "mif", "mjs", "mlp", "mm", "mmd", "mmf", "mml", "mny",
+    "mobi", "moc", "mods", "mol", "mol2", "moo", "mop", "mp21",
+    "mpc", "mpkg", "mpm", "mpn", "mpp", "mpt", "mpy", "mqy",
+    "mrc", "mrcx", "ms", "mseed", "mseq", "msf", "msh", "msi",
+    "msl", "msm", "msp", "msty", "mts", "mus", "mvb", "mwf",
+    "mxf", "mxl", "mxml", "mxs", "n-gage", "n3", "nb", "nbp",
+    "nc", "ncx", "nfo", "ngdat", "nitf", "nlu", "nml", "nnd",
+    "nns", "nnw", "nsc", "nsf", "ntf", "nwc", "nzb", "o",
+    "oa2", "oa3", "oas", "obd", "obj", "oda", "odb", "odc",
+    "odf", "odg", "odi", "odm", "odp", "ods", "odt", "ogx",
+    "old", "opf", "opml", "oprc", "org", "osf", "otc", "otf",
+    "otg", "oth", "oti", "otp", "ots", "ott", "oxps", "oxt",
+    "oza", "p", "p10", "p12", "p7b", "p7c", "p7m", "p7r",
+    "p7s", "p8", "pac", "pas", "patch", "paw", "pbd", "pcap",
+    "pcf", "pcl", "pdb", "pdf", "pem", "pfa", "pfb", "pfm",
+    "pfr", "pfx", "pgn", "pgp", "php", "php3", "php4", "phps",
+    "pht", "pk", "pkg", "pki", "pkipath", "pl", "plb", "plc",
+    "plf", "pm", "pml", "portpkg", "pot", "potm", "potx", "ppam",
+    "ppd", "pps", "ppsm", "ppsx", "ppt", "pptm", "pptx", "pqa",
+    "prc", "pre", "prf", "prt", "ps", "psb", "psf", "pskcxml",
+    "ptid", "pub", "pvb", "pwn", "py", "pyc", "pyo", "qam",
+    "qbo", "qfx", "qps", "qtl", "qwd", "qwt", "qxb", "qxd",
+    "qxl", "qxt", "rar", "rcprofile", "rd", "rdf", "rdz", "rep",
+    "res", "rif", "ris", "rl", "rld", "rms", "rmvb", "rnc",
+    "roa", "roff", "ros", "rp9", "rpm", "rpss", "rpst", "rq",
+    "rs", "rsd", "rss", "rtf", "rtx", "run", "rxn", "s",
+    "saf", "sc", "scd", "scm", "scq", "scs", "sct", "sd",
+    "sda", "sdc", "sdd", "sdf", "sdkd", "sdkm", "sdp", "sds",
+    "sdw", "sea", "see", "seed", "sema", "semd", "semf", "ser",
+    "sfd-hdstx", "sfs", "sfv", "sgf", "sgl", "sgm", "sgml", "sh",
+    "shar", "shf", "sig", "sik", "silo", "sis", "sisx", "sit",
+    "sitx", "skd", "skm", "skp", "skt", "sldm", "sldx", "slt",
+    "sm", "smf", "smi", "smil", "smzip", "snf", "so", "spc",
+    "spf", "spl", "spot", "spp", "spq", "sql", "src", "srt",
+    "sru", "srx", "sse", "ssf", "ssml", "st", "stc", "std",
+    "stf", "sti", "stk", "stl", "str", "stw", "sty", "sub",
+    "sus", "susp", "sv4cpio", "sv4crc", "svc", "svd", "sw", "swa",
+    "swf", "swi", "sxc", "sxd", "sxg", "sxi", "sxm", "sxw",
+    "t", "t3", "taglet", "tao", "tar", "taz", "tbz", "tcap",
+    "tcl", "teacher", "tei", "teicorpus", "tex", "texi", "texinfo", "text",
+    "tfi", "tfm", "tgf", "tgz", "thmx", "tk", "tm", "tmo",
+    "torrent", "tpl", "tpt", "tr", "tra", "trm", "ts", "tsd",
+    "tsp", "tsv", "ttc", "ttf", "ttl", "twd", "twds", "txd",
+    "txf", "txt", "u32", "udeb", "ufd", "ufdl", "ulx", "umj",
+    "unityweb", "uoml", "uri", "uris", "ustar", "utz", "uu", "uvd",
+    "uvf", "uvt", "uvvd", "uvvf", "uvvt", "uvvx", "uvvz", "uvx",
+    "uvz", "val", "vcard", "vcd", "vcf", "vcg", "vcs", "vcx",
+    "vis", "vmd", "vms", "vor", "vox", "vrm", "vrml", "vs",
+    "vsd", "vsf", "vss", "vst", "vsw", "vtt", "vtu", "vxml",
+    "w3d", "wad", "war", "wasm", "wbs", "wbxml", "wcm", "wdb",
+    "wg", "wgt", "wk", "wks", "wmd", "wml", "wmlc", "wmls",
+    "wmlsc", "wmz", "woff", "woff2", "wp5", "wpd", "wpl", "wps",
+    "wqd", "wri", "wrl", "wsc", "wsdl", "wspolicy", "wtb", "wz",
+    "x32", "x3d", "x3db", "x3dv", "x3dvz", "xap", "xar", "xbd",
+    "xdf", "xdm", "xdp", "xdssc", "xdw", "xer", "xfdf", "xfdl",
+    "xht", "xhtml", "xhvml", "xla", "xlam", "xlb", "xlc", "xlf",
+    "xlm", "xls", "xlsb", "xlsm", "xlsx", "xlt", "xltm", "xltx",
+    "xlw", "xml", "xo", "xop", "xpi", "xpl", "xpr", "xps",
+    "xpw", "xpx", "xsl", "xslt", "xsm", "xspf", "xul", "xvm",
+    "xvml", "xyz", "xz", "yang", "yin", "z1", "z2", "z3",
+    "z4", "z5", "z6", "z7", "z8", "zaz", "zip", "zir",
+    "zirz", "zmm", "zmt",
+];
+
 /// How a link target is embedded, judged by its MIME type or extension.
-/// Unknown extensions count as images.
+/// Unknown extensions count as images. A target that is not a URI reference
+/// is judged as a whole, with its query and fragment.
 fn media_kind(url: &str) -> MediaKind {
     if let Some(mime) = url.strip_prefix("data:") {
         return match mime.split('/').next() {
@@ -1521,30 +1664,82 @@ fn media_kind(url: &str) -> MediaKind {
             _ => MediaKind::Other,
         };
     }
-    // Pandoc classifies a target beginning with a line ending from the raw suffix.
-    let path = if url.starts_with('\n') || url.starts_with('\r') {
-        url
+    let path = if is_uri_reference(url) {
+        let path = url.split(['?', '#']).next().unwrap_or_default();
+        match path.split_once("//") {
+            Some((before, rest)) if before.is_empty() || before.ends_with(':') => {
+                rest.find('/').map_or("", |slash| &rest[slash..])
+            }
+            _ => path,
+        }
     } else {
-        url.split(['?', '#']).next().unwrap_or_default()
+        url
     };
-    let name = match path.split_once("://") {
-        Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
-        None => path,
-    };
-    let name = name.rsplit('/').next().unwrap_or_default();
+    let name = path.rsplit('/').next().unwrap_or_default();
     let Some((_, extension)) = name.rsplit_once('.') else {
         return MediaKind::Image;
     };
-    match extension.to_ascii_lowercase().as_str() {
-        "3gp" | "avi" | "flv" | "m4v" | "mkv" | "mov" | "mp4" | "mpeg" | "mpg" | "ogv" | "qt"
-        | "webm" | "wmv" => MediaKind::Video,
-        "aac" | "aif" | "aiff" | "flac" | "m4a" | "mid" | "midi" | "mp3" | "mpga" | "oga"
-        | "ogg" | "opus" | "spx" | "wav" | "weba" => MediaKind::Audio,
-        "b" | "com" | "css" | "csv" | "doc" | "docx" | "eps" | "epub" | "gz" | "htm" | "html"
-        | "js" | "json" | "ogx" | "org" | "pdf" | "ps" | "swf" | "tex" | "ts" | "txt" | "xhtml"
-        | "xml" | "zip" => MediaKind::Other,
-        _ => MediaKind::Image,
+    let extension = extension.to_ascii_lowercase();
+    let listed = |table: &[&str]| table.binary_search(&extension.as_str()).is_ok();
+    if listed(VIDEO_EXTENSIONS) {
+        MediaKind::Video
+    } else if listed(AUDIO_EXTENSIONS) {
+        MediaKind::Audio
+    } else if listed(OTHER_EXTENSIONS) {
+        MediaKind::Other
+    } else {
+        MediaKind::Image
     }
+}
+
+/// Whether the text is a URI reference by the grammar of RFC 3986.
+fn is_uri_reference(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let characters_fit = bytes.iter().enumerate().all(|(at, byte)| match byte {
+        b'%' => bytes.len() > at + 2 && bytes[at + 1..at + 3].iter().all(u8::is_ascii_hexdigit),
+        _ => byte.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&'()*+,;=".contains(byte),
+    });
+    if !characters_fit {
+        return false;
+    }
+    let (rest, fragment) = text.split_once('#').unwrap_or((text, ""));
+    let (hierarchy, query) = rest.split_once('?').unwrap_or((rest, ""));
+    if fragment.contains(['#', '[', ']']) || query.contains(['[', ']']) {
+        return false;
+    }
+    let first_segment = hierarchy.split('/').next().unwrap_or_default();
+    let hierarchy = match first_segment.split_once(':') {
+        Some((scheme, _)) => {
+            if !scheme.starts_with(|ch: char| ch.is_ascii_alphabetic())
+                || !scheme
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
+            {
+                return false;
+            }
+            &hierarchy[scheme.len() + 1..]
+        }
+        None => hierarchy,
+    };
+    let Some(rest) = hierarchy.strip_prefix("//") else {
+        return !hierarchy.contains(['[', ']']);
+    };
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let port = match host.strip_prefix('[') {
+        Some(literal) => match literal.split_once(']') {
+            Some((_, port)) => port,
+            None => return false,
+        },
+        None => host.find(':').map_or("", |colon| &host[colon..]),
+    };
+    !path.contains(['[', ']'])
+        && (port.is_empty()
+            || port
+                .strip_prefix(':')
+                .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit())))
 }
 
 /// Whether raw TeX is a math environment, which is rendered as display math.
@@ -1568,4 +1763,48 @@ fn is_math_environment(format: &str, source: &str) -> bool {
                         | "multline"
                 )
             })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MediaKind, media_kind};
+
+    #[test]
+    fn fragment_targets_with_leading_ascii_whitespace_use_path_media_types() {
+        assert!(matches!(media_kind("#.b"), MediaKind::Image));
+        assert!(matches!(media_kind("\n#b"), MediaKind::Image));
+        assert!(matches!(media_kind("\n#.b\n"), MediaKind::Image));
+        assert!(matches!(media_kind("../\n#.b"), MediaKind::Other));
+        assert!(matches!(media_kind("\n#.png"), MediaKind::Image));
+        assert!(matches!(media_kind("\n#.txt"), MediaKind::Other));
+        assert!(matches!(media_kind("\n#.mp3"), MediaKind::Audio));
+        assert!(matches!(media_kind("\n#.mp4"), MediaKind::Video));
+        for target in ["\n#.b", " #.b", "\t#.b", "\r#.b", "\x0b#.b", "\x0c#.b"] {
+            assert!(matches!(media_kind(target), MediaKind::Other), "{target:?}");
+        }
+        // Each line was checked against Pandoc 3.14.
+        for target in [
+            "a b.png#b.pdf",
+            "a%zz.png#b.pdf",
+            "a.png#b#c.pdf",
+            "1a:b.png#b.pdf",
+            "a.xyz",
+            "http://h:x/a.png#b.pdf",
+            "http://[x/a.png#b.pdf",
+            "a.png?q[.pdf",
+            " http://h.pdf",
+        ] {
+            assert!(matches!(media_kind(target), MediaKind::Other), "{target:?}");
+        }
+        for target in [
+            "\na.pdf#x",
+            "a%20.png#b.pdf",
+            "http://h.pdf",
+            "//h/a.png#b.pdf",
+            "a'(.png#b.pdf",
+            "x:a.png#b.pdf",
+        ] {
+            assert!(matches!(media_kind(target), MediaKind::Image), "{target:?}");
+        }
+    }
 }

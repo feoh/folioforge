@@ -255,6 +255,21 @@ fn percent(ch: char, out: &mut String) {
 
 /// A local path or URI for `\includegraphics`, which keeps spaces.
 pub(crate) fn image_source(target: &str) -> String {
+    let leading_whitespace_end = target
+        .char_indices()
+        .take_while(|(_, character)| character.is_ascii_whitespace() || *character == '\u{000b}')
+        .map(|(index, character)| index + character.len_utf8())
+        .last()
+        .unwrap_or(0);
+    if leading_whitespace_end > 0 && target[leading_whitespace_end..].starts_with('#') {
+        let leading_whitespace = target[..leading_whitespace_end]
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        return format!(
+            "{leading_whitespace}{}",
+            image_source(&target[leading_whitespace_end..])
+        );
+    }
     let is_uri = target.split_once(':').is_some_and(|(scheme, _)| {
         scheme.len() > 1
             && scheme
@@ -470,5 +485,18 @@ mod tests {
     fn urls_are_percent_encoded_for_tex() {
         assert_eq!(url("a{b}#c%20 \\"), "a\\%7Bb\\%7D\\#c\\%20\\%20/");
         assert_eq!(image_source("a%20b#{"), "a b\\#\\%7B");
+    }
+
+    #[test]
+    fn fragment_image_sources_keep_leading_ascii_whitespace() {
+        assert_eq!(image_source("#.b"), "\\#.b");
+        assert_eq!(image_source("\n#.b"), "\n\\#.b");
+        assert_eq!(image_source(" #.b"), " \\#.b");
+        assert_eq!(image_source("\t#.b"), "\t\\#.b");
+        assert_eq!(image_source("\r#.b"), "\n\\#.b");
+        assert_eq!(image_source("\r\n#.b"), "\n\\#.b");
+        assert_eq!(image_source("\x0b#.b"), "\x0b\\#.b");
+        assert_eq!(image_source("\x0c#.b"), "\x0c\\#.b");
+        assert_eq!(image_source("\nimage.png"), "\\%0Aimage.png");
     }
 }
