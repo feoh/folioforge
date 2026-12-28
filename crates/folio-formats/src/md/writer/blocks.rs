@@ -1178,11 +1178,13 @@ impl Renderer<'_> {
         }
         if self.variant == Variant::Plain {
             let mut out = Doc::default();
-            for (index, line) in lines.iter().enumerate() {
-                if index > 0 {
-                    out.push(text("\n"));
-                }
-                out.push(self.inlines(line)?);
+            for line in lines {
+                let contents = self.inlines(line)?;
+                out.push(if contents.is_empty() {
+                    blankline()
+                } else {
+                    cat![contents, cr()]
+                });
             }
             return Ok(cat![out, blankline()]);
         }

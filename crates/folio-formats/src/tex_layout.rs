@@ -285,6 +285,20 @@ impl Doc {
         }
     }
 
+    /// Turn the breakable spaces at both ends into literal ones, so that they
+    /// are written also where a line starts or ends.
+    #[must_use]
+    pub fn with_literal_edge_spaces(mut self) -> Self {
+        let is_space = |token: &&mut Token| **token == Token::Space;
+        for token in self.tokens.iter_mut().take_while(is_space) {
+            *token = Token::Text(" ".into(), 1);
+        }
+        for token in self.tokens.iter_mut().rev().take_while(is_space) {
+            *token = Token::Text(" ".into(), 1);
+        }
+        self
+    }
+
     /// Turn breakable spaces into literal ones, collapsing adjacent spaces.
     #[must_use]
     pub fn nowrap(mut self) -> Self {
