@@ -140,6 +140,12 @@ impl Renderer<'_> {
         } else {
             cat![blankline(), caption, blankline()]
         };
+        // This blank line counts in a MultiMarkdown title block.
+        let pipe_caption = if caption.is_empty() {
+            blankline()
+        } else {
+            caption.clone()
+        };
         let relative = table
             .columns
             .iter()
@@ -174,7 +180,7 @@ impl Renderer<'_> {
         // Only a grid keeps the foot apart.
         let has_grid_foot = !table.foot.rows.is_empty() && plain(self, "grid_tables");
         if simple && !relative && !has_grid_foot && (markua || self.on("pipe_tables")) {
-            return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
+            return Ok(cat![self.pipe_table(table)?, pipe_caption, blankline()]);
         }
         if flat && shape::body_rows(table).next().is_some() && plain(self, "multiline_tables") {
             let body = self.dashed_table(table, headed, true)?;
@@ -190,7 +196,7 @@ impl Renderer<'_> {
             simple || (spans_expand && shape::has_simple_cells(table))
         };
         if pipe_cells && (markua || self.on("pipe_tables")) {
-            return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
+            return Ok(cat![self.pipe_table(table)?, pipe_caption, blankline()]);
         }
         if !markua && self.on("raw_html") {
             let block = Block::Table(Box::new(table.clone()));

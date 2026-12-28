@@ -4,6 +4,7 @@ mod blocks;
 mod escape;
 mod html;
 mod inlines;
+mod markdown_attribute;
 mod metadata;
 pub(crate) mod plain;
 mod tables;
