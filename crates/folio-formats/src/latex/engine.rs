@@ -43,6 +43,8 @@ pub(crate) enum Feature {
 pub(crate) struct Engine<'a> {
     pub options: &'a FormatOptions,
     pub slides: Option<Slides>,
+    /// The next `Div` stands directly on a slide, not in a list or quotation.
+    pub(crate) is_div_on_slide: bool,
     /// How text is escaped, by the `smart` extension.
     text: Context,
     error: Option<FormatError>,
@@ -181,6 +183,7 @@ impl<'a> Engine<'a> {
         Self {
             options,
             slides,
+            is_div_on_slide: false,
             text: if Extensions::of_writer("latex", options).has("smart") {
                 Context::Text
             } else {
@@ -484,8 +487,17 @@ impl<'a> Engine<'a> {
         children: &[Block],
         convert_section: bool,
     ) -> Doc {
+        let is_slide_flow = std::mem::take(&mut self.is_div_on_slide);
+        // Elsewhere on a slide, only a Div that is marked as a section is one.
+        if self.slides.is_some()
+            && !is_slide_flow
+            && has_class(attr, "section")
+            && Section::of_div(attr, children).is_some()
+        {
+            return self.slide_body(&[Block::Div(attr.clone(), children.to_vec())]);
+        }
         if convert_section
-            && self.slides.is_none()
+            && !is_slide_flow
             && !attr.identifier.is_empty()
             && let Some(section) = Section::of_div(attr, children)
             && (section.heading.identifier.is_empty()
@@ -532,7 +544,7 @@ impl<'a> Engine<'a> {
             if self.slides.is_some() && !is_slide_section && has_slide_heading && !has_slide_body {
                 // A non-section Div with no slide body keeps its headings as ordinary sections.
                 self.blocks(children)
-            } else if self.slides.is_some() {
+            } else if is_slide_flow {
                 self.slide_body(children)
             } else {
                 self.blocks(children)

@@ -13,6 +13,8 @@ pub(super) enum Meaning {
     Citation(Vec<Citation>),
     /// A list of what is cited, which the text leaves out.
     Bibliography,
+    /// An entry of the index, whose attributes hold all that it says.
+    Index(Attr),
 }
 
 /// A field between its begin and end marks.
@@ -25,6 +27,17 @@ pub(super) struct FieldFrame {
     content: Vec<Inline>,
 }
 
+/// Where a quoted argument ends. A backslash protects a quotation mark after
+/// it, and both stay in the argument.
+fn closing_quote(quoted: &str) -> Option<usize> {
+    let mut is_protected = false;
+    quoted.char_indices().find_map(|(at, character)| {
+        let ends = character == '"' && !is_protected;
+        is_protected = character == '\\';
+        ends.then_some(at)
+    })
+}
+
 fn next_argument(rest: &mut &str) -> Option<String> {
     let trimmed = rest.trim_start();
     if trimmed.is_empty() {
@@ -32,7 +45,8 @@ fn next_argument(rest: &mut &str) -> Option<String> {
         return None;
     }
     if let Some(quoted) = trimmed.strip_prefix('"') {
-        let (value, after) = quoted.split_once('"').unwrap_or((quoted, ""));
+        let end = closing_quote(quoted)?;
+        let (value, after) = (&quoted[..end], &quoted[end + 1..]);
         *rest = after;
         return Some(value.to_owned());
     }
@@ -69,6 +83,51 @@ pub(super) fn is_unreadable(instruction: &str) -> bool {
             .any(|citation| rest.trim_start().starts_with(citation))
 }
 
+/// The index entry that the arguments of an `XE` field describe.
+fn index_entry(mut arguments: &str) -> Option<Attr> {
+    let argument = |rest: &mut &str| {
+        (!rest.trim_start().starts_with('\\'))
+            .then(|| next_argument(rest))
+            .flatten()
+    };
+    let is_bare = arguments.trim().is_empty();
+    let entry = match argument(&mut arguments) {
+        Some(entry) => entry,
+        None if is_bare => String::new(),
+        None => return None,
+    };
+    let (mut reference, mut reading) = (None, None);
+    let (mut is_bold, mut is_italic) = (false, false);
+    while let Some(switch) = arguments.trim_start().strip_prefix('\\') {
+        let mut letters = switch.chars();
+        let letter = letters.next();
+        arguments = letters.as_str();
+        let value = argument(&mut arguments).unwrap_or_default();
+        match letter {
+            Some('t') => reference = Some(value),
+            Some('y') => reading = Some(value),
+            Some('b') => is_bold = true,
+            Some('i') => is_italic = true,
+            _ => {}
+        }
+    }
+    let key_values = [
+        ("entry", Some(entry)),
+        ("crossref", reference),
+        ("yomi", reading),
+        ("bold", is_bold.then(String::new)),
+        ("italic", is_italic.then(String::new)),
+    ];
+    Some(Attr {
+        identifier: String::new(),
+        classes: vec!["indexref".to_owned()],
+        key_values: key_values
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+            .collect(),
+    })
+}
+
 /// The link a field instruction stands for, if it is one.
 pub(super) fn field_link(instruction: &str) -> Option<Target> {
     let mut rest = instruction;
@@ -87,6 +146,10 @@ pub(super) fn field_link(instruction: &str) -> Option<Target> {
                     _ if url.is_empty() => url = argument,
                     _ => {}
                 }
+            }
+            // An argument that never closes spoils the whole instruction.
+            if !rest.trim_start().is_empty() {
+                return None;
             }
             if let Some(anchor) = anchor {
                 url.push('#');
@@ -116,6 +179,9 @@ impl Converter<'_> {
     pub(super) fn field_meaning(&mut self, instruction: &str) -> Option<Meaning> {
         if let Some(target) = field_link(instruction) {
             return Some(Meaning::Link(target));
+        }
+        if let Some(arguments) = instruction.trim_start().strip_prefix("XE") {
+            return index_entry(arguments).map(Meaning::Index);
         }
         let field = instruction.trim_start().strip_prefix("ADDIN")?;
         if !self.options.citations {
@@ -159,6 +225,7 @@ impl Converter<'_> {
                 vec![Inline::Cite(citations, content)]
             }
             Meaning::Bibliography => Vec::new(),
+            Meaning::Index(attr) => vec![Inline::Span(attr, Vec::new())],
         }
     }
 
@@ -207,9 +274,20 @@ impl Converter<'_> {
                 }
             }
             Some("end") => {
-                if let Some(field) = self.fields.pop()
-                    && let Some(meaning) = field.meaning
-                {
+                let Some(mut field) = self.fields.pop() else {
+                    return;
+                };
+                // Index entries have no result to show, so most lack a separator.
+                if !field.in_result {
+                    field.meaning = self
+                        .field_meaning(&field.instruction)
+                        .filter(|meaning| matches!(meaning, Meaning::Index(_)));
+                }
+                if let Some(Meaning::Index(attr)) = field.meaning {
+                    // An entry inside a link stands before the link.
+                    self.previous_anchor = None;
+                    combine(output, vec![Inline::Span(attr, Vec::new())]);
+                } else if let Some(meaning) = field.meaning {
                     let result = Self::field_result(meaning, field.content);
                     self.emit(output, result);
                 }

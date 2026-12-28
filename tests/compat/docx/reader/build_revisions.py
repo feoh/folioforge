@@ -26,6 +26,7 @@ STYLES = {
     "SourceCode": "Source Code",
     "Definition": "Definition",
 }
+RULE = '<w:r><w:pict><v:rect style="width:0;height:1.5pt"/></w:pict></w:r>'
 
 
 def run(text, properties="", tag="t"):
@@ -74,11 +75,11 @@ def instruction(text='HYPERLINK "https://example.org/"'):
     return f"<w:r><w:instrText>{text}</w:instrText></w:r>"
 
 
-def package(body, comments="", notes=""):
-    root = f'xmlns:w="{WORD}" xmlns:r="{OFFICE}"'
+def package(body, comments="", notes="", styles=STYLES, namespaces=""):
+    root = f'xmlns:w="{WORD}" xmlns:r="{OFFICE}"{namespaces}'
     styles = "".join(
         f'<w:style w:type="paragraph" w:styleId="{key}"><w:name w:val="{name}"/></w:style>'
-        for key, name in STYLES.items()
+        for key, name in styles.items()
     )
     parts = {
         "styles": f"<w:styles {root}>{styles}</w:styles>",
@@ -177,10 +178,50 @@ def fields():
     )
 
 
+def index_entries():
+    def entry(text, *result):
+        return field("begin") + instruction(text) + "".join(result) + field("end")
+
+    link = field("begin") + instruction() + field("separate")
+    simple = '<w:fldSimple w:instr="{}">{}</w:fldSimple>'.format
+    return package(
+        paragraph(run("bare") + entry(" XE term ") + run(" quoted") + entry(' XE "sea kale:wild" '))
+        + paragraph(run("all") + entry(' XE "t" \\i \\b \\y "k" \\t "see other" \\r mark '))
+        + paragraph(run("shown") + entry(' XE "t" ', field("separate"), run("result")) + run("after"))
+        + paragraph(simple("XE one", run("lost")) + simple(" XE &quot;a \\&quot;b&quot; ", ""))
+        + paragraph(entry(' XE "unclosed ') + entry(' XE \\b "late" ') + entry(" XE ") + run("odd"))
+        + paragraph(link + run("a") + entry(' XE "in a link" ') + run("b") + field("end"))
+        + paragraph(run("Head") + entry(' XE "head" '), style("Heading1"))
+        + paragraph(field("begin") + instruction(' HYPERLINK "un') + field("separate") + run("text") + field("end"))
+    )
+
+
+def captions_and_rules():
+    caption = style("TableCaption")
+    return package(
+        paragraph(run("one"), caption, DELETED)
+        + table(paragraph(run("A")))
+        + paragraph(run("two"), caption)
+        + table(paragraph(run("B")))
+        + paragraph(run("three"), mark=DELETED)
+        + paragraph(run("four"), caption)
+        + table(paragraph(run("C")))
+        + f"<w:p>{RULE}</w:p>"
+        + f"<w:p>{run('before')}{RULE}{run('after')}</w:p>"
+        + f"<w:p>{RULE}{RULE}</w:p>"
+        + f"<w:p>{start(1)}{run('noted')}{end(1)}</w:p>",
+        comment(1, f"<w:p>{run('A')}</w:p><w:p>{RULE}</w:p><w:p>{run('B')}{RULE}</w:p>"),
+        styles={**STYLES, "TableCaption": "Table Caption"},
+        namespaces=' xmlns:v="urn:schemas-microsoft-com:vml"',
+    )
+
+
 FIXTURES = {
     "revision-paragraph-marks.docx": paragraph_marks,
     "comment-text.docx": comment_text,
     "revision-fields.docx": fields,
+    "index-entries.docx": index_entries,
+    "captions-and-rules.docx": captions_and_rules,
 }
 
 if __name__ == "__main__":
