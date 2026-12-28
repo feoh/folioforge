@@ -1154,19 +1154,7 @@ impl DocumentWriter<'_> {
             part(&format!("word/media/{}", picture.file), &picture.media_type);
         }
         for name in &self.reference.media {
-            let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
-            let kind = match extension.to_ascii_lowercase().as_str() {
-                "png" => "image/png",
-                "jpg" | "jpeg" => "image/jpeg",
-                "gif" => "image/gif",
-                "svg" => "image/svg+xml",
-                "emf" => "image/x-emf",
-                "wmf" => "image/x-wmf",
-                "bmp" => "image/x-ms-bmp",
-                "tif" | "tiff" => "image/tiff",
-                "webp" => "image/webp",
-                _ => "application/octet-stream",
-            };
+            let kind = crate::media_types::from_path(name).unwrap_or("application/octet-stream");
             part(name, kind);
         }
         output.push_str("</Types>");

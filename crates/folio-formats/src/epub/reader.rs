@@ -1,9 +1,6 @@
 //! EPUB package reader.
 
-use super::{
-    mime,
-    walk::{self, Rewrite},
-};
+use super::walk::{self, Rewrite};
 use crate::{
     html::HtmlReader,
     package::{Package, PackageLimits, extra_markup_nodes},
@@ -476,7 +473,7 @@ fn load_images(
         let media_type = media_types
             .get(url.as_str())
             .copied()
-            .or_else(|| mime::from_path(&logical_path))
+            .or_else(|| crate::media_types::from_path(&logical_path))
             .map(str::to_owned);
         let bytes = package.read(&member).map_err(fail)?;
         let asset = context
