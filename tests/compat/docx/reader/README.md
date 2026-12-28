@@ -18,4 +18,6 @@ The other `.docx` files (`formatted-paragraphs`, `run-formatting`, `run-merging`
 
 `build_revisions.py` writes `revision-paragraph-marks.docx`, `comment-text.docx` and `revision-fields.docx`, which were written for Folioforge. They cover paragraph marks that were inserted, deleted or moved in text, lists, headings and tables; comments that span paragraphs, nest, lack an author or hold lists, quotations, tables and code; and fields that begin, end or show their result inside revisions. Each has pinned Pandoc 3.14 output for all three policies.
 
+The same script writes `index-entries.docx` and `captions-and-rules.docx`: `XE` fields with their switches, inside links and unclosed; and captions with deleted paragraph marks before tables, and horizontal lines alone, next to text and in a comment. They are pinned for `accept` and `all`.
+
 `extensions.docx`, `list-quotations.docx` and `citation-fields.docx` are Folioforge packages with bodies written for them. They cover the extensions of the reader, quotations and empty paragraphs in lists, and the fields that Zotero, Mendeley and EndNote write (the cited book is invented). The expected JSON files are the output of the pinned Pandoc 3.14 with the extensions that the cases name.

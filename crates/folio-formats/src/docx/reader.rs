@@ -931,10 +931,17 @@ impl<'a> Converter<'a> {
         blocks
     }
 
-    /// Whether a run draws Word's horizontal line.
-    fn is_horizontal_rule(run: &Element) -> bool {
-        run.path(&["w:pict", "v:rect"])
-            .is_some_and(|line| line.attr("o:hr").is_some())
+    /// Whether a paragraph draws Word's horizontal line and holds nothing else.
+    fn is_horizontal_rule(paragraph: &Element) -> bool {
+        let mut element = paragraph;
+        for name in ["w:r", "w:pict", "v:rect"] {
+            let mut children = element.elements();
+            match (children.next(), children.next()) {
+                (Some(child), None) if child.name == name => element = child,
+                _ => return false,
+            }
+        }
+        true
     }
 
     fn picture(&mut self, picture: &Element) -> Option<Inline> {

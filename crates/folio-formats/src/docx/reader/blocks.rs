@@ -181,8 +181,22 @@ impl Converter<'_> {
     }
 
     fn pieces(&mut self, content: &[&Element], pieces: &mut Vec<Piece>) {
-        for element in content {
+        let mut content = content.iter().peekable();
+        while let Some(element) = content.next() {
             if element.name == "w:p" {
+                // Pandoc reads a table before its caption, which decides where
+                // the text of a deleted paragraph mark goes.
+                if self.is_caption(element)
+                    && let Some(table) = content.next_if(|next| next.name == "w:tbl")
+                {
+                    let table = self.table(table);
+                    self.paragraph(element, pieces);
+                    if let Some(table) = table {
+                        self.lists = ListContext::default();
+                        pieces.push(Piece::Block(table));
+                    }
+                    continue;
+                }
                 self.paragraph(element, pieces);
             } else if element.name == "w:tbl" {
                 if let Some(table) = self.table(element) {
@@ -193,12 +207,17 @@ impl Converter<'_> {
         }
     }
 
+    fn is_caption(&self, paragraph: &Element) -> bool {
+        paragraph
+            .child("w:pPr")
+            .and_then(|properties| properties.child_val("w:pStyle"))
+            .and_then(|id| self.parts.styles.paragraph_name(id))
+            .is_some_and(|name| is_named(name, &CAPTION_STYLES))
+    }
+
     fn paragraph(&mut self, element: &Element, pieces: &mut Vec<Piece>) {
         let properties = element.child("w:pPr");
-        if element
-            .elements()
-            .any(|child| child.name == "w:r" && Self::is_horizontal_rule(child))
-        {
+        if Self::is_horizontal_rule(element) {
             self.lists = ListContext::default();
             pieces.push(Piece::Block(Block::HorizontalRule));
             return;
