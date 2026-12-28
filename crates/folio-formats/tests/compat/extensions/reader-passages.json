@@ -1,6 +1,6 @@
 {
 "markdown": {
-  "raw_markdown": "{\"cells\": [{\"cell_type\": \"raw\", \"id\": \"a\", \"metadata\": {\"raw_mimetype\": \"text/markdown\"}, \"source\": \"*raw*\"}, {\"cell_type\": \"code\", \"id\": \"b\", \"execution_count\": 1, \"metadata\": {}, \"source\": \"x\", \"outputs\": [{\"output_type\": \"display_data\", \"metadata\": {}, \"data\": {\"text/markdown\": \"**shown** and $y$\", \"text/plain\": \"p\"}}]}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}",
+  "raw_markdown": "{\"cells\": [{\"cell_type\": \"markdown\", \"id\": \"m\", \"metadata\": {}, \"source\": \"A *kept* cell.\\n\\n- as it is\\n\"}, {\"cell_type\": \"raw\", \"id\": \"a\", \"metadata\": {\"raw_mimetype\": \"text/markdown\"}, \"source\": \"*raw*\"}, {\"cell_type\": \"code\", \"id\": \"b\", \"execution_count\": 1, \"metadata\": {}, \"source\": \"x\", \"outputs\": [{\"output_type\": \"display_data\", \"metadata\": {}, \"data\": {\"text/markdown\": \"**shown** and $y$\", \"text/plain\": \"p\"}}]}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}",
   "abbreviations": "Text.\n\n*[HTML]: Hyper Text\n\nMr. Lin and e.g. this, then HTML.\n",
   "alerts": "> [!WARNING]\n> Mind the weir.\n",
   "all_symbols_escapable": "A \\; and \\: and \\~ and \\# here.\n",
@@ -42,7 +42,7 @@
   "lists_without_preceding_blankline": "Some text\n- one\n- two\n\nMore text\n1. three\n",
   "literate_haskell": "> main :: IO ()\n> main = pure ()\n\nProse.\n\n\\begin{code}\nx = 1\n\\end{code}\n\n~~~ {.haskell .literate}\ny = 2\n~~~\n",
   "mark": "A ==marked== word.\n",
-  "markdown_attribute": "<div markdown=\"1\">\n*emph* here\n</div>\n\n<div markdown=\"0\">\n*not* here\n</div>\n",
+  "markdown_attribute": "<div markdown=\"1\">\n*emph* here\n</div>\n\n<div markdown=\"0\">\n*not* here\n</div>\n\n<div class=\"a\">\n*unmarked* here\n</div>\n",
   "markdown_in_html_blocks": "<div class=\"a\">\n*emph* here\n</div>\n\n<table>\n<tr>\n<td>**bold**</td>\n</tr>\n</table>\n",
   "mmd_header_identifiers": "# A head [myid]\n\n## Other [id2] ##\n",
   "mmd_link_attributes": "![a][ref] and [b][ref2].\n\n[ref]: p.png width=20px height=\"30px\"\n[ref2]: u.html class=c\n",
@@ -91,7 +91,7 @@
   "native_divs": "<html><head><title>T</title></head><body>\n<div class=\"a\" id=\"d\"><p>inside</p></div>\n</body></html>\n",
   "native_spans": "<html><head><title>T</title></head><body>\n<p>A <span class=\"s\" id=\"i\">spanned</span> word.</p>\n</body></html>\n",
   "raw_html": "<html><head><title>T</title></head><body>\n<p>A <blink>b</blink> <!-- c --> end.</p><video src=\"v.mp4\"></video><iframe></iframe>\n</body></html>\n",
-  "raw_tex": "<html><head><title>T</title></head><body>\n<p>A \\emph{raw} and \\cite{k} end.</p><p>\\begin{center}x\\end{center}</p>\n</body></html>\n",
+  "raw_tex": "<html><head><title>T</title></head><body>\n<p>A \\emph{raw} and \\cite{k} end.</p><p>\\begin{center}x\\end{center}</p><p>See \\ref{gate} and \\eqref{weir}.</p>\n</body></html>\n",
   "smart": "<html><head><title>T</title></head><body>\n<p>\"Double\" and 'single' don't... a--b---c</p>\n</body></html>\n",
   "task_lists": "<html><head><title>T</title></head><body>\n<ul><li><input type=\"checkbox\" /> open</li><li><input type=\"checkbox\" checked=\"\" /> done</li></ul><ul><li>☐ box</li><li>☒ crossed</li></ul>\n</body></html>\n",
   "tex_math_dollars": "<html><head><title>T</title></head><body>\n<p>Inline $x+1$ and $$y$$.</p>\n</body></html>\n",
@@ -147,7 +147,7 @@
   "smart": "\"Double\" and 'single' don't... a--b---c\n"
 },
 "muse": {
-  "amuse": "a -- b --- c\n\n <verse>\n x\n </verse>\n\nA footnote[1] and {{{code}}} =v=.\n\n[1] note\n",
+  "amuse": "a -- b --- c\n\n <verse>\n x\n </verse>\n\nA footnote[1] and {{{code}}} =v=.\n\n[1] note\n\n    more of the note\n\nAfter the note.\n",
   "ascii_identifiers": "* Éclair déjà vu\n",
   "auto_identifiers": "* Lock keepers\n\n* Lock keepers\n",
   "gfm_auto_identifiers": "* 2. Hello, World_x.y -- Z\n",
