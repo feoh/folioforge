@@ -1,6 +1,6 @@
 //! Native Beamer slide writer built on the LaTeX engine.
 use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
-use crate::latex::escape::{decompose_text, label};
+use crate::latex::escape::{babel_language, decompose_text, label};
 use crate::layout::blocks::wrap_columns;
 use crate::passes::effective_slide_level;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -139,6 +139,15 @@ impl Engine<'_> {
             match boundary {
                 Block::Header(found, attr, heading) if *found < level => {
                     let rendered = self.heading(*found, attr, heading);
+                    if babel_language(attr).is_some() {
+                        let (content, following) = split_section(rest, *found);
+                        rest = following;
+                        let slides = self.slides_from(content, Some((attr, heading)), true, false);
+                        result =
+                            result.above_blank(in_language(attr, rendered.above_blank(slides)));
+                        is_open = false;
+                        continue;
+                    }
                     result = result.above_blank(rendered);
                     section = Some((attr, heading));
                     is_open = false;
@@ -155,7 +164,7 @@ impl Engine<'_> {
                                 true,
                                 false,
                             );
-                            heading.above_blank(slides)
+                            in_language(&attr, heading.above_blank(slides))
                         } else {
                             self.frame(&Frame {
                                 title: Some((&attr, section.title)),
@@ -219,7 +228,12 @@ impl Engine<'_> {
                 start = start.above(target(attr));
             }
         }
-        let body = self.slide_body(frame.content);
+        let mut body = self.slide_body(frame.content);
+        if let Some((attr, _)) = frame.title
+            && !frame.is_section
+        {
+            body = in_language(attr, body);
+        }
         start.above(body.chomp()).above("\\end{frame}")
     }
 
@@ -234,13 +248,7 @@ impl Engine<'_> {
             rest = after;
             let (level, attr, title, content) = match block {
                 Block::Header(level, attr, title) => {
-                    let count = rest
-                        .iter()
-                        .position(
-                            |next| matches!(next, Block::Header(inner, _, _) if inner <= level),
-                        )
-                        .unwrap_or(rest.len());
-                    let (content, following) = rest.split_at(count);
+                    let (content, following) = split_section(rest, *level);
                     rest = following;
                     (*level, attr.clone(), title.as_slice(), content)
                 }
@@ -273,15 +281,35 @@ impl Engine<'_> {
                 };
                 let title = self.inlines(title);
                 let content = self.slide_body(content);
-                title
+                let titled_box = title
                     .inside(format!("\\begin{{{name}}}{{"), "}")
                     .above(target(attr))
                     .above(content.chomp())
-                    .above(format!("\\end{{{name}}}"))
+                    .above(format!("\\end{{{name}}}"));
+                in_language(attr, titled_box)
             };
             result = result.above_blank(rendered);
         }
         result
+    }
+}
+
+/// Splits off the blocks before the next heading of this level or above.
+fn split_section(blocks: &[Block], level: i64) -> (&[Block], &[Block]) {
+    let count = blocks
+        .iter()
+        .position(|next| matches!(next, Block::Header(inner, _, _) if *inner <= level))
+        .unwrap_or(blocks.len());
+    blocks.split_at(count)
+}
+
+/// Sets the content in the language of the heading, if it names one.
+fn in_language(attr: &Attr, content: Doc) -> Doc {
+    match babel_language(attr) {
+        Some(language) => Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
+            .above_blank(content)
+            .above_blank("\\end{otherlanguage}"),
+        None => content,
     }
 }
 
