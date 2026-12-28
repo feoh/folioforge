@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>text-case-of-layout</title>
+    <id>text-case-of-layout</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout delimiter=". " text-case="sentence" prefix="in x ">
+      <text variable="citation-number" />
+      <text variable="title" prefix=" " />
+    </layout>
+  </citation>
+  <bibliography>
+    <layout suffix="." font-style="italic" text-case="title">
+      <text variable="publisher" suffix=" " />
+      <text variable="title" />
+    </layout>
+  </bibliography>
+</style>

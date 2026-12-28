@@ -106,6 +106,26 @@ pub(super) enum Compared {
     Names,
 }
 
+/// A change of case on its way through a text.
+struct Recasing {
+    case: Option<text_case::TextCase>,
+    strips: bool,
+    english: bool,
+    state: text_case::State,
+}
+
+impl Recasing {
+    /// Change an affix or delimiter of the text.
+    fn affix(&mut self, affix: &mut String) {
+        if self.strips {
+            affix.retain(|c| c != '.');
+        }
+        if let Some(case) = self.case {
+            *affix = text_case::apply_to_affix(case, affix, self.english, &mut self.state);
+        }
+    }
+}
+
 pub(super) struct Evaluator<'a> {
     pub(super) style: &'a Style,
     pub(super) locales: &'a Locales,
@@ -122,8 +142,13 @@ pub(super) struct Evaluator<'a> {
     /// Whether date output is part of a macro sort key.
     pub(super) sorts_macro: bool,
     pub(super) links: bool,
-    /// Whether the output only serves to tell references apart. Text case
-    /// does not do that.
+    /// The address that titles link to.
+    pub(super) title_address: Option<String>,
+    pub(super) shows_title: bool,
+    /// Whether an identifier of the reference is in the output with its link.
+    pub(super) shows_address: bool,
+    /// Whether the output only serves to tell references apart. Text case and
+    /// removed periods do not do that.
     pub(super) comparing: Option<Compared>,
     /// Whether the style shows the year suffix with a variable of its own.
     pub(super) explicit_year_suffix: bool,
@@ -211,6 +236,9 @@ impl<'a> Evaluator<'a> {
             sorts_variable: false,
             sorts_macro: false,
             links: false,
+            title_address: None,
+            shows_title: false,
+            shows_address: false,
             comparing: None,
             explicit_year_suffix: false,
             year_suffix_done: false,
@@ -334,7 +362,7 @@ impl<'a> Evaluator<'a> {
                 (self.called, self.filled) = (outer, outer_filled);
                 // A macro that asks for no variable never empties a group.
                 self.count(!called || !node.is_empty());
-                self.styled(node, format)
+                self.styled_term(node, format)
             }
             Kind::Term { name, form, plural } => {
                 let text = self.locales.text(name, *form, *plural).unwrap_or_default();
@@ -372,7 +400,7 @@ impl<'a> Evaluator<'a> {
         self.styled_as(node, format, self.entry.english)
     }
 
-    /// The same for terms, which take title case in every language.
+    /// The same for terms, groups and macros, which take title case in every language.
     fn styled_term(&self, node: Node, format: &Format) -> Node {
         self.styled_as(node, format, true)
     }
@@ -381,7 +409,8 @@ impl<'a> Evaluator<'a> {
         if node.is_empty() {
             return Node::Empty;
         }
-        if format.text_case.is_none() && !format.strip_periods {
+        let changes = format.text_case.is_some() || format.strip_periods;
+        if !changes || self.comparing.is_some() {
             return node.formatted(format, self.budget);
         }
         let mut node = node;
@@ -394,39 +423,68 @@ impl<'a> Evaluator<'a> {
             *node = Node::Empty;
             return;
         }
-        // Text case looks at the whole text, so tags inside it cannot stay.
-        let tagged = matches!(node, Node::Tagged(..) | Node::Join(..))
-            && [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber]
-                .iter()
-                .any(|tag| node.find(*tag).is_some());
-        if tagged {
-            match node {
-                Node::Tagged(_, child)
-                | Node::Format(_, child)
-                | Node::Link(_, child)
-                | Node::NoCase(child) => {
-                    self.recase(child, format, english);
-                }
-                Node::Join(_, children) => {
-                    for child in children {
-                        self.recase(child, format, english);
-                    }
-                }
-                Node::Empty | Node::Text(_) => {}
+        let mut recasing = Recasing {
+            case: format.text_case,
+            strips: format.strip_periods,
+            english,
+            state: text_case::State::Start,
+        };
+        // A text that is all in one format has no last word of its own.
+        self.recase_part(node, &mut recasing, format.italic != Some(true));
+    }
+
+    /// Change a part of a text. `ends` tells whether the text ends with it.
+    fn recase_part(&self, node: &mut Node, recasing: &mut Recasing, ends: bool) {
+        // Tags that later steps look for stay where they are.
+        let tagged = matches!(
+            node,
+            Node::Tagged(..) | Node::Join(..) | Node::Format(..) | Node::Link(..)
+        ) && [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber]
+            .iter()
+            .any(|tag| node.find(*tag).is_some());
+        if !tagged {
+            let mut inlines = node.render(self.budget);
+            if !self.budget.inlines(&inlines) {
+                inlines.clear();
             }
+            if recasing.strips {
+                strip_periods(&mut inlines);
+            }
+            if let Some(case) = recasing.case {
+                let state = &mut recasing.state;
+                inlines = text_case::apply(case, inlines, recasing.english, ends, state);
+            }
+            *node = Node::Text(inlines);
             return;
         }
-        let mut inlines = node.render(self.budget);
-        if !self.budget.inlines(&inlines) {
-            inlines.clear();
+        match node {
+            Node::Tagged(_, child) => self.recase_part(child, recasing, ends),
+            Node::Link(_, child) => self.recase_part(child, recasing, false),
+            Node::Format(format, child) => {
+                recasing.affix(&mut format.prefix);
+                let plain = !(format.italic == Some(true)
+                    || format.bold == Some(true)
+                    || format.underline == Some(true)
+                    || format.quotes);
+                let ends = ends && plain && !format.suffix.contains(char::is_alphanumeric);
+                self.recase_part(child, recasing, ends);
+                recasing.affix(&mut format.suffix);
+            }
+            Node::Join(delimiter, children) => {
+                let original = delimiter.clone();
+                let last = children.iter().rposition(|child| !child.is_empty());
+                let filled = children.iter_mut().enumerate();
+                let filled = filled.filter(|(_, child)| !child.is_empty());
+                for (count, (index, child)) in filled.enumerate() {
+                    if count > 0 {
+                        delimiter.clone_from(&original);
+                        recasing.affix(delimiter);
+                    }
+                    self.recase_part(child, recasing, ends && last == Some(index));
+                }
+            }
+            Node::NoCase(_) | Node::Empty | Node::Text(_) => {}
         }
-        if format.strip_periods {
-            strip_periods(&mut inlines);
-        }
-        if let Some(case) = format.text_case.filter(|_| self.comparing.is_none()) {
-            inlines = text_case::apply(case, inlines, english, format.italic == Some(true));
-        }
-        *node = Node::Text(inlines);
     }
 
     fn group(&mut self, children: &[Element], format: &Format) -> Node {
@@ -441,7 +499,7 @@ impl<'a> Evaluator<'a> {
                 return Node::Empty;
             }
         }
-        Node::Join(format.delimiter.clone(), nodes).formatted(format, self.budget)
+        self.styled_term(Node::Join(format.delimiter.clone(), nodes), format)
     }
 
     fn choose(&mut self, branches: &[Branch]) -> Vec<Node> {
@@ -611,11 +669,21 @@ impl<'a> Evaluator<'a> {
             self.substituted.insert(name.to_owned());
         }
         let mut node = node;
-        if !node.is_empty() && (format.text_case.is_some() || format.strip_periods) {
+        if name == "title" && !node.is_empty() {
+            self.shows_title = true;
+            // The link comes first, as text case looks at what is in it.
+            if let Some(address) = &self.title_address
+                && self.budget.copy(address.len())
+            {
+                node = Node::Link(address.clone(), Box::new(node));
+            }
+        }
+        let changes = format.text_case.is_some() || format.strip_periods;
+        if changes && !node.is_empty() && self.comparing.is_none() {
             self.recase(&mut node, format, self.entry.english);
         }
         if name == "title" {
-            return node.tagged(Tag::Title).formatted(format, self.budget);
+            return node.formatted(format, self.budget);
         }
         let url = self
             .links
@@ -623,6 +691,7 @@ impl<'a> Evaluator<'a> {
             .flatten();
         match url {
             Some(url) if !node.is_empty() => {
+                self.shows_address = true;
                 Node::Link(url, Box::new(node)).formatted(format, self.budget)
             }
             _ => node.formatted(format, self.budget),
@@ -808,7 +877,16 @@ fn en_dashes(word: &str) -> String {
     output
 }
 
-fn strip_periods(inlines: &mut [Inline]) {
+/// Apply the text case of a layout to all that it holds.
+pub(super) fn recase_layout(format: &Format, inlines: Vec<Inline>) -> Vec<Inline> {
+    match format.text_case {
+        Some(case) => text_case::apply(case, inlines, true, true, &mut text_case::State::Start),
+        None => inlines,
+    }
+}
+
+pub(super) fn strip_periods(inlines: &mut Vec<Inline>) {
+    inlines.retain(|inline| !matches!(inline, Inline::Str(text) if text == "."));
     for inline in inlines {
         match inline {
             Inline::Str(text) => text.retain(|c| c != '.'),

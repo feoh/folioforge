@@ -1084,8 +1084,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Where the bibliography links a title to its DOI or URL, Pandoc changes the case of the text inside the link, so that the last word also starts a sentence after \"v.\". Folioforge links the title after changing its case."
+    "expected_warnings": []
   },
   {
     "id": "citations-default-locale-collation",
@@ -1123,8 +1122,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In a macro sort key, Pandoc puts August 2003 before 2003-2004. Folioforge puts the range first."
+    "expected_warnings": []
   },
   {
     "id": "citations-sort-by-name-particles",
@@ -1283,8 +1281,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc gives \"[2010?]\" and \"2010\" of the same author a year suffix. Folioforge takes them as different."
+    "expected_warnings": []
   },
   {
     "id": "citations-added-names-told-apart-by-particle",
@@ -1404,5 +1401,81 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "In a YAML bibliography, Pandoc reads \"issued: 0999\" as no date and \"issued: 1e3\" as the year 1000. Folioforge reads 999 and no date."
+  },
+  {
+    "id": "citations-text-case-of-group",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/text-case-of-group.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/text-case-of-group.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=text-case-of-group.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-text-case-of-group"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-text-case-of-layout",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/text-case-of-layout.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/text-case-of-layout.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=text-case-of-layout.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-text-case-of-layout"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-despite-affixes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-despite-affixes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-despite-affixes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-despite-affixes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-despite-affixes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sort-by-shown-date-parts",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sort-by-shown-date-parts.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sort-by-shown-date-parts.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sort-by-shown-date-parts.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sort-by-shown-date-parts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

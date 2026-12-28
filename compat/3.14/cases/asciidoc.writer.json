@@ -874,5 +874,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "asciidoc-writer-sweep-506fc491"
+    ],
+    "id": "asciidoc-writer-sweep-506fc491",
+    "input": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-506fc491.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/asciidoc-writer-sweep-506fc491.json",
+    "known_gap": "deliberate: Pandoc wraps a long table caption, but an AsciiDoc block title is one line. The second line becomes a paragraph, and the attribute line after it (`[width=..,cols=..]`) becomes its text, so the table loses its caption and columns. The writer keeps the title on one line.",
+    "reader": "json",
+    "writer": "asciidoc"
   }
 ]

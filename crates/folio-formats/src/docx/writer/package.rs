@@ -1213,8 +1213,9 @@ impl DocumentWriter<'_> {
             part(&format!("word/media/{}", picture.file), &picture.media_type);
         }
         for name in &self.reference.media {
-            let kind = crate::media_types::from_path(name).unwrap_or("application/octet-stream");
-            part(name, kind);
+            let kind = folio_core::media_types::of_path(name)
+                .unwrap_or_else(|| "application/octet-stream".to_owned());
+            part(name, &kind);
         }
         output.push_str("</Types>");
         output

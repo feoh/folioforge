@@ -462,5 +462,36 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-reader-doubled-marks",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/doubled-marks.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/doubled-marks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "emphasis",
+      "verbatim"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "json",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "org-reader-sweep-f5d9769b"
+    ],
+    "id": "org-reader-sweep-f5d9769b",
+    "input": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-f5d9769b.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/org-reader-sweep-f5d9769b.expected.json",
+    "known_gap": "Verbatim or code that goes on over a line break keeps the indentation of the next line in Pandoc, also what a list item takes off; the reader joins the lines with one space.",
+    "reader": "org",
+    "writer": "json"
   }
 ]
