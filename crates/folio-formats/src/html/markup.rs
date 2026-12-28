@@ -170,8 +170,7 @@ impl Markup {
                     let text = take(&mut rest, *length);
                     output.push_str(text);
                     column += cells(text);
-                    line_has_text |=
-                        !text.starts_with(char::is_control) && layout::holds_line(text);
+                    line_has_text |= layout::holds_line(text);
                 }
                 Piece::Flush(length) => {
                     let source = take(&mut rest, *length);

@@ -1041,7 +1041,6 @@
     "id": "markdown-writer-sweep-f322dcfb",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f322dcfb.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-writer-sweep-f322dcfb.json",
-    "known_gap": "found by xtask sweep in 47 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown",
     "writer_options": [
