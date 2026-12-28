@@ -4,8 +4,9 @@ use super::{
     raw_html,
     walk::{self, Rewrite},
 };
-use crate::{media_types, registry::FormatError};
+use crate::registry::FormatError;
 use folio_core::{
+    media_types,
     model::{Block, DiagnosticCode, Document, Inline, MediaAsset},
     resource::{ConversionContext, ResolvedResource},
 };
@@ -16,6 +17,16 @@ pub(super) struct MediaFile {
     pub path: String,
     pub media_type: Option<String>,
     pub asset: MediaAsset,
+}
+
+/// The type that the package document gives to a file; Pandoc names only those
+/// of images, sound and video.
+fn package_type(path: &str) -> Option<String> {
+    media_types::of_path(path).filter(|media_type| {
+        ["image/", "audio/", "video/"]
+            .iter()
+            .any(|kind| media_type.starts_with(kind))
+    })
 }
 
 /// Collects media and numbers them in the order they are first shown.
@@ -67,37 +78,26 @@ impl<'a> Media<'a> {
     pub(super) fn new_file(&mut self, url: &str) -> Result<Option<usize>, FormatError> {
         Ok(match self.load(url)? {
             Ok(asset) => {
-                let source = url.split(['?', '#']).next().unwrap_or_default();
-                let media_type = if url.starts_with("data:") {
-                    asset.media_type.as_deref()
+                let known = if url.starts_with("data:") {
+                    asset.media_type.clone()
                 } else {
-                    media_types::from_path(source)
+                    media_types::of_path(url)
                 };
-                let own_suffix = source
-                    .rsplit('/')
-                    .next()
-                    .filter(|_| !url.starts_with("data:"))
-                    .and_then(|name| name.rsplit_once('.'))
-                    .map(|(_, suffix)| suffix)
-                    .filter(|suffix| {
-                        !suffix.is_empty()
-                            && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                    });
-                let suffix = media_type
-                    .and_then(media_types::extension)
-                    .or(own_suffix)
+                let suffix = known
+                    .and_then(|media_type| media_types::extension(&media_type))
+                    .or_else(|| {
+                        let name = url.rsplit('/').next()?;
+                        let (_, suffix) = name.rsplit_once('.')?;
+                        let is_plain = !suffix.is_empty()
+                            && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric());
+                        (is_plain && !url.starts_with("data:")).then_some(suffix)
+                    })
                     .map(|suffix| format!(".{suffix}"))
                     .unwrap_or_default();
                 let index = self.files.len();
                 let path = format!("media/file{index}{suffix}");
                 self.files.push(MediaFile {
-                    media_type: media_types::from_path(&path)
-                        .filter(|media_type| {
-                            ["image/", "audio/", "video/"]
-                                .iter()
-                                .any(|shown| media_type.starts_with(shown))
-                        })
-                        .map(str::to_owned),
+                    media_type: package_type(&path),
                     path,
                     asset,
                 });
@@ -118,10 +118,10 @@ impl<'a> Media<'a> {
     /// Add a file whose content is known already.
     pub(super) fn add(&mut self, name: &str, bytes: &[u8]) -> Result<usize, FormatError> {
         let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
-        let media_type = media_types::from_path(name).map(str::to_owned);
+        let media_type = media_types::of_path(name);
         let asset = self
             .context
-            .register_internal(name.to_owned(), media_type.clone(), bytes.to_vec())
+            .register_internal(name.to_owned(), media_type, bytes.to_vec())
             .map_err(|error| FormatError::new(self.format, error.to_string()))?;
         let suffix = name
             .rsplit_once('.')
@@ -129,8 +129,8 @@ impl<'a> Media<'a> {
             .unwrap_or_default();
         let index = self.files.len();
         self.files.push(MediaFile {
+            media_type: package_type(name),
             path: format!("media/file{index}{suffix}"),
-            media_type,
             asset,
         });
         Ok(index)
@@ -150,9 +150,6 @@ impl<'a> Media<'a> {
             .and_then(|reference| self.document.media.get(&reference.digest));
         if let Some(asset) = stored {
             return Ok(Ok(asset.clone()));
-        }
-        if url.contains('?') && !url.starts_with("data:") {
-            return Ok(Err("a local file has no query".into()));
         }
         match self.context.resolve(url) {
             Ok(ResolvedResource::Embedded { asset, .. }) => Ok(Ok(asset)),

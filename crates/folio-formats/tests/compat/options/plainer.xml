@@ -1,0 +1,13 @@
+<language name="Plainer" extensions="*.plainer">
+  <highlighting>
+    <contexts>
+      <context name="Normal" attribute="Normal" lineEndContext="#stay">
+        <StringDetect String="{{" attribute="Mark"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal" defStyleNum="dsNormal"/>
+      <itemData name="Mark" defStyleNum="dsKeyword"/>
+    </itemDatas>
+  </highlighting>
+</language>

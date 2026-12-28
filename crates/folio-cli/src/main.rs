@@ -598,9 +598,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         link_images: cli.link_images,
     };
     writer_adapter_options.project_highlighting(&to.0);
-    writer_adapter_options
-        .project_section_options(&to.0)
-        .map_err(|option| format!("{option} is not implemented for {} output yet", to.0))?;
+    writer_adapter_options.project_section_options(&to.0);
     writer_adapter_options.template = pass_options.template;
     writer_adapter_options.reference_doc = reference_doc;
     writer_adapter_options.book = cli.book.load(&to.0)?;

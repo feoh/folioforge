@@ -8,10 +8,10 @@ The route table follows the Pandoc 3.14 manual:
 
 | Intermediate | Engines | Intermediate writer |
 | --- | --- | --- |
-| LaTeX | `pdflatex` (default), `xelatex`, `lualatex`, `latexmk`, `tectonic` | `latex` standalone output; section numbering is disabled as in Pandoc's default LaTeX template |
+| LaTeX | `pdflatex` (default), `xelatex`, `lualatex`, `latexmk`, `tectonic` | `latex` standalone output; sections are numbered only with `--number-sections` |
 | ConTeXt | `context` | `context` standalone output |
 | HTML | `weasyprint` (manual default), `prince`, `wkhtmltopdf`, `pagedjs-cli` | `html5` standalone output |
-| roff ms | `groff` (manual default), `pdfroff` | `ms` output with the selected engine's hyperlink macros (`groff -e -Tpdf -ms`; `pdfroff -ms`) |
+| roff ms | `groff` (manual default), `pdfroff` | `ms` output with the selected engine's hyperlink macros (`groff -ms -Tpdf -e -t -k -KUTF-8`; `pdfroff -ms`) |
 | Typst | `typst` | native Typst fragment (the existing adapter does not support standalone mode) |
 
 Pass an engine with `--pdf-engine=NAME`; absolute executable paths are supported. Engines receive fixed argument vectors without a shell, run from a unique private temporary directory, and have a 60-second time limit, a 128 MiB output limit, and bounded retained diagnostics. The output must be a non-empty PDF with a `%PDF-` signature. Temporary intermediates and engine files are removed on success and failure. LaTeX-family engines are invoked with shell escape disabled.

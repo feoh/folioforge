@@ -137,7 +137,7 @@ impl Embedder<'_> {
         } else if url.is_empty() || url.starts_with("//") {
             None
         } else {
-            match self.context.resolve(url) {
+            match self.context.resolve_page_reference(url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => Some(asset),
                 Ok(ResolvedResource::Remote(_)) => None,
                 Err(error) if error.code.is_limit() => return Err(error.to_string()),
@@ -254,7 +254,7 @@ impl Embedder<'_> {
             escape(&decode(&rest[..start]), &mut output);
             rest = &rest[start..];
             if let Some(length) = verbatim_markup(rest) {
-                output.push_str(&rest[..length]);
+                declaration(&rest[..length], &mut output);
                 rest = &rest[length..];
             } else if let Some(text) = rest.strip_prefix("<![CDATA[") {
                 let (text, after) = text.split_once("]]>").unwrap_or((text, ""));
@@ -405,6 +405,26 @@ fn verbatim_markup(text: &str) -> Option<usize> {
         return Some(end(">"));
     }
     None
+}
+
+/// Write markup that has no content. A document type goes on one line, and an
+/// XML declaration ends in ` ?>`.
+fn declaration(markup: &str, output: &mut String) {
+    let is_doctype = markup
+        .get(..9)
+        .is_some_and(|start| start.eq_ignore_ascii_case("<!doctype"));
+    if is_doctype {
+        let words = markup.split_ascii_whitespace().collect::<Vec<_>>();
+        output.push_str(&words.join(" "));
+    } else if let Some(start) = markup
+        .strip_suffix("?>")
+        .filter(|start| start.starts_with("<?xml "))
+    {
+        output.push_str(start.trim_ascii_end());
+        output.push_str(" ?>");
+    } else {
+        output.push_str(markup);
+    }
 }
 
 struct Tag<'a> {

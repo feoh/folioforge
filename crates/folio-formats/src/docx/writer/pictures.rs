@@ -1,7 +1,8 @@
 //! Embedded images: their size on the page and the markup that places them.
 use super::{DocumentWriter, RunFormat, attribute};
-use crate::{docx::xml::escape, media_types};
+use crate::docx::xml::escape;
 use folio_core::{
+    media_types,
     model::{Attr, DiagnosticCode, Document, Inline, MediaAsset, Target},
     resource::{ConversionContext, ResolvedResource},
 };
@@ -22,19 +23,16 @@ pub(super) struct Picture {
 }
 
 pub(crate) fn media_type(asset: &MediaAsset, source: &str) -> String {
-    if source.starts_with("data:") {
-        None
-    } else {
-        media_types::from_path(source).map(str::to_owned)
-    }
-    .or_else(|| asset.media_type.clone())
-    .unwrap_or_else(|| "application/octet-stream".to_owned())
+    let by_name = Some(source).filter(|source| !source.starts_with("data:"));
+    by_name
+        .and_then(media_types::of_path)
+        .or_else(|| asset.media_type.clone())
+        .unwrap_or_else(|| "application/octet-stream".to_owned())
 }
 
+/// The end of the name of a file of this type.
 pub(crate) fn file_extension(media_type: &str) -> String {
-    media_types::extension(media_type)
-        .map(|extension| format!(".{extension}"))
-        .unwrap_or_default()
+    media_types::extension(media_type).map_or_else(String::new, |name| format!(".{name}"))
 }
 
 fn be16(bytes: &[u8], at: usize) -> Option<u32> {

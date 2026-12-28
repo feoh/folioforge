@@ -392,3 +392,26 @@ pub(super) const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
 pub(super) fn is_space(ch: char) -> bool {
     ch.is_whitespace() && !matches!(ch, '\u{85}' | '\u{2028}' | '\u{2029}')
 }
+
+#[cfg(test)]
+mod tests {
+    use super::html_tag;
+
+    #[test]
+    fn tags_with_loose_attributes_are_read_whole() {
+        for tag in [
+            "<b a=1\"2\">",
+            "<b a=\\\"1,2\\\">",
+            "<b a=\"1\"/b>",
+            "<b / a>",
+            "<b a=>",
+            "</b a=1>",
+        ] {
+            let length = html_tag(&format!("{tag} x")).map(|tag| tag.length);
+            assert_eq!(length, Some(tag.len()), "{tag}");
+        }
+        for text in ["<b a.b>", "<b _a>", "<b 1a>", "<b a@b>"] {
+            assert!(html_tag(text).is_none(), "{text}");
+        }
+    }
+}

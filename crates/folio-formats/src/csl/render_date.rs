@@ -4,6 +4,7 @@ use super::evaluate::{Evaluator, Mode};
 use super::item::Date;
 use super::output::{Node, Tag};
 use super::style::{DateElement, DatePart, DatePartName, Format, ShownParts, TermForm};
+use std::rc::Rc;
 
 /// Budget units for a part of a date, apart from its text.
 const PART: u64 = 1000;
@@ -37,19 +38,13 @@ impl Evaluator<'_> {
         }
         if self.mode == Mode::Sort {
             let has = |name: DatePartName| parts.iter().any(|part| part.name == name);
-            let precision = if has(DatePartName::Day) {
-                3
-            } else if has(DatePartName::Month) {
-                2
-            } else {
-                1
-            };
+            let names = [DatePartName::Year, DatePartName::Month, DatePartName::Day];
             let affixes = Format {
                 prefix: format.prefix.clone(),
                 suffix: format.suffix.clone(),
                 ..Format::default()
             };
-            let digits = self.text(&super::sort::sortable_date(date, precision));
+            let digits = self.text(&super::sort::sortable_shown_date(date, names.map(has)));
             return self.styled(digits, &affixes);
         }
         if self.substituting {
@@ -58,17 +53,18 @@ impl Evaluator<'_> {
         let year = parts
             .iter()
             .position(|part| part.name == DatePartName::Year);
+        let shown = |node: Node| if node.is_empty() { Node::Blank } else { node };
         let node = match (date.parts.as_slice(), &date.literal) {
             // The whole text stands for the year.
             (_, Some(_)) if !parts.is_empty() && year.is_none() => return Node::Empty,
             (_, Some(literal)) if !literal.is_empty() => self.text(literal),
             ([], _) => return Node::Empty,
             ([only], _) => {
-                let node = self.single(only, date, &parts, &localized.delimiter);
+                let node = shown(self.single(only, date, &parts, &localized.delimiter));
                 self.with_year_suffix(node, &element.variable)
             }
             ([start, end, ..], _) => {
-                let node = self.range(start, end, date, &parts, &localized.delimiter);
+                let node = shown(self.range(start, end, date, &parts, &localized.delimiter));
                 self.with_year_suffix(node, &element.variable)
             }
         };
@@ -77,7 +73,11 @@ impl Evaluator<'_> {
             outer.prefix = format!("{}{}", outer.prefix, localized.prefix);
             outer.suffix = format!("{}{}", localized.suffix, outer.suffix);
         }
-        self.styled(node, &outer)
+        let node = self.styled(node, &outer);
+        if date.literal.is_some() || self.mode != Mode::Citation {
+            return node;
+        }
+        Node::Date(Rc::new(date.clone()), Box::new(node))
     }
 
     /// The parts to show and the formatting of the localized date.

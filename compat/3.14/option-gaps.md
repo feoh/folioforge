@@ -6,19 +6,7 @@ Differences from the pinned Pandoc 3.14 that probes of every option on every tex
 
 | Route | Command | Difference |
 | --- | --- | --- |
-| Syntax definitions | `P --syntax-definition=FILE.xml` where a rule enters or includes `##Python` or `##C` | Pandoc uses its own definition of that language; Folioforge leaves the text plain |
-| Syntax definitions, jats | `P -t jats --syntax-definition=FILE.xml`, code of the defined language | Pandoc writes `code` with `language`; Folioforge writes `preformat` |
-| pdf | `P skipped-levels.json -t pdf -N`, also `--top-level-division`, `--incremental`, `--lof` and `--lot` | Folioforge refuses them |
-| Template bodies | a template `TEXT $body$` for latex and context | Pandoc wraps the first line with the text before it; Folioforge lays the body out alone. An indented `$body$` also indents code environments |
-| Breakable templates | `$~$` in templates for bbcode, dokuwiki, jira, mediawiki, rtf, t2t, xwiki and zimwiki | Pandoc does not wrap; Folioforge does |
-| vimdoc | `P guide.json -s -t vimdoc --columns=30`; `$toc$` in a template with `-N` | The title lines wrap elsewhere; entries are indented and numbered differently |
-| Extracted media, chunkedhtml | `P --extract-media=DIR -t chunkedhtml` | Pandoc also puts the files in the archive |
-| Embedded resources | `<track src="t.vtt">` in HTML; the `DOCTYPE` of slidy and slideous | Folioforge uses `application/octet-stream`; it keeps the line break in the declaration |
-| docx pictures | one image under several spellings of its path | Pandoc stores one part for each, Folioforge one for all |
-| EPUB media | `.mp4`, `.mp3`, `.pdf` and `.txt` files | Names and media types in the manifest differ (`.mpg4`, `.mpega`, `application/octet-stream`) |
-| EPUB with `--sandbox` | document without `lang` | Pandoc ignores the locale and writes `en-US` |
 | Terminal escapes in notebooks | `--ipynb-output=all -t plain` with colored output | Pandoc passes the escape character on, Folioforge shows a symbol for it |
-| Messages | `P guide.json -t ansi` with display math; other writers too | Folioforge does not warn that TeX math could not be converted |
 
 `--lang` is not an option of Pandoc 3.14; it is Folioforge's own.
 
@@ -33,4 +21,6 @@ These protect the user from untrusted documents and are not to be closed:
 - Folioforge does not read files outside the working directory, the directory of the input and the `--resource-path` directories for a document. Pandoc embeds `../FILE` without question.
 - Folioforge never uses the network, so remote stylesheets, scripts, templates, images and WebTeX pictures are not fetched.
 - Folioforge leaves `-B` and `-A` files out of docx, with a warning, unless they are well-formed OpenXML. Pandoc copies any text into `word/document.xml`, which Word then cannot open.
+- Folioforge runs no other programs for pictures. If `rsvg-convert` is on `PATH`, Pandoc also stores a PNG of each SVG picture in docx, pptx and other packages.
+- Folioforge declares a picture of unknown type in the manifest of odt packages, which Pandoc leaves out although OpenDocument requires it.
 - Folioforge runs no filters and no Lua, and accepts only listed PDF engines and engine options.

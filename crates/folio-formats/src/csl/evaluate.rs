@@ -386,7 +386,7 @@ impl<'a> Evaluator<'a> {
             Kind::Label(label) => self.label(label),
             Kind::Date(date) => {
                 let node = self.date(date, format);
-                self.count(!node.is_empty());
+                self.count(!node.shows_nothing());
                 node
             }
             Kind::Names(names) => self.names(names, format),
@@ -436,12 +436,13 @@ impl<'a> Evaluator<'a> {
     /// Change a part of a text. `ends` tells whether the text ends with it.
     fn recase_part(&self, node: &mut Node, recasing: &mut Recasing, ends: bool) {
         // Tags that later steps look for stay where they are.
-        let tagged = matches!(
-            node,
-            Node::Tagged(..) | Node::Join(..) | Node::Format(..) | Node::Link(..)
-        ) && [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber]
-            .iter()
-            .any(|tag| node.find(*tag).is_some());
+        let tags = [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber];
+        let is_leaf = matches!(node, Node::Empty | Node::Text(_) | Node::NoCase(_));
+        let tagged =
+            !is_leaf && (node.has_date() || tags.iter().any(|tag| node.find(*tag).is_some()));
+        if matches!(node, Node::Blank) {
+            return;
+        }
         if !tagged {
             let mut inlines = node.render(self.budget);
             if !self.budget.inlines(&inlines) {
@@ -458,7 +459,9 @@ impl<'a> Evaluator<'a> {
             return;
         }
         match node {
-            Node::Tagged(_, child) => self.recase_part(child, recasing, ends),
+            Node::Tagged(_, child) | Node::Date(_, child) => {
+                self.recase_part(child, recasing, ends);
+            }
             Node::Link(_, child) => self.recase_part(child, recasing, false),
             Node::Format(format, child) => {
                 recasing.affix(&mut format.prefix);
@@ -483,7 +486,7 @@ impl<'a> Evaluator<'a> {
                     self.recase_part(child, recasing, ends && last == Some(index));
                 }
             }
-            Node::NoCase(_) | Node::Empty | Node::Text(_) => {}
+            Node::NoCase(_) | Node::Empty | Node::Text(_) | Node::Blank => {}
         }
     }
 

@@ -154,6 +154,19 @@ enum Matcher {
 }
 
 impl CustomSyntaxDefinition {
+    /// The language's name for a class that is this name or the extension of its
+    /// files, alone or at the end of a file name.
+    pub(crate) fn name_for_class(&self, class: &str) -> Option<String> {
+        let name = &self.language.name;
+        if name.to_lowercase() == class.to_lowercase() {
+            return Some(class.to_owned());
+        }
+        let file_name = class.to_lowercase();
+        let extension = file_name.rsplit('.').next()?;
+        let is_known = self.language.extensions.iter().any(|own| own == extension);
+        is_known.then(|| name.to_lowercase())
+    }
+
     /// The name that marks code of the language in output.
     pub fn short_name(&self) -> &str {
         &self.language.short_name
