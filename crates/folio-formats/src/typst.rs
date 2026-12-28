@@ -926,20 +926,16 @@ fn is_literal_argument(key: &str, value: &str) -> bool {
     is_name && is_plain && calls_are_known
 }
 
+/// Whether a label can stand between angle brackets: Typst takes the characters
+/// that continue an identifier, and a few more.
 fn is_plain_label(identifier: &str) -> bool {
-    !identifier.is_empty()
-        && identifier
-            .chars()
-            .all(|ch| (ch.is_alphanumeric() && !is_other_number(ch)) || "_-:.".contains(ch))
-}
-
-/// A numeric character that is no digit and no letter, such as a fraction.
-fn is_other_number(ch: char) -> bool {
-    static OTHER_NUMBER: std::sync::LazyLock<regex_automata::meta::Regex> =
+    static LABEL: std::sync::LazyLock<regex_automata::meta::Regex> =
         std::sync::LazyLock::new(|| {
-            regex_automata::meta::Regex::new(r"\p{No}").expect("the pattern is valid")
+            // Newer versions of Unicode add the two zero-width joiners.
+            regex_automata::meta::Regex::new(r"^[\p{XID_Continue}\x{200C}\x{200D}:.-]+$")
+                .expect("the pattern is valid")
         });
-    ch.is_numeric() && OTHER_NUMBER.is_match(&*ch.encode_utf8(&mut [0; 4]))
+    LABEL.is_match(identifier)
 }
 
 fn label(identifier: &str) -> Doc {
@@ -1076,7 +1072,7 @@ fn dimension(value: &str) -> Option<String> {
                 format!("{percent}.0%")
             })
         }
-        "" | "px" => Some(format!("{}in", decimal(number / 96.0))),
+        "" | "px" => Some(format!("{}in", decimal(number.trunc() / 96.0))),
         unit @ ("in" | "cm" | "mm" | "pt" | "em") => Some(format!("{}{unit}", decimal(number))),
         "inch" => Some(format!("{}in", decimal(number))),
         "pc" => Some(format!("{}pt", decimal(number * 12.0))),

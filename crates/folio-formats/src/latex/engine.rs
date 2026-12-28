@@ -1682,7 +1682,7 @@ fn dimension(value: &str, relative_to: &str) -> Option<String> {
             "{}\\{relative_to}",
             short_decimal(number / 100.0, 5)
         )),
-        "" | "px" => Some(format!("{}in", short_decimal(number / 96.0, 5))),
+        "" | "px" => Some(format!("{}in", short_decimal(number.trunc() / 96.0, 5))),
         unit @ ("in" | "cm" | "mm" | "pt" | "pc" | "em") => {
             Some(format!("{}{unit}", short_decimal(number, 5)))
         }
