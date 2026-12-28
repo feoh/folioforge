@@ -64,55 +64,37 @@ fn has_simple_visible_cells(table: &Table) -> bool {
     true
 }
 
-/// Continue each multiline cell on its own indented lines, then start the next cell.
-fn markua_pipe_row(
-    cells: &[String],
-    widths: &[usize],
-    alignments: &[Alignment],
-    aligned: bool,
-) -> Doc {
-    if cells.is_empty() {
-        return cat!["||", cr()];
-    }
-
-    let mut output = Doc::default();
-    let mut line = String::from("|");
-    for (column, cell) in cells.iter().enumerate() {
-        let cell_lines: Vec<&str> = cell.split('\n').collect();
-        let continuation_start = line.len().saturating_sub(1);
-        for (line_index, contents) in cell_lines.iter().enumerate() {
-            if line_index > 0 {
-                line = " ".repeat(continuation_start);
-            }
-            line.push(' ');
-            let missing = if aligned {
-                widths[column].saturating_sub(crate::layout::width(contents))
-            } else {
-                0
-            };
-            let before = match alignments[column] {
+/// A row with a cell of several lines. Further lines start below the cell, and
+/// what follows it continues its last line.
+fn multiline_pipe_row(cells: &[Doc], widths: Option<&[usize]>, alignments: &[Alignment]) -> Doc {
+    let mut row = Doc::from("|");
+    for (column, (cell, alignment)) in cells.iter().zip(alignments).enumerate() {
+        let contents = if *alignment == Alignment::Right {
+            cat![cell.clone(), " "]
+        } else {
+            cat![" ", cell.clone(), " "]
+        };
+        let Some(widths) = widths else {
+            row.push(cat![" ", cell.clone().nowrap(), " |"]);
+            continue;
+        };
+        let width = widths[column] + 2;
+        let mut lines: Vec<String> = Vec::new();
+        let rendered = contents.render(None);
+        // Line ends do not count at the start of a cell.
+        for line in rendered.trim_start_matches('\n').split('\n') {
+            let missing = width.saturating_sub(crate::layout::width(line));
+            let before = match alignment {
                 Alignment::Right => missing,
                 Alignment::Center => missing / 2,
                 Alignment::Default | Alignment::Left => 0,
             };
-            line.push_str(&" ".repeat(before));
-            line.push_str(contents);
-            line.push_str(&" ".repeat(missing - before));
-
-            if line_index + 1 < cell_lines.len() {
-                line.push_str(if line_index == 0 { " " } else { "  " });
-                output.push(text(&line));
-                output.push(Node::NewLine);
-            } else if cell_lines.len() > 1 {
-                line.push_str("  |");
-            } else {
-                line.push_str(" |");
-            }
+            let after = missing - before;
+            lines.push(format!("{}{line}{}", " ".repeat(before), " ".repeat(after)));
         }
+        row.push(cat![Node::Rect(width, lines), Node::Text("|".into())]);
     }
-    output.push(text(&line));
-    output.push(cr());
-    output
+    cat![row, cr()]
 }
 
 impl Renderer<'_> {
@@ -409,36 +391,15 @@ impl Renderer<'_> {
                 cells.map(|row| row[column].offset()).max().unwrap_or(0)
             })
             .collect();
-        let markua = self.variant == Variant::Markua;
-        let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
-            cells
-                .into_iter()
-                .map(|cell| {
-                    let rendered = cell.render(None);
-                    if markua {
-                        rendered
-                    } else {
-                        rendered.replace('\n', " ")
-                    }
-                })
-                .collect()
-        };
-        let head = escape_bars(head);
-        let rows: Vec<Vec<String>> = rows.into_iter().map(escape_bars).collect();
         let mut widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 std::iter::once(&head)
                     .chain(&rows)
-                    .map(|row| {
-                        if markua {
-                            row[column]
-                                .split('\n')
-                                .map(crate::layout::width)
-                                .max()
-                                .unwrap_or(0)
-                        } else {
-                            crate::layout::width(&row[column])
-                        }
+                    .flat_map(|row| {
+                        let cell = row[column].render(None);
+                        let widths: Vec<usize> =
+                            cell.split('\n').map(crate::layout::width).collect();
+                        widths
                     })
                     .max()
                     .unwrap_or(0)
@@ -483,12 +444,13 @@ impl Renderer<'_> {
             .iter()
             .map(|column| column.alignment)
             .collect();
-        let line = |cells: &[String]| {
-            if markua {
-                return markua_pipe_row(cells, &widths, &alignments, aligned);
+        let line = |cells: &[Doc]| {
+            let texts: Vec<String> = cells.iter().map(|cell| cell.render(None)).collect();
+            if texts.iter().any(|text| text.contains('\n')) {
+                return multiline_pipe_row(cells, aligned.then_some(&widths), &alignments);
             }
             let mut line = String::from("|");
-            for (index, cell) in cells.iter().enumerate() {
+            for (index, cell) in texts.iter().enumerate() {
                 let missing = if aligned {
                     widths[index].saturating_sub(crate::layout::width(cell))
                 } else {

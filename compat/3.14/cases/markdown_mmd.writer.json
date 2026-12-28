@@ -444,7 +444,6 @@
     "id": "markdown-mmd-writer-sweep-3cb0222c",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-3cb0222c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-3cb0222c.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd"
   },
@@ -520,7 +519,6 @@
     "id": "markdown-mmd-writer-sweep-80acc123",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-80acc123.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-80acc123.json",
-    "known_gap": "found by xtask sweep in 4 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd",
     "writer_options": [
@@ -539,7 +537,6 @@
     "id": "markdown-mmd-writer-sweep-2bed7b2a",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-2bed7b2a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-2bed7b2a.json",
-    "known_gap": "found by xtask sweep in 2 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd",
     "writer_options": [
@@ -558,7 +555,6 @@
     "id": "markdown-mmd-writer-sweep-182f5569",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-182f5569.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-182f5569.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd",
     "writer_options": [
@@ -577,7 +573,6 @@
     "id": "markdown-mmd-writer-sweep-b391561b",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-b391561b.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-mmd-writer-sweep-b391561b.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "markdown_mmd",
     "writer_options": [
@@ -718,12 +713,10 @@
     "json_document": "crates/folio-formats/tests/compat/xml/writer/image-fragment-leading-newline.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "markdown-mmd-writer-image-fragment-leading-newline"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 3: reference \"<embed src=\\\"\", Folioforge \"<img src=\\\"\""
+    "expected_warnings": []
   }
 ]
