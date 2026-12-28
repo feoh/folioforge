@@ -297,6 +297,16 @@ impl Config {
             .chain(self.pdf_tools_dir.iter().cloned())
             .collect()
     }
+
+    /// Only PDF output may find the tools beside the engine: with rsvg-convert
+    /// on its path, Pandoc also puts a PNG of each SVG picture into packages.
+    fn paths_for(&self, writer: &str) -> Vec<PathBuf> {
+        if base_format(writer) == "pdf" {
+            self.execution_paths()
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 fn sha256(path: &Path) -> Result<String, String> {
@@ -1630,7 +1640,7 @@ fn run_case(
         pandoc_args.push(option.clone());
         folioforge_args.push(option);
     }
-    let extra_paths = config.execution_paths();
+    let extra_paths = config.paths_for(writer);
     let reference = run_reference(
         &config.pandoc,
         home,

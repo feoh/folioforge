@@ -391,7 +391,7 @@ fn run_pair(
                 .collect()
         })
         .unwrap_or_default();
-    let extra_paths = config.execution_paths();
+    let extra_paths = config.paths_for(writer);
     let reference = run_reference(
         &config.pandoc,
         home,
