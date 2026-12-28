@@ -1112,13 +1112,11 @@
     "json_document": "crates/folio-formats/tests/compat/djot/writer/trailing-spaces.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-trailing-spaces"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Texinfo menu titles preserve selected source whitespace while node IDs normalize it: literalizing layout spaces changed node IDs, and a raw-text menu label still mismatched leading SoftBreak and whitespace-only headings. Keep recorded until the two representations are matched."
+    "expected_warnings": []
   },
   {
     "id": "texinfo-writer-table-cells",
@@ -1198,12 +1196,89 @@
     "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "texinfo-writer-combining-heading-width"
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
     "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 28: reference \"* \\u{200b}\\u{200b}a::\", Folioforge \"* \\u{200b}\\u{200b} a::\""
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-91baba46"
+    ],
+    "id": "texinfo-writer-sweep-91baba46",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-91baba46.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-91baba46.json",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-33258590"
+    ],
+    "id": "texinfo-writer-sweep-33258590",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-33258590.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-33258590.json",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-eb137d81"
+    ],
+    "id": "texinfo-writer-sweep-eb137d81",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-eb137d81.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-eb137d81.json",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-0622d609-2"
+    ],
+    "id": "texinfo-writer-sweep-0622d609-2",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-0622d609-2.json",
+    "known_gap": "deliberate: Pandoc writes `@url{http://example.org/{id}|raw}` with bare braces, which makeinfo rejects (\"misplaced {\"). Folioforge writes `@uref` with the address encoded and the text escaped.",
+    "reader": "json",
+    "writer": "texinfo"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "texinfo-writer-sweep-80acc123"
+    ],
+    "id": "texinfo-writer-sweep-80acc123",
+    "input": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-80acc123.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/texinfo-writer-sweep-80acc123.json",
+    "reader": "json",
+    "writer": "texinfo",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

@@ -180,7 +180,8 @@ pub(crate) fn theme_rules(theme: &HighlightTheme) -> String {
     css
 }
 
-fn theme_token(name: &str) -> (&'static str, &'static str) {
+/// The class and name of a theme's token. Unknown ones count as `Other`.
+pub(super) fn theme_token(name: &str) -> (&'static str, &'static str) {
     TOKENS
         .iter()
         .find(|(_, token)| *token == name)
@@ -247,25 +248,6 @@ fn base_rules_with(
         declaration("background-color", background),
     ));
     css
-}
-
-/// The colors of line numbers and their background in one of the built-in
-/// styles.
-pub(super) fn line_number_colors(name: &str) -> (Option<&'static str>, Option<&'static str>) {
-    STYLES
-        .iter()
-        .find(|style| style.name == name)
-        .map_or((None, None), |style| {
-            (style.line_number, style.line_number_background)
-        })
-}
-
-/// The colors of text and background in one of the built-in styles.
-pub(super) fn text_colors(name: &str) -> (Option<&'static str>, Option<&'static str>) {
-    STYLES
-        .iter()
-        .find(|style| style.name == name)
-        .map_or((None, None), |style| (style.text, style.background))
 }
 
 /// Declarations for a color, a background and the letters `b`, `i` and `u`.

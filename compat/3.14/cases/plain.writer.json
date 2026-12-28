@@ -1079,7 +1079,7 @@
     "id": "plain-writer-sweep-80acc123",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-80acc123.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-80acc123.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
+    "known_gap": "deliberate: Pandoc writes control characters of the document as they are, so an escape sequence in a document would reach the terminal that shows the text. Folioforge writes a visible symbol for them (sanitize_terminal_text).",
     "reader": "json",
     "writer": "plain",
     "writer_options": [
@@ -1098,7 +1098,6 @@
     "id": "plain-writer-sweep-5f13d3be",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-5f13d3be.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-5f13d3be.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain",
     "writer_options": [
@@ -1135,7 +1134,6 @@
     "id": "plain-writer-sweep-2bed7b2a",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-2bed7b2a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-2bed7b2a.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain",
     "writer_options": [

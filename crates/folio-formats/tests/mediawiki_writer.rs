@@ -75,6 +75,12 @@ fn mediawiki_writer_removes_leading_slash_from_internal_page_targets() {
 }
 
 #[test]
+fn mediawiki_writer_compares_a_label_with_its_page_as_written() {
+    let json = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"tide"},{"t":"Space"},{"t":"Space"},{"t":"Str","c":"table"}],["tide table",""]]}]}]}"#;
+    assert_eq!(render_json(json), "[[tide table]]\n");
+}
+
+#[test]
 fn mediawiki_writer_escapes_inline_code_as_html_text() {
     assert_eq!(
         render_json(include_bytes!("compat/mediawiki/writer/code-escaping.json")),

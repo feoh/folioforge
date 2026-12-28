@@ -63,10 +63,11 @@ impl Writer for PptxWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, FORMAT)?;
-        let bytes = encode(document, options, context).map_err(|error| FormatError {
-            resource_missing: is_missing_resource(&error),
-            ..FormatError::new(FORMAT, error)
-        })?;
+        let bytes =
+            encode(document, options, context).map_err(|error| match missing_picture(&error) {
+                Some(source) => FormatError::missing_resource(FORMAT, source),
+                None => FormatError::new(FORMAT, error),
+            })?;
         sink.write_main(&bytes)
             .map_err(|error| FormatError::new(FORMAT, format!("failed writing output: {error}")))
     }
@@ -77,12 +78,11 @@ impl Writer for PptxWriter {
 }
 
 /// How the message about a missing picture ends.
-const NOT_FOUND: &str = " not found in resource path";
+const NOT_FOUND: &str = "' not found in resource path";
 
-fn is_missing_resource(error: &str) -> bool {
-    error.ends_with(NOT_FOUND)
-        && !error.starts_with("file '/")
-        && !error.starts_with("file 'file:///")
+/// The address in a message about a missing picture.
+fn missing_picture(error: &str) -> Option<&str> {
+    error.strip_prefix("file '")?.strip_suffix(NOT_FOUND)
 }
 
 struct Media {
@@ -214,7 +214,7 @@ impl Output<'_> {
             .and_then(|last| last.checked_add(1))
             .ok_or("reference image numbering exceeds the supported range")?;
         let asset = load_picture(self.document, self.context, source)
-            .ok_or_else(|| format!("file '{source}'{NOT_FOUND}"))?;
+            .ok_or_else(|| format!("file '{source}{NOT_FOUND}"))?;
         let media_type = media_type(&asset, source);
         self.media.push(Media {
             source: source.to_owned(),

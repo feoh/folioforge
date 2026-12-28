@@ -534,7 +534,6 @@
     "id": "epub-writer-sweep-2ada62fc",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-2ada62fc.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-2ada62fc.json",
-    "known_gap": "deliberate: Both Pandoc and Folioforge emit XML 1.0-disallowed U+0007, U+0008, U+000C and U+000B raw in EPUB/text/ch001.xhtml, so the XHTML is not well-formed XML and must not be copied as a parity target.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
@@ -715,6 +714,23 @@
     "compare_as": "zip",
     "feature_ids": [
       "epub-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub-writer-media-names",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/media-names.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/media-names.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer-media-names"
     ],
     "expected_exit": 0,
     "expected_errors": [],

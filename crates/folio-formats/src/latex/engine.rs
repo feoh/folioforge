@@ -756,11 +756,6 @@ impl<'a> Engine<'a> {
                 inlines.drain(..2);
             }
         }
-        let leading_space = matches!(
-            content.first(),
-            Some(Block::Plain(inlines) | Block::Para(inlines))
-                if matches!(inlines.first(), Some(Inline::Space))
-        );
         let mut start = Doc::from("\\item");
         if let Some(mark) = task {
             start.push(format!("[{mark}]"));
@@ -770,15 +765,7 @@ impl<'a> Engine<'a> {
             start.push(" ~");
         }
         let content = self.blocks(&content);
-        if leading_space
-            && content.starts_with_overwide_leading_space(crate::layout::blocks::wrap_columns(
-                self.options,
-            ))
-        {
-            start.above_blank(content.nest(2))
-        } else {
-            start.above(content.nest(2))
-        }
+        start.above(content.nest(2))
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
@@ -810,7 +797,7 @@ impl<'a> Engine<'a> {
             };
             match first {
                 Some(Block::Header(..) | Block::CodeBlock(..)) => label.push(" ~ "),
-                Some(Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)) => {
+                Some(Block::BulletList(_) | Block::OrderedList(..)) => {
                     label = label.above("\\hfill");
                 }
                 _ => {}
@@ -1002,13 +989,6 @@ impl<'a> Engine<'a> {
         if self.in_note {
             self.features.insert(Feature::VerbatimInNote);
         }
-        // The built-in lexers count indentation to the token after it.
-        let definitions = &self.options.syntax_definition;
-        let splits_indent = tokens.is_some()
-            && !attr
-                .classes
-                .iter()
-                .any(|class| crate::highlight::find_custom_syntax(definitions, class).is_some());
         let lines = token_lines(tokens, text);
         let mut environment = String::new();
         if has_class(attr, "numberLines") || has_class(attr, "number-lines") {
@@ -1024,11 +1004,12 @@ impl<'a> Engine<'a> {
         let mut body = format!("\\begin{{Shaded}}\n\\begin{{Highlighting}}[{environment}]\n");
         for line in lines {
             for token in line {
-                push_token(&token, false, splits_indent, &mut body);
+                push_token(&token, false, &mut body);
             }
             body.push('\n');
         }
-        body.push_str("\\end{Highlighting}\n\\end{Shaded}");
+        // The line end belongs to the code, so a template adds its own after it.
+        body.push_str("\\end{Highlighting}\n\\end{Shaded}\n");
         target.above(Doc::text(&body)).flush().then(Doc::cr())
     }
 
@@ -1299,7 +1280,7 @@ impl<'a> Engine<'a> {
                 body.push('\n');
             }
             for token in line {
-                push_token(&token, true, false, &mut body);
+                push_token(&token, true, &mut body);
             }
         }
         body.push('|');
@@ -1309,7 +1290,7 @@ impl<'a> Engine<'a> {
     fn link(&mut self, children: &[Inline], target: &str) -> Doc {
         if let Some(identifier) = target.strip_prefix('#') {
             let content = self.inlines(children);
-            let identifier = escape::link_label(identifier);
+            let identifier = escape::label(identifier);
             if self.in_citation && identifier.starts_with("ref-") {
                 return content.inside(format!("\\citeproc{{{identifier}}}{{"), "}");
             }
@@ -1406,7 +1387,11 @@ impl<'a> Engine<'a> {
         if let Some(language) = babel_language(attr) {
             commands.push(format!("foreignlanguage{{{language}}}"));
         }
-        let content = if has_class(attr, "mark") {
+        // Pandoc marks only what has no other attribute.
+        let is_marked = attr.identifier.is_empty()
+            && attr.key_values.is_empty()
+            && matches!(attr.classes.as_slice(), [class] if class == "mark");
+        let content = if is_marked {
             commands.push("hl".into());
             self.features.insert(Feature::Strikeout);
             let outer = std::mem::replace(&mut self.in_soul, true);
@@ -1507,7 +1492,7 @@ fn children_of(inline: &Inline) -> Option<&Vec<Inline>> {
     }
 }
 
-fn children_of_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
+pub(super) fn children_of_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     match inline {
         Inline::Emph(children)
         | Inline::Underline(children)
@@ -1938,19 +1923,12 @@ pub(crate) fn token_lines(tokens: Option<Vec<Token>>, text: &str) -> Vec<Vec<Tok
     lines
 }
 
-/// `split_indent` leaves the indentation of a line outside its first token.
-fn push_token(token: &Token, inline: bool, split_indent: bool, out: &mut String) {
+fn push_token(token: &Token, inline: bool, out: &mut String) {
     let content = token.text.as_str();
     if token.kind == TokenKind::Normal && content.chars().all(char::is_whitespace) {
         out.push_str(content);
         return;
     }
-    let (indent, content) = if split_indent && out.ends_with('\n') {
-        content.split_at(content.len() - content.trim_start_matches(' ').len())
-    } else {
-        ("", content)
-    };
-    out.push_str(indent);
     out.push('\\');
     out.push_str(token.kind.latex_macro());
     out.push('{');

@@ -9,9 +9,10 @@ attributed spans, reference links in nested lists, soft and hard breaks,
 literal braces, empty/minimal documents, and recovery from incomplete syntax.
 
 Reader extension behavior is checked against Pandoc 3.14 for both the default
-and `+east_asian_line_breaks` modes. `sourcepos` is listed by Pandoc but is not
-implemented; the reader rejects it explicitly rather than silently ignoring
-it. `tab-options.djot` is an independently authored probe for inline tabs and
+and `+east_asian_line_breaks` modes. `block-structure.djot` and
+`delimiter-runs.djot` were written for Folioforge and are read with and without
+`sourcepos`; the `gap-*.djot` files hold the small shapes of the known gaps.
+`tab-options.djot` is an independently authored probe for inline tabs and
 tabs inside fenced code with non-ASCII text; its default, width-2, width-8,
 preserve and explicit-false snapshots pin the reader options. Direct-reader
 tests also inject BOM/CRLF and check invalid-width bounds. The tests do not

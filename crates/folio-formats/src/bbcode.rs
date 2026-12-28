@@ -434,18 +434,12 @@ impl Renderer {
             self.out.text("(TABLE)");
             return;
         }
-        let rows = table
-            .head
-            .rows
-            .iter()
-            .chain(
-                table
-                    .bodies
-                    .iter()
-                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-            )
-            .chain(&table.foot.rows);
-        if !rows.flat_map(|row| &row.cells).all(is_single_line) {
+        // A cell that has no place in the columns of the table does not count.
+        let mut cells = unspanned_head(table)
+            .chain(unspanned_body(table))
+            .flatten()
+            .flatten();
+        if !cells.all(is_single_line) {
             return;
         }
         self.out.text("[table]");

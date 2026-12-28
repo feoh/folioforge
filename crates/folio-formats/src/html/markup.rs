@@ -169,15 +169,15 @@ impl Markup {
                 Piece::Text(length) => {
                     let text = take(&mut rest, *length);
                     output.push_str(text);
-                    column += UnicodeWidthStr::width(text);
+                    column += cells(text);
                     line_has_text |= layout::holds_line(text);
                 }
                 Piece::Flush(length) => {
                     let source = take(&mut rest, *length);
                     output.push_str(source);
                     column = match source.rfind('\n') {
-                        Some(end) => UnicodeWidthStr::width(&source[end + 1..]),
-                        None => column + UnicodeWidthStr::width(source),
+                        Some(end) => cells(&source[end + 1..]),
+                        None => column + cells(source),
                     };
                 }
                 Piece::SoftBreak if wrap == WrapMode::Preserve => {
@@ -201,9 +201,7 @@ impl Markup {
                     let word = pieces
                         .clone()
                         .map_while(|piece| match piece {
-                            Piece::Text(length) => {
-                                Some(UnicodeWidthStr::width(take(&mut ahead, *length)))
-                            }
+                            Piece::Text(length) => Some(cells(take(&mut ahead, *length))),
                             Piece::Flush(length) => {
                                 take(&mut ahead, *length);
                                 Some(0)
@@ -230,6 +228,13 @@ impl Markup {
         output.truncate(output.trim_end_matches('\n').len());
         output
     }
+}
+
+/// Columns that text occupies. Control characters take none.
+fn cells(text: &str) -> usize {
+    text.split(char::is_control)
+        .map(UnicodeWidthStr::width)
+        .sum()
 }
 
 /// Split off the first bytes.

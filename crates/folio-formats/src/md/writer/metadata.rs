@@ -1,5 +1,5 @@
 //! The metadata that precedes a complete document.
-use crate::layout::{Doc, Node, cat, cr, hang, nest, text, vcat};
+use crate::layout::{Doc, Node, cat, cr, hang, nest, space, text, vcat};
 use crate::template::{TemplateContext, TemplateValue};
 use std::collections::BTreeMap;
 
@@ -116,6 +116,22 @@ fn needs_quotes(source: &str) -> bool {
         ])
         || WORDS.contains(&source)
         || is_number_with_leading_zero(source)
+        || is_number_with_final_zero(source)
+}
+
+/// A decimal fraction whose last digit, perhaps one of the exponent, is a zero.
+fn is_number_with_final_zero(source: &str) -> bool {
+    let digits = |digits: &str| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    let (mantissa, exponent) = match source.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent)),
+        None => (source, None),
+    };
+    source.ends_with('0')
+        && mantissa
+            .split_once('.')
+            .is_some_and(|(whole, fraction)| digits(whole) && digits(fraction))
+        && exponent
+            .is_none_or(|exponent| digits(exponent.strip_prefix(['+', '-']).unwrap_or(exponent)))
 }
 
 fn is_number_with_leading_zero(source: &str) -> bool {
@@ -161,37 +177,43 @@ pub(super) fn multimarkdown_block(metadata: &TemplateContext) -> Doc {
     vcat(
         sorted(metadata.fields())
             .into_iter()
-            .filter_map(|(name, value)| {
-                let marker = format!("{name}: ");
-                match value {
-                    TemplateValue::Text(doc) if !doc.is_empty() => {
-                        Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
-                    }
-                    TemplateValue::List(values) => {
-                        let mut texts = Doc::default();
-                        for value in values {
-                            let TemplateValue::Text(text) = value else {
-                                continue;
-                            };
-                            if !texts.is_empty() {
-                                texts.push("; ");
-                            }
-                            texts.push(text.clone());
-                        }
-                        let gap = if texts.is_empty() { "" } else { " " };
-                        Some(cat![format!("{name}:{gap}"), texts])
-                    }
-                    _ => None,
+            .filter_map(|(name, value)| match value {
+                TemplateValue::Text(doc) if !doc.is_empty() => {
+                    let marker = cat![format!("{name}:"), space()];
+                    Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
                 }
+                TemplateValue::List(values) if !values.is_empty() => {
+                    let mut line = cat![format!("{name}:"), space()];
+                    let texts = values.iter().filter_map(|value| match value {
+                        TemplateValue::Text(text) => Some(text),
+                        _ => None,
+                    });
+                    for (index, text) in texts.enumerate() {
+                        if index > 0 {
+                            line.push("; ");
+                        }
+                        line.push(text.clone());
+                    }
+                    Some(line)
+                }
+                _ => None,
             }),
     )
 }
 
 fn with_dotted_blank_lines(doc: Doc) -> Doc {
     let mut result = Doc::default();
-    for node in doc.chomp().nodes() {
+    let doc = doc.chomp();
+    // The marks of a quote also stand on the line that the name begins.
+    let mut first = doc.nodes().first();
+    while let Some(Node::Prefixed(mark, quoted)) = first {
+        result.push(mark.as_str());
+        first = quoted.nodes().first();
+    }
+    for node in doc.nodes() {
         match node {
-            Node::Blank(_) => result.push(cat![cr(), ".", cr()]),
+            // More than one blank line comes from raw text, which stays.
+            Node::Blank(1) => result.push(cat![cr(), ".", cr()]),
             node => result.push(node.clone()),
         }
     }

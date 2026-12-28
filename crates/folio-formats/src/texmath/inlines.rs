@@ -36,8 +36,15 @@ fn styled(style: Style, text: &str) -> Inline {
     }
 }
 
+/// Adds styled text. Empty text leaves nothing behind, not even its style.
+fn push_styled(out: &mut Vec<Inline>, style: Style, text: &str) {
+    if !text.is_empty() {
+        out.push(styled(style, text));
+    }
+}
+
 fn symbol(text: &str, style: Option<Style>, out: &mut Vec<Inline>) {
-    out.push(styled(style.unwrap_or(Style::Normal), text));
+    push_styled(out, style.unwrap_or(Style::Normal), text);
 }
 
 fn sequence(
@@ -56,13 +63,16 @@ fn sequence(
         let (before, after) = match (class, next) {
             (_, Some(Expr::Space(_))) => ("", ""),
             (Class::Binary, Some(_)) => (BINARY_SPACE, BINARY_SPACE),
-            (Class::Relation, Some(_)) => (RELATION_SPACE, RELATION_SPACE),
-            (Class::Punctuation, Some(Expr::Symbol(Class::Punctuation, following))) => {
+            (
+                Class::Relation | Class::Punctuation,
+                Some(Expr::Symbol(Class::Punctuation, following)),
+            ) => {
                 symbol(text, style, out);
                 symbol(following, style, out);
                 index += 1;
                 continue;
             }
+            (Class::Relation, Some(_)) => (RELATION_SPACE, RELATION_SPACE),
             (Class::Punctuation, Some(Expr::Symbol(Class::Close, _)))
                 if index >= 2 && matches!(expressions[index - 2], Expr::Symbol(Class::Open, _)) =>
             {
@@ -152,7 +162,7 @@ fn single(expression: &Expr, style: Option<Style>, out: &mut Vec<Inline>) -> Res
             _ => return Err(unsupported()),
         },
         Expr::Scaled(_, inner) => single(inner, style, out)?,
-        Expr::Text(text_style, text) => out.push(styled(*text_style, text)),
+        Expr::Text(text_style, text) => push_styled(out, *text_style, text),
         Expr::Styled(inner, children) => sequence(children, Some(*inner), out)?,
         Expr::Accent { .. }
         | Expr::Stacked { .. }

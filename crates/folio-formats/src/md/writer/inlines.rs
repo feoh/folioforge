@@ -845,11 +845,16 @@ fn capitalize(inlines: &mut Vec<Inline>) {
 
 fn citation_key(citation: &Citation) -> String {
     let id = &citation.id;
-    let simple = id.starts_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '*'))
-        && id.ends_with(|ch: char| ch.is_alphanumeric() || ch == '_')
-        && id
-            .chars()
-            .all(|ch| ch.is_alphanumeric() || "*_:.#$%&-+?<>~/".contains(ch));
+    let word = |ch: char| ch.is_alphanumeric() || ch == '_';
+    let mut following = id.chars();
+    // Behind the first character, punctuation stands alone between other characters.
+    let simple = following.next().is_some_and(|ch| word(ch) || ch == '*') && {
+        let rest: Vec<char> = following.collect();
+        rest.iter().enumerate().all(|(at, ch)| {
+            word(*ch)
+                || ":.#$%&-+?<>~/".contains(*ch) && rest.get(at + 1).is_some_and(|next| word(*next))
+        })
+    };
     let dash = if citation.mode == CitationMode::SuppressAuthor {
         "-"
     } else {

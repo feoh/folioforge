@@ -9,5 +9,5 @@
   {"extension_sweep": "reader", "formats": ["pptx"], "input": "tests/compat/matrix/pptx.pptx"},
   {"extension_sweep": "reader", "formats": ["xlsx"], "input": "tests/compat/matrix/xlsx.xlsx"},
   {"extension_sweep": "reader", "formats": ["asciidoc", "biblatex", "bibtex", "bits", "creole", "csljson", "csv", "docbook", "dokuwiki", "endnotexml", "fb2", "haddock", "html", "jats", "jira", "json", "latex", "man", "mdoc", "mediawiki", "muse", "native", "org", "pod", "ris", "rst", "rtf", "t2t", "textile", "tikiwiki", "tsv", "twiki", "typst", "vimwiki", "xml"], "passages": "crates/folio-formats/tests/compat/extensions/reader-passages.json"},
-  {"extension_sweep": "reader", "formats": ["djot"], "passages": "crates/folio-formats/tests/compat/extensions/reader-passages.json", "refused": ["sourcepos"]}
+  {"extension_sweep": "reader", "formats": ["djot"], "passages": "crates/folio-formats/tests/compat/extensions/reader-passages.json"}
 ]

@@ -6,7 +6,8 @@
 //! blank lines without knowing its neighbours. The tree is stored as a flat
 //! token list, so rendering never recurses however deep the input nests.
 
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use crate::layout::{holds_line, width as text_width};
+use unicode_width::UnicodeWidthChar;
 
 fn is_noncharacter(character: char) -> bool {
     let codepoint = character as u32;
@@ -66,7 +67,7 @@ impl Doc {
             }
             if !line.is_empty() {
                 doc.tokens
-                    .push(Token::Text(line.to_owned(), UnicodeWidthStr::width(line)));
+                    .push(Token::Text(line.to_owned(), text_width(line)));
             }
         }
         doc
@@ -85,7 +86,7 @@ impl Doc {
                     .filter(|character| is_noncharacter(*character))
                     .map(|character| UnicodeWidthChar::width(character).unwrap_or_default())
                     .sum::<usize>();
-                let width = UnicodeWidthStr::width(line).saturating_sub(noncharacter_width);
+                let width = text_width(line).saturating_sub(noncharacter_width);
                 doc.tokens.push(Token::Text(line.to_owned(), width));
             }
         }
@@ -234,7 +235,7 @@ impl Doc {
                     } else {
                         if kept.len() < text.len() {
                             text.truncate(kept.len());
-                            *width = UnicodeWidthStr::width(text.as_str());
+                            *width = text_width(text.as_str());
                         }
                         break;
                     }
@@ -347,16 +348,9 @@ impl Doc {
     pub fn min_width(&self) -> usize {
         self.render(Some(0))
             .split('\n')
-            .map(UnicodeWidthStr::width)
+            .map(text_width)
             .max()
             .unwrap_or(0)
-    }
-
-    pub(crate) fn starts_with_overwide_leading_space(&self, columns: Option<usize>) -> bool {
-        columns.is_some_and(|columns| {
-            self.tokens.first() == Some(&Token::Space)
-                && 1 + unbreakable_width(&self.tokens[1..]) > columns
-        })
     }
 
     pub fn render(&self, columns: Option<usize>) -> String {
@@ -388,29 +382,15 @@ impl Doc {
     /// Render with every line prefix put between two markers, so that a
     /// caller that styles text can tell prefixes apart.
     pub fn render_with(&self, columns: Option<usize>, open: &str, close: &str) -> String {
-        self.render_with_options(columns, open, close, false)
-    }
-
-    pub(crate) fn render_with_leading_space_breaks(&self, columns: Option<usize>) -> String {
-        self.render_with_options(columns, "", "", true)
-    }
-
-    fn render_with_options(
-        &self,
-        columns: Option<usize>,
-        open: &str,
-        close: &str,
-        break_at_line_start: bool,
-    ) -> String {
         let mut renderer = Renderer {
             prefix_marks: (open.to_owned(), close.to_owned()),
             columns,
             output: String::new(),
             column: 0,
             newlines: 2,
+            line_has_text: false,
             prefix: String::new(),
             scopes: Vec::new(),
-            break_at_line_start,
         };
         renderer.run(&self.tokens);
         renderer.output
@@ -495,9 +475,10 @@ struct Renderer {
     column: usize,
     /// Line ends written since the last text; the start counts as two.
     newlines: usize,
+    /// Whether the line has text, which can be of no width.
+    line_has_text: bool,
     prefix: String,
     scopes: Vec<String>,
-    break_at_line_start: bool,
 }
 
 impl Renderer {
@@ -532,11 +513,10 @@ impl Renderer {
                     }
                     let needed = self.column + 1 + unbreakable_width(&tokens[next..]);
                     if self.columns.is_some_and(|columns| needed > columns) {
-                        if self.column > 0 || self.break_at_line_start {
+                        if self.column > 0 {
                             self.newline();
                         }
-                    } else if self.column > 0 || self.newlines == 0 {
-                        // Text of no width also has a space after it.
+                    } else if self.column > 0 || self.line_has_text {
                         self.write(" ", 1);
                     }
                 }
@@ -563,7 +543,7 @@ impl Renderer {
                 }
                 Token::AfterBreak(text) => {
                     if self.newlines > 0 {
-                        self.write(text, UnicodeWidthStr::width(text.as_str()));
+                        self.write(text, text_width(text.as_str()));
                     }
                 }
                 Token::PushPrefix(prefix) => {
@@ -587,7 +567,7 @@ impl Renderer {
             self.output.push_str(&self.prefix_marks.0);
             self.output.push_str(&self.prefix);
             self.output.push_str(&self.prefix_marks.1);
-            self.column = UnicodeWidthStr::width(self.prefix.as_str());
+            self.column = text_width(self.prefix.as_str());
         }
     }
 
@@ -596,6 +576,7 @@ impl Renderer {
         self.output.push_str(text);
         self.column += width;
         self.newlines = 0;
+        self.line_has_text |= holds_line(text);
     }
 
     fn newline(&mut self) {
@@ -608,6 +589,7 @@ impl Renderer {
         self.output.push('\n');
         self.column = 0;
         self.newlines += 1;
+        self.line_has_text = false;
     }
 }
 
@@ -653,42 +635,6 @@ mod tests {
             .then(Doc::space())
             .then("line");
         assert_eq!(crate::layout::Doc::from(fragment).render(None), "raw  line");
-    }
-
-    #[test]
-    fn leading_space_before_an_overwide_word_can_start_a_blank_line() {
-        let doc = Doc::space().then("longword");
-        assert_eq!(doc.render(Some(4)), "longword");
-        assert_eq!(doc.render_with_leading_space_breaks(Some(4)), "\nlongword");
-    }
-
-    #[test]
-    fn detects_overwide_words_after_a_leading_layout_space() {
-        assert!(
-            Doc::space()
-                .then("longword")
-                .starts_with_overwide_leading_space(Some(4))
-        );
-        assert!(
-            !Doc::space()
-                .then("word")
-                .starts_with_overwide_leading_space(Some(5))
-        );
-        assert!(!Doc::from("longword").starts_with_overwide_leading_space(Some(4)));
-        assert!(
-            !Doc::space()
-                .then("longword")
-                .starts_with_overwide_leading_space(None)
-        );
-    }
-
-    #[test]
-    fn leading_space_before_an_overwide_command_starts_a_blank_line() {
-        let doc = Doc::space().then(Doc::text("longword").inside("\\emph{", "}"));
-        assert_eq!(
-            doc.render_with_leading_space_breaks(Some(4)),
-            "\n\\emph{longword}"
-        );
     }
 
     #[test]

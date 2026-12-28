@@ -3,7 +3,7 @@
 use super::MAX_ENGINE_OUTPUT;
 use crate::registry::FormatError;
 use crate::walk::{self, Part};
-use folio_core::model::{ContentDigest, Document, Inline};
+use folio_core::model::{Attr, ContentDigest, DiagnosticCode, Document, Inline};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -90,13 +90,14 @@ pub(super) fn stage(
         if outcome.is_err() {
             return;
         }
-        let Part::Inline(Inline::Image(attr, _, target)) = part else {
+        let Part::Inline(inline) = part else {
             return;
         };
+        let Inline::Image(attr, description, target) = inline else {
+            return;
+        };
+        let mut is_missing = false;
         outcome = (|| {
-            attr.key_values.retain(|(name, value)| {
-                matches!(name.as_str(), "width" | "height") && is_dimension(value)
-            });
             if let Some(&index) = by_reference.get(&target.url) {
                 target.url = staged[index].name.clone();
                 return Ok(());
@@ -114,6 +115,10 @@ pub(super) fn stage(
                             "pdf",
                             "remote images are not supported in PDF",
                         ));
+                    }
+                    Err(error) if error.code == DiagnosticCode::ResourceNotFound => {
+                        is_missing = true;
+                        return Ok(());
                     }
                     Err(error) => return Err(resource_error(error)),
                 },
@@ -157,6 +162,24 @@ pub(super) fn stage(
             by_reference.insert(original, index);
             Ok(())
         })();
+        if is_missing {
+            context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "Could not fetch resource {}: replacing image with description",
+                    target.url
+                ),
+                None,
+            );
+            *inline = Inline::Span(
+                std::mem::replace(attr, Attr::empty()),
+                std::mem::take(description),
+            );
+        } else {
+            attr.key_values.retain(|(name, value)| {
+                matches!(name.as_str(), "width" | "height") && is_dimension(value)
+            });
+        }
     });
     outcome?;
     context.check_time().map_err(resource_error)?;

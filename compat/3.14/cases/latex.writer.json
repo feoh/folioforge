@@ -731,10 +731,8 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/latex-writer-code-trailing-blank-lines.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-code-trailing-blank-lines"
     ],
-    "known_gap": "Pandoc leaves one additional blank line after the Shaded environment when highlighted code ends in three newlines; Folioforge has only the usual separator. Two attempts to extend the code block's trailing layout did not change the output, and variants remain 21/22 matching, so the trailing whitespace is lost later in the LaTeX rendering/template path.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
@@ -1472,5 +1470,193 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-22a3a9e6"
+    ],
+    "id": "latex-writer-sweep-22a3a9e6",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-22a3a9e6.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-22a3a9e6.json",
+    "known_gap": "deliberate: Pandoc writes a level-0 heading as `\\chapter`, which its default class `article` does not define: pdflatex stops with \"Undefined control sequence\". Folioforge writes `\\section`.",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-19a2e604-2"
+    ],
+    "id": "latex-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-19a2e604-2.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-c678dec9"
+    ],
+    "id": "latex-writer-sweep-c678dec9",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-c678dec9.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-c678dec9.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-6af390b0"
+    ],
+    "id": "latex-writer-sweep-6af390b0",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-6af390b0.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-6af390b0.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-f15e0006"
+    ],
+    "id": "latex-writer-sweep-f15e0006",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-f15e0006.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-f15e0006.json",
+    "known_gap": "deliberate: after a note inside a note, Pandoc forgets that it is in a footnote and writes `verbatim` there: pdflatex stops with \"Paragraph ended before \\@xverbatim was complete\". Folioforge keeps `Verbatim`, which works.",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-63b31eae"
+    ],
+    "id": "latex-writer-sweep-63b31eae",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-63b31eae.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-63b31eae.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-84f2802a"
+    ],
+    "id": "latex-writer-sweep-84f2802a",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-84f2802a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-84f2802a.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-e946b564"
+    ],
+    "id": "latex-writer-sweep-e946b564",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e946b564.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e946b564.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-4ba87588"
+    ],
+    "id": "latex-writer-sweep-4ba87588",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-4ba87588.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-4ba87588.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-fc4d124c"
+    ],
+    "id": "latex-writer-sweep-fc4d124c",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-fc4d124c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-fc4d124c.json",
+    "reader": "json",
+    "writer": "latex"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-e4632473"
+    ],
+    "id": "latex-writer-sweep-e4632473",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e4632473.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-e4632473.json",
+    "reader": "json",
+    "writer": "latex",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-sweep-80acc123"
+    ],
+    "id": "latex-writer-sweep-80acc123",
+    "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-80acc123.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-80acc123.json",
+    "reader": "json",
+    "writer": "latex",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

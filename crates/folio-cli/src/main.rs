@@ -805,14 +805,17 @@ fn deliver(
 
 /// The failure of a writer, or of writing down what it made.
 fn delivery_failure(error: io::Error, context: &str) -> Failure {
-    let is_missing = error
+    let format_error = error
         .get_ref()
-        .and_then(|error| error.downcast_ref::<FormatError>())
-        .is_some_and(|error| error.resource_missing);
-    if is_missing {
-        Failure::new(99, error.to_string())
-    } else {
-        Failure::new(1, format!("{context}{error}"))
+        .and_then(|error| error.downcast_ref::<FormatError>());
+    match format_error {
+        Some(cause) if cause.resource_missing => Failure::new(99, error.to_string()),
+        Some(cause) if cause.fetch_failed => Failure::new(61, error.to_string()),
+        Some(FormatError {
+            engine_status: Some(status),
+            ..
+        }) => Failure::new(*status, error.to_string()),
+        _ => Failure::new(1, format!("{context}{error}")),
     }
 }
 

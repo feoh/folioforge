@@ -97,7 +97,7 @@ fn is_name_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':') || !ch.is_ascii()
 }
 
-fn is_key_char(ch: char) -> bool {
+pub(super) fn is_key_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':')
 }
 

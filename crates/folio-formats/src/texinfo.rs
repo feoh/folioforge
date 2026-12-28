@@ -3,14 +3,14 @@
 //! Headings become nodes, and every node lists its children in a menu.
 
 use crate::latex::engine::{attribute, has_class, short_decimal};
-use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{expand_after_head, expand_spans};
 use crate::template;
 use crate::tex_layout::{Doc, stack};
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, QuoteType, Table,
+    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MetaValue, QuoteType,
+    Table,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -27,39 +27,37 @@ impl Writer for TexinfoWriter {
     ) -> Result<(), FormatError> {
         let mut writer = Renderer::new(&document.blocks, options.wrap);
         let mut variables = template::begin(document, options, &mut writer)?;
-        let title = writer.inlines(&template::line_field(document, "title"));
-        let top = if title.is_empty() {
-            "Top".into()
+        // An empty string still counts as a given value.
+        let is_given = |name: &str| {
+            matches!(document.metadata.get(name), Some(MetaValue::String(_)))
+                || !template::line_field(document, name).is_empty()
+        };
+        let top = if is_given("title") {
+            writer.inlines(&template::line_field(document, "title"))
         } else {
-            title.clone()
+            "Top".into()
         };
         let body = Doc::from("@node Top\n@top ")
             .then(top)
             .above_blank(writer.section(&document.blocks, Some(1)));
-        let ending = body.trailing_blank_line();
-        let mut body = body.render(wrap_columns(options));
-        body.truncate(body.trim_end_matches('\n').len());
         if let Some(variables) = &mut variables {
-            let has_title_page = !title.is_empty()
-                || !template::line_field(document, "date").is_empty()
-                || !template::authors(document).is_empty();
+            let has_title_page =
+                is_given("title") || is_given("date") || !template::authors(document).is_empty();
             variables.define("titlepage", has_title_page);
             variables.define("strikeout", writer.strikes_out);
         }
-        let output = match variables {
-            Some(variables) => {
-                template::finish_text("texinfo", options, Some(variables), &body, ending)?
-            }
-            None => format!("{body}\n"),
-        };
+        let output = template::finish("texinfo", options, variables, body.into())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("texinfo", format!("failed writing output: {error}")))
     }
 }
 
 struct Node {
-    title: String,
+    /// The title as a menu shows it next to a numbered name: every space stays.
+    label: String,
     name: String,
+    /// Whether the name is the title without a number.
+    is_first: bool,
 }
 
 impl template::FragmentWriter for Renderer {
@@ -115,12 +113,15 @@ impl Renderer {
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
         for (attr, title) in headings {
             renderer.in_node_name = true;
-            let title = renderer.inlines(title).render(None);
+            let title = renderer.inlines(title);
+            let label = title.clone().nowrap_preserving_spaces().render(None);
+            let title = crate::layout::Doc::from(title).render(None);
             renderer.in_node_name = false;
             let count = seen.entry(title.clone()).or_default();
             *count += 1;
-            let name = if *count == 1 {
-                title.clone()
+            let is_first = *count == 1;
+            let name = if is_first {
+                title
             } else {
                 format!("{title} {count}")
             };
@@ -129,7 +130,11 @@ impl Renderer {
                     .by_identifier
                     .insert(attr.identifier.clone(), renderer.nodes.len());
             }
-            renderer.nodes.push(Node { title, name });
+            renderer.nodes.push(Node {
+                label,
+                name,
+                is_first,
+            });
         }
         renderer
     }
@@ -146,10 +151,10 @@ impl Renderer {
                 if *found == level
                     && let Some(node) = self.nodes.get(index)
                 {
-                    lines.push(Doc::text(&if node.name == node.title {
+                    lines.push(Doc::text(&if node.is_first {
                         format!("* {}::", node.name)
                     } else {
-                        format!("* {}: {}.", node.title, node.name)
+                        format!("* {}: {}.", node.label, node.name)
                     }));
                 }
             }
@@ -162,7 +167,6 @@ impl Renderer {
             .then("@menu")
             .above(stack(lines))
             .above("@end menu")
-            .then(Doc::blank())
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
@@ -204,37 +208,11 @@ impl Renderer {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Para(inlines) if inlines.is_empty() => empty_example(),
-            Block::Para(inlines) if let [Inline::Code(_, code)] = inlines.as_slice() => {
-                let spacing = if self.in_note || self.in_table_cell {
-                    Doc::empty()
-                } else {
-                    Doc::blank()
-                };
-                spacing
-                    .then("@example")
-                    .then(Doc::cr())
-                    .then(Doc::text(&self.text(code)))
-                    .then(Doc::cr())
-                    .then("@end example")
-            }
+            Block::Para(inlines) if inlines.iter().all(is_code_line) => self.example(inlines),
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
             Block::LineBlock(lines) if lines.is_empty() => empty_example(),
-            Block::LineBlock(lines)
-                if lines
-                    .iter()
-                    .all(|line| line.iter().all(|inline| matches!(inline, Inline::Code(..)))) =>
-            {
-                let content = lines
-                    .iter()
-                    .map(|line| crate::layout::blocks::stringify(line))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                Doc::blank()
-                    .then("@example")
-                    .then(Doc::cr())
-                    .then(Doc::text(&escape(&content)))
-                    .then(Doc::cr())
-                    .then("@end example")
+            Block::LineBlock(lines) if lines.iter().flatten().all(is_code_line) => {
+                self.example(lines.iter().flatten())
             }
             Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak)),
             Block::Header(level, _, title) => self.heading(*level, title),
@@ -285,16 +263,23 @@ impl Renderer {
         }
     }
 
+    /// Pieces of code and nothing else, each on its own line.
+    fn example<'b>(&self, code: impl IntoIterator<Item = &'b Inline>) -> Doc {
+        let mut result = Doc::from("@example");
+        for inline in code {
+            if let Inline::Code(_, text) = inline {
+                result = result.above(Doc::text(&self.text(text)));
+            }
+        }
+        result.above("@end example")
+    }
+
     fn heading(&mut self, level: i64, title: &[Inline]) -> Doc {
         if level == 0 {
             let has_title = !title.is_empty();
             let title = self.inlines(title);
-            let node = Doc::from("@node Top");
-            return if !has_title {
-                node.above("@top Top")
-            } else {
-                node.above(Doc::from("@top ").then(title))
-            };
+            let title = if has_title { title } else { "Top".into() };
+            return Doc::from("@node Top\n@top ").then(title).then(Doc::blank());
         }
         if level > DEEPEST_NODE && title.is_empty() {
             return empty_example();
@@ -541,11 +526,12 @@ impl Renderer {
         } else {
             escape(target)
         };
+        // Unescaped braces would end the command early or never.
         if let [Inline::Str(text)] = children
-            && text == target
-            && !text.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`".contains(ch))
+            && !text.contains(['{', '}'])
+            && escape_uri(text) == target
         {
-            return format!("@url{{{}}}", escape_uri_target(target)).into();
+            return Doc::text(&format!("@url{{{}}}", escape_uri_target(text)));
         }
         self.argument(children)
             .inside(format!("@uref{{{address},"), "}")
@@ -575,6 +561,10 @@ impl Renderer {
         self.argument(alt)
             .inside(open, format!(",{}}}", escape(extension)))
     }
+}
+
+fn is_code_line(inline: &Inline) -> bool {
+    matches!(inline, Inline::Code(..) | Inline::LineBreak)
 }
 
 fn empty_example() -> Doc {
@@ -780,6 +770,22 @@ fn length(value: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// The address with the characters that no URI may have percent-encoded.
+fn escape_uri(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut buffer = [0; 4];
+    for ch in text.chars() {
+        if ch.is_whitespace() || "<>|\"{}[]^`".contains(ch) {
+            for byte in ch.encode_utf8(&mut buffer).bytes() {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 fn escape_uri_target(text: &str) -> String {

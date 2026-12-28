@@ -1615,5 +1615,28 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "id": "odt-writer-formula-joined-words",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formula-joined-words.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formula-joined-words.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer",
+      "math"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc joins a word and the size command after it, as in \"sinsize*0.7 {1 over 2}\", which is one unknown name in StarMath, so the formula breaks when it is edited in LibreOffice. Folioforge keeps the space."
   }
 ]
