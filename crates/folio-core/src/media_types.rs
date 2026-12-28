@@ -1162,29 +1162,100 @@ const MEDIA_TYPES: &[(&str, &str, &str)] = &[
     ("zmt", "chemical", "x-mopac-input"),
 ];
 
-/// Media type and subtype of the file that an address names. The subtype is
-/// empty when its extension says nothing.
-pub(super) fn media_type(url: &str) -> (&'static str, &'static str) {
-    let name = url.rsplit('/').next().unwrap_or(url);
-    let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
+/// Extensions that Pandoc 3.14 prefers for a media type although another one
+/// comes later in the alphabet. The first is for a type that no extension has.
+const PREFERRED_EXTENSIONS: &[(&str, &str)] = &[
+    ("image/bmp", "bmp"),
+    ("application/ogg", "ogg"),
+    ("application/vnd.framemaker", "maker"),
+    ("application/vnd.ms-excel", "xlb"),
+    ("application/vnd.stardivision.math", "sdf"),
+    ("application/x-blorb", "blorb"),
+    ("application/x-cbr", "cbz"),
+    ("application/x-lzh-compressed", "lzh"),
+    ("application/x-msmediaview", "mvb"),
+    ("application/x-msmetafile", "wmz"),
+    ("application/x-pkcs7-certificates", "spc"),
+    ("application/xml", "xml"),
+    ("audio/mpeg", "mpega"),
+    ("image/svg+xml", "svg"),
+    ("text/calendar", "icz"),
+    ("text/plain", "txt"),
+    ("text/x-c", "hh"),
+    ("video/mpeg", "mpeg"),
+    ("video/quicktime", "mov"),
+];
+
+/// Media type and subtype for an extension, whatever its case.
+fn of_extension(extension: &str) -> Option<(&'static str, &'static str)> {
     let extension = extension.to_ascii_lowercase();
     MEDIA_TYPES
         .binary_search_by(|(known, ..)| (*known).cmp(extension.as_str()))
-        .map_or(("image", ""), |index| {
-            let (_, media, subtype) = MEDIA_TYPES[index];
-            (media, subtype)
+        .ok()
+        .map(|index| (MEDIA_TYPES[index].1, MEDIA_TYPES[index].2))
+}
+
+/// Media type and subtype of the file that an address names, if its extension
+/// says so.
+pub fn parts_of_name(url: &str) -> Option<(&'static str, &'static str)> {
+    let name = url.rsplit('/').next().unwrap_or(url);
+    of_extension(name.rsplit_once('.')?.1)
+}
+
+/// Media type of a file.
+pub fn of_path(path: &str) -> Option<String> {
+    // A compressed file has the type of what it contains.
+    let path = path.strip_suffix(".gz").unwrap_or(path);
+    parts_of_name(path).map(|(media, subtype)| format!("{media}/{subtype}"))
+}
+
+/// The extension Pandoc gives to files of a media type.
+pub fn extension(media_type: &str) -> Option<&'static str> {
+    let essence = media_type.split(';').next().unwrap_or_default().trim();
+    if let Some((_, extension)) = PREFERRED_EXTENSIONS
+        .iter()
+        .find(|(known, _)| essence.eq_ignore_ascii_case(known))
+    {
+        return Some(extension);
+    }
+    let (media, subtype) = essence.split_once('/')?;
+    MEDIA_TYPES
+        .iter()
+        .rev()
+        .find(|(_, known, other)| {
+            media.eq_ignore_ascii_case(known) && subtype.eq_ignore_ascii_case(other)
         })
+        .map(|(extension, ..)| *extension)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{MEDIA_TYPES, media_type};
+    use super::{MEDIA_TYPES, extension, of_path, parts_of_name};
 
     #[test]
     fn extensions_are_sorted_and_found_in_any_case() {
         assert!(MEDIA_TYPES.windows(2).all(|pair| pair[0].0 < pair[1].0));
-        assert_eq!(media_type("a/b.tar.GZ"), ("application", "gzip"));
-        assert_eq!(media_type("#.b"), ("chemical", "x-molconn-Z"));
-        assert_eq!(media_type("a.png/b"), ("image", ""));
+        assert_eq!(parts_of_name("a/b.tar.GZ"), Some(("application", "gzip")));
+        assert_eq!(parts_of_name("#.b"), Some(("chemical", "x-molconn-Z")));
+        assert_eq!(parts_of_name("a.png/b"), None);
+    }
+
+    #[test]
+    fn paths_and_types_give_each_other() {
+        assert_eq!(of_path("a?b#c.png").as_deref(), Some("image/png"));
+        assert_eq!(of_path("a.png?b"), None);
+        assert_eq!(of_path("a.tar.gz").as_deref(), Some("application/x-tar"));
+        assert_eq!(of_path("a.gz"), None);
+        for (media_type, expected) in [
+            ("image/jpeg", Some("jpg")),
+            ("IMAGE/PNG; charset=x", Some("png")),
+            ("text/javascript", Some("mjs")),
+            ("audio/mpeg", Some("mpega")),
+            ("image/bmp", Some("bmp")),
+            ("application/octet-stream", Some("so")),
+            ("text/unknown", None),
+        ] {
+            assert_eq!(extension(media_type), expected, "{media_type}");
+        }
     }
 }

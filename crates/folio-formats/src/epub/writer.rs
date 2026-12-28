@@ -5,7 +5,6 @@ use super::{
     html4::Html4Attributes,
     media::{Media, MediaFile},
     metadata::{Metadata, Version},
-    mime,
     navigation::{Contents, landmarks},
     page::PageStyle,
     walk,
@@ -584,7 +583,9 @@ impl PackageDocument<'_> {
             items.push(item(
                 &item_id(name),
                 &format!("fonts/{name}"),
-                mime::from_path(name).unwrap_or("application/octet-stream"),
+                folio_core::media_types::of_path(name)
+                    .as_deref()
+                    .unwrap_or("application/octet-stream"),
                 "",
             ));
         }

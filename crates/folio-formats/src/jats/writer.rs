@@ -898,7 +898,8 @@ impl Jats<'_> {
     }
 
     fn graphic(&mut self, tag: &str, attr: &Attr, alternate: &[Inline], target: &Target) {
-        let (media, subtype) = super::media_types::media_type(&target.url);
+        let (media, subtype) =
+            folio_core::media_types::parts_of_name(&target.url).unwrap_or(("image", ""));
         let mut attributes = id_attribute(self.identifier_prefix, attr);
         attributes.extend([
             attribute("mimetype", key_value(attr, "mimetype").unwrap_or(media)),

@@ -506,7 +506,25 @@ impl ConversionContext {
         self.register_asset(logical_path, media_type, bytes)
     }
 
-    /// Resolve a URL-like resource. `http(s)` and other non-file schemes are
+    /// Like [`Self::resolve`], for pages that can name a file with a query or a
+    /// fragment after it.
+    pub fn resolve_page_reference(&mut self, uri: &str) -> Result<ResolvedResource, Diagnostic> {
+        let resolved = self.resolve(uri);
+        let base = uri.split(['?', '#']).next().unwrap_or_default();
+        match resolved {
+            Err(error)
+                if error.code == DiagnosticCode::ResourceNotFound
+                    && !base.is_empty()
+                    && base.len() < uri.len() =>
+            {
+                self.resolve(base)
+            }
+            resolved => resolved,
+        }
+    }
+
+    /// Resolve a URL-like resource. The whole address of a local file is its
+    /// path, as in Pandoc. `http(s)` and other non-file schemes are
     /// returned unchanged for the writer; this function never opens a socket.
     pub fn resolve(&mut self, uri: &str) -> Result<ResolvedResource, Diagnostic> {
         self.check_time()?;
@@ -527,10 +545,13 @@ impl ConversionContext {
                 }));
             }
         }
-        let (without_fragment, fragment) = split_fragment(uri);
-        let path_part = without_fragment
-            .split_once('?')
-            .map_or(without_fragment, |(path, _)| path);
+        let (path_part, fragment) = if is_file_uri {
+            let (without_fragment, fragment) = split_fragment(uri);
+            let path = without_fragment.split('?').next().unwrap_or_default();
+            (path, fragment)
+        } else {
+            (uri, None)
+        };
         if path_part.is_empty() {
             return Ok(ResolvedResource::Remote(RemoteReference {
                 uri: uri.to_owned(),
@@ -708,7 +729,7 @@ impl ConversionContext {
                 ));
             }
             self.check_time()?;
-            let mime = guess_mime(&canonical);
+            let mime = crate::media_types::of_path(&canonical.to_string_lossy());
             let asset = self.register_asset(relative, mime, bytes)?;
             self.cache.insert(canonical, asset.clone());
             return Ok(ResolvedResource::Embedded { asset, fragment });
@@ -1006,38 +1027,4 @@ fn digest(bytes: &[u8]) -> ContentDigest {
 }
 fn digest_hex(digest: &ContentDigest) -> String {
     digest.0.iter().map(|b| format!("{b:02x}")).collect()
-}
-fn guess_mime(path: &Path) -> Option<String> {
-    let mime = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "avif" => "image/avif",
-        "bmp" => "image/bmp",
-        "css" => "text/css",
-        "emf" => "image/x-emf",
-        "eps" => "image/x-eps",
-        "gif" => "image/gif",
-        "html" | "htm" => "text/html",
-        "ico" => "image/vnd.microsoft.icon",
-        "jpg" | "jpeg" | "jpe" => "image/jpeg",
-        "js" | "mjs" => "text/javascript",
-        "json" => "application/json",
-        "md" => "text/markdown",
-        "mp3" => "audio/mpeg",
-        "mp4" => "video/mp4",
-        "otf" => "font/otf",
-        "pdf" => "application/pdf",
-        "png" => "image/png",
-        "svg" | "svgz" => "image/svg+xml",
-        "tar" | "gz" => "application/x-tar",
-        "tif" | "tiff" => "image/tiff",
-        "ttf" => "font/ttf",
-        "txt" => "text/plain",
-        "webm" => "video/webm",
-        "webp" => "image/webp",
-        "wmf" => "image/x-wmf",
-        "woff" => "font/woff",
-        "woff2" => "font/woff2",
-        "xml" => "application/xml",
-        _ => return None,
-    };
-    Some(mime.to_owned())
 }

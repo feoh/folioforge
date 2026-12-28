@@ -44,3 +44,7 @@ columns than fit the page, and a figure whose caption has several blocks.
 `before.openxml`, `after.openxml`, `openxml.template` and `data/templates/default.openxml` were written for Folioforge. `opendocument.template` and `data/templates/default.opendocument` are Pandoc's template (see `crates/folio-formats/templates/README.md`) with one more paragraph.
 
 `surrounded.template`, `vimdoc-contents.template` and `numbered-contents.json` were written for Folioforge. The template has text right after the body, which shows how the body ends.
+
+`media.json`, `media-present.json` and the files in `media` were written for Folioforge; `media/gate.png` and `media/gate#1.png` are copies of `gate.png`. The sound, film and PDF files hold only their first bytes. The first document also names files with a query, with a fragment and a file that is missing.
+
+`media-images.json`, `media-unknown-type.json`, `svg-image.json` and `media/tide.svg` were written for Folioforge as well. The first is `media.json` without raw HTML.

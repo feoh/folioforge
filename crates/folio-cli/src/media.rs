@@ -187,10 +187,21 @@ pub(crate) fn extract(
         let url = format!("{}/{name}", directory.trim_end_matches('/'));
         extracted.entry(name).or_insert((url, asset));
     }
-    for (url, asset) in extracted.values() {
+    for (name, (url, asset)) in &extracted {
         let mut asset = asset.clone();
         let digest = asset.digest;
-        asset.logical_paths.push(url.clone());
+        asset.logical_paths.extend([url.clone(), name.clone()]);
+        // Pages that take their media along have it under this name as well.
+        if !document
+            .media_references
+            .iter()
+            .any(|reference| reference.logical_path == *name)
+        {
+            document.media_references.push(MediaReference {
+                logical_path: name.clone(),
+                digest,
+            });
+        }
         document
             .media
             .insert(asset)
@@ -238,7 +249,11 @@ fn file_name(url: &str, asset: &MediaAsset) -> String {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        digest + asset.media_type.as_deref().map_or("", extension)
+        let extension = asset
+            .media_type
+            .as_deref()
+            .and_then(folio_core::media_types::extension);
+        extension.map_or(digest.clone(), |extension| format!("{digest}.{extension}"))
     })
 }
 
@@ -262,41 +277,6 @@ fn relative_path(url: &str) -> Option<String> {
     folio_core::resource::validate_media_name(&path)
         .is_ok()
         .then_some(path)
-}
-
-/// The extension Pandoc 3.14 gives to files of a media type.
-fn extension(media_type: &str) -> &'static str {
-    match media_type.split(';').next().unwrap_or_default().trim() {
-        "application/json" => ".json",
-        "application/octet-stream" => ".so",
-        "application/pdf" => ".pdf",
-        "application/postscript" => ".ps",
-        "application/x-tar" => ".tar",
-        "application/xml" => ".xml",
-        "audio/mpeg" => ".mpega",
-        "font/woff" => ".woff",
-        "font/woff2" => ".woff2",
-        "image/avif" => ".avif",
-        "image/bmp" => ".bmp",
-        "image/gif" => ".gif",
-        "image/jpeg" => ".jpg",
-        "image/png" => ".png",
-        "image/svg+xml" => ".svg",
-        "image/tiff" => ".tiff",
-        "image/vnd.microsoft.icon" => ".ico",
-        "image/webp" => ".webp",
-        "image/x-emf" => ".emf",
-        "image/x-eps" => ".eps",
-        "image/x-wmf" => ".wmf",
-        "text/css" => ".less",
-        "text/html" => ".shtml",
-        "text/javascript" => ".mjs",
-        "text/markdown" => ".md",
-        "text/plain" => ".txt",
-        "video/mp4" => ".mpg4",
-        "video/webm" => ".webm",
-        _ => "",
-    }
 }
 
 #[cfg(test)]

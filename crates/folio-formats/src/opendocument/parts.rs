@@ -13,6 +13,7 @@ use crate::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use folio_core::{
+    media_types,
     model::*,
     resource::{ConversionContext, ResolvedResource},
 };
@@ -130,50 +131,30 @@ fn frame_size(attr: &Attr, natural: Option<ImageSize>, text_width: f64) -> (Stri
     (attributes, natural.is_some())
 }
 
+/// The end of a picture's file name: the usual one for its type, or else the
+/// one that the source has.
 fn extension(url: &str, media_type: Option<&str>) -> String {
-    let path = url.split(['?', '#']).next().unwrap_or(url);
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let is_data = url
-        .get(..5)
-        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"));
-    if !is_data
-        && let Some((stem, extension)) = name.rsplit_once('.')
-        && !stem.is_empty()
-        && !extension.is_empty()
-        && extension.len() <= 8
-        && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
-    {
+    if let Some(extension) = media_type.and_then(media_types::extension) {
         return format!(".{extension}");
     }
-    match media_type {
-        Some("image/png") => ".png",
-        Some("image/jpeg") => ".jpg",
-        Some("image/gif") => ".gif",
-        Some("image/svg+xml") => ".svg",
-        Some("image/webp") => ".webp",
-        Some("image/tiff") => ".tiff",
-        Some("image/bmp") => ".bmp",
-        Some("application/pdf") => ".pdf",
-        _ => "",
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    match name.rsplit_once('.') {
+        Some((stem, extension))
+            if !is_data(url)
+                && !stem.is_empty()
+                && !extension.is_empty()
+                && extension.bytes().all(|byte| byte.is_ascii_alphanumeric()) =>
+        {
+            format!(".{extension}")
+        }
+        _ => String::new(),
     }
-    .to_owned()
 }
 
-fn media_type_for(extension: &str) -> Option<&'static str> {
-    Some(match extension.to_ascii_lowercase().as_str() {
-        ".png" => "image/png",
-        ".jpg" | ".jpeg" => "image/jpeg",
-        ".gif" => "image/gif",
-        ".svg" => "image/svg+xml",
-        ".webp" => "image/webp",
-        ".tif" | ".tiff" => "image/tiff",
-        ".bmp" => "image/bmp",
-        ".pdf" => "application/pdf",
-        ".eps" => "application/postscript",
-        ".emf" => "application/emf",
-        ".wmf" => "application/wmf",
-        _ => return None,
-    })
+fn is_data(url: &str) -> bool {
+    url.get(..5)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
 }
 
 const FORMULA_SETTINGS: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>
@@ -217,11 +198,11 @@ impl Objects for PackagedObjects<'_> {
                 ),
             );
         }
-        let extension = extension(&target.url, asset.media_type.as_deref());
-        let media_type = media_type_for(&extension)
-            .map(str::to_owned)
-            .or_else(|| asset.media_type.clone())
-            .unwrap_or_default();
+        let media_type = Some(target.url.as_str())
+            .filter(|url| !is_data(url))
+            .and_then(media_types::of_path)
+            .or_else(|| asset.media_type.clone());
+        let extension = extension(&target.url, media_type.as_deref());
         let content = if self.link {
             // Paths in a package start at the package itself.
             let is_relative = !target.url.starts_with('/') && !has_scheme(&target.url);
@@ -232,17 +213,17 @@ impl Objects for PackagedObjects<'_> {
             };
             super::content::linked_image(&format!("{parent}{}", target.url))
         } else if self.embed {
-            format!(
-                "<draw:image draw:mime-type=\"{}\">{}</draw:image>",
-                escape(&media_type),
-                binary_data(&asset.bytes)
-            )
+            let mime_type = media_type.map_or_else(String::new, |media_type| {
+                format!(" draw:mime-type=\"{}\"", escape(&media_type))
+            });
+            let content = binary_data(&asset.bytes);
+            format!("<draw:image{mime_type}>{content}</draw:image>")
         } else {
             let path = format!("Pictures/{}{extension}", self.entries.len());
             let content = super::content::linked_image(&path);
             self.entries.push(Entry {
                 path,
-                media_type,
+                media_type: media_type.unwrap_or_default(),
                 bytes: asset.bytes.to_vec(),
             });
             content
@@ -386,8 +367,7 @@ fn embed_pictures(xml: &str, members: &BTreeMap<String, Vec<u8>>) -> Result<Stri
                     continue;
                 };
                 output.push_str("<draw:image");
-                let extension = path.rfind('.').map_or("", |dot| &path[dot..]);
-                if let Some(media_type) = media_type_for(extension) {
+                if let Some(media_type) = media_types::of_path(path) {
                     let _ = write!(output, " draw:mime-type=\"{media_type}\"");
                 }
                 for (name, value) in &attributes {
@@ -613,19 +593,11 @@ fn metadata_with_formulas(
     Ok(metadata)
 }
 
-fn guess_type(path: &str) -> &'static str {
+fn guess_type(path: &str) -> String {
     if path == "layout-cache" {
-        return "application/binary";
+        return "application/binary".to_owned();
     }
-    let extension = path.rfind('.').map_or("", |dot| &path[dot..]);
-    match extension {
-        ".xml" => "application/xml",
-        ".rdf" => "application/rdf+xml",
-        ".txt" => "text/plain",
-        ".ttf" => "font/ttf",
-        ".otf" => "font/otf",
-        extension => media_type_for(extension).unwrap_or("application/octet-stream"),
-    }
+    media_types::of_path(path).unwrap_or_else(|| "application/octet-stream".to_owned())
 }
 
 impl Parts {
@@ -650,7 +622,7 @@ impl Parts {
             // Editors look for undeclared members, but not in `META-INF`.
             let is_replaced = self.entries.iter().any(|entry| entry.path == *path);
             if !is_replaced && !path.starts_with("META-INF/") {
-                declare(guess_type(path), path);
+                declare(&guess_type(path), path);
             }
         }
         for directory in self.formulas.iter().rev() {

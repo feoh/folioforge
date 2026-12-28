@@ -2,6 +2,7 @@
 use super::{DocumentWriter, RunFormat, attribute};
 use crate::docx::xml::escape;
 use folio_core::{
+    media_types,
     model::{Attr, DiagnosticCode, Document, Inline, MediaAsset, Target},
     resource::{ConversionContext, ResolvedResource},
 };
@@ -22,51 +23,16 @@ pub(super) struct Picture {
 }
 
 pub(crate) fn media_type(asset: &MediaAsset, source: &str) -> String {
-    let path = source.split(['?', '#']).next().unwrap_or(source);
-    let extension = path
-        .rsplit_once('.')
-        .map(|(_, extension)| extension.to_ascii_lowercase())
-        .filter(|_| !source.starts_with("data:"));
-    let by_extension = extension.as_deref().and_then(|extension| {
-        Some(match extension {
-            "png" => "image/png",
-            "jpg" | "jpeg" | "jpe" => "image/jpeg",
-            "gif" => "image/gif",
-            "svg" | "svgz" => "image/svg+xml",
-            "bmp" => "image/x-ms-bmp",
-            "webp" => "image/webp",
-            "tif" | "tiff" => "image/tiff",
-            "emf" => "image/x-emf",
-            "wmf" => "image/x-wmf",
-            "pdf" => "application/pdf",
-            "eps" => "application/eps",
-            "ps" => "application/postscript",
-            _ => return None,
-        })
-    });
-    by_extension
-        .map(str::to_owned)
+    let by_name = Some(source).filter(|source| !source.starts_with("data:"));
+    by_name
+        .and_then(media_types::of_path)
         .or_else(|| asset.media_type.clone())
         .unwrap_or_else(|| "application/octet-stream".to_owned())
 }
 
-pub(crate) fn file_extension(media_type: &str) -> &'static str {
-    match media_type {
-        "image/png" => ".png",
-        "image/jpeg" => ".jpg",
-        "image/gif" => ".gif",
-        "image/svg+xml" => ".svg",
-        "image/x-ms-bmp" | "image/bmp" => ".bmp",
-        "image/webp" => ".webp",
-        "image/tiff" => ".tiff",
-        "image/x-emf" | "image/emf" => ".emf",
-        "image/x-wmf" | "image/wmf" => ".wmf",
-        "application/pdf" => ".pdf",
-        "application/eps" => ".eps",
-        "application/postscript" => ".ps",
-        "application/octet-stream" => ".so",
-        _ => "",
-    }
+/// The end of the name of a file of this type.
+pub(crate) fn file_extension(media_type: &str) -> String {
+    media_types::extension(media_type).map_or_else(String::new, |name| format!(".{name}"))
 }
 
 fn be16(bytes: &[u8], at: usize) -> Option<u32> {
