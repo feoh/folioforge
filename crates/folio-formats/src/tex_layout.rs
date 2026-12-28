@@ -352,13 +352,6 @@ impl Doc {
             .unwrap_or(0)
     }
 
-    pub(crate) fn starts_with_overwide_leading_space(&self, columns: Option<usize>) -> bool {
-        columns.is_some_and(|columns| {
-            self.tokens.first() == Some(&Token::Space)
-                && 1 + unbreakable_width(&self.tokens[1..]) > columns
-        })
-    }
-
     pub fn render(&self, columns: Option<usize>) -> String {
         self.render_with(columns, "", "")
     }
@@ -388,20 +381,6 @@ impl Doc {
     /// Render with every line prefix put between two markers, so that a
     /// caller that styles text can tell prefixes apart.
     pub fn render_with(&self, columns: Option<usize>, open: &str, close: &str) -> String {
-        self.render_with_options(columns, open, close, false)
-    }
-
-    pub(crate) fn render_with_leading_space_breaks(&self, columns: Option<usize>) -> String {
-        self.render_with_options(columns, "", "", true)
-    }
-
-    fn render_with_options(
-        &self,
-        columns: Option<usize>,
-        open: &str,
-        close: &str,
-        break_at_line_start: bool,
-    ) -> String {
         let mut renderer = Renderer {
             prefix_marks: (open.to_owned(), close.to_owned()),
             columns,
@@ -410,7 +389,6 @@ impl Doc {
             newlines: 2,
             prefix: String::new(),
             scopes: Vec::new(),
-            break_at_line_start,
         };
         renderer.run(&self.tokens);
         renderer.output
@@ -497,7 +475,6 @@ struct Renderer {
     newlines: usize,
     prefix: String,
     scopes: Vec<String>,
-    break_at_line_start: bool,
 }
 
 impl Renderer {
@@ -532,7 +509,7 @@ impl Renderer {
                     }
                     let needed = self.column + 1 + unbreakable_width(&tokens[next..]);
                     if self.columns.is_some_and(|columns| needed > columns) {
-                        if self.column > 0 || self.break_at_line_start {
+                        if self.column > 0 {
                             self.newline();
                         }
                     } else if self.column > 0 || self.newlines == 0 {
@@ -653,42 +630,6 @@ mod tests {
             .then(Doc::space())
             .then("line");
         assert_eq!(crate::layout::Doc::from(fragment).render(None), "raw  line");
-    }
-
-    #[test]
-    fn leading_space_before_an_overwide_word_can_start_a_blank_line() {
-        let doc = Doc::space().then("longword");
-        assert_eq!(doc.render(Some(4)), "longword");
-        assert_eq!(doc.render_with_leading_space_breaks(Some(4)), "\nlongword");
-    }
-
-    #[test]
-    fn detects_overwide_words_after_a_leading_layout_space() {
-        assert!(
-            Doc::space()
-                .then("longword")
-                .starts_with_overwide_leading_space(Some(4))
-        );
-        assert!(
-            !Doc::space()
-                .then("word")
-                .starts_with_overwide_leading_space(Some(5))
-        );
-        assert!(!Doc::from("longword").starts_with_overwide_leading_space(Some(4)));
-        assert!(
-            !Doc::space()
-                .then("longword")
-                .starts_with_overwide_leading_space(None)
-        );
-    }
-
-    #[test]
-    fn leading_space_before_an_overwide_command_starts_a_blank_line() {
-        let doc = Doc::space().then(Doc::text("longword").inside("\\emph{", "}"));
-        assert_eq!(
-            doc.render_with_leading_space_breaks(Some(4)),
-            "\n\\emph{longword}"
-        );
     }
 
     #[test]
