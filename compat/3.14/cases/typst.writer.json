@@ -1016,5 +1016,115 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-sweep-22a3a9e6-2"
+    ],
+    "id": "typst-writer-sweep-22a3a9e6-2",
+    "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-22a3a9e6-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-22a3a9e6-2.json",
+    "reader": "json",
+    "writer": "typst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-sweep-19a2e604-2"
+    ],
+    "id": "typst-writer-sweep-19a2e604-2",
+    "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-19a2e604-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-19a2e604-2.json",
+    "known_gap": "deliberate: Pandoc writes `width: 1pc`, but Typst has no unit `pc`, so the file does not compile. Folioforge writes the same length as `12pt`.",
+    "reader": "json",
+    "writer": "typst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-sweep-29993b5e"
+    ],
+    "id": "typst-writer-sweep-29993b5e",
+    "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-29993b5e.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-29993b5e.json",
+    "reader": "json",
+    "writer": "typst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-sweep-b41ca391-2"
+    ],
+    "id": "typst-writer-sweep-b41ca391-2",
+    "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b41ca391-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-b41ca391-2.json",
+    "reader": "json",
+    "writer": "typst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-sweep-f0aa41cd"
+    ],
+    "id": "typst-writer-sweep-f0aa41cd",
+    "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-f0aa41cd.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-f0aa41cd.json",
+    "reader": "json",
+    "writer": "typst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-sweep-81132ae4-2"
+    ],
+    "id": "typst-writer-sweep-81132ae4-2",
+    "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-81132ae4-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-81132ae4-2.json",
+    "reader": "json",
+    "writer": "typst"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-sweep-f813ea28-2"
+    ],
+    "id": "typst-writer-sweep-f813ea28-2",
+    "input": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-f813ea28-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/typst-writer-sweep-f813ea28-2.json",
+    "known_gap": "Pandoc knows the word for \"Abstract\" in more languages than Folioforge (here Afrikaans). The missing words need a source that may be used: LICENSES.md rules out Pandoc's translation files, and the data of babel may not be copied. Languages without a word get no abstract-title.",
+    "reader": "json",
+    "writer": "typst",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

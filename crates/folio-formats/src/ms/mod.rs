@@ -46,8 +46,8 @@ impl Writer for MsWriter {
                 variables.define("pdf-engine", engine.as_str());
             }
             if features.highlighting {
-                let style = options.syntax_highlighting.style_name();
-                let macros = crate::highlight::preamble::ms(style);
+                let palette = crate::highlight::looks::Palette::of(&options.syntax_highlighting);
+                let macros = crate::highlight::preamble::ms(&palette);
                 variables.define("highlighting-macros", macros);
             }
         }

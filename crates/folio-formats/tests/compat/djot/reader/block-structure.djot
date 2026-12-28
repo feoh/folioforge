@@ -1,0 +1,45 @@
+# Boats {.x}
+
+- keel
+- ```
+  hull
+  ```
+- stern
+
+A table with a list as its caption:
+
+| oar | rope |
+
+^ - spare
+  - lost
+
+{.y}
+## Ropes
+
+- ## Knots
+
+  Tie it.
+
+- bow
+
+: [^gone]
+: {.z}
+  reef
+
+  sail
+
+- > calm
+# Weather
+
+- [ ] > wind
+
+- [x] rain
+- - -
+
+{.k}
+- port
++ starboard
+
+[tide]: https://example.test/tide
+ table
+{#low}

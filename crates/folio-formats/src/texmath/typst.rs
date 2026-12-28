@@ -19,7 +19,7 @@ fn glued(expressions: &[Expr]) -> String {
             continue;
         }
         let is_escape = piece.starts_with('\\');
-        let is_prime = piece.chars().all(|ch| ch == '\'');
+        let is_prime = piece.starts_with('\'');
         if !(after_escape || is_escape || is_prime) {
             out.push(' ');
         }
@@ -178,7 +178,9 @@ fn stacked(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
 
 fn scripts(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
     let mut out = render(base);
-    if let Some(Expr::Symbol(Class::Ordinary | Class::Operator, marks)) = above
+    if let Some(Expr::Symbol(Class::Ordinary | Class::Operator, marks) | Expr::Identifier(marks)) =
+        above
+        && !marks.is_empty()
         && let Some(count) = prime_count(marks)
     {
         out.push_str(&"'".repeat(count));

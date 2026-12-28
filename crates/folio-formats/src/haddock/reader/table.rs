@@ -187,9 +187,11 @@ fn build(rows: &[Vec<char>], header: Option<usize>, cells: &[Cell]) -> GridTable
     let mut table_rows: Vec<Vec<Doc>> = row_tops
         .iter()
         .map(|top| {
-            cells
+            // `find_cells` lists the cells from top to bottom.
+            let first = cells.partition_point(|cell| cell.top < *top);
+            cells[first..]
                 .iter()
-                .filter(|cell| cell.top == *top)
+                .take_while(|cell| cell.top == *top)
                 .map(|cell| inline::parse_paragraph(&extract(rows, cell)))
                 .collect()
         })

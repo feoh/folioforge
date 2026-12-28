@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>positions-after-sorting</title>
+    <id>positions-after-sorting</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <sort>
+      <key variable="title" />
+    </sort>
+    <layout delimiter="; ">
+      <choose>
+        <if position="ibid">
+          <text value="ibid " />
+        </if>
+        <else-if position="subsequent">
+          <text value="again " />
+        </else-if>
+        <else>
+          <text value="first " />
+        </else>
+      </choose>
+      <text variable="title" />
+    </layout>
+  </citation>
+</style>

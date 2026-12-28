@@ -12,6 +12,7 @@ use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
     MetaValue, Table, Target,
 };
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 
 const ADMONITIONS: &[(&str, &str, &str)] = &[
@@ -105,6 +106,10 @@ struct Parser<'t, 's, 'c> {
     /// Where a delimited block was tried and found not to close, with the
     /// number of lists and the closing lines around it.
     unclosed: HashSet<(usize, usize, Vec<&'t str>)>,
+    /// The last `]`, after which no attribute list can end.
+    last_bracket: Option<usize>,
+    /// The end of the line looked at last, and where that look began.
+    line_end: Cell<(usize, usize)>,
     /// Read only up to a heading of this written level or above it.
     section_limit: Option<i64>,
     /// The sections around this point.
@@ -148,6 +153,8 @@ impl<'t, 's, 'c> Parser<'t, 's, 'c> {
             indented: false,
             fences: Vec::new(),
             unclosed: HashSet::new(),
+            last_bracket: text.rfind(']'),
+            line_end: Cell::new((0, 0)),
             section_limit: None,
             sections: Vec::new(),
         }
@@ -157,8 +164,33 @@ impl<'t, 's, 'c> Parser<'t, 's, 'c> {
         &self.text[self.position..]
     }
 
+    /// The attribute list that starts here.
+    fn attribute_list(&self) -> Option<(Attributes, usize)> {
+        self.last_bracket
+            .filter(|last| *last > self.position)
+            .and_then(|_| attribute_list(self.rest()))
+    }
+
+    /// An attribute list that has the rest of its line to itself.
+    fn attribute_line(&self) -> Option<(Attributes, usize)> {
+        if self.rest().starts_with("[[") {
+            return None;
+        }
+        let (attributes, length) = self.attribute_list()?;
+        self.rest()[length..]
+            .starts_with('\n')
+            .then_some((attributes, length + 1))
+    }
+
     fn line(&self) -> &'t str {
-        first_line(self.rest())
+        let (from, end) = self.line_end.get();
+        if (from..end).contains(&self.position) {
+            return &self.text[self.position..end];
+        }
+        let line = first_line(self.rest());
+        self.line_end
+            .set((self.position, self.position + line.len()));
+        line
     }
 
     fn next_line(&mut self) {
@@ -263,7 +295,7 @@ impl<'t, 's, 'c> Parser<'t, 's, 'c> {
             if let Some((identifier, length)) = block_anchor(rest) {
                 attributes.identifier = identifier.to_owned();
                 self.position += length;
-            } else if let Some((list, length)) = attribute_line(rest) {
+            } else if let Some((list, length)) = self.attribute_line() {
                 attributes.extend(list);
                 self.position += length;
             } else if let Some(text) = title_line(self.line()) {
@@ -517,16 +549,19 @@ impl<'t, 's, 'c> Parser<'t, 's, 'c> {
         let text = line.trim_start_matches(['=', '#']);
         let is_heading = (1..=6).contains(&(line.len() - text.len())) && text.starts_with(' ');
         line.trim().is_empty()
-            || self.ends_paragraph(line)
-            || attribute_list(self.rest())
+            || self.ends_paragraph()
+            || self
+                .attribute_list()
                 .is_some_and(|(_, length)| first_line(&self.rest()[length..]).trim().is_empty())
             || self.has_sections && is_heading
     }
 
-    fn ends_paragraph(&self, line: &str) -> bool {
-        if line.starts_with('[')
-            && attribute_list(line).is_some_and(|(_, length)| line[length..].trim().is_empty())
-        {
+    fn ends_paragraph(&self) -> bool {
+        let line = self.line();
+        if self.attribute_list().is_some_and(|(_, length)| {
+            line.get(length..)
+                .is_some_and(|after| after.trim().is_empty())
+        }) {
             return true;
         }
         if is_run(line, '/', 4) || self.fences.contains(&line.trim_end()) {
@@ -545,7 +580,7 @@ impl<'t, 's, 'c> Parser<'t, 's, 'c> {
         self.next_line();
         while !self.rest().is_empty() {
             let line = self.line();
-            if line.trim().is_empty() || self.ends_paragraph(line) {
+            if line.trim().is_empty() || self.ends_paragraph() {
                 break;
             }
             self.next_line();
@@ -1097,20 +1132,13 @@ fn wrap_first(mut blocks: Vec<Block>, attributes: &Attributes) -> Vec<Block> {
 }
 
 fn block_anchor(source: &str) -> Option<(&str, usize)> {
+    if !source.starts_with("[[") {
+        return None;
+    }
     let line = first_line(source);
     let identifier = line.strip_prefix("[[")?.strip_suffix("]]")?;
     (!identifier.is_empty() && !identifier.contains(|ch: char| ch.is_whitespace() || ch == ']'))
         .then_some((identifier, (line.len() + 1).min(source.len())))
-}
-
-fn attribute_line(source: &str) -> Option<(Attributes, usize)> {
-    if source.starts_with("[[") {
-        return None;
-    }
-    let (attributes, length) = attribute_list(source)?;
-    source[length..]
-        .starts_with('\n')
-        .then_some((attributes, length + 1))
 }
 
 fn title_line(line: &str) -> Option<&str> {

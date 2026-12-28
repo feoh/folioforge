@@ -764,7 +764,7 @@ fn keep_first_break(contents: Doc) -> Doc {
 
 /// Contents of a block whose mark comes before each of their lines.
 fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
-    match blocks.first() {
+    match first_blocks(blocks).first() {
         Some(Block::Table(_)) => {
             cat![Node::Text(String::new()), begin_beside(contents, blocks)]
         }
@@ -772,14 +772,24 @@ fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
     }
 }
 
+/// The blocks that the contents start with: those of a division that opens
+/// them. If the division is written, its first line tells it apart.
+fn first_blocks(mut blocks: &[Block]) -> &[Block] {
+    while let Some(Block::Div(_, inner)) = blocks.first() {
+        blocks = inner;
+    }
+    blocks
+}
+
 /// Contents that continue a line after a list marker: a quote mark is printed
 /// beside the marker, while the cells of an indented table start on the next line.
 fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
+    let blocks = first_blocks(blocks);
     let mut marks = String::new();
     let mut first = (blocks.first(), contents.nodes().first());
     while let (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) = first {
         marks.push_str(prefix);
-        first = (inner.first(), quoted.nodes().first());
+        first = (first_blocks(inner).first(), quoted.nodes().first());
     }
     if !marks.is_empty() {
         return cat![marks, contents];
@@ -1442,7 +1452,7 @@ impl Renderer<'_> {
         let contents = contents.chomp();
         // Markua puts attributes and fences on a line of their own.
         let contents = if self.variant == Variant::Plain {
-            match item.first() {
+            match first_blocks(item).first() {
                 Some(Block::DefinitionList(_)) => contents,
                 // Code keeps its indentation on the line of the marker.
                 Some(Block::CodeBlock(_, code)) if code.is_empty() => contents,
@@ -1450,7 +1460,7 @@ impl Renderer<'_> {
                 _ => begin_beside(contents, item),
             }
         } else if self.variant == Variant::Markua {
-            match item.first() {
+            match first_blocks(item).first() {
                 Some(Block::Header(_, attr, _)) if is_empty_attr(attr) => cat![cr(), contents],
                 Some(Block::BlockQuote(_)) => begin_beside(contents, item),
                 _ => contents,
@@ -1499,7 +1509,9 @@ impl Renderer<'_> {
             .into_iter()
             .zip(items)
         {
-            let gap = if markua {
+            // Only one space goes before code, which can be indented.
+            let opens_code = matches!(item.first(), Some(Block::CodeBlock(..)));
+            let gap = if markua || opens_code {
                 1
             } else {
                 self.tab_stop().saturating_sub(marker.len()).max(1)

@@ -178,7 +178,9 @@ impl DocumentWriter<'_> {
         let outer_note = std::mem::replace(&mut self.in_note, true);
         let outer_first = self.first_paragraph;
         let outer_item = std::mem::take(&mut self.item_starts);
+        let outer_context = self.note_context.clone();
         let content = self.blocks(blocks, &format, &run).concat();
+        self.note_context = outer_context;
         self.in_note = outer_note;
         self.first_paragraph = outer_first;
         self.item_starts = outer_item;

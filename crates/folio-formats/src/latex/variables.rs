@@ -156,10 +156,10 @@ pub(crate) fn define(
         variables.define(name, engine.uses(feature));
     }
     if engine.uses(Feature::Highlighting) {
-        let style = options.syntax_highlighting.style_name();
+        let palette = crate::highlight::looks::Palette::of(&options.syntax_highlighting);
         variables.define(
             "highlighting-macros",
-            crate::highlight::preamble::latex(style),
+            crate::highlight::preamble::latex(&palette),
         );
     }
     // Literate Haskell is set in an environment of the listings package.
@@ -194,7 +194,7 @@ fn define_languages(variables: &mut TemplateContext, document: &Document) {
     let mut languages: Vec<&str> = Vec::new();
     let mut has_direction = false;
     for attr in attributes.into_inner() {
-        if let Some(language) = attribute(attr, "lang") {
+        if let Some(language) = attribute(attr, "lang").filter(|tag| is_language(tag)) {
             languages.push(language);
         }
         has_direction |= attribute(attr, "dir").is_some();
@@ -208,7 +208,8 @@ fn define_languages(variables: &mut TemplateContext, document: &Document) {
     }
     let main = variables
         .text("lang")
-        .and_then(|language| babel_name(&language.render(None)));
+        // The value is escaped text, in which `_` has a backslash.
+        .and_then(|language| babel_name(&language.render(None).replace('\\', "")));
     let mut others: Vec<&str> = Vec::new();
     for name in languages.into_iter().filter_map(babel_name) {
         if Some(name) != main
@@ -225,6 +226,12 @@ fn define_languages(variables: &mut TemplateContext, document: &Document) {
         }
     }
     variables.define("babel-otherlangs", others);
+}
+
+/// Whether the tag starts with something that can be a language.
+fn is_language(tag: &str) -> bool {
+    let primary = tag.split(['-', '_']).next().unwrap_or_default();
+    (2..=8).contains(&primary.len()) && primary.bytes().all(|byte| byte.is_ascii_alphabetic())
 }
 
 fn define_page(variables: &mut TemplateContext) {

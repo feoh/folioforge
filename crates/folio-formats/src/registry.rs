@@ -121,11 +121,11 @@ impl TopLevelDivision {
     /// section (1), subsection (2) and so on, when level-one headings use
     /// this division.
     pub fn depth(self, level: i64) -> i64 {
-        let level = level.max(1);
         match self {
-            Self::Part => level.saturating_sub(2),
-            Self::Chapter => level.saturating_sub(1),
-            Self::Section | Self::Default => level,
+            Self::Part => level.max(1) - 2,
+            // A level above the chapters is a part.
+            Self::Chapter => level.max(0) - 1,
+            Self::Section | Self::Default => level.max(1),
         }
     }
 }
@@ -156,16 +156,6 @@ pub enum SyntaxHighlighting {
     /// Use a parsed KDE theme file.
     Theme(HighlightTheme),
 }
-impl SyntaxHighlighting {
-    /// The name of the selected style; empty for the default one.
-    pub fn style_name(&self) -> &str {
-        match self {
-            Self::Style(name) => name,
-            _ => "",
-        }
-    }
-}
-
 /// Compatibility envelope used by the current adapter traits.
 ///
 /// The CLI keeps effective settings separated as [`ReaderOptions`],
@@ -379,14 +369,6 @@ impl FormatOptions {
             .map_or(default, |extension| extension.enabled)
     }
 
-    /// The built-in style that shows highlighted code.
-    pub fn style_name(&self) -> &str {
-        match &self.syntax_highlighting {
-            SyntaxHighlighting::Style(name) => name,
-            _ => "pygments",
-        }
-    }
-
     /// Most formats have no highlighting of their own, and write plain code
     /// when asked for the idiomatic form.
     pub fn project_highlighting(&mut self, writer: &str) {
@@ -586,6 +568,8 @@ pub struct FormatError {
     /// The writer needs a file behind a URL, which is never fetched. Pandoc
     /// exits 61 when it cannot fetch one.
     pub fetch_failed: bool,
+    /// Pandoc's exit status if a PDF engine is missing or fails.
+    pub engine_status: Option<i32>,
 }
 impl FormatError {
     pub(crate) fn new(format: &str, message: impl Into<String>) -> Self {
@@ -595,6 +579,7 @@ impl FormatError {
             file_access_denied: false,
             resource_missing: false,
             fetch_failed: false,
+            engine_status: None,
         }
     }
 

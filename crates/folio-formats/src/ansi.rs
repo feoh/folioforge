@@ -5,7 +5,7 @@
 //! turns into complete style settings wherever the visible style changes.
 
 use crate::creole::uri::is_haskell_space;
-use crate::highlight::looks::{line_number_look, look, terminal_settings};
+use crate::highlight::looks::{Palette, terminal_settings};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
 use crate::layout::width as text_width;
@@ -842,7 +842,8 @@ impl Renderer<'_> {
                 None
             });
             if tokens.is_some() || is_numbered {
-                return highlighted(attr, tokens, text, is_numbered, self.options.style_name());
+                let palette = Palette::of(&self.options.syntax_highlighting);
+                return highlighted(attr, tokens, text, is_numbered, &palette);
             }
         }
         let (text, ending) = match text.strip_suffix('\n') {
@@ -1135,10 +1136,10 @@ fn highlighted(
     tokens: Option<Vec<Token>>,
     text: &str,
     is_numbered: bool,
-    style: &str,
+    palette: &Palette<'_>,
 ) -> Doc {
-    let settings = |kind| terminal_settings(look(style, kind));
-    let plain = settings(TokenKind::Normal);
+    let settings = |kind| terminal_settings(palette.token_look(kind));
+    let plain = terminal_settings(palette.block_look());
     let raw = |sequence: &str| Doc::zero_width(&format!("{RAW_START}{sequence}{RAW_END}"));
     let start = attr
         .key_values
@@ -1166,7 +1167,7 @@ fn highlighted(
         }
         if is_numbered {
             let number = start.saturating_add(index as i64);
-            result.push(raw(&terminal_settings(line_number_look(style))));
+            result.push(raw(&terminal_settings(palette.line_number_look())));
             result.push(format!("{number}"));
             result.push(raw(&plain));
             result.push("\t");
