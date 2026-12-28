@@ -1,5 +1,6 @@
 //! Block rendering for every Markdown-family dialect.
 use super::html;
+use super::markdown_attribute::with_markdown_attribute;
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
@@ -1341,7 +1342,7 @@ impl Renderer<'_> {
                 content.to_owned()
             };
             let raw = if self.on("markdown_attribute") {
-                html::with_markdown_attribute(&raw)
+                with_markdown_attribute(&raw)
             } else {
                 raw
             };
@@ -1770,7 +1771,7 @@ impl Renderer<'_> {
                 return Ok(cat![image, blankline()]);
             }
             // The caption is lost where only the image itself can be written.
-            let inline = Inline::Image(image.clone(), inlines_alt(inlines), target.clone());
+            let inline = Inline::Image(combined, label, target);
             let html = html::inline(&inline, self.options, self.context)?;
             return Ok(cat![self.html_block(&html), blankline()]);
         }
@@ -1846,12 +1847,8 @@ impl Renderer<'_> {
             let contents = contents.chomp();
             return Ok(cat![prefixed(marker, contents), blankline()]);
         }
-        let (contents, unmarked) = if self.variant == Variant::Plain {
-            (contents.clone().chomp(), contents)
-        } else {
-            let contents = contents.chomp();
-            (contents.clone(), contents)
-        };
+        let unchomped = contents.clone();
+        let contents = contents.chomp();
         if self.on("fenced_divs") {
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
             let info = match (attr.classes.as_slice(), attr.identifier.is_empty()) {
@@ -1883,12 +1880,17 @@ impl Renderer<'_> {
             return Ok(cat![
                 open,
                 blankline(),
-                contents,
+                unchomped,
                 blankline(),
                 "</div>",
                 blankline(),
             ]);
         }
+        let unmarked = if self.variant == Variant::Plain {
+            unchomped
+        } else {
+            contents
+        };
         Ok(cat![unmarked, blankline()])
     }
 
@@ -1932,12 +1934,5 @@ impl Renderer<'_> {
         } else {
             cat![blanklines(1), out]
         })
-    }
-}
-
-fn inlines_alt(inlines: &[Inline]) -> Vec<Inline> {
-    match inlines {
-        [Inline::Image(_, alt, _)] => alt.clone(),
-        _ => Vec::new(),
     }
 }
