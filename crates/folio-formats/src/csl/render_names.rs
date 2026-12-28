@@ -166,9 +166,13 @@ impl Evaluator<'_> {
             return Node::Empty;
         }
         let inherited = self.inherited_names.clone().map(|inherited| {
-            let (label, label_first) = match &names.label {
-                Some(label) => (Some(label.clone()), names.label_first),
-                None => (inherited.label.clone(), inherited.label_first),
+            let label = names.label.as_ref().or(inherited.label.as_ref()).cloned();
+            // Where the element says nothing about names, its label goes to
+            // the place of the other label, which leads if it is alone.
+            let label_first = if names.has_name && names.label.is_some() {
+                names.label_first
+            } else {
+                inherited.label_first || (!inherited.has_name && inherited.label.is_some())
             };
             let base = if names.has_name { names } else { &inherited };
             let mut options = base.options.clone();
@@ -533,13 +537,13 @@ impl Evaluator<'_> {
             suffix: String::new(),
             ..format.clone()
         };
-        // A name part in a script without spaces keeps its plain look.
+        // A name part in a script without spaces is never slanted.
         let part_node = |value: &str, format: &Format| {
-            if value.contains(is_spaced_script) {
-                self.styled(self.literal(value), &bare(format))
-            } else {
-                self.literal(value)
+            let mut format = bare(format);
+            if !value.contains(is_spaced_script) {
+                format.italic = None;
             }
+            self.styled(self.literal(value), &format)
         };
         let family_node = |value: &str| part_node(value, &family_format);
         let given_node = |value: &str| part_node(value, &given_format);
@@ -607,14 +611,10 @@ impl Evaluator<'_> {
         let mut given = text(&name.given).to_owned();
         if let Some(mark) = options.initialize_with.as_deref()
             && !family.is_empty()
-            && level != Some(GivenLevel::Full)
         {
-            given = initials(
-                &given,
-                mark,
-                self.style.initialize_with_hyphen,
-                options.initialize != Some(false),
-            );
+            // A name that is spelled out still has the mark after initials.
+            let abbreviate = options.initialize != Some(false) && level != Some(GivenLevel::Full);
+            given = initials(&given, mark, self.style.initialize_with_hyphen, abbreviate);
         }
         let suffix = text(&name.suffix);
         let dropping = text(&name.dropping_particle);

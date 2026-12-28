@@ -889,12 +889,23 @@ impl<'a> Processor<'a> {
                         let count = count_names(target);
                         let people = evaluator.people.iter().take(count);
                         let names = people.map(|person| person.id).collect();
-                        let text = target.plain(budget);
+                        let text = if count == 0 {
+                            target.plain(budget)
+                        } else {
+                            let mut texts = Vec::with_capacity(count);
+                            name_texts(target, budget, &mut texts);
+                            texts.join("\u{1}")
+                        };
                         budget.texts(1 + count, substitute);
                         budget.check()?;
                         // An entry that is all link keeps its names.
                         let rule = address.is_none().then_some(options.substitute_rule);
-                        substitute_names(target, text, names, &mut before, substitute, rule);
+                        let shown = Repeated {
+                            text,
+                            names,
+                            listed: std::mem::take(&mut evaluator.listed),
+                        };
+                        substitute_names(target, shown, &mut before, substitute, rule);
                     }
                     None => before = Repeated::default(),
                 }
@@ -1077,27 +1088,46 @@ fn count_names(node: &Node) -> usize {
     }
 }
 
+/// The text of each name, without what stands around them.
+fn name_texts(node: &Node, budget: &Budget, texts: &mut Vec<String>) {
+    match node {
+        Node::Tagged(Tag::Name, name) => texts.push(name.plain(budget)),
+        Node::Join(_, children) => {
+            for child in children {
+                name_texts(child, budget, texts);
+            }
+        }
+        Node::Format(_, child)
+        | Node::Tagged(_, child)
+        | Node::Link(_, child)
+        | Node::NoCase(child) => name_texts(child, budget, texts),
+        Node::Empty | Node::Text(_) => {}
+    }
+}
+
 /// The names that were last spelled out, or the text that stood in for them.
 #[derive(Default)]
 struct Repeated {
+    /// What the shown names look like, or the text that stood in for them.
     text: String,
     names: Vec<usize>,
+    /// Everyone in the list, also those that "et al." stands for.
+    listed: Vec<usize>,
 }
 
 /// Replace names that repeat those of the entries before.
 fn substitute_names(
     target: &mut Node,
-    text: String,
-    names: Vec<usize>,
+    shown: Repeated,
     before: &mut Repeated,
     substitute: &str,
     rule: Option<SubstituteRule>,
 ) {
-    let same = if names.is_empty() {
-        before.names.is_empty() && text == before.text
-    } else {
-        names == before.names
-    };
+    let names = &shown.names;
+    let same_text = names.is_empty() == before.names.is_empty() && shown.text == before.text;
+    let same_list = *names == before.names && shown.listed == before.listed;
+    // Nothing stands between names that are gone.
+    let vanishes = same_list && substitute.is_empty() && shown.listed.len() == names.len();
     let shared = names
         .iter()
         .zip(&before.names)
@@ -1106,15 +1136,18 @@ fn substitute_names(
     let substitute = Node::text(substitute);
     if names.is_empty() {
         // Whatever stood in for the names is repeated.
-        if same && rule.is_some() {
+        if same_text && rule.is_some() {
             *target = substitute.tagged(Tag::Names);
         }
     } else {
         match rule {
-            Some(SubstituteRule::CompleteAll) if same => {
+            Some(SubstituteRule::CompleteAll) if same_text => {
                 replace_all_names(target, &mut Some(substitute));
             }
-            Some(SubstituteRule::CompleteEach) if same => {
+            Some(SubstituteRule::CompleteEach | SubstituteRule::PartialEach) if vanishes => {
+                replace_all_names(target, &mut None);
+            }
+            Some(SubstituteRule::CompleteEach) if same_list => {
                 replace_names(target, &substitute, &mut names.iter(), &|_| true);
             }
             Some(SubstituteRule::PartialEach) if shared > 0 => {
@@ -1130,8 +1163,7 @@ fn substitute_names(
             _ => {}
         }
     }
-    before.text = text;
-    before.names = names;
+    *before = shown;
 }
 
 /// Replace the names that are accepted. `names` tells who they are.
