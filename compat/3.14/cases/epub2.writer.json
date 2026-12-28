@@ -510,43 +510,5 @@
     "writer_options": [
       "--css=../../../../../crates/folio-formats/reference/epub.css"
     ]
-  },
-  {
-    "id": "epub2-writer-html-tags-and-quotations-markdown",
-    "reader": "json",
-    "writer": "epub2",
-    "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json",
-    "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json",
-    "compare_as": "zip",
-    "feature_ids": [
-      "known-gap",
-      "epub2-writer-html-tags-and-quotations-markdown"
-    ],
-    "known_gap": "deliberate: raw HTML with unclosed tags makes the chapter of both programs XHTML that is not well-formed, so there is nothing sound to match.",
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": [],
-    "normalization_exceptions": [
-      "epub-generated-identity"
-    ]
-  },
-  {
-    "id": "epub2-writer-html-tags-and-quotations-markdown-github",
-    "reader": "json",
-    "writer": "epub2",
-    "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown_github.expected.json",
-    "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown_github.expected.json",
-    "compare_as": "zip",
-    "feature_ids": [
-      "known-gap",
-      "epub2-writer-html-tags-and-quotations-markdown-github"
-    ],
-    "known_gap": "deliberate: raw HTML with unclosed tags makes the chapter of both programs XHTML that is not well-formed, so there is nothing sound to match.",
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": [],
-    "normalization_exceptions": [
-      "epub-generated-identity"
-    ]
   }
 ]
