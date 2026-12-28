@@ -91,9 +91,8 @@ pub(super) struct Named {
 #[derive(Clone, Eq, Hash, PartialEq)]
 struct Look {
     truncated: bool,
-    /// Whether a change of case leaves the names alone.
-    fixed_case: bool,
-    english: bool,
+    /// The language that the reference gives, which "et al." is in.
+    language: Option<String>,
     /// The variable that the names are from.
     variable: String,
 }
@@ -101,8 +100,8 @@ struct Look {
 /// What the items of a group have in common.
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum GroupKey {
-    /// All people in the list that is named first, shown or not.
-    People(Vec<usize>),
+    /// The variable that is named first and all people in it, shown or not.
+    People(String, Vec<usize>),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
     /// Text that stands in for names, before any change of case.
@@ -351,11 +350,12 @@ impl<'a> Processor<'a> {
                         let people = named.people.iter().take(count);
                         let ids = people.map(|person| person.id).collect();
                         if count > 0 {
-                            groups.push(GroupKey::People(named.listed));
+                            let variable = named.listed_as.clone();
+                            groups.push(GroupKey::People(variable, named.listed));
+                            let item = &self.entries[entry].item;
                             let look = Look {
                                 truncated: named.truncated,
-                                fixed_case: names.has_fixed_case(),
-                                english: self.entries[entry].english,
+                                language: named.truncated.then(|| item.language()).flatten(),
                                 variable: named.listed_as,
                             };
                             groups.push(GroupKey::Shown(plain(names), ids, look));
@@ -708,7 +708,13 @@ impl<'a> Processor<'a> {
                 if !output.is_empty() && !is_open {
                     let delimiter = match position {
                         0 => between,
-                        _ if group[run.start - 1].is_name() => between,
+                        _ if group[run.start - 1].is_name() => {
+                            if by_year {
+                                after
+                            } else {
+                                layout
+                            }
+                        }
                         // Items of one year that did not collapse stay together.
                         _ if suffixes && same_year(&group[run.start - 1..=run.start]) => {
                             self.suffix_delimiter()

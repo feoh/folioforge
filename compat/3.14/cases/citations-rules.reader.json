@@ -876,5 +876,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-groups-of-same-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/groups-of-same-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/groups-of-same-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=groups-of-same-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-groups-of-same-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sorted-author-apart-from-group",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sorted-author-apart-from-group.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sorted-author-apart-from-group.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sorted-author-apart-from-group.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sorted-author-apart-from-group"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

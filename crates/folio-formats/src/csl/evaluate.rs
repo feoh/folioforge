@@ -93,12 +93,8 @@ pub(super) struct Entry {
 
 /// Whether an item is in English, if it says so.
 pub(super) fn is_english(item: &Item) -> Option<bool> {
-    let language = match item.variables.get("language")? {
-        Variable::Text(language) => language.to_lowercase(),
-        Variable::Rich(inlines) => crate::layout::blocks::stringify(inlines).to_lowercase(),
-        Variable::Names(_) | Variable::Date(_) => return None,
-    };
-    Some(language.starts_with("en"))
+    let language = item.language()?;
+    Some(language.to_lowercase().starts_with("en"))
 }
 
 /// What tells references apart.
