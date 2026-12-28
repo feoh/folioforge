@@ -308,5 +308,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docbook-writer-section-in-list-item",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer-section-in-list-item"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

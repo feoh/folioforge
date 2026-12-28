@@ -403,5 +403,78 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docbook4-writer-leading-line-ends",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer-leading-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook4-writer-section-in-list-item",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer-section-in-list-item"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook4-writer-nested-section-levels",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer-nested-section-levels"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook4-writer-nested-section-levels-in-chapters",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer-nested-section-levels-in-chapters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook4-writer-raw-block-final-line-ends",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer-raw-block-final-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1043,5 +1043,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-leading-line-ends",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-leading-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-raw-block-final-line-ends",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-raw-block-final-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

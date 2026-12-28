@@ -377,28 +377,42 @@ impl State<'_> {
                 contents
             }));
         }
-        if let [Block::Header(level, header, title), rest @ ..] = blocks
-            && stays_in_section(*level, rest)
-            && (self.outermost || attr.classes.iter().any(|class| class == "section"))
-            && !attr.classes.iter().any(|class| class == "cell")
-        {
-            let section = heading_attributes(
-                header,
-                &attr.identifier,
-                attr.classes.iter().filter(|class| *class != "section"),
-                &attr.key_values,
-            );
-            let mut section = section;
-            if !self.outermost {
+        if let [Block::Header(level, header, title), rest @ ..] = blocks {
+            if self.outermost
+                && stays_in_section(*level, rest)
+                && !attr.classes.iter().any(|class| class == "cell")
+            {
+                let section = heading_attributes(
+                    header,
+                    &attr.identifier,
+                    attr.classes.iter().filter(|class| *class != "section"),
+                    &attr.key_values,
+                );
+                let mut blocks = vec![Block::Header(*level, section, title.clone())];
+                blocks.extend(rest.iter().cloned());
+                return self.blocks(&blocks);
+            }
+            if !self.outermost
+                && let Some((first, classes)) = attr.classes.split_first()
+                && first == "section"
+            {
                 self.look_at_title(title);
+                let mut section = Attr {
+                    classes: classes.to_vec(),
+                    ..attr.clone()
+                };
                 // The identifier a section would get anyway is not printed.
                 if section.identifier == identifier(&stringify(title)) {
                     section.identifier.clear();
                 }
+                // The identifier of the section replaces that of its heading.
+                let mut own = header.clone();
+                own.identifier.clear();
+                own.classes.retain(|class| !classes.contains(class));
+                let mut blocks = vec![Block::Header(*level, Attr::empty(), title.clone())];
+                blocks.extend(rest.iter().cloned());
+                return cat![merged_attributes(&section, &own), self.blocks(&blocks)];
             }
-            let mut blocks = vec![Block::Header(*level, section, title.clone())];
-            blocks.extend(rest.iter().cloned());
-            return self.blocks(&blocks);
         }
         let contents = self.blocks(blocks);
         fenced(
@@ -489,7 +503,7 @@ impl State<'_> {
             .map(|column| {
                 head.iter()
                     .chain(&body)
-                    .map(|row| width(&row[column]))
+                    .flat_map(|row| row[column].split('\n').map(width))
                     .max()
                     .unwrap_or(0)
             })
@@ -498,21 +512,27 @@ impl State<'_> {
             if row.is_empty() {
                 return text("|  |");
             }
-            let mut line = String::from("|");
+            // A line end in a cell starts another row of lines.
+            let height = row.iter().map(|cell| cell.split('\n').count()).max();
+            let mut lines = vec![String::from("|"); height.unwrap_or(1)];
             for ((cell, size), column) in row.iter().zip(&widths).zip(&table.columns) {
-                let missing = size - width(cell);
-                let left = match column.alignment {
-                    Alignment::Right => missing,
-                    Alignment::Center => missing / 2,
-                    _ => 0,
-                };
-                line.push_str(&format!(
-                    " {}{cell}{} |",
-                    " ".repeat(left),
-                    " ".repeat(missing - left)
-                ));
+                let mut parts = cell.split('\n');
+                for line in &mut lines {
+                    let part = parts.next().unwrap_or_default();
+                    let missing = size - width(part);
+                    let left = match column.alignment {
+                        Alignment::Right => missing,
+                        Alignment::Center => missing / 2,
+                        _ => 0,
+                    };
+                    line.push_str(&format!(
+                        " {}{part}{} |",
+                        " ".repeat(left),
+                        " ".repeat(missing - left)
+                    ));
+                }
             }
-            text(&line)
+            vcat(lines.iter().map(|line| text(line)))
         };
         // A table without a head has the rule only if its first column is
         // aligned.

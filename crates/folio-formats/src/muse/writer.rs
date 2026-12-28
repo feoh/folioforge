@@ -450,7 +450,7 @@ impl State<'_> {
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 rows.iter()
-                    .map(|row| width(&row[column]))
+                    .flat_map(|row| row[column].split('\n').map(width))
                     .max()
                     .unwrap_or(0)
             })
@@ -462,19 +462,28 @@ impl State<'_> {
                 (true, _) => " |  ",
                 (false, _) => " | ",
             };
-            let mut line = String::from(if self.outside_lists { " " } else { "" });
-            for (column, (cell, size)) in row.iter().zip(&widths).enumerate() {
-                if column > 0 {
-                    line.push_str(separator);
+            // Further lines of a cell go below its first.
+            let height = row.iter().map(|cell| cell.split('\n').count()).max();
+            for index in 0..height.unwrap_or(1) {
+                let mut line = String::from(if self.outside_lists { " " } else { "" });
+                for (column, (cell, size)) in row.iter().zip(&widths).enumerate() {
+                    if column > 0 {
+                        line.push_str(&if index == 0 {
+                            separator.to_owned()
+                        } else {
+                            " ".repeat(separator.len())
+                        });
+                    }
+                    let part = cell.split('\n').nth(index).unwrap_or_default();
+                    if column + 1 < row.len() {
+                        line.push_str(part);
+                        line.push_str(&" ".repeat(size - width(part)));
+                    } else {
+                        line.push_str(part.trim_end());
+                    }
                 }
-                if column + 1 < row.len() {
-                    line.push_str(cell);
-                    line.push_str(&" ".repeat(size - width(cell)));
-                } else {
-                    line.push_str(cell.trim_end());
-                }
+                lines.push(text(&line));
             }
-            lines.push(text(&line));
         }
         vcat(lines)
     }
