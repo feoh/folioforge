@@ -130,6 +130,16 @@ struct Piece<'i> {
     unprinted: bool,
 }
 
+/// Items of a citation with the delimiters between them.
+#[derive(Default)]
+struct Joined {
+    inlines: Vec<Inline>,
+    /// Whether the last of them collapsed with others of the same names.
+    collapsed: bool,
+    /// Whether the last of them shows nothing, so that a delimiter is last.
+    is_open: bool,
+}
+
 /// What decides where an item of a citation goes.
 struct Sorted<'k> {
     keys: &'k Keys,
@@ -496,26 +506,34 @@ impl<'a> Processor<'a> {
         {
             lead = output::style_text(layout);
         }
+        let numbers = options.collapse == Some(Collapse::CitationNumber);
         let mut body = Vec::new();
         let by_year = options.collapse == Some(Collapse::Year);
         let after = options
             .after_collapse_delimiter
             .as_deref()
             .unwrap_or(layout);
-        let mut collapsed = false;
-        for chunk in chunks {
-            let was_collapsed = collapsed;
-            let joined;
-            (joined, collapsed) = self.join_pieces(chunk, std::mem::take(&mut lead));
-            if !body.is_empty() && self.takes_delimiter(&joined) {
-                let delimiter = if by_year || was_collapsed {
+        let mut before = Joined::default();
+        for (index, chunk) in chunks.into_iter().enumerate() {
+            let mut joined = self.join_pieces(chunk, std::mem::take(&mut lead));
+            // Collapsed citation numbers count all items, but others only take
+            // one delimiter after what is shown.
+            let follows = if numbers {
+                index > 0
+            } else {
+                !body.is_empty() && !before.is_open
+            };
+            if follows && self.takes_delimiter(&joined.inlines) {
+                let delimiter = if by_year || before.collapsed {
                     after
                 } else {
                     layout
                 };
                 output::append_across_links(&mut body, output::style_text(delimiter));
             }
-            append_pieces(&mut body, joined);
+            joined.is_open |= joined.inlines.is_empty();
+            append_pieces(&mut body, std::mem::take(&mut joined.inlines));
+            before = joined;
         }
         let format = &self.style.citation.format;
         if body.is_empty() {
@@ -607,9 +625,8 @@ impl<'a> Processor<'a> {
         }
     }
 
-    /// Append the items to what stands before them. Tells whether the last of
-    /// them collapsed with others of the same names.
-    fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> (Vec<Inline>, bool) {
+    /// Append the items to what stands before them.
+    fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> Joined {
         let options = &self.style.citation_options;
         let layout = &self.style.citation.format.delimiter;
         let collapse = options.collapse.is_some_and(Collapse::is_by_year);
@@ -626,7 +643,7 @@ impl<'a> Processor<'a> {
                     index
                 };
                 let next = self.finished(&pieces[index]);
-                if index > 0 && !output.is_empty() {
+                if index > 0 {
                     let delimiter = if collapsed { after } else { layout };
                     self.append_delimiter(&mut output, delimiter, &next);
                 }
@@ -639,7 +656,10 @@ impl<'a> Processor<'a> {
                 }
                 index += 1;
             }
-            return (output, false);
+            return Joined {
+                inlines: output,
+                ..Joined::default()
+            };
         }
         let within = options.cite_group_delimiter.as_deref().unwrap_or(", ");
         let after = options
@@ -649,6 +669,7 @@ impl<'a> Processor<'a> {
         let by_year = options.collapse == Some(Collapse::Year);
         let groups = grouped(pieces);
         let mut collapsed = false;
+        let mut is_open = false;
         for mut group in groups {
             let between: &str = if by_year || collapsed { after } else { layout };
             let several = group.len() > 1;
@@ -685,7 +706,7 @@ impl<'a> Processor<'a> {
             let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
-                if !output.is_empty() {
+                if !output.is_empty() && !is_open {
                     let delimiter = match position {
                         0 => between,
                         _ if group[run.start - 1].is_name() => between,
@@ -697,11 +718,18 @@ impl<'a> Processor<'a> {
                     };
                     self.append_delimiter(&mut output, delimiter, &next);
                 }
+                is_open = next.is_empty();
                 append_pieces(&mut output, next);
+                let length = output.len();
                 self.append_suffixes(&mut group, run, &mut output);
+                is_open &= output.len() == length;
             }
         }
-        (output, collapsed)
+        Joined {
+            inlines: output,
+            collapsed,
+            is_open,
+        }
     }
 
     fn year_suffix(&self, piece: &Piece<'_>) -> Option<usize> {
