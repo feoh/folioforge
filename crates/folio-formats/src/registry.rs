@@ -568,6 +568,8 @@ pub struct FormatError {
     /// The writer needs a file behind a URL, which is never fetched. Pandoc
     /// exits 61 when it cannot fetch one.
     pub fetch_failed: bool,
+    /// Pandoc's exit status if a PDF engine is missing or fails.
+    pub engine_status: Option<i32>,
 }
 impl FormatError {
     pub(crate) fn new(format: &str, message: impl Into<String>) -> Self {
@@ -577,6 +579,7 @@ impl FormatError {
             file_access_denied: false,
             resource_missing: false,
             fetch_failed: false,
+            engine_status: None,
         }
     }
 

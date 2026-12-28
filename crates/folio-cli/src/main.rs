@@ -811,6 +811,10 @@ fn delivery_failure(error: io::Error, context: &str) -> Failure {
     match format_error {
         Some(cause) if cause.resource_missing => Failure::new(99, error.to_string()),
         Some(cause) if cause.fetch_failed => Failure::new(61, error.to_string()),
+        Some(FormatError {
+            engine_status: Some(status),
+            ..
+        }) => Failure::new(*status, error.to_string()),
         _ => Failure::new(1, format!("{context}{error}")),
     }
 }
