@@ -1453,13 +1453,11 @@
     "json_document": "crates/folio-formats/tests/compat/docx/writer/csl-hanging-heading-section.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "latex-writer-csl-hanging-heading-section"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "shown by a new test document, not by a change: line 1: reference \"\\\\begin{CSLReferences}{1}{1}\", Folioforge \"\\\\section{Bibliography}\\\\label{bibliography}\""
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-image-fragment-leading-newline",
