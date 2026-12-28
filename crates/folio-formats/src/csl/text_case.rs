@@ -330,7 +330,12 @@ mod tests {
 
     #[test]
     fn other_languages_have_no_title_case() {
-        let inlines = apply(TextCase::Title, text_inlines("un livre rouge"), false);
+        let inlines = apply(
+            TextCase::Title,
+            text_inlines("un livre rouge"),
+            false,
+            false,
+        );
         assert_eq!(stringify(&inlines), "un livre rouge");
     }
 }
