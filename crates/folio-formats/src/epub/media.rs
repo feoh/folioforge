@@ -1,10 +1,10 @@
 //! Images and other files that chapters show.
 
 use super::{
-    mime, raw_html,
+    raw_html,
     walk::{self, Rewrite},
 };
-use crate::registry::FormatError;
+use crate::{media_types, registry::FormatError};
 use folio_core::{
     model::{Block, DiagnosticCode, Document, Inline, MediaAsset},
     resource::{ConversionContext, ResolvedResource},
@@ -47,7 +47,9 @@ impl<'a> Media<'a> {
 
     /// Point every image in the chapters to its place in the package.
     pub(super) fn collect(&mut self, blocks: &mut [Block]) -> Result<(), FormatError> {
-        walk::blocks(blocks, self);
+        // Pandoc numbers the media of all inline content before raw blocks.
+        walk::blocks(blocks, &mut InlineMedia(self));
+        walk::blocks(blocks, &mut RawBlockMedia(self));
         self.error.take().map_or(Ok(()), Err)
     }
 
@@ -66,7 +68,12 @@ impl<'a> Media<'a> {
         Ok(match self.load(url)? {
             Ok(asset) => {
                 let source = url.split(['?', '#']).next().unwrap_or_default();
-                let suffix = source
+                let media_type = if url.starts_with("data:") {
+                    asset.media_type.as_deref()
+                } else {
+                    media_types::from_path(source)
+                };
+                let own_suffix = source
                     .rsplit('/')
                     .next()
                     .filter(|_| !url.starts_with("data:"))
@@ -75,16 +82,22 @@ impl<'a> Media<'a> {
                     .filter(|suffix| {
                         !suffix.is_empty()
                             && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                    })
-                    .or_else(|| asset.media_type.as_deref().and_then(mime::extension))
+                    });
+                let suffix = media_type
+                    .and_then(media_types::extension)
+                    .or(own_suffix)
                     .map(|suffix| format!(".{suffix}"))
                     .unwrap_or_default();
                 let index = self.files.len();
                 let path = format!("media/file{index}{suffix}");
                 self.files.push(MediaFile {
-                    media_type: mime::from_path(&path)
-                        .map(str::to_owned)
-                        .or_else(|| asset.media_type.clone()),
+                    media_type: media_types::from_path(&path)
+                        .filter(|media_type| {
+                            ["image/", "audio/", "video/"]
+                                .iter()
+                                .any(|shown| media_type.starts_with(shown))
+                        })
+                        .map(str::to_owned),
                     path,
                     asset,
                 });
@@ -105,7 +118,7 @@ impl<'a> Media<'a> {
     /// Add a file whose content is known already.
     pub(super) fn add(&mut self, name: &str, bytes: &[u8]) -> Result<usize, FormatError> {
         let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
-        let media_type = mime::from_path(name).map(str::to_owned);
+        let media_type = media_types::from_path(name).map(str::to_owned);
         let asset = self
             .context
             .register_internal(name.to_owned(), media_type.clone(), bytes.to_vec())
@@ -179,17 +192,22 @@ impl<'a> Media<'a> {
     }
 }
 
-impl Rewrite for Media<'_> {
+struct InlineMedia<'m, 'a>(&'m mut Media<'a>);
+struct RawBlockMedia<'m, 'a>(&'m mut Media<'a>);
+
+impl Rewrite for RawBlockMedia<'_, '_> {
     fn block(&mut self, block: &mut Block) {
         if let Block::RawBlock(format, source) = block {
-            self.raw(format, source);
+            self.0.raw(format, source);
         }
     }
+}
 
+impl Rewrite for InlineMedia<'_, '_> {
     fn inline(&mut self, inline: &mut Inline) {
         match inline {
-            Inline::Image(_, _, target) => target.url = self.replacement(&target.url),
-            Inline::RawInline(format, source) => self.raw(format, source),
+            Inline::Image(_, _, target) => target.url = self.0.replacement(&target.url),
+            Inline::RawInline(format, source) => self.0.raw(format, source),
             _ => {}
         }
     }
