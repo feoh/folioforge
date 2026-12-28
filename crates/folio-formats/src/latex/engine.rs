@@ -1000,7 +1000,7 @@ impl<'a> Engine<'a> {
         } else {
             None
         };
-        if highlights && !attr.classes.is_empty() {
+        if highlights {
             self.features.insert(Feature::Highlighting);
         }
         if self.in_note {

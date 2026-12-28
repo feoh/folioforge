@@ -1674,5 +1674,23 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-code-ends-verbatim-standalone",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/code-ends-verbatim.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/code-ends-verbatim.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
