@@ -1061,7 +1061,6 @@
     "id": "plain-writer-sweep-4b5114c6",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-4b5114c6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-4b5114c6.json",
-    "known_gap": "found by xtask sweep in 19 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain",
     "writer_options": [
@@ -1118,7 +1117,6 @@
     "id": "plain-writer-sweep-122dc5e3",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-122dc5e3.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-122dc5e3.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain",
     "writer_options": [
@@ -1156,7 +1154,6 @@
     "id": "plain-writer-sweep-a0362ec0",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-a0362ec0.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-a0362ec0.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain",
     "writer_options": [
@@ -1175,7 +1172,6 @@
     "id": "plain-writer-sweep-d0dbbf65",
     "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-d0dbbf65.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-d0dbbf65.json",
-    "known_gap": "found by xtask sweep in 1 fixture(s); cause not named yet",
     "reader": "json",
     "writer": "plain",
     "writer_options": [
