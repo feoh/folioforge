@@ -31,6 +31,7 @@ impl Writer for Fb2Writer {
             notes: Vec::new(),
             list_marker: String::new(),
             caption: String::new(),
+            nested: false,
             in_note: false,
         };
         let book = writer.book()?;
@@ -130,6 +131,9 @@ struct Fb2<'a> {
     list_marker: String,
     /// Caption of the outermost enclosing figure.
     caption: String,
+    /// Something other than divs surrounds the current block, where no
+    /// section can start.
+    nested: bool,
     in_note: bool,
 }
 
@@ -260,6 +264,14 @@ impl Fb2<'_> {
     }
 
     fn block(&mut self, block: &Block) -> Result<Vec<Node>, FormatError> {
+        let outer = self.nested;
+        self.nested |= !matches!(block, Block::Div(..));
+        let output = self.block_contents(block);
+        self.nested = outer;
+        output
+    }
+
+    fn block_contents(&mut self, block: &Block) -> Result<Vec<Node>, FormatError> {
         Ok(match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
                 if let [Inline::Image(_, alternate, target)] = inlines.as_slice() {
@@ -287,7 +299,7 @@ impl Fb2<'_> {
                     Vec::new()
                 }
             }
-            Block::Div(_, children) => match section_parts(block) {
+            Block::Div(_, children) => match section_parts(block).filter(|_| !self.nested) {
                 Some((section, _, _, title, content)) => {
                     let mut children = Vec::new();
                     if !title.is_empty() {

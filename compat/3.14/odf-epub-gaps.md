@@ -12,9 +12,13 @@ Observed with pinned Pandoc 3.14.
   compare everything but the look, and require every named style of Pandoc's.
 - **Highlighted code.** Token boundaries come from the shared highlighter. Every
   other part of the output matches: compare with `--syntax-highlighting=none`.
-- **StarMath annotations** in formula objects differ in spacing for lone or
-  leading operators, for example `$(+)$` and `$\cup \cap$`.
-- A reference document's empty directory entries are not copied.
+- **StarMath annotations** keep a space where Pandoc joins two words, as in
+  `$\sin \frac12$` or `$\bar x\hat y$`: deliberate, since the joined word means
+  nothing in StarMath. The cases `*-writer-formula-joined-words` show it. After a
+  leading minus, `$-|a|$` also has a space that Pandoc leaves out; it means the
+  same.
+- A reference document's empty directory entries are not copied: deliberate,
+  they hold nothing.
 - **Members of unknown type** in a reference document are declared in the
   manifest as `application/octet-stream`; Pandoc copies but does not declare
   them. LibreOffice refuses Pandoc's file. Try any reference saved by
@@ -25,7 +29,8 @@ Observed with pinned Pandoc 3.14.
 - A reference document without `meta.xml` gives a package whose manifest does not
   declare it, as in Pandoc. LibreOffice refuses both files.
 - A reference document without `styles.xml` is an error for `odt` as well as
-  `fodt`; Pandoc uses its own styles for `odt`.
+  `fodt`: deliberate. Pandoc refuses it for `fodt` only, and writes an `odt`
+  without the styles that its text refers to.
 
 ## EPUB and chunked HTML writers
 
@@ -41,16 +46,17 @@ Observed with pinned Pandoc 3.14.
   of translations, which can differ from Pandoc's in some languages.
 - **Remote media** are never fetched. As in Pandoc without a network, a missing
   file keeps its address with `../` in front.
-- **Headings with a `role`** become section elements in Pandoc's HTML even without
-  `--section-divs`, which also shows in `chunkedhtml`.
 - **`%h` in `--chunk-template`** can put quotation marks into addresses. Folioforge
-  escapes them; Pandoc does not.
-- `chunkedhtml` writes the MathJax script element on one line.
+  escapes them: deliberate, since Pandoc's quotation mark ends the attribute early.
 
 ## EPUB reader
 
-- A table that is itself marked as a footnote loses its content; Pandoc keeps part
-  of it.
-- Pandoc warns about references to missing notes; Folioforge does not.
+- A table that is itself marked as a footnote becomes a note with all of its
+  content: deliberate. Pandoc ends the note within the first cell and leaves the
+  rest of the table in the text, with closing tags that nothing opens.
+- The warning about a reference to a missing note comes once for each note and
+  without the position in the chapter: deliberate, the position is in no file
+  that the user has.
 - A cut-off archive is refused with the same exit status but other words: Pandoc
   says `not enough bytes`, Folioforge that the end of the directory is missing.
+  Deliberate: the message is more precise.

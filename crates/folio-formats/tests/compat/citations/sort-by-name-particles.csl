@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="never">
+  <info>
+    <title>sort-by-name-particles</title>
+    <id>sort-by-name-particles</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout delimiter="; ">
+      <text variable="title" />
+    </layout>
+  </citation>
+  <bibliography>
+    <sort>
+      <key variable="author" />
+    </sort>
+    <layout suffix=".">
+      <text variable="title" />
+    </layout>
+  </bibliography>
+</style>

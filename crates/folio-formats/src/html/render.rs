@@ -368,7 +368,31 @@ impl<'a> Renderer<'a> {
                     (
                         Some((section, classes)),
                         Some((Block::Header(level, heading, title), rest)),
-                    ) if section == "section" && !self.options.section_divs => {
+                    ) if section == "section" => {
+                        let is_slide = self.slides.is_some() && *level <= self.slide_level;
+                        if is_slide || self.wraps_sections() {
+                            let section = Section {
+                                heading: Heading {
+                                    level: *level,
+                                    attr: heading,
+                                    identifier: &heading.identifier,
+                                    title,
+                                    number: None,
+                                    merged: true,
+                                },
+                                div: Some(attr),
+                                flat: false,
+                                keeps_heading: true,
+                                is_untitled: false,
+                                children: rest.iter().map(Flow::Block).collect(),
+                            };
+                            if is_slide {
+                                self.slide(&section, out);
+                            } else {
+                                self.section(&section, out);
+                            }
+                            return;
+                        }
                         let names_heading = attr.identifier.is_empty()
                             || heading.identifier.is_empty()
                             || attr.identifier == heading.identifier;
@@ -408,6 +432,11 @@ impl<'a> Renderer<'a> {
             Block::Figure(attr, caption, blocks) => self.figure(attr, caption, blocks, out),
             Block::Table(table) => self.table(table, out),
         }
+    }
+
+    /// Whether a section inside another block gets an element with its level.
+    fn wraps_sections(&self) -> bool {
+        self.options.section_divs || self.epub_notes().is_some()
     }
 
     /// The heading of a section without an element, whose identifier it shows
@@ -485,9 +514,10 @@ impl<'a> Renderer<'a> {
     pub(crate) fn section_heading(&mut self, section: &Section<'_>, tag: &str, out: &mut Markup) {
         let heading_id = section.heading.identifier;
         let mut attributes = Attributes::new();
-        if section
-            .div
-            .is_some_and(|div| !div.identifier.is_empty() && div.identifier != heading_id)
+        if section.keeps_heading
+            || section
+                .div
+                .is_some_and(|div| !div.identifier.is_empty() && div.identifier != heading_id)
         {
             push_identifier(&mut attributes, self.naming(), heading_id);
         }
@@ -502,8 +532,12 @@ impl<'a> Renderer<'a> {
 
     /// Attributes of a section element, with the classes of its kind first.
     pub(crate) fn section_attributes(&self, section: &Section<'_>, kinds: &[&str]) -> Attributes {
-        let heading = section.heading.attr;
         let none = Attr::empty();
+        let heading = if section.keeps_heading {
+            &none
+        } else {
+            section.heading.attr
+        };
         let div = section.div.unwrap_or(&none);
         let mut attributes = Attributes::new();
         push_identifier(

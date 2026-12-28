@@ -295,6 +295,10 @@ impl<'a> Parser<'a> {
         self.place.after_opening == self.place.at
             && self.place.after_word != Some(self.place.at)
             && !is_blank(self.peek(1))
+            // A doubled mark before a space or punctuation, as in `a == b`, is
+            // text: the second one would close at once.
+            && !(self.peek(1) == self.peek(0)
+                && self.peek(2).is_none_or(|next| AFTER_MARKUP.contains(next)))
     }
 
     /// Whether `mark`, the innermost open markup, closes here.

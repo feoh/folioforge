@@ -128,11 +128,7 @@ impl Renderer<'_> {
         let name = section_name(self.options.top_level_division, level, attr);
         let open = self.section_start(&format!("\\start{name}"), attr, title);
         let content = self.sections(content);
-        open.then(Doc::blank())
-            .then(content)
-            .then(Doc::cr())
-            .then(format!("\\stop{name}"))
-            .then(Doc::blank())
+        close_section(&name, open, content)
     }
 
     fn section_start(&mut self, command: &str, attr: &Attr, title: &[Inline]) -> Doc {
@@ -207,6 +203,17 @@ impl Renderer<'_> {
                 .above(self.blocks(children).chomp())
                 .above("\\stopblockquote")
                 .then(Doc::blank()),
+            // A wrapper of the class `section` opens a section anywhere, and only
+            // its own attributes count.
+            Block::Div(attr, children)
+                if attr.classes.first().is_some_and(|class| class == "section")
+                    && let [Block::Header(level, _, title), content @ ..] = children.as_slice() =>
+            {
+                let name = section_name(self.options.top_level_division, *level, attr);
+                let open = self.section_start(&format!("\\start{name}"), attr, title);
+                let content = self.blocks(content);
+                close_section(&name, open, content)
+            }
             Block::Div(attr, children) => {
                 let content = self.blocks(children);
                 wrap_div(attr, content)
@@ -828,6 +835,14 @@ fn leading_heading(mut block: &Block) -> Option<i64> {
     }
 }
 
+fn close_section(name: &str, open: Doc, content: Doc) -> Doc {
+    open.then(Doc::blank())
+        .then(content)
+        .then(Doc::cr())
+        .then(format!("\\stop{name}"))
+        .then(Doc::blank())
+}
+
 fn wrap_div(attr: &Attr, content: Doc) -> Doc {
     if attr.identifier == "refs" {
         return Doc::from("\\startcslreferences")
@@ -973,7 +988,7 @@ fn highlighted_line(tokens: &[Token]) -> String {
     let mut rest = tokens;
     if let Some((first, others)) = tokens.split_first()
         && first.kind == TokenKind::Normal
-        && first.text.chars().all(|ch| ch == ' ')
+        && first.text.chars().all(|ch| matches!(ch, ' ' | '\t'))
     {
         out.push_str(&first.text);
         rest = others;
@@ -1009,7 +1024,11 @@ fn highlighted_line(tokens: &[Token]) -> String {
                 '_' => out.push_str("\\letterunderscore{}"),
                 '$' => out.push_str("\\letterdollar{}"),
                 // Keep runs of spaces from merging.
-                ' ' if index > 0 && previous == ' ' => out.push_str("{ }"),
+                ' ' if index > 0 && previous == ' ' => {
+                    out.push_str("{ }");
+                    previous = '}';
+                    continue;
+                }
                 _ => out.push(ch),
             }
             previous = ch;

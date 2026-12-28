@@ -1,6 +1,6 @@
 //! The `text-case` attribute, applied to inlines.
 
-use super::style::TextCase;
+pub(super) use super::style::TextCase;
 use folio_core::model::Inline;
 
 /// Words that stay lowercase in title case unless they start or end a title.
@@ -70,7 +70,7 @@ const SMALL_WORDS: [&str; 61] = [
 const MORE_SMALL_WORDS: [&str; 5] = ["von", "with", "within", "without", "yet"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum State {
+pub(super) enum State {
     /// Before the first word of the text.
     Start,
     /// Before the first word of a later sentence.
@@ -84,17 +84,37 @@ enum State {
     Middle,
 }
 
-pub(super) fn apply(case: TextCase, mut inlines: Vec<Inline>, english: bool) -> Vec<Inline> {
+/// Change the case of a text from a state on. `ends` tells whether it may hold
+/// the last word.
+pub(super) fn apply(
+    case: TextCase,
+    mut inlines: Vec<Inline>,
+    english: bool,
+    ends: bool,
+    state: &mut State,
+) -> Vec<Inline> {
     if case == TextCase::Title && !english {
         return inlines;
     }
-    let last = last_word(&inlines);
-    let mut state = State::Start;
+    let last = last_word(&inlines).filter(|_| ends);
     for (index, inline) in inlines.iter_mut().enumerate() {
         let last = last.and_then(|(at, offset)| (at == index).then_some(offset));
-        transform(case, inline, &mut state, last);
+        transform(case, inline, state, last);
     }
     inlines
+}
+
+/// Change the case of a delimiter or affix inside a text.
+pub(super) fn apply_to_affix(
+    case: TextCase,
+    affix: &str,
+    english: bool,
+    state: &mut State,
+) -> String {
+    if case == TextCase::Title && !english {
+        return affix.to_owned();
+    }
+    transform_text(case, affix, state, None)
 }
 
 /// The top-level string that holds the last word, and where the word starts.
@@ -163,6 +183,8 @@ fn space(state: &mut State) {
 fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<usize>) -> String {
     let mut output = String::with_capacity(text.len());
     let mut position = 0;
+    // The last word starts a sentence only after a space inside its string.
+    let mut spaced = false;
     while let Some(first) = text[position..].chars().next() {
         let rest = &text[position..];
         if first.is_alphanumeric() {
@@ -174,7 +196,8 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
             if position == 0 && *state == State::InWord && !changes_all(case) {
                 output.push_str(word);
             } else {
-                output.push_str(&word_case(case, word, *state, last == Some(position)));
+                let last = last == Some(position);
+                output.push_str(&word_case(case, word, *state, last, last && !spaced));
             }
             *state = State::InWord;
             position += end;
@@ -185,6 +208,7 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
             '’' | '\'' if *state == State::InWord => State::AfterApostrophe,
             '.' | '?' | '!' | ':' => State::AfterStop,
             _ if first.is_whitespace() => {
+                spaced = true;
                 space(state);
                 *state
             }
@@ -201,12 +225,12 @@ fn changes_all(case: TextCase) -> bool {
     matches!(case, TextCase::Lowercase | TextCase::Uppercase)
 }
 
-fn word_case(case: TextCase, word: &str, state: State, last: bool) -> String {
+fn word_case(case: TextCase, word: &str, state: State, last: bool, alone: bool) -> String {
     let letter = word.chars().nth(1).is_none();
     // A period without following whitespace can keep a one-letter abbreviation joined.
     // A single letter that ends a text does not start a sentence, and in
-    // sentence case no last word does.
-    let stays = last && (letter || case == TextCase::Sentence);
+    // sentence case no last word does, unless its string has words before it.
+    let stays = alone && (letter || case == TextCase::Sentence);
     let starts = state == State::Start || (state == State::SentenceStart && !stays);
     let digits = case != TextCase::Title && !word.chars().all(char::is_alphabetic);
     match case {
@@ -269,7 +293,8 @@ mod tests {
     use crate::layout::blocks::stringify;
 
     fn cased(case: TextCase, text: &str) -> String {
-        stringify(&apply(case, text_inlines(text), true))
+        let inlines = text_inlines(text);
+        stringify(&apply(case, inlines, true, true, &mut State::Start))
     }
 
     #[test]
@@ -323,7 +348,13 @@ mod tests {
 
     #[test]
     fn other_languages_have_no_title_case() {
-        let inlines = apply(TextCase::Title, text_inlines("un livre rouge"), false);
+        let inlines = apply(
+            TextCase::Title,
+            text_inlines("un livre rouge"),
+            false,
+            true,
+            &mut State::Start,
+        );
         assert_eq!(stringify(&inlines), "un livre rouge");
     }
 }

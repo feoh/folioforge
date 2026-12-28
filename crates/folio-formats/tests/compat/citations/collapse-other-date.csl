@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>collapse-other-date</title>
+    <id>collapse-other-date</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="year-suffix">
+    <layout delimiter="; ">
+      <date variable="accessed">
+        <date-part name="year" />
+      </date>
+    </layout>
+  </citation>
+</style>

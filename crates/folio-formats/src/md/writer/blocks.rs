@@ -1495,7 +1495,7 @@ impl Renderer<'_> {
                 _ => begin_beside(contents, item),
             }
         } else if self.variant == Variant::Markua {
-            match item.first() {
+            match opening_block(item) {
                 Some(Block::Header(_, attr, _)) if is_empty_attr(attr) => cat![cr(), contents],
                 Some(Block::BlockQuote(_)) => begin_beside(contents, item),
                 _ => contents,
@@ -1544,7 +1544,9 @@ impl Renderer<'_> {
             .into_iter()
             .zip(items)
         {
-            let gap = if markua {
+            // Only one space goes before code, which can be indented.
+            let opens_code = matches!(item.first(), Some(Block::CodeBlock(..)));
+            let gap = if markua || opens_code {
                 1
             } else {
                 self.tab_stop().saturating_sub(marker.len()).max(1)

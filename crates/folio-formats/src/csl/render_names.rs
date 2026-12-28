@@ -430,9 +430,7 @@ impl Evaluator<'_> {
         } else {
             delimiter
         };
-        let delimiter = if self.comparing == Some(Compared::Names) {
-            "\u{1}"
-        } else if self.sorts_variable {
+        let delimiter = if self.sorts_variable {
             " "
         } else if self.mode == Mode::Sort && !words {
             ""
@@ -450,13 +448,10 @@ impl Evaluator<'_> {
         for (position, (name, index)) in rendered.into_iter().enumerate() {
             if position > 0 {
                 let last = position + 1 == count && !truncated;
-                let and = options
-                    .and
-                    .filter(|_| last && self.comparing != Some(Compared::Names))
-                    .map(|and| match and {
-                        And::Text => self.term("and", TermForm::Long).to_owned(),
-                        And::Symbol => "&".to_owned(),
-                    });
+                let and = options.and.filter(|_| last).map(|and| match and {
+                    And::Text => self.term("and", TermForm::Long).to_owned(),
+                    And::Symbol => "&".to_owned(),
+                });
                 let separator = match and {
                     Some(and) => {
                         let before = if precedes(options.precedes_last, count > 2, index - 1) {
@@ -469,7 +464,9 @@ impl Evaluator<'_> {
                     }
                     None => delimiter.to_owned(),
                 };
-                parts.push(self.text(&separator));
+                if self.comparing.is_none() {
+                    parts.push(self.text(&separator));
+                }
             }
             parts.push(name);
         }
@@ -537,14 +534,8 @@ impl Evaluator<'_> {
             suffix: String::new(),
             ..format.clone()
         };
-        // A name part in a script without spaces is never slanted.
-        let part_node = |value: &str, format: &Format| {
-            let mut format = bare(format);
-            if !value.contains(is_spaced_script) {
-                format.italic = None;
-            }
-            self.styled(self.literal(value), &format)
-        };
+        let part_node =
+            |value: &str, format: &Format| self.styled(self.literal(value), &bare(format));
         let family_node = |value: &str| part_node(value, &family_format);
         let given_node = |value: &str| part_node(value, &given_format);
         let affixed = |node: Node, format: &Format| {

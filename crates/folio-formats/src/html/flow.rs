@@ -24,6 +24,8 @@ pub(crate) struct Section<'a> {
     pub div: Option<&'a Attr>,
     /// Whether the heading level is deep enough to only head a merged Div.
     pub flat: bool,
+    /// Whether the heading does not share its attributes with the element.
+    pub keeps_heading: bool,
     /// Whether a slide break stands in for the heading.
     pub is_untitled: bool,
     pub children: Vec<Flow<'a>>,
@@ -159,6 +161,7 @@ impl FlowBuilder {
                 heading,
                 div: None,
                 flat,
+                keeps_heading: false,
                 is_untitled: matches!(source, Source::UntitledHeading { .. }),
                 children: Vec::new(),
             });
@@ -276,6 +279,7 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
             },
             div: Some(attr),
             flat: true,
+            keeps_heading: false,
             is_untitled: false,
             children,
         })],
@@ -312,6 +316,7 @@ pub(crate) fn flatten(flows: Vec<Flow<'_>>) -> Vec<Flow<'_>> {
                             heading,
                             div: Some(div),
                             flat: true,
+                            keeps_heading: false,
                             is_untitled: section.is_untitled,
                             children,
                         }));

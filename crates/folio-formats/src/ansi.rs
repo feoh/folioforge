@@ -459,7 +459,8 @@ struct Renderer<'a> {
     /// Width available to tables.
     columns: usize,
     changes: Vec<Change>,
-    notes: Vec<Vec<Block>>,
+    /// Each note, and whether it is in a table cell.
+    notes: Vec<(Vec<Block>, bool)>,
     active_note: Option<usize>,
     in_link: bool,
     in_definition: bool,
@@ -790,12 +791,14 @@ impl Renderer<'_> {
         let mut index = 0;
         let mut contents = Vec::new();
         while index < self.notes.len() {
-            let note = std::mem::take(&mut self.notes[index]);
+            let (note, in_cell) = std::mem::take(&mut self.notes[index]);
             let outer_note = self.active_note.replace(index);
+            self.in_cell = in_cell;
             contents.push(self.blocks(&note));
             self.active_note = outer_note;
             index += 1;
         }
+        self.in_cell = false;
         if contents.is_empty() {
             return Doc::empty();
         }
@@ -960,9 +963,18 @@ impl Renderer<'_> {
             .map(|(_, lines)| lines.len())
             .max()
             .unwrap_or(0);
+        // A column with any text is at least one wide.
+        let widths: Vec<usize> = cells
+            .iter()
+            .zip(widths)
+            .map(|((_, lines), width)| {
+                let has_text = lines.iter().any(|line| !visible(line).is_empty());
+                (*width).max(usize::from(has_text))
+            })
+            .collect();
         let lines = (0..height).map(|line| {
             let mut out = Doc::empty();
-            for (index, ((alignment, cell), width)) in cells.iter().zip(widths).enumerate() {
+            for (index, ((alignment, cell), width)) in cells.iter().zip(&widths).enumerate() {
                 let text = cell.get(line).map_or("", String::as_str);
                 if index > 0 {
                     out.push(" ");
@@ -1067,7 +1079,7 @@ impl Renderer<'_> {
                 let index = match self.active_note {
                     Some(index) => index + 1,
                     None => {
-                        self.notes.push(content.clone());
+                        self.notes.push((content.clone(), self.in_cell));
                         self.notes.len()
                     }
                 };

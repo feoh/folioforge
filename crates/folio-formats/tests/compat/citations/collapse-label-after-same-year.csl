@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" default-locale="en-GB">
+  <info>
+    <title>collapse-label-after-same-year</title>
+    <id>collapse-label-after-same-year</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="year-suffix" year-suffix-delimiter=",">
+    <layout delimiter="; " prefix="(" suffix=")">
+      <date variable="issued">
+        <date-part name="year" />
+      </date>
+      <label variable="locator" />
+    </layout>
+  </citation>
+</style>

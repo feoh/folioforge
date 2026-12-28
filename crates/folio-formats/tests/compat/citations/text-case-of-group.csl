@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>text-case-of-group</title>
+    <id>text-case-of-group</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <macro name="title">
+    <text variable="title" />
+  </macro>
+  <citation>
+    <layout delimiter="; ">
+      <group delimiter=". " text-case="title">
+        <names variable="author" />
+        <text macro="title" />
+        <date variable="issued">
+          <date-part name="year" />
+        </date>
+        <text variable="publisher" />
+      </group>
+      <text variable="title" prefix=" / " />
+    </layout>
+  </citation>
+  <bibliography>
+    <layout suffix=".">
+      <group delimiter=". " text-case="sentence">
+        <names variable="author" />
+        <text macro="title" />
+        <date variable="issued">
+          <date-part name="year" />
+        </date>
+        <text variable="publisher" />
+      </group>
+      <text variable="title" prefix=" / " />
+    </layout>
+  </bibliography>
+</style>

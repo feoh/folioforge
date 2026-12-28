@@ -4,6 +4,7 @@
 use super::budget::Budget;
 use super::locale::Locales;
 use super::markup::{may_merge, push_inline};
+use super::render_names::is_spaced_script;
 use super::style::{Display, Format, Vertical};
 use folio_core::model::{Attr, Inline};
 
@@ -18,7 +19,6 @@ pub(super) enum Tag {
     Year,
     YearSuffix,
     CitationNumber,
-    Title,
     Locator,
 }
 
@@ -84,6 +84,29 @@ impl Node {
 
     pub(super) fn plain(&self, budget: &Budget) -> String {
         crate::layout::blocks::stringify(&self.render(budget))
+    }
+
+    /// The values that the output is made of, without the affixes and
+    /// delimiters around them, which do not tell references apart.
+    pub(super) fn values(&self, budget: &Budget, values: &mut String) {
+        match self {
+            Self::Empty => {}
+            Self::Text(inlines) => {
+                if budget.inlines(inlines) && !inlines.is_empty() {
+                    values.push_str(&text_without_marks(inlines));
+                    values.push('\u{3}');
+                }
+            }
+            Self::Join(_, children) => {
+                for child in children {
+                    child.values(budget, values);
+                }
+            }
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::NoCase(child) => child.values(budget, values),
+        }
     }
 
     /// The number of parts in the output.
@@ -328,9 +351,15 @@ fn apply_format(format: &Format, content: Vec<Inline>) -> Vec<Inline> {
     }
 }
 
+/// Whether all letters are from scripts without spaces, such as Chinese.
+fn is_never_slanted(content: &[Inline]) -> bool {
+    let text = crate::layout::blocks::stringify(content);
+    text.contains(char::is_alphabetic) && !text.contains(is_spaced_script)
+}
+
 /// Formatting without quotation marks, affixes and display.
 pub(super) fn decorated(format: &Format, mut content: Vec<Inline>) -> Vec<Inline> {
-    if format.italic == Some(true) {
+    if format.italic == Some(true) && !is_never_slanted(&content) {
         content = vec![Inline::Emph(content)];
     }
     if format.small_caps == Some(true) {
