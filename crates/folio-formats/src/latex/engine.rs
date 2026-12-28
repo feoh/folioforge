@@ -756,11 +756,6 @@ impl<'a> Engine<'a> {
                 inlines.drain(..2);
             }
         }
-        let leading_space = matches!(
-            content.first(),
-            Some(Block::Plain(inlines) | Block::Para(inlines))
-                if matches!(inlines.first(), Some(Inline::Space))
-        );
         let mut start = Doc::from("\\item");
         if let Some(mark) = task {
             start.push(format!("[{mark}]"));
@@ -770,15 +765,7 @@ impl<'a> Engine<'a> {
             start.push(" ~");
         }
         let content = self.blocks(&content);
-        if leading_space
-            && content.starts_with_overwide_leading_space(crate::layout::blocks::wrap_columns(
-                self.options,
-            ))
-        {
-            start.above_blank(content.nest(2))
-        } else {
-            start.above(content.nest(2))
-        }
+        start.above(content.nest(2))
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {
@@ -1028,7 +1015,8 @@ impl<'a> Engine<'a> {
             }
             body.push('\n');
         }
-        body.push_str("\\end{Highlighting}\n\\end{Shaded}");
+        // The line end belongs to the code, so a template adds its own after it.
+        body.push_str("\\end{Highlighting}\n\\end{Shaded}\n");
         target.above(Doc::text(&body)).flush().then(Doc::cr())
     }
 
@@ -1945,11 +1933,12 @@ fn push_token(token: &Token, inline: bool, split_indent: bool, out: &mut String)
         out.push_str(content);
         return;
     }
-    let (indent, content) = if split_indent && out.ends_with('\n') {
-        content.split_at(content.len() - content.trim_start_matches(' ').len())
-    } else {
-        ("", content)
-    };
+    let (indent, content) =
+        if split_indent && token.kind != TokenKind::Normal && out.ends_with('\n') {
+            content.split_at(content.len() - content.trim_start_matches(' ').len())
+        } else {
+            ("", content)
+        };
     out.push_str(indent);
     out.push('\\');
     out.push_str(token.kind.latex_macro());

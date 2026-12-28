@@ -113,7 +113,13 @@ impl Renderer<'_> {
 
     /// A wrapper around one section lends it its identifier.
     fn section_div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
-        if let Some(section) = Section::of_div(attr, children) {
+        // A nested section of the same or a higher level ends this one early.
+        if let Some(section) = Section::of_div(attr, children)
+            && !section
+                .content
+                .iter()
+                .any(|block| leading_heading(block).is_some_and(|inner| inner <= section.level))
+        {
             let mut heading = section.heading.clone();
             if !attr.identifier.is_empty() {
                 heading.identifier.clone_from(&attr.identifier);
