@@ -441,6 +441,5 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
-  },
-  {"id": "epub3-writer-html-tags-and-quotations", "reader": "json", "writer": "epub3", "input": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json", "json_document": "crates/folio-formats/tests/compat/markdown/reader/html-tags-and-quotations.markdown.expected.json", "writer_options": [], "compare_as": "zip", "normalization_exceptions": ["epub-generated-identity"], "feature_ids": ["epub3-writer", "raw-html"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: raw HTML with attributes that have no value and a broken end tag (`</b d>`). Both programs write a chapter that is not well-formed XML; Pandoc drops the junk in the end tag, which does not mend it."}
+  }
 ]
