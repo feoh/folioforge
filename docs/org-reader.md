@@ -16,3 +16,5 @@ cargo run -p xtask -- compat reader org+smart_quotes \
   --pandoc /tmp/pandoc-3.14/bin/pandoc \
   --archive /tmp/pandoc-3.14-linux-amd64.tar.gz
 ```
+
+`#+include: "file"` reads the file below a granted root, relative to the file that names it, as Org text, or as a block with `src LANG`, `example` or `export FORMAT`. `:lines "a-b"` leaves out line `b`, and `:minlevel N` shifts the headings, as in Pandoc. A file that cannot be read is a warning; a file that includes itself is an error. Includes nest up to 16 levels and hold up to 8 MiB in all. Their tabs are not expanded. An include inside an included file is found beside that file; Pandoc looks for it from the working directory and finds it only when the main document is there too.

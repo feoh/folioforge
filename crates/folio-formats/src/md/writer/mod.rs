@@ -100,7 +100,19 @@ impl Writer for MarkdownWriter {
             variables = Some(context);
         }
         let blocks = renderer.without_bibliography(&document.blocks);
-        let mut body = renderer.blocks_and_notes(blocks)?;
+        let body = renderer.blocks_and_notes(blocks)?;
+        let columns = crate::layout::blocks::wrap_columns(options);
+        let mut body = laid_out_between_breaks(body, columns);
+        if options.markup.reference_location == BlockPosition::Document {
+            if renderer.ends_with_links {
+                body = body.chomp();
+            } else if !renderer.notes.is_empty()
+                && (renderer.on("footnotes") || renderer.variant == Variant::Markua)
+            {
+                // A line end that the template cannot take away.
+                body = cat![body.chomp(), crate::layout::prefixed("", cr())];
+            }
+        }
         // Notes of the metadata before the first heading start a paragraph.
         if options.markup.reference_location == BlockPosition::Section
             && metadata_has_notes
@@ -112,8 +124,6 @@ impl Writer for MarkdownWriter {
             // Other blank lines before the contents are dropped, not merged.
             body = body.nestle();
         }
-        let columns = crate::layout::blocks::wrap_columns(options);
-        let body = laid_out_between_breaks(body, columns);
         let output = match variables {
             Some(variables) => {
                 // Link targets end without a line end, and notes with one that

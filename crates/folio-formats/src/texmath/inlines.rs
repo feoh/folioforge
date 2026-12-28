@@ -63,13 +63,16 @@ fn sequence(
         let (before, after) = match (class, next) {
             (_, Some(Expr::Space(_))) => ("", ""),
             (Class::Binary, Some(_)) => (BINARY_SPACE, BINARY_SPACE),
-            (Class::Relation, Some(_)) => (RELATION_SPACE, RELATION_SPACE),
-            (Class::Punctuation, Some(Expr::Symbol(Class::Punctuation, following))) => {
+            (
+                Class::Relation | Class::Punctuation,
+                Some(Expr::Symbol(Class::Punctuation, following)),
+            ) => {
                 symbol(text, style, out);
                 symbol(following, style, out);
                 index += 1;
                 continue;
             }
+            (Class::Relation, Some(_)) => (RELATION_SPACE, RELATION_SPACE),
             (Class::Punctuation, Some(Expr::Symbol(Class::Close, _)))
                 if index >= 2 && matches!(expressions[index - 2], Expr::Symbol(Class::Open, _)) =>
             {

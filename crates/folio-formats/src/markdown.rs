@@ -58,8 +58,6 @@ pub struct MarkdownWarning {
 #[derive(Clone, Debug)]
 pub struct MarkdownOptions {
     extensions: Extensions,
-    pub(crate) commonmark_html_attributes: bool,
-    pub(crate) invalid_base64_data_uri_is_text: bool,
     pub max_depth: usize,
     /// Pandoc's default reader line width, used by grid-table column widths.
     pub columns: usize,
@@ -110,14 +108,6 @@ impl MarkdownOptions {
         }
         Ok(Self {
             extensions: Extensions::defaults(direction, format),
-            commonmark_html_attributes: matches!(
-                format,
-                "commonmark" | "commonmark_x" | "gfm" | "markdown_github"
-            ),
-            invalid_base64_data_uri_is_text: matches!(
-                format,
-                "markdown" | "markdown_strict" | "markdown_mmd"
-            ),
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
             tab_stop: 4,

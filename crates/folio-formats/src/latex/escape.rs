@@ -255,21 +255,6 @@ fn percent(ch: char, out: &mut String) {
 
 /// A local path or URI for `\includegraphics`, which keeps spaces.
 pub(crate) fn image_source(target: &str) -> String {
-    let leading_whitespace_end = target
-        .char_indices()
-        .take_while(|(_, character)| character.is_ascii_whitespace() || *character == '\u{000b}')
-        .map(|(index, character)| index + character.len_utf8())
-        .last()
-        .unwrap_or(0);
-    if leading_whitespace_end > 0 && target[leading_whitespace_end..].starts_with('#') {
-        let leading_whitespace = target[..leading_whitespace_end]
-            .replace("\r\n", "\n")
-            .replace('\r', "\n");
-        return format!(
-            "{leading_whitespace}{}",
-            image_source(&target[leading_whitespace_end..])
-        );
-    }
     let is_uri = target.split_once(':').is_some_and(|(scheme, _)| {
         scheme.len() > 1
             && scheme
@@ -289,7 +274,6 @@ pub(crate) fn image_source(target: &str) -> String {
             '\\' => out.push('/'),
             '{' => out.push_str("\\%7B"),
             '}' => out.push_str("\\%7D"),
-            _ if ch.is_control() => percent(ch, &mut out),
             _ => out.push(ch),
         }
     }
@@ -317,11 +301,12 @@ pub(crate) fn percent_decode(text: &str) -> String {
     String::from_utf8(decoded).unwrap_or_else(|_| text.to_owned())
 }
 
-/// A name safe inside `\label` and `\hyperref`: anything unusual becomes
-/// `ux` and its code point.
+/// A name safe inside `\label` and `\hyperref`: it is escaped like the fragment
+/// of a link, and then anything unusual becomes `ux` and its code point.
 pub(crate) fn label(identifier: &str) -> String {
-    let mut out = String::with_capacity(identifier.len());
-    for ch in identifier.chars() {
+    let escaped = escape_fragment(identifier);
+    let mut out = String::with_capacity(escaped.len());
+    for ch in escaped.chars() {
         if ch.is_ascii_alphanumeric() || "_-+=:;.".contains(ch) {
             out.push(ch);
         } else {
@@ -331,8 +316,7 @@ pub(crate) fn label(identifier: &str) -> String {
     out
 }
 
-/// Internal links normalize URL separators and escape TeX-sensitive fragment characters before labeling.
-pub(crate) fn link_label(identifier: &str) -> String {
+fn escape_fragment(identifier: &str) -> String {
     let mut escaped = String::with_capacity(identifier.len());
     for ch in identifier.chars() {
         match ch {
@@ -343,7 +327,7 @@ pub(crate) fn link_label(identifier: &str) -> String {
             _ => escaped.push(ch),
         }
     }
-    label(&escaped)
+    escaped
 }
 
 /// The `babel` name of an element's `lang` attribute.
@@ -353,11 +337,11 @@ pub(crate) fn babel_language(attr: &Attr) -> Option<&'static str> {
 }
 
 pub(crate) fn babel_name(tag: &str) -> Option<&'static str> {
-    let mut parts = tag.split('-');
-    let language = parts.next()?;
+    let mut parts = tag.split(['-', '_']);
+    let language = parts.next()?.to_ascii_lowercase();
     let rest: Vec<&str> = parts.collect();
     let has = |wanted: &str| rest.iter().any(|part| part.eq_ignore_ascii_case(wanted));
-    Some(match language {
+    Some(match language.as_str() {
         "de" if has("1901") && has("AT") => "austrian",
         "de" if has("1901") && has("CH") => "swissgerman",
         "de" if has("1901") => "german",
@@ -374,8 +358,10 @@ pub(crate) fn babel_name(tag: &str) -> Option<&'static str> {
         "pt" => "portuguese",
         "sr" if has("Cyrl") => "serbianc",
         "sr" => "serbian",
+        "zh" if has("Hans") && has("HK") => "chinese-hans-hk",
         "zh" if has("Hans") => "chinese-hans",
         "zh" if has("Hant") && has("HK") => "chinese-hant-hk",
+        "zh" if has("Hant") && has("MO") => "chinese-hant-mo",
         "zh" if has("Hant") => "chinese-hant",
         "zh" => "chinese",
         "el" if has("polyton") => "polytonicgreek",
@@ -453,7 +439,7 @@ pub(crate) fn babel_name(tag: &str) -> Option<&'static str> {
         "ta" => "tamil",
         "te" => "telugu",
         "th" => "thai",
-        "ti" => "ethiopic",
+        "gez" | "ti" => "ethiopic",
         "tk" => "turkmen",
         "tr" => "turkish",
         "uk" => "ukrainian",
@@ -478,7 +464,7 @@ mod tests {
 
     #[test]
     fn labels_cannot_leave_their_group() {
-        assert_eq!(label("bad}\\x y"), "badux7dux5cxux20y");
+        assert_eq!(label("bad}\\x y"), "badux5cux257Dux2fxux20y");
     }
 
     #[test]
@@ -488,15 +474,16 @@ mod tests {
     }
 
     #[test]
-    fn fragment_image_sources_keep_leading_ascii_whitespace() {
-        assert_eq!(image_source("#.b"), "\\#.b");
+    fn image_sources_keep_white_space() {
         assert_eq!(image_source("\n#.b"), "\n\\#.b");
-        assert_eq!(image_source(" #.b"), " \\#.b");
-        assert_eq!(image_source("\t#.b"), "\t\\#.b");
-        assert_eq!(image_source("\r#.b"), "\n\\#.b");
-        assert_eq!(image_source("\r\n#.b"), "\n\\#.b");
-        assert_eq!(image_source("\x0b#.b"), "\x0b\\#.b");
-        assert_eq!(image_source("\x0c#.b"), "\x0c\\#.b");
-        assert_eq!(image_source("\nimage.png"), "\\%0Aimage.png");
+        assert_eq!(image_source("a\tb c"), "a\tb c");
+        assert_eq!(image_source("http://e/\nb"), "http://e/\nb");
+    }
+
+    #[test]
+    fn language_tags_match_in_any_case_and_with_underscores() {
+        assert_eq!(babel_name("en_US"), Some("american"));
+        assert_eq!(babel_name("PT-br"), Some("brazilian"));
+        assert_eq!(babel_name("xx"), None);
     }
 }

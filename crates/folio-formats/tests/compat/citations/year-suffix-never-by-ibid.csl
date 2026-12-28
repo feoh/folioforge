@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>year-suffix-never-by-ibid</title>
+    <id>year-suffix-never-by-ibid</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true">
+    <layout delimiter="; ">
+      <choose>
+        <if position="first">
+          <names variable="author" />
+          <text variable="title" prefix=" " />
+          <date variable="issued" prefix=" ">
+            <date-part name="year" />
+          </date>
+        </if>
+        <else>
+          <text term="ibid" />
+        </else>
+      </choose>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout>
+      <text variable="title" />
+      <date variable="issued" prefix=" ">
+        <date-part name="year" />
+      </date>
+    </layout>
+  </bibliography>
+</style>

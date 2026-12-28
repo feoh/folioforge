@@ -390,11 +390,12 @@ impl Dimension {
     pub fn pixels(self) -> i64 {
         let inches = match self.unit {
             "px" => return self.amount as i64,
-            "cm" => self.amount / 2.54,
-            "mm" => self.amount / 25.4,
+            // Pandoc's own factor, which leaves 2.54cm just below an inch.
+            "cm" => self.amount * 0.393_700_787_4,
+            "mm" => self.amount * 0.039_370_078_74,
             "pt" => self.amount / 72.0,
             "pc" => self.amount / 6.0,
-            "em" => self.amount * 11.0 / 72.0,
+            "em" => self.amount * 11.0 / 64.0,
             "%" => return 0,
             _ => self.amount,
         };

@@ -12,6 +12,8 @@ enum Token {
         name: String,
         attributes: Vec<(String, String)>,
         closes_itself: bool,
+        /// Whether the text goes on after the tag.
+        ends: bool,
     },
 }
 
@@ -36,6 +38,11 @@ pub(super) fn with_markdown_attribute(raw: &str) -> String {
     tokens.iter().map(written).collect()
 }
 
+/// Whether raw HTML ends inside a tag, which then takes the line ends behind it.
+pub(super) fn ends_in_tag(raw: &str) -> bool {
+    matches!(tokens(raw).last(), Some(Token::Open { ends: false, .. }))
+}
+
 fn written(token: &Token) -> String {
     match token {
         Token::Text(text) => escape(text),
@@ -45,6 +52,7 @@ fn written(token: &Token) -> String {
             name,
             attributes,
             closes_itself,
+            ..
         } => {
             let mut out = format!("<{name}");
             for (name, value) in attributes {
@@ -190,6 +198,7 @@ fn open_tag(source: &str) -> (Token, &str) {
     let (name, mut rest) = source.split_at(end);
     let mut attributes = Vec::new();
     let mut closes_itself = false;
+    let mut ends = true;
     loop {
         rest = rest.trim_start();
         if let Some(after) = rest.strip_prefix('>') {
@@ -202,6 +211,7 @@ fn open_tag(source: &str) -> (Token, &str) {
             break;
         }
         let Some(first) = rest.chars().next() else {
+            ends = false;
             break;
         };
         if separates(first) {
@@ -242,6 +252,7 @@ fn open_tag(source: &str) -> (Token, &str) {
             name: name.to_owned(),
             attributes,
             closes_itself,
+            ends,
         },
         rest,
     )

@@ -1478,7 +1478,7 @@ fn bookmarked(identifier: &str, content: Doc, is_point: bool) -> Doc {
     if identifier.is_empty() {
         return content;
     }
-    let name = escape(identifier);
+    let name = escape_attribute(identifier);
     if is_point {
         return text(&format!("<text:bookmark text:name=\"{name}\" />"));
     }

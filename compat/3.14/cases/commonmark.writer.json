@@ -476,7 +476,6 @@
     "id": "commonmark-writer-sweep-75950f0a",
     "input": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-writer-sweep-75950f0a.json",
-    "known_gap": "Two attempts reproduced a csl-block Span mismatch. Variants show Pandoc omits this span when it follows paragraph inline content, but retains it at the beginning of a paragraph; the context-sensitive rule is not implemented.",
     "reader": "json",
     "writer": "commonmark"
   },
@@ -819,6 +818,20 @@
     "compare_as": "text",
     "feature_ids": [
       "commonmark-writer-image-fragment-leading-newline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-writer-bibliography-display",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/bibliography-display.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "csl-display"
     ],
     "expected_exit": 0,
     "expected_errors": [],

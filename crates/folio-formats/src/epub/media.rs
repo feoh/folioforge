@@ -58,7 +58,9 @@ impl<'a> Media<'a> {
 
     /// Point every image in the chapters to its place in the package.
     pub(super) fn collect(&mut self, blocks: &mut [Block]) -> Result<(), FormatError> {
-        walk::blocks(blocks, self);
+        // Pandoc numbers the media of all inline content before raw blocks.
+        walk::blocks(blocks, &mut InlineMedia(self));
+        walk::blocks(blocks, &mut RawBlockMedia(self));
         self.error.take().map_or(Ok(()), Err)
     }
 
@@ -187,17 +189,22 @@ impl<'a> Media<'a> {
     }
 }
 
-impl Rewrite for Media<'_> {
+struct InlineMedia<'m, 'a>(&'m mut Media<'a>);
+struct RawBlockMedia<'m, 'a>(&'m mut Media<'a>);
+
+impl Rewrite for RawBlockMedia<'_, '_> {
     fn block(&mut self, block: &mut Block) {
         if let Block::RawBlock(format, source) = block {
-            self.raw(format, source);
+            self.0.raw(format, source);
         }
     }
+}
 
+impl Rewrite for InlineMedia<'_, '_> {
     fn inline(&mut self, inline: &mut Inline) {
         match inline {
-            Inline::Image(_, _, target) => target.url = self.replacement(&target.url),
-            Inline::RawInline(format, source) => self.raw(format, source),
+            Inline::Image(_, _, target) => target.url = self.0.replacement(&target.url),
+            Inline::RawInline(format, source) => self.0.raw(format, source),
             _ => {}
         }
     }

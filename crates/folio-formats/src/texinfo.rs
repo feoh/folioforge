@@ -9,7 +9,8 @@ use crate::template;
 use crate::tex_layout::{Doc, stack};
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, QuoteType, Table,
+    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MetaValue, QuoteType,
+    Table,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -26,19 +27,22 @@ impl Writer for TexinfoWriter {
     ) -> Result<(), FormatError> {
         let mut writer = Renderer::new(&document.blocks, options.wrap);
         let mut variables = template::begin(document, options, &mut writer)?;
-        let title = writer.inlines(&template::line_field(document, "title"));
-        let top = if title.is_empty() {
-            "Top".into()
+        // An empty string still counts as a given value.
+        let is_given = |name: &str| {
+            matches!(document.metadata.get(name), Some(MetaValue::String(_)))
+                || !template::line_field(document, name).is_empty()
+        };
+        let top = if is_given("title") {
+            writer.inlines(&template::line_field(document, "title"))
         } else {
-            title.clone()
+            "Top".into()
         };
         let body = Doc::from("@node Top\n@top ")
             .then(top)
             .above_blank(writer.section(&document.blocks, Some(1)));
         if let Some(variables) = &mut variables {
-            let has_title_page = !title.is_empty()
-                || !template::line_field(document, "date").is_empty()
-                || !template::authors(document).is_empty();
+            let has_title_page =
+                is_given("title") || is_given("date") || !template::authors(document).is_empty();
             variables.define("titlepage", has_title_page);
             variables.define("strikeout", writer.strikes_out);
         }
@@ -204,37 +208,11 @@ impl Renderer {
     fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Para(inlines) if inlines.is_empty() => empty_example(),
-            Block::Para(inlines) if let [Inline::Code(_, code)] = inlines.as_slice() => {
-                let spacing = if self.in_note || self.in_table_cell {
-                    Doc::empty()
-                } else {
-                    Doc::blank()
-                };
-                spacing
-                    .then("@example")
-                    .then(Doc::cr())
-                    .then(Doc::text(&self.text(code)))
-                    .then(Doc::cr())
-                    .then("@end example")
-            }
+            Block::Para(inlines) if inlines.iter().all(is_code_line) => self.example(inlines),
             Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines),
             Block::LineBlock(lines) if lines.is_empty() => empty_example(),
-            Block::LineBlock(lines)
-                if lines
-                    .iter()
-                    .all(|line| line.iter().all(|inline| matches!(inline, Inline::Code(..)))) =>
-            {
-                let content = lines
-                    .iter()
-                    .map(|line| crate::layout::blocks::stringify(line))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                Doc::blank()
-                    .then("@example")
-                    .then(Doc::cr())
-                    .then(Doc::text(&escape(&content)))
-                    .then(Doc::cr())
-                    .then("@end example")
+            Block::LineBlock(lines) if lines.iter().flatten().all(is_code_line) => {
+                self.example(lines.iter().flatten())
             }
             Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak)),
             Block::Header(level, _, title) => self.heading(*level, title),
@@ -283,6 +261,17 @@ impl Renderer {
             Block::Figure(_, caption, content) => self.figure(caption, content),
             Block::Table(table) => self.table(table, &table.caption),
         }
+    }
+
+    /// Pieces of code and nothing else, each on its own line.
+    fn example<'b>(&self, code: impl IntoIterator<Item = &'b Inline>) -> Doc {
+        let mut result = Doc::from("@example");
+        for inline in code {
+            if let Inline::Code(_, text) = inline {
+                result = result.above(Doc::text(&self.text(text)));
+            }
+        }
+        result.above("@end example")
     }
 
     fn heading(&mut self, level: i64, title: &[Inline]) -> Doc {
@@ -537,11 +526,12 @@ impl Renderer {
         } else {
             escape(target)
         };
+        // Unescaped braces would end the command early or never.
         if let [Inline::Str(text)] = children
-            && text == target
-            && !text.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`".contains(ch))
+            && !text.contains(['{', '}'])
+            && escape_uri(text) == target
         {
-            return format!("@url{{{}}}", escape_uri_target(target)).into();
+            return Doc::text(&format!("@url{{{}}}", escape_uri_target(text)));
         }
         self.argument(children)
             .inside(format!("@uref{{{address},"), "}")
@@ -571,6 +561,10 @@ impl Renderer {
         self.argument(alt)
             .inside(open, format!(",{}}}", escape(extension)))
     }
+}
+
+fn is_code_line(inline: &Inline) -> bool {
+    matches!(inline, Inline::Code(..) | Inline::LineBreak)
 }
 
 fn empty_example() -> Doc {
@@ -776,6 +770,22 @@ fn length(value: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// The address with the characters that no URI may have percent-encoded.
+fn escape_uri(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut buffer = [0; 4];
+    for ch in text.chars() {
+        if ch.is_whitespace() || "<>|\"{}[]^`".contains(ch) {
+            for byte in ch.encode_utf8(&mut buffer).bytes() {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 fn escape_uri_target(text: &str) -> String {

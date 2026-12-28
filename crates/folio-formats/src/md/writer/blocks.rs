@@ -1,6 +1,6 @@
 //! Block rendering for every Markdown-family dialect.
 use super::html;
-use super::markdown_attribute::with_markdown_attribute;
+use super::markdown_attribute::{ends_in_tag, with_markdown_attribute};
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
@@ -745,6 +745,20 @@ fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
     }
 }
 
+fn line_ends(count: usize) -> Doc {
+    let mut ends = Doc::default();
+    (0..count).for_each(|_| ends.push(Node::NewLine));
+    ends
+}
+
+fn plain_as_paragraphs(blocks: &[Block]) -> Vec<Block> {
+    let paragraph = |block: &Block| match block {
+        Block::Plain(inlines) => Block::Para(inlines.clone()),
+        block => block.clone(),
+    };
+    blocks.iter().map(paragraph).collect()
+}
+
 /// Whether every item starts with plain text, looking into nested lists.
 fn is_tight(items: &[Vec<Block>]) -> bool {
     items.iter().all(|item| match item.first() {
@@ -752,6 +766,14 @@ fn is_tight(items: &[Vec<Block>]) -> bool {
         Some(Block::BulletList(inner) | Block::OrderedList(_, inner)) => is_tight(inner),
         _ => false,
     })
+}
+
+/// The block that writes first, inside of divs and figures around it.
+fn opening_block(blocks: &[Block]) -> Option<&Block> {
+    match blocks.first() {
+        Some(Block::Div(_, inner) | Block::Figure(_, _, inner)) => opening_block(inner),
+        first => first,
+    }
 }
 
 /// Contents beside a mark, where a break before the first block shows.
@@ -764,7 +786,7 @@ fn keep_first_break(contents: Doc) -> Doc {
 
 /// Contents of a block whose mark comes before each of their lines.
 fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
-    match blocks.first() {
+    match opening_block(blocks) {
         Some(Block::Table(_)) => {
             cat![Node::Text(String::new()), begin_beside(contents, blocks)]
         }
@@ -776,15 +798,22 @@ fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
 /// beside the marker, while the cells of an indented table start on the next line.
 fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
     let mut marks = String::new();
-    let mut first = (blocks.first(), contents.nodes().first());
+    let opening = opening_block(blocks);
+    let mut first = (opening, contents.nodes().first());
     while let (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) = first {
         marks.push_str(prefix);
-        first = (inner.first(), quoted.nodes().first());
+        first = (opening_block(inner), quoted.nodes().first());
+    }
+    // So is the indentation of code.
+    if let (Some(Block::CodeBlock(_, code)), Some(Node::Prefixed(prefix, _))) = first
+        && !code.is_empty()
+    {
+        marks.push_str(prefix);
     }
     if !marks.is_empty() {
         return cat![marks, contents];
     }
-    match (blocks.first(), contents.nodes_mut().first()) {
+    match (opening, contents.nodes_mut().first()) {
         (Some(Block::Table(_)), Some(Node::Prefixed(_, table)))
             if matches!(table.nodes().first(), Some(Node::Rect(..))) =>
         {
@@ -827,7 +856,7 @@ impl Renderer<'_> {
                 }
                 // Blank lines at the start of code merge with the gap before it.
                 (Block::CodeBlock(attr, code), _)
-                    if index > 0 && self.variant == Variant::Plain =>
+                    if !out.is_empty() && self.variant == Variant::Plain =>
                 {
                     self.code_block(attr, code.trim_start_matches('\n'))
                 }
@@ -844,7 +873,6 @@ impl Renderer<'_> {
                 let mut opening = Doc::default();
                 if ends == 2 {
                     opening.push(Node::NewLine);
-                    opening.push(blankline());
                 } else {
                     (1..ends).for_each(|_| opening.push(Node::NewLine));
                 }
@@ -890,8 +918,13 @@ impl Renderer<'_> {
                 _ => out.push(part),
             }
             if written
-                && matches!(block, Block::RawBlock(format, _)
-                    if !self.fences_raw(format) && self.variant != Variant::Markua)
+                && matches!(block, Block::RawBlock(format, raw)
+                    if !raw.ends_with('\n')
+                        && !self.fences_raw(format)
+                        && self.variant != Variant::Markua
+                        && !(is_html(format)
+                            && self.on("markdown_attribute")
+                            && ends_in_tag(raw)))
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
                 // A line end rather than a blank line: it does not absorb the
@@ -948,9 +981,7 @@ impl Renderer<'_> {
             Block::CodeBlock(attr, code) => self.code_block(attr, code),
             Block::RawBlock(format, raw) => self.raw_block(format, raw),
             Block::BlockQuote(inner) => {
-                let outer = std::mem::replace(&mut self.in_list, false);
                 let contents = self.blocks(inner)?;
-                self.in_list = outer;
                 // In literate Haskell a mark in the first column starts code.
                 let mark = if self.on("literate_haskell") {
                     " > "
@@ -976,8 +1007,7 @@ impl Renderer<'_> {
                     );
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
-                let opens_conditional_break = self.variant == Variant::Markua
-                    && matches!(contents.nodes().first(), Some(Node::Cr));
+                let opens_conditional_break = matches!(contents.nodes().first(), Some(Node::Cr));
                 let contents = if opens_plain_blank {
                     cat![Node::Text(String::new()), contents]
                 } else if opens_header {
@@ -985,7 +1015,7 @@ impl Renderer<'_> {
                 } else if opens_blank {
                     cat![Node::Text(String::new()), contents]
                 } else if opens_conditional_break {
-                    // A quote prefix does not make the image's conditional break visible.
+                    // The conditional break is visible behind the mark.
                     cat![Node::Text(String::new()), Node::NewLine, contents]
                 } else {
                     open_container(contents, inner)
@@ -1016,6 +1046,20 @@ impl Renderer<'_> {
 
     /// Inlines that start a line, escaped so they do not read as a block.
     fn lead(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let contents = self.unspaced_lead(inlines)?;
+        let after_space = matches!(inlines.first(), Some(Inline::Space | Inline::SoftBreak));
+        // The space shows as a line end before a word that is too long for the line.
+        Ok(
+            if self.variant == Variant::Markua && after_space && !contents.is_empty() {
+                cat![space(), contents]
+            } else {
+                contents
+            },
+        )
+    }
+
+    /// Like [`Self::lead`], but Markua drops a space at the start.
+    fn unspaced_lead(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         if self.variant == Variant::Plain {
             return self.inlines(inlines);
         }
@@ -1178,11 +1222,13 @@ impl Renderer<'_> {
         }
         if self.variant == Variant::Plain {
             let mut out = Doc::default();
-            for (index, line) in lines.iter().enumerate() {
-                if index > 0 {
-                    out.push(text("\n"));
-                }
-                out.push(self.inlines(line)?);
+            for line in lines {
+                let contents = self.inlines(line)?;
+                out.push(if contents.is_empty() {
+                    blankline()
+                } else {
+                    cat![contents, cr()]
+                });
             }
             return Ok(cat![out, blankline()]);
         }
@@ -1319,9 +1365,7 @@ impl Renderer<'_> {
                 || is_html(format) && self.keeps_html_blocks()
                 || is_tex(format) && self.on("raw_tex"))
         {
-            let mut ends = Doc::default();
-            (0..=newlines).for_each(|_| ends.push(Node::NewLine));
-            return ends;
+            return line_ends(newlines + 1);
         }
         // Without text, it still keeps the line ends around it from merging.
         let kept = |content: Doc| {
@@ -1334,7 +1378,8 @@ impl Renderer<'_> {
         let end = match newlines {
             _ if self.variant == Variant::CommonMark => blankline(),
             0 => cr(),
-            count => blanklines(count),
+            // They are text, so line ends that code starts with add to them.
+            count => line_ends(count + 1),
         };
         if is_markdown(format, self.variant) {
             let end = match newlines {
@@ -1344,7 +1389,7 @@ impl Renderer<'_> {
                 count if self.variant == Variant::CommonMark => {
                     blanklines(count.saturating_sub(2).max(1))
                 }
-                count => blanklines(count.saturating_sub(1).max(1)),
+                count => line_ends(count.max(2)),
             };
             return cat![kept(text(content)), end];
         }
@@ -1354,6 +1399,11 @@ impl Renderer<'_> {
                 raw.to_owned()
             } else {
                 content.to_owned()
+            };
+            let end = if self.on("markdown_attribute") && ends_in_tag(&raw) {
+                cr()
+            } else {
+                end
             };
             let raw = if self.on("markdown_attribute") {
                 with_markdown_attribute(&raw)
@@ -1440,11 +1490,8 @@ impl Renderer<'_> {
         let contents = contents.chomp();
         // Markua puts attributes and fences on a line of their own.
         let contents = if self.variant == Variant::Plain {
-            match item.first() {
+            match opening_block(item) {
                 Some(Block::DefinitionList(_)) => contents,
-                // Code keeps its indentation on the line of the marker.
-                Some(Block::CodeBlock(_, code)) if code.is_empty() => contents,
-                Some(Block::CodeBlock(..)) => cat!["    ", contents],
                 _ => begin_beside(contents, item),
             }
         } else if self.variant == Variant::Markua {
@@ -1514,7 +1561,7 @@ impl Renderer<'_> {
         items: &[(Vec<Inline>, Vec<Vec<Block>>)],
     ) -> Result<Doc, FormatError> {
         let native = self.on("definition_lists") || self.variant == Variant::Markua;
-        let outer = std::mem::replace(&mut self.in_list, native);
+        let outer = std::mem::replace(&mut self.in_list, true);
         let mut out = Doc::default();
         for (term, definitions) in items {
             let leading_softbreak = self.options.wrap == WrapMode::Preserve
@@ -1596,7 +1643,7 @@ impl Renderer<'_> {
             } else {
                 out.push(cat![label.chomp(), "  ", Node::NewLine]);
                 for definition in definitions.iter().filter(|blocks| !blocks.is_empty()) {
-                    let contents = self.blocks(definition)?;
+                    let contents = self.blocks(&plain_as_paragraphs(definition))?;
                     out.push(
                         if matches!(definition.first(), Some(Block::CodeBlock(..))) {
                             contents.nestle()
@@ -1779,12 +1826,11 @@ impl Renderer<'_> {
             let html = html::block(&figure, self.options, self.context)?;
             return Ok(cat![text(&html), blankline()]);
         }
-        let mut blocks = content.to_vec();
-        for block in &mut blocks {
-            if let Block::Plain(inlines) = block {
-                *block = Block::Para(std::mem::take(inlines));
-            }
-        }
+        let mut blocks = if self.in_list {
+            content.to_vec()
+        } else {
+            plain_as_paragraphs(content)
+        };
         let class = |name: &str| Attr {
             classes: vec![name.to_owned()],
             ..Attr::empty()
@@ -1792,7 +1838,7 @@ impl Renderer<'_> {
         // The caption is lost where nothing would tell it from the text.
         let marks_divs = self.on("fenced_divs") || self.on("native_divs");
         if self.on("implicit_figures") && !marks_divs && self.variant != Variant::Markua {
-            return self.blocks(if self.in_list { content } else { &blocks });
+            return self.blocks(&blocks);
         }
         if !caption.long.is_empty() {
             blocks.push(Block::Div(class("caption"), caption.long.clone()));
@@ -1826,9 +1872,7 @@ impl Renderer<'_> {
         if let Some(alert) = self.alert(attr, inner)? {
             return Ok(alert);
         }
-        let outer = std::mem::replace(&mut self.in_list, false);
         let contents = self.blocks(inner)?;
-        self.in_list = outer;
         if matches!(self.variant, Variant::CommonMark | Variant::Markdown)
             && attr.classes.iter().any(|class| class == "sourceCode")
             && matches!(inner, [Block::CodeBlock(..)])

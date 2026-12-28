@@ -98,9 +98,6 @@ pub(super) fn stage(
         };
         let mut is_missing = false;
         outcome = (|| {
-            attr.key_values.retain(|(name, value)| {
-                matches!(name.as_str(), "width" | "height") && is_dimension(value)
-            });
             if let Some(&index) = by_reference.get(&target.url) {
                 target.url = staged[index].name.clone();
                 return Ok(());
@@ -174,11 +171,14 @@ pub(super) fn stage(
                 ),
                 None,
             );
-            attr.key_values.clear();
             *inline = Inline::Span(
                 std::mem::replace(attr, Attr::empty()),
                 std::mem::take(description),
             );
+        } else {
+            attr.key_values.retain(|(name, value)| {
+                matches!(name.as_str(), "width" | "height") && is_dimension(value)
+            });
         }
     });
     outcome?;

@@ -1,0 +1,12 @@
+#+title: Tides
+
+High /water/ at noon.[fn:1]
+
+* Spring
+
+** Neap
+
+Low
+#+include: "plain.txt"
+
+[fn:1] By the clock.

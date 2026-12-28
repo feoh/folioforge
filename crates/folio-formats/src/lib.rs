@@ -45,7 +45,7 @@ pub mod md;
 pub mod mdoc;
 pub mod mediawiki;
 pub mod ms;
-pub mod muse;
+mod muse;
 pub mod native;
 pub mod odt;
 pub mod office_package;

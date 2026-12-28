@@ -1376,8 +1376,23 @@
     "id": "markdown-reader-sweep-17fe0f36",
     "input": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-17fe0f36.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/markdown-reader-sweep-17fe0f36.expected.json",
-    "known_gap": "Pandoc treats the final quote after this escaped TeX sequence as an opening curly quote; Folioforge emits a closing curly quote.",
     "reader": "markdown",
     "writer": "json"
+  },
+  {
+    "id": "markdown-raw-block-then-inline-element",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/known-gaps/markdown-raw-block-then-inline-element.md",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/markdown-raw-block-then-inline-element.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "known-gap",
+      "markdown-raw-block-then-inline-element"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "After a raw HTML block that ends within a line, Pandoc reads an element that follows on the same line, such as <video>, as inline content of a paragraph; Folioforge starts a new raw block."
   }
 ]

@@ -104,7 +104,13 @@ struct Disambiguator<'p, 'a> {
 }
 
 impl Processor<'_> {
-    pub(super) fn disambiguate(&mut self, uses: &[Use]) -> Result<(), String> {
+    /// Tell the references apart in all uses. Those in `cited` are the ones of
+    /// the document, with whether each leaves out the author.
+    pub(super) fn disambiguate(
+        &mut self,
+        uses: &[Use],
+        cited: &[(Use, bool)],
+    ) -> Result<(), String> {
         let budget = self.budget;
         let held = budget.held();
         let disambiguator = Disambiguator {
@@ -114,14 +120,14 @@ impl Processor<'_> {
             compared: Compared::Text,
             whole_lists: false,
         };
-        disambiguator.run(uses)?;
+        disambiguator.run(uses, cited)?;
         budget.release(held, 0);
         budget.check()
     }
 }
 
 impl Disambiguator<'_, '_> {
-    fn run(mut self, uses: &[Use]) -> Result<(), String> {
+    fn run(mut self, uses: &[Use], cited: &[(Use, bool)]) -> Result<(), String> {
         let options = self.processor.style.citation_options.clone();
         let mut known = HashSet::new();
         let seen = uses
@@ -153,19 +159,7 @@ impl Disambiguator<'_, '_> {
             }
         }
         if options.add_year_suffix {
-            // Later citations may leave out the year, which the suffix is for.
-            let first = seen.iter().copied();
-            let first = first.filter(|(_, position)| *position == Position::First);
-            for group in self.ambiguous(&first.collect::<Vec<_>>())? {
-                let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
-                entries.sort_unstable_by_key(|entry| self.processor.order[*entry]);
-                entries.dedup();
-                if entries
-                    .iter()
-                    .any(|entry| self.state(*entry).year_suffix.is_some())
-                {
-                    continue;
-                }
+            for entries in self.suffix_groups(&seen, cited)? {
                 for (index, entry) in entries.into_iter().enumerate() {
                     self.change(entry).year_suffix = Some(index);
                 }
@@ -177,6 +171,46 @@ impl Disambiguator<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// References that look the same, in the order that they get year suffixes:
+    /// that of the bibliography, or else as the document cites them, and then
+    /// by identifier. Citations that leave
+    /// out the author do not count. Where groups
+    /// overlap, the last one counts.
+    fn suffix_groups(
+        &mut self,
+        uses: &[Use],
+        cited: &[(Use, bool)],
+    ) -> Result<Vec<Vec<usize>>, String> {
+        let mut known = HashSet::new();
+        let mut ordered = Vec::new();
+        for (used, hides_author) in cited {
+            if !hides_author && known.insert(*used) {
+                ordered.push(*used);
+            }
+        }
+        // Any reference may be cited again.
+        let last = |used: &Use| uses.iter().rev().find(|(entry, _)| *entry == used.0);
+        let mut others = uses.to_vec();
+        others.retain(|used| last(used) == Some(used));
+        let id = |used: &Use| self.processor.entries[used.0].item.id.as_str();
+        others.sort_by(|left, right| id(left).cmp(id(right)));
+        others.retain(|used| known.insert(*used));
+        ordered.extend(others);
+        // These are in the order of their text.
+        let groups = self.classes(&ordered)?.into_iter().map(|group| {
+            let mut known = HashSet::new();
+            let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
+            entries.retain(|entry| known.insert(*entry));
+            entries.sort_by_key(|entry| self.processor.order[*entry]);
+            entries
+        });
+        let mut groups = groups.collect::<Vec<_>>();
+        groups.retain(|group| group.len() > 1);
+        let id = |group: &[usize]| self.processor.entries[group[0]].item.id.as_str();
+        groups.sort_by(|left, right| id(left).cmp(id(right)));
+        Ok(groups)
     }
 
     fn state(&self, entry: usize) -> &Disambiguation {
