@@ -182,11 +182,12 @@ impl Renderer {
     fn contents(
         &mut self,
         items: &[Vec<Block>],
-        depth: usize,
+        indent: usize,
         numbered: bool,
         lines: &mut Vec<String>,
     ) {
         for item in items {
+            let mut inner = indent + 2;
             for block in item {
                 match block {
                     Block::Plain(inlines) => {
@@ -194,11 +195,14 @@ impl Renderer {
                             [Inline::Link(_, title, target)] => (title.as_slice(), &*target.url),
                             title => (title, ""),
                         };
-                        let mut label = "  ".repeat(depth);
+                        let mut label = " ".repeat(indent);
                         let title = match title {
                             [Inline::Span(_, number), Inline::Space, title @ ..] if numbered => {
-                                let dot = if depth == 0 { "." } else { "" };
-                                label.push_str(&format!("{}{dot} ", stringify(number)));
+                                let number = stringify(number);
+                                let dot = if number.contains('.') { "" } else { "." };
+                                label.push_str(&format!("{number}{dot} "));
+                                // Titles below one with a number start after it.
+                                inner = indent + number.len() + 1;
                                 title
                             }
                             title => title,
@@ -216,7 +220,7 @@ impl Renderer {
                         };
                         lines.push(self.contents_line(&label, &tag));
                     }
-                    Block::BulletList(items) => self.contents(items, depth + 1, numbered, lines),
+                    Block::BulletList(items) => self.contents(items, inner, numbered, lines),
                     _ => {}
                 }
             }

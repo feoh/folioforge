@@ -42,3 +42,5 @@ columns than fit the page, and a figure whose caption has several blocks.
 `dusk.theme` and `editor-colors.theme` are highlighting themes written for Folioforge. The second takes its colors from `editor-colors` and the `Normal` style, and has names that are no tokens.
 
 `before.openxml`, `after.openxml`, `openxml.template` and `data/templates/default.openxml` were written for Folioforge. `opendocument.template` and `data/templates/default.opendocument` are Pandoc's template (see `crates/folio-formats/templates/README.md`) with one more paragraph.
+
+`surrounded.template`, `vimdoc-contents.template` and `numbered-contents.json` were written for Folioforge. The template has text right after the body, which shows how the body ends.
