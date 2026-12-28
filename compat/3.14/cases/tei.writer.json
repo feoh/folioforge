@@ -208,5 +208,52 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "tei-writer-section-in-list-item", "reader": "json", "writer": "tei", "input": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json", "writer_options": [], "compare_as": "text", "feature_ids": ["tei-writer", "sections"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "A heading in a list item that starts a section of its own: Pandoc writes `level2` for its division; Folioforge writes `level1`."}
+  {
+    "id": "tei-writer-section-in-list-item",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A heading in a list item that starts a section of its own: Pandoc writes `level2` for its division; Folioforge writes `level1`."
+  },
+  {
+    "id": "tei-writer-nested-section-levels",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer-nested-section-levels"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tei-writer-nested-section-levels-in-chapters",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/nested-section-levels.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer-nested-section-levels-in-chapters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

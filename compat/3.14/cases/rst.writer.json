@@ -277,7 +277,21 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "rst-writer-grid-column-rules", "reader": "json", "writer": "rst", "input": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "json_document": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "compare_as": "text", "feature_ids": ["rst-writer", "grid-table-spans"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "rst-writer-grid-column-rules",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/tables/writer/column-rules.json",
+    "json_document": "crates/folio-formats/tests/compat/tables/writer/column-rules.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "grid-table-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "rst-default-template-rich",
     "reader": "json",
@@ -772,7 +786,12 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["rst-writer", "mailto-links", "email", "uri"],
+    "feature_ids": [
+      "rst-writer",
+      "mailto-links",
+      "email",
+      "uri"
+    ],
     "id": "rst-writer-mailto-links",
     "input": "crates/folio-formats/tests/compat/rst/writer/mailto-links.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/mailto-links.json",
@@ -812,7 +831,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["rst-writer", "empty-bullets"],
+    "feature_ids": [
+      "rst-writer",
+      "empty-bullets"
+    ],
     "id": "rst-writer-empty-bullets",
     "input": "crates/folio-formats/tests/compat/rst/writer/empty-bullets.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/empty-bullets.json",
@@ -824,7 +846,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["rst-writer", "combining-heading-width"],
+    "feature_ids": [
+      "rst-writer",
+      "combining-heading-width"
+    ],
     "id": "rst-writer-combining-heading-width",
     "input": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
     "json_document": "crates/folio-formats/tests/compat/rst/writer/combining-heading-width.json",
@@ -836,7 +861,10 @@
     "expected_errors": [],
     "expected_exit": 0,
     "expected_warnings": [],
-    "feature_ids": ["rst-writer", "table-caption-paragraphs"],
+    "feature_ids": [
+      "rst-writer",
+      "table-caption-paragraphs"
+    ],
     "id": "rst-writer-table-caption-paragraphs",
     "input": "crates/folio-formats/tests/fixtures/rst-table-caption-paragraphs.json",
     "json_document": "crates/folio-formats/tests/fixtures/rst-table-caption-paragraphs.json",
@@ -1044,5 +1072,35 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "rst-writer-leading-line-ends", "reader": "json", "writer": "rst", "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "writer_options": [], "compare_as": "text", "feature_ids": ["rst-writer", "raw-html"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "The document ends in raw text with line ends of its own; Pandoc keeps one more of them at the end of the output."}
+  {
+    "id": "rst-writer-leading-line-ends",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "raw-html"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The document ends in raw text with line ends of its own; Pandoc keeps one more of them at the end of the output."
+  },
+  {
+    "id": "rst-writer-raw-block-final-line-ends",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-raw-block-final-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

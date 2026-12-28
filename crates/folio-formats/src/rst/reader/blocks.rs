@@ -681,7 +681,7 @@ impl<'s, 'c> Parser<'s, 'c> {
                 white.push('\u{a0}');
             }
             let mut parts = vec![self.any_line().unwrap_or_default()];
-            while self.peek() == Some(' ') {
+            while self.at_indenting_space() {
                 self.pos += 1;
                 parts.push(self.any_line().unwrap_or_default());
             }
@@ -888,13 +888,10 @@ impl<'s, 'c> Parser<'s, 'c> {
         if self.blank_line_at(self.pos) {
             return None;
         }
-        for offset in 0..width {
-            if self.c.get(self.pos + offset) != Some(&' ') {
-                return None;
-            }
+        if !self.indent_with(width) {
+            return None;
         }
-        self.pos += width;
-        Some(self.any_line().unwrap_or_default() + "\n")
+        Some(self.any_line_with_tabs().unwrap_or_default() + "\n")
     }
 
     /// Pandoc's `listItem`.

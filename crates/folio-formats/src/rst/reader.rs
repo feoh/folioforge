@@ -222,6 +222,8 @@ impl<'c> State<'c> {
 /// parser sharing the [`State`].
 pub(super) struct Parser<'s, 'c> {
     pub(super) c: Vec<char>,
+    /// Where `c` has spaces for a tab that indents a line, and how many.
+    indenting_tabs: HashMap<usize, usize>,
     pub(super) pos: usize,
     pub(super) st: &'s mut State<'c>,
     /// Pandoc's `ListItemState`: a list marker at the start of a line ends
@@ -241,8 +243,27 @@ pub(super) struct Parser<'s, 'c> {
 
 impl<'s, 'c> Parser<'s, 'c> {
     pub(super) fn new(text: &str, st: &'s mut State<'c>, list_item: bool) -> Self {
+        let tab_stop = st.sources.tab_stop;
+        let mut c = Vec::with_capacity(text.len());
+        let mut indenting_tabs = HashMap::new();
+        let mut line_start = Some(0);
+        for ch in text.chars() {
+            match (ch, line_start) {
+                ('\t', Some(start)) => {
+                    let width = tab_stop - (c.len() - start) % tab_stop;
+                    indenting_tabs.insert(c.len(), width);
+                    c.extend(std::iter::repeat_n(' ', width));
+                    continue;
+                }
+                ('\n', _) => line_start = Some(c.len() + 1),
+                (' ', _) => {}
+                _ => line_start = None,
+            }
+            c.push(ch);
+        }
         Self {
-            c: text.chars().collect(),
+            c,
+            indenting_tabs,
             pos: 0,
             st,
             list_item,
@@ -319,6 +340,48 @@ impl<'s, 'c> Parser<'s, 'c> {
         let line: String = self.c[self.pos..end].iter().collect();
         self.pos = (end + 1).min(self.c.len());
         Some(line)
+    }
+
+    /// Whether the line goes on with a space that no tab stands for.
+    pub(super) fn at_indenting_space(&self) -> bool {
+        self.peek() == Some(' ') && !self.indenting_tabs.contains_key(&self.pos)
+    }
+
+    /// Pandoc's `indentWith`: a tab counts only as a whole, and only for an
+    /// indentation of a tab stop or more.
+    pub(super) fn indent_with(&mut self, mut width: usize) -> bool {
+        let start = self.pos;
+        let tab_stop = self.st.sources.tab_stop;
+        while width >= tab_stop && self.indenting_tabs.get(&self.pos) == Some(&tab_stop) {
+            self.pos += tab_stop;
+            width -= tab_stop;
+        }
+        for _ in 0..width {
+            if !self.at_indenting_space() {
+                self.pos = start;
+                return false;
+            }
+            self.pos += 1;
+        }
+        true
+    }
+
+    /// Like [`Self::any_line`], with the tabs that indent what is left.
+    pub(super) fn any_line_with_tabs(&mut self) -> Option<String> {
+        let mut line = String::new();
+        while self.peek() == Some(' ') {
+            match self.indenting_tabs.get(&self.pos) {
+                Some(width) => {
+                    line.push('\t');
+                    self.pos += width;
+                }
+                None => {
+                    line.push(' ');
+                    self.pos += 1;
+                }
+            }
+        }
+        Some(line + &self.any_line()?)
     }
 
     /// Whether a blank line (spaces then a newline) starts at `index`.
@@ -450,11 +513,19 @@ pub(super) fn normalize_fragment(
     let mut out = String::with_capacity(text.len().min(MAX_EXPANDED_BYTES));
     let mut column = 0;
     let mut line_has_content = false;
+    // How much longer the text gets when a parser expands its indentation.
+    let mut indentation = 0_usize;
     for ch in text.chars() {
         match ch {
             '\r' => {}
-            '\t' if preserve_tabs && line_has_content => {
+            '\t' if preserve_tabs => {
                 out.push('\t');
+                if !line_has_content {
+                    indentation = indentation.saturating_add(tab_stop - 1);
+                }
+                if out.len().saturating_add(indentation) > MAX_EXPANDED_BYTES {
+                    return Err("normalized source exceeds the 64 MiB limit".into());
+                }
                 column += 1;
             }
             '\t' => {
