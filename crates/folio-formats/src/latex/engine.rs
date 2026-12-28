@@ -1694,7 +1694,7 @@ fn dimension(value: &str, relative_to: &str) -> Option<String> {
     }
 }
 
-pub(super) fn is_svg(target: &str) -> bool {
+pub(crate) fn is_svg(target: &str) -> bool {
     target.to_ascii_lowercase().ends_with(".svg")
 }
 
@@ -1970,7 +1970,7 @@ fn push_token(token: &Token, inline: bool, out: &mut String) {
 
 /// Math source that can be followed by its closing delimiter: a comment on the
 /// last line needs a line end first.
-pub(crate) fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
+fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
     let has_comment = source.lines().last().is_some_and(|line| {
         line.match_indices('%')
             .any(|(index, _)| !line[..index].ends_with('\\'))
