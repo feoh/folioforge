@@ -156,10 +156,10 @@ pub(crate) fn define(
         variables.define(name, engine.uses(feature));
     }
     if engine.uses(Feature::Highlighting) {
-        let style = options.syntax_highlighting.style_name();
+        let palette = crate::highlight::looks::Palette::of(&options.syntax_highlighting);
         variables.define(
             "highlighting-macros",
-            crate::highlight::preamble::latex(style),
+            crate::highlight::preamble::latex(&palette),
         );
     }
     // Literate Haskell is set in an environment of the listings package.

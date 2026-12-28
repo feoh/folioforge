@@ -4,6 +4,7 @@ use super::{
     fail, highlight_styles, metadata, standalone,
 };
 use crate::{
+    highlight::looks::Palette,
     image_size::{ImageSize, Length, round_number, show_number},
     package::{Package, PackageLimits},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
@@ -541,8 +542,7 @@ pub(crate) fn build(
     }
     let token_styles = match &options.syntax_highlighting {
         SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic => String::new(),
-        SyntaxHighlighting::Style(name) => highlight_styles::token_styles(name),
-        _ => highlight_styles::token_styles("pygments"),
+        highlighting => highlight_styles::token_styles(&Palette::of(highlighting)),
     };
     Ok(Parts {
         content,

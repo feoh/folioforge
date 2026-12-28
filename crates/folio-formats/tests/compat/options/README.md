@@ -38,3 +38,5 @@ Nothing here comes from Pandoc's tests.
 columns than fit the page, and a figure whose caption has several blocks.
 
 `skipped-levels.json`, `harbour-citations.json`, `harbour.bib`, `harbour-short.csl`, `harbour-abbreviations.json`, `defaults-long-names.yaml` and `defaults-long-division.yaml` were written for Folioforge; the documents were written in Markdown and stored as the pinned Pandoc JSON, and the cited works are invented. They cover how option values are spelled on the command line and in defaults files, and `--natbib`, `--biblatex` and `--citation-abbreviations`.
+
+`dusk.theme` and `editor-colors.theme` are highlighting themes written for Folioforge. The second takes its colors from `editor-colors` and the `Normal` style, and has names that are no tokens.

@@ -1,5 +1,7 @@
 //! Character styles for highlighted code, as pinned Pandoc 3.14 colors them.
 
+use crate::highlight::looks::Palette;
+
 /// Token names in the order their styles are declared.
 pub(crate) const TOKENS: [&str; 31] = [
     "Keyword",
@@ -308,29 +310,27 @@ pub(crate) fn token_colors(style: &str, token: &str) -> Option<&'static str> {
     Some(entries[index])
 }
 
-/// `style:style` elements for every token of a built-in highlighting style.
-pub(super) fn token_styles(name: &str) -> String {
-    let Some((_, entries)) = STYLES.iter().find(|(style, _)| *style == name) else {
-        return String::new();
-    };
+/// `style:style` elements for every token of a style or theme.
+pub(super) fn token_styles(palette: &Palette<'_>) -> String {
     TOKENS
         .iter()
-        .zip(entries)
-        .map(|(token, entry)| {
-            let mut fields = entry.split(' ');
+        .map(|token| {
+            let look = palette.own_look(token);
             let mut properties = String::new();
-            for attribute in ["fo:color", "fo:background-color"] {
-                if let Some(color) = fields.next().filter(|color| *color != "-") {
+            for (attribute, color) in [
+                ("fo:color", look.color.or(palette.text)),
+                ("fo:background-color", look.background),
+            ] {
+                if let Some(color) = color {
                     properties.push_str(&format!(" {attribute}=\"{color}\""));
                 }
             }
-            let flags = fields.next().unwrap_or_default();
-            for (flag, property) in [
-                ('i', " fo:font-style=\"italic\""),
-                ('b', " fo:font-weight=\"bold\""),
-                ('u', " style:text-underline-style=\"solid\""),
+            for (applies, property) in [
+                (look.italic, " fo:font-style=\"italic\""),
+                (look.bold, " fo:font-weight=\"bold\""),
+                (look.underlined, " style:text-underline-style=\"solid\""),
             ] {
-                if flags.contains(flag) {
+                if applies {
                     properties.push_str(property);
                 }
             }
