@@ -23,5 +23,10 @@
     "writer": "rst",
     "contains": "Header(0",
     "reason": "Pandoc 3.14 crashes on Header(0) in its RST writer with a negative index; matching the oracle would require the converter to fail instead of emit a document."
+  },
+  {
+    "writer": "latex",
+    "contains": "Header(0",
+    "reason": "Pandoc writes a level-0 heading as \\chapter, which its default class article does not define, so pdflatex stops; Folioforge writes \\section. See latex-writer-sweep-22a3a9e6."
   }
 ]

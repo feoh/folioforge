@@ -39,6 +39,7 @@ impl Writer for TypstWriter {
             highlighting: options.syntax_highlighting.clone(),
             syntax_definition: options.syntax_definition.clone(),
             error: RefCell::new(None),
+            in_term: std::cell::Cell::new(false),
         };
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
@@ -104,15 +105,17 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
         side(markup.figure_caption_position, "bottom"),
     );
     let language = variables.text("lang").map(|language| language.render(None));
-    if let Some(language) = &language {
-        let mut parts = language.split('-');
-        variables.insert("lang", parts.next().unwrap_or_default());
+    if let Some(language) = language.filter(|tag| primary_language(tag).is_some()) {
+        // The value is escaped text, in which `_` has a backslash.
+        let language = language.replace('\\', "");
+        let mut parts = language.split(['-', '_']);
+        variables.insert("lang", parts.next().unwrap_or_default().to_lowercase());
         // A region has two letters or three digits; scripts have four letters.
         if let Some(region) = parts.find(|part| {
             part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_alphabetic())
                 || part.len() == 3 && part.bytes().all(|byte| byte.is_ascii_digit())
         }) {
-            variables.define("region", region);
+            variables.define("region", region.to_uppercase());
         }
     }
     // Pandoc translates the word for the language in the metadata.
@@ -180,6 +183,8 @@ struct Renderer {
     highlighting: SyntaxHighlighting,
     syntax_definition: Vec<CustomSyntaxDefinition>,
     error: RefCell<Option<String>>,
+    /// Inside the term of a definition, where a colon ends the term.
+    in_term: std::cell::Cell<bool>,
 }
 
 /// Where a string stands, which decides whether its first character could be
@@ -191,8 +196,6 @@ enum Position {
     /// After a space.
     AfterSpace,
     Inside,
-    /// Inside the term of a definition, where a colon ends the term.
-    Term,
 }
 
 /// The calls that show the tokens of a line.
@@ -352,7 +355,7 @@ impl Renderer {
         };
         let mut content = Doc::from(format!("#block{options}["));
         if let Some(language) = language(attr) {
-            content = content.above(format!("#set text(lang: {});", string(language)));
+            content = content.above(format!("#set text(lang: {});", string(&language)));
         }
         if !text_options.is_empty() {
             content = content.above(format!("#set text({});", text_options.join(" , ")));
@@ -430,10 +433,10 @@ impl Renderer {
         let separator = if tight { Doc::cr() } else { Doc::blank() };
         join(
             items.iter().map(|(term, definitions)| {
-                let term = self
-                    .inlines_with_anchor(term, Position::Term)
-                    .nowrap_preserving_spaces()
-                    .inside("/ ", ": ");
+                let outer = self.in_term.replace(true);
+                let term = self.inlines_with_anchor(term, Position::Inside);
+                self.in_term.set(outer);
+                let term = term.nowrap_preserving_spaces().inside("/ ", ": ");
                 if let [definition] = definitions.as_slice()
                     && let [Block::Plain(inlines)] = definition.as_slice()
                 {
@@ -617,9 +620,13 @@ impl Renderer {
         let mut position = start;
         for inline in inlines {
             result.push(self.inline(inline, position));
-            position = match (inline, start) {
-                (_, Position::Term) => Position::Term,
-                (Inline::Space | Inline::SoftBreak | Inline::LineBreak, _) => Position::AfterSpace,
+            // A space pairs with one thing after it, even if that is a space.
+            position = match inline {
+                Inline::Space | Inline::SoftBreak | Inline::LineBreak
+                    if position != Position::AfterSpace =>
+                {
+                    Position::AfterSpace
+                }
                 _ => Position::Inside,
             };
         }
@@ -628,7 +635,10 @@ impl Renderer {
 
     fn inline(&self, inline: &Inline, position: Position) -> Doc {
         match inline {
-            Inline::Str(text) => string_text(text, position, self.smart),
+            Inline::Str(text) => {
+                let escaped = escape(text, position, self.smart, self.in_term.get());
+                string_text(text, position, &escaped)
+            }
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.wrap {
                 WrapMode::Preserve => Doc::cr(),
@@ -648,7 +658,8 @@ impl Renderer {
                     (QuoteType::SingleQuote, true) => ("'", "'"),
                     (kind, false) => crate::plain::quotation_marks(*kind),
                 };
-                self.inlines(children, Position::Inside).inside(open, close)
+                self.inlines_with_anchor(children, Position::Inside)
+                    .inside(open, close)
             }
             Inline::Cite(_, children) if !self.citations => {
                 self.inlines(children, Position::Inside)
@@ -706,12 +717,14 @@ impl Renderer {
     fn span(&self, attr: &Attr, children: &[Inline], position: Position) -> Doc {
         let mut text_options: Vec<String> = Vec::new();
         if let Some(language) = language(attr) {
-            text_options.push(format!("lang: {}", string(language)));
+            text_options.push(format!("lang: {}", string(&language)));
         }
         text_options.extend(typst_attributes(attr).1);
         let has_mark = attr.classes.iter().any(|class| class == "mark");
         let start = if has_mark || !text_options.is_empty() {
             Position::ContentStart
+        } else if position == Position::AfterSpace {
+            Position::Inside
         } else {
             position
         };
@@ -744,14 +757,14 @@ impl Renderer {
         {
             return open.into();
         }
-        self.inlines(children, Position::Inside)
+        self.inlines_with_anchor(children, Position::Inside)
             .nowrap()
             .inside(format!("{open}["), "]")
     }
 
     fn citation(&self, citation: &Citation) -> Doc {
         let suffix = trim_leading_comma(&citation.suffix);
-        let supplement = self.inlines(&suffix, Position::Inside);
+        let supplement = self.inlines_with_anchor(&suffix, Position::Inside);
         let plain_label = citation.id.is_empty() || is_plain_label(&citation.id);
         let key = if plain_label {
             format!("<{}>", citation.id)
@@ -820,6 +833,7 @@ fn math(kind: MathType, source: &str) -> Doc {
                 &format!("{mark}{source}{mark}"),
                 Position::Inside,
                 true,
+                false,
             ))
         }
     }
@@ -849,14 +863,22 @@ fn alignment(alignment: Alignment) -> &'static str {
     }
 }
 
-fn language(attr: &Attr) -> Option<&str> {
+fn language(attr: &Attr) -> Option<String> {
     attr.key_values
         .iter()
         .find(|(key, _)| key == "lang")
-        .and_then(|(_, tag)| tag.split('-').next())
-        .filter(|tag| {
-            (2..=8).contains(&tag.len()) && tag.bytes().all(|byte| byte.is_ascii_alphabetic())
+        .and_then(|(_, tag)| primary_language(tag))
+}
+
+/// The language that a tag starts with, or `None` when it cannot be one.
+fn primary_language(tag: &str) -> Option<String> {
+    tag.split(['-', '_', '\\'])
+        .next()
+        .filter(|primary| {
+            (2..=8).contains(&primary.len())
+                && primary.bytes().all(|byte| byte.is_ascii_alphabetic())
         })
+        .map(str::to_ascii_lowercase)
 }
 
 /// Arguments given as `typst:` attributes: those for the element itself and
@@ -902,7 +924,16 @@ fn is_plain_label(identifier: &str) -> bool {
     !identifier.is_empty()
         && identifier
             .chars()
-            .all(|ch| ch.is_alphanumeric() || "_-:.".contains(ch))
+            .all(|ch| (ch.is_alphanumeric() && !is_other_number(ch)) || "_-:.".contains(ch))
+}
+
+/// A numeric character that is no digit and no letter, such as a fraction.
+fn is_other_number(ch: char) -> bool {
+    static OTHER_NUMBER: std::sync::LazyLock<regex_automata::meta::Regex> =
+        std::sync::LazyLock::new(|| {
+            regex_automata::meta::Regex::new(r"\p{No}").expect("the pattern is valid")
+        });
+    ch.is_numeric() && OTHER_NUMBER.is_match(&*ch.encode_utf8(&mut [0; 4]))
 }
 
 fn label(identifier: &str) -> Doc {
@@ -919,7 +950,8 @@ fn label(identifier: &str) -> Doc {
 fn typst_image_source(target: &str) -> String {
     if let Some(data) = target.strip_prefix("data:") {
         let Some((metadata, payload)) = data.split_once(',') else {
-            return "bytes(())".to_owned();
+            let is_svg = data == "image/svg+xml";
+            return if is_svg { "bytes(\"\")" } else { "bytes(())" }.to_owned();
         };
         let bytes = if metadata
             .split(';')
@@ -931,6 +963,12 @@ fn typst_image_source(target: &str) -> String {
         } else {
             return string(target);
         };
+        // An SVG image is text, and stays readable.
+        if metadata.strip_suffix(";base64").unwrap_or(metadata) == "image/svg+xml"
+            && let Ok(text) = std::str::from_utf8(&bytes)
+        {
+            return format!("bytes({})", string(text));
+        }
         let bytes = bytes
             .iter()
             .map(u8::to_string)
@@ -1040,23 +1078,23 @@ fn dimension(value: &str) -> Option<String> {
     }
 }
 
-/// Text that must not turn into markup where the line happens to break.
-fn string_text(text: &str, position: Position, smart: bool) -> Doc {
-    let escaped = escape(text, position, smart);
+/// Escaped text that must not turn into markup where the line happens to break.
+fn string_text(text: &str, position: Position, escaped: &str) -> Doc {
     let starts_markup = text.starts_with(['-', '+', '=', '/']);
     let starts_number = text
         .strip_suffix('.')
         .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()));
     if escaped.starts_with('\\') || !(starts_markup || starts_number) {
-        return Doc::text(&escaped);
+        return Doc::text(escaped);
     }
     if position == Position::ContentStart {
         return Doc::text(&format!("\\{escaped}"));
     }
-    Doc::after_break("\\").then(Doc::text(&escaped))
+    Doc::after_break("\\").then(Doc::text(escaped))
 }
 
-fn escape(text: &str, position: Position, smart: bool) -> String {
+/// `in_term` protects colons, which end the term of a definition.
+fn escape(text: &str, position: Position, smart: bool, in_term: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut previous = None;
     let is_single = text.chars().nth(1).is_none();
@@ -1069,7 +1107,7 @@ fn escape(text: &str, position: Position, smart: bool) -> String {
             '.' => is_first && !is_single || smart && previous == Some('.'),
             '-' | '?' => smart && previous == Some('-'),
             '/' => previous == Some('/'),
-            ':' => position == Position::Term,
+            ':' => in_term,
             _ => false,
         };
         match ch {

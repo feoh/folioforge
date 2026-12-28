@@ -3,7 +3,7 @@
 use super::engine::{Engine, Feature, braces};
 use super::escape::label;
 use crate::registry::CaptionPosition;
-use crate::tex_layout::{Doc, join, stack};
+use crate::tex_layout::{Doc, stack};
 use folio_core::model::{Alignment, Attr, Block, Cell, Inline, Row, Table};
 use std::collections::BTreeMap;
 
@@ -17,8 +17,6 @@ struct Column {
 
 struct Columns {
     specs: Vec<Column>,
-    /// Columns are sized by their content rather than to a given width.
-    natural: bool,
     /// Whether cells are set as paragraphs of a fixed width.
     paragraphs: bool,
 }
@@ -166,18 +164,20 @@ impl Engine<'_> {
             Alignment::Default => column.map_or(Alignment::Default, |column| column.alignment),
             alignment => alignment,
         };
-        let has_breaks = cell.blocks.iter().any(has_line_break);
-        let needs_minipage = !columns.natural
-            && ((is_head && column.is_some_and(|column| column.has_width))
+        let has_breaks = has_line_break(&cell.blocks);
+        let has_width = column.is_some_and(|column| column.has_width);
+        let needs_minipage = has_width
+            && (is_head
                 || has_breaks
-                || cell.blocks.iter().any(|block| {
-                    !matches!(block, Block::Plain(_) | Block::Para(_))
-                        && (!matches!(block, Block::HorizontalRule)
-                            || column.is_some_and(|column| column.width > 0.0))
-                }));
+                || cell
+                    .blocks
+                    .iter()
+                    .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))));
         let mut content = self.with_table_cell(|engine| {
-            if columns.natural && has_breaks {
-                engine.boxed_lines(&cell.blocks)
+            if !has_width && has_breaks {
+                let mut blocks = cell.blocks.clone();
+                box_lines_in_blocks(&mut blocks);
+                engine.blocks(&blocks)
             } else if needs_minipage {
                 engine.minipage(|engine| engine.blocks(&cell.blocks))
             } else {
@@ -185,8 +185,12 @@ impl Engine<'_> {
             }
         });
         if needs_minipage {
+            let ends_line = content.ends_line();
             let mut body = content.chomp();
             if has_breaks {
+                if ends_line {
+                    body.push(Doc::cr());
+                }
                 body.push("\\strut");
             }
             let place = if is_head { "b" } else { "t" };
@@ -199,7 +203,7 @@ impl Engine<'_> {
         }
         if row_span > 1 {
             // A given column width is one that the spanning cell can take.
-            let width = if columns.natural { "*" } else { "=" };
+            let width = if has_width { "=" } else { "*" };
             let align = match column.map(|column| column.alignment) {
                 Some(Alignment::Right) => "\\raggedright\\arraybackslash ",
                 Some(Alignment::Center) => "\\centering\\arraybackslash ",
@@ -240,38 +244,6 @@ impl Engine<'_> {
                 .then("}");
         }
         content
-    }
-
-    /// Lines of a cell that has no width to break them in.
-    fn boxed_lines(&mut self, blocks: &[Block]) -> Doc {
-        let mut result = Doc::empty();
-        for block in blocks {
-            let rendered = match block {
-                Block::Plain(inlines) | Block::Para(inlines) => {
-                    let mut lines: Vec<Doc> = inlines
-                        .split(|inline| *inline == Inline::LineBreak)
-                        .map(|line| self.inlines(line))
-                        .collect();
-                    while lines.last().is_some_and(Doc::is_empty) {
-                        lines.pop();
-                    }
-                    match lines.len() {
-                        0 => Doc::empty(),
-                        1 => lines.pop().unwrap_or_else(Doc::empty),
-                        _ => join(
-                            lines
-                                .into_iter()
-                                .map(|line| line.inside("\\hbox{\\strut ", "}")),
-                            &Doc::empty(),
-                        )
-                        .inside("\\vtop{", "}"),
-                    }
-                }
-                other => self.block(other),
-            };
-            result = result.above_blank(rendered);
-        }
-        result
     }
 }
 
@@ -356,7 +328,7 @@ fn columns_of(table: &Table) -> Columns {
             matches!(
                 cell.blocks.as_slice(),
                 [] | [Block::Plain(_) | Block::Para(_)]
-            ) && !cell.blocks.iter().any(has_line_break)
+            ) && !has_line_break(&cell.blocks)
         });
     let count = table.columns.len().max(1);
     let even = 1.0 / count as f64;
@@ -389,7 +361,6 @@ fn columns_of(table: &Table) -> Columns {
     });
     Columns {
         specs,
-        natural,
         paragraphs: !simple,
     }
 }
@@ -430,11 +401,91 @@ fn alignment_command(alignment: Alignment) -> &'static str {
     }
 }
 
-fn has_line_break(block: &Block) -> bool {
-    match block {
-        Block::Plain(inlines) | Block::Para(inlines) => inlines.contains(&Inline::LineBreak),
-        _ => false,
+/// Whether a line breaks anywhere in the blocks, however deep.
+fn has_line_break(blocks: &[Block]) -> bool {
+    let mut found = false;
+    crate::xml_doc::walk_blocks(blocks, &mut |_| {}, &mut |inline| {
+        found |= *inline == Inline::LineBreak;
+    });
+    found
+}
+
+/// Set broken lines as stacked boxes, for a cell without a width to break them
+/// in. Tables in it no longer have line breaks then.
+fn box_lines_in_blocks(blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                box_lines(inlines);
+            }
+            Block::LineBlock(lines) => lines.iter_mut().for_each(box_lines),
+            Block::BlockQuote(children) | Block::Div(_, children) => box_lines_in_blocks(children),
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                items.iter_mut().for_each(|item| box_lines_in_blocks(item));
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    box_lines(term);
+                    definitions
+                        .iter_mut()
+                        .for_each(|definition| box_lines_in_blocks(definition));
+                }
+            }
+            Block::Figure(_, caption, children) => {
+                box_lines_in_blocks(&mut caption.long);
+                box_lines_in_blocks(children);
+            }
+            Block::Table(table) => {
+                box_lines_in_blocks(&mut table.caption.long);
+                let bodies = table
+                    .bodies
+                    .iter_mut()
+                    .flat_map(|body| body.intermediate_head.iter_mut().chain(&mut body.body_rows));
+                let rows = table.head.rows.iter_mut().chain(bodies);
+                for row in rows.chain(&mut table.foot.rows) {
+                    for cell in &mut row.cells {
+                        box_lines_in_blocks(&mut cell.blocks);
+                    }
+                }
+            }
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+        }
     }
+}
+
+fn box_lines(inlines: &mut Vec<Inline>) {
+    for inline in inlines.iter_mut() {
+        if let Inline::Note(blocks) = inline {
+            box_lines_in_blocks(blocks);
+        } else if let Inline::Image(_, children, _) = inline {
+            box_lines(children);
+        } else if let Some(children) = super::engine::children_of_mut(inline) {
+            box_lines(children);
+        }
+    }
+    if !inlines.contains(&Inline::LineBreak) {
+        return;
+    }
+    // Several breaks in a row count as one.
+    let mut lines: Vec<&[Inline]> = Vec::new();
+    for line in inlines.split(|inline| *inline == Inline::LineBreak) {
+        if lines.is_empty() || !line.is_empty() {
+            lines.push(line);
+        }
+    }
+    let raw = |text: &str| Inline::RawInline("latex".into(), text.into());
+    *inlines = if let [line] = lines.as_slice() {
+        line.to_vec()
+    } else {
+        let mut boxed = vec![raw("\\vtop{")];
+        for line in lines {
+            boxed.push(raw("\\hbox{\\strut "));
+            boxed.extend_from_slice(line);
+            boxed.push(raw("}"));
+        }
+        boxed.push(raw("}"));
+        boxed
+    };
 }
 
 fn without_notes(rows: &[Row]) -> Vec<Row> {
