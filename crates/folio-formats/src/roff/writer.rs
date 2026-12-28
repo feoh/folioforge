@@ -349,6 +349,7 @@ impl<'a> Roff<'a> {
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
         self.first_paragraph = true;
         let mut tokens = self.tokens(attr, text);
+        let has_language = tokens.is_some();
         if tokens.is_none()
             && !self.is_man()
             && self.options.syntax_highlighting != SyntaxHighlighting::None
@@ -367,6 +368,10 @@ impl<'a> Roff<'a> {
         let mut lines = Vec::new();
         for line in token_lines(tokens, text) {
             let mut out = String::new();
+            if line.is_empty() && is_highlighted && !has_language && !text.is_empty() {
+                // Without a language every line is one token, also an empty one.
+                out.push_str(&ms_token(TokenKind::Normal, ""));
+            }
             for token in &line {
                 let mut content = self.escape(&token.text);
                 if out.is_empty() && content.starts_with('.') && (self.is_man() || !is_highlighted)

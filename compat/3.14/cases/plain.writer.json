@@ -1256,5 +1256,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "plain-writer-sweep-81132ae4-3"
+    ],
+    "id": "plain-writer-sweep-81132ae4-3",
+    "input": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-81132ae4-3.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/plain-writer-sweep-81132ae4-3.json",
+    "known_gap": "\\mathbf{x_{1}}: Pandoc writes the subscript inside the bold group as a superscript digit (x¹), Folioforge as a subscript digit.",
+    "reader": "json",
+    "writer": "plain"
   }
 ]

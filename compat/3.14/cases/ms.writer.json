@@ -1182,5 +1182,59 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-81132ae4-2"
+    ],
+    "id": "ms-writer-sweep-81132ae4-2",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
+    "known_gap": "TeX math with the text accent \\v without an argument: Pandoc reads it as the letter v (roman \"v\" in eqn), Folioforge reports a TeX error and writes the source.",
+    "reader": "json",
+    "writer": "ms"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-3ecbf44c"
+    ],
+    "id": "ms-writer-sweep-3ecbf44c",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-3ecbf44c.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-3ecbf44c.json",
+    "known_gap": "A paragraph of nothing but a space, last in a standalone document: Pandoc writes an empty line after .LP, Folioforge does not.",
+    "reader": "json",
+    "writer": "ms",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-sweep-222d88c1"
+    ],
+    "id": "ms-writer-sweep-222d88c1",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-222d88c1.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-222d88c1.json",
+    "known_gap": "A paragraph of nothing but a space, last in a standalone document: Pandoc writes an empty line after .LP, Folioforge does not.",
+    "reader": "json",
+    "writer": "ms",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]
