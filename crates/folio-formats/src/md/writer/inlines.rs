@@ -442,18 +442,8 @@ impl Renderer<'_> {
                 return Ok(text(&format!("{open}{source}{close}")));
             }
         }
+        let source = if display { source } else { source.trim() };
         match crate::texmath::tex_to_inlines(source) {
-            Ok(_)
-                if matches!(self.variant, Variant::Plain | Variant::CommonMark)
-                    && source.trim_end().ends_with('\\')
-                    && source.chars().last().is_some_and(char::is_whitespace) =>
-            {
-                Ok(if self.variant == Variant::CommonMark {
-                    self.string(&format!("${}$", source.trim()))
-                } else {
-                    text(&format!("${}$", source.trim()))
-                })
-            }
             Ok(inlines) => {
                 let outer = std::mem::replace(&mut self.in_inline_math, !display);
                 let contents = self.inlines(&inlines);

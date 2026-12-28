@@ -1,6 +1,6 @@
 //! Block rendering for every Markdown-family dialect.
 use super::html;
-use super::markdown_attribute::with_markdown_attribute;
+use super::markdown_attribute::{ends_in_tag, with_markdown_attribute};
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
@@ -745,6 +745,12 @@ fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
     }
 }
 
+fn line_ends(count: usize) -> Doc {
+    let mut ends = Doc::default();
+    (0..count).for_each(|_| ends.push(Node::NewLine));
+    ends
+}
+
 fn plain_as_paragraphs(blocks: &[Block]) -> Vec<Block> {
     let paragraph = |block: &Block| match block {
         Block::Plain(inlines) => Block::Para(inlines.clone()),
@@ -850,7 +856,7 @@ impl Renderer<'_> {
                 }
                 // Blank lines at the start of code merge with the gap before it.
                 (Block::CodeBlock(attr, code), _)
-                    if index > 0 && self.variant == Variant::Plain =>
+                    if !out.is_empty() && self.variant == Variant::Plain =>
                 {
                     self.code_block(attr, code.trim_start_matches('\n'))
                 }
@@ -867,7 +873,6 @@ impl Renderer<'_> {
                 let mut opening = Doc::default();
                 if ends == 2 {
                     opening.push(Node::NewLine);
-                    opening.push(blankline());
                 } else {
                     (1..ends).for_each(|_| opening.push(Node::NewLine));
                 }
@@ -913,8 +918,13 @@ impl Renderer<'_> {
                 _ => out.push(part),
             }
             if written
-                && matches!(block, Block::RawBlock(format, _)
-                    if !self.fences_raw(format) && self.variant != Variant::Markua)
+                && matches!(block, Block::RawBlock(format, raw)
+                    if !raw.ends_with('\n')
+                        && !self.fences_raw(format)
+                        && self.variant != Variant::Markua
+                        && !(is_html(format)
+                            && self.on("markdown_attribute")
+                            && ends_in_tag(raw)))
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
                 // A line end rather than a blank line: it does not absorb the
@@ -1036,6 +1046,20 @@ impl Renderer<'_> {
 
     /// Inlines that start a line, escaped so they do not read as a block.
     fn lead(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let contents = self.unspaced_lead(inlines)?;
+        let after_space = matches!(inlines.first(), Some(Inline::Space | Inline::SoftBreak));
+        // The space shows as a line end before a word that is too long for the line.
+        Ok(
+            if self.variant == Variant::Markua && after_space && !contents.is_empty() {
+                cat![space(), contents]
+            } else {
+                contents
+            },
+        )
+    }
+
+    /// Like [`Self::lead`], but Markua drops a space at the start.
+    fn unspaced_lead(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         if self.variant == Variant::Plain {
             return self.inlines(inlines);
         }
@@ -1339,9 +1363,7 @@ impl Renderer<'_> {
                 || is_html(format) && self.keeps_html_blocks()
                 || is_tex(format) && self.on("raw_tex"))
         {
-            let mut ends = Doc::default();
-            (0..=newlines).for_each(|_| ends.push(Node::NewLine));
-            return ends;
+            return line_ends(newlines + 1);
         }
         // Without text, it still keeps the line ends around it from merging.
         let kept = |content: Doc| {
@@ -1354,7 +1376,8 @@ impl Renderer<'_> {
         let end = match newlines {
             _ if self.variant == Variant::CommonMark => blankline(),
             0 => cr(),
-            count => blanklines(count),
+            // They are text, so line ends that code starts with add to them.
+            count => line_ends(count + 1),
         };
         if is_markdown(format, self.variant) {
             let end = match newlines {
@@ -1364,7 +1387,7 @@ impl Renderer<'_> {
                 count if self.variant == Variant::CommonMark => {
                     blanklines(count.saturating_sub(2).max(1))
                 }
-                count => blanklines(count.saturating_sub(1).max(1)),
+                count => line_ends(count.max(2)),
             };
             return cat![kept(text(content)), end];
         }
@@ -1374,6 +1397,11 @@ impl Renderer<'_> {
                 raw.to_owned()
             } else {
                 content.to_owned()
+            };
+            let end = if self.on("markdown_attribute") && ends_in_tag(&raw) {
+                cr()
+            } else {
+                end
             };
             let raw = if self.on("markdown_attribute") {
                 with_markdown_attribute(&raw)
