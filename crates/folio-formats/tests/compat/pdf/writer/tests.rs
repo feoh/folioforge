@@ -49,7 +49,15 @@ fn fake_engine(scratch: &Scratch, engine: &str, mode: &str) -> PathBuf {
     let executable = scratch.0.join(engine);
     assert!(matches!(
         mode,
-        "success" | "timeout" | "failure" | "empty_pdf" | "no_pages" | "rerun" | "contents"
+        "success"
+            | "timeout"
+            | "failure"
+            | "empty_pdf"
+            | "no_pages"
+            | "rerun"
+            | "contents"
+            | "descendant"
+            | "leftover"
     ));
     // Link to a checked-in executable rather than writing an executable while
     // other tests spawn processes: an inherited write descriptor can make a
@@ -383,6 +391,42 @@ fn every_engine_route_obeys_the_time_limit() {
             }
             limit *= 4;
             assert!(limit < Duration::from_secs(30), "{engine} stub never ran");
+        }
+    }
+}
+
+/// Latexmk and context run TeX as a process of their own, which holds the
+/// output of the engine open.
+#[test]
+fn processes_that_an_engine_starts_end_with_it() {
+    for (mode, is_late) in [("descendant", true), ("leftover", false)] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, "latexmk", mode);
+        let started = std::time::Instant::now();
+        let result = run_engine_with_timeout(
+            executable.to_str().unwrap(),
+            "latexmk",
+            "document.tex",
+            &scratch.0,
+            Duration::from_secs(3),
+        );
+        assert!(started.elapsed() < Duration::from_secs(60), "{mode}");
+        assert_eq!(result.is_err(), is_late, "{mode}: {result:?}");
+        if let Err(error) = result {
+            assert!(error.to_string().contains("time limit"), "{error}");
+        }
+        let descendant = fs::read_to_string(scratch.0.join("descendant.log")).unwrap();
+        let is_running = || {
+            let state = std::process::Command::new("ps")
+                .args(["-o", "stat=", "-p", descendant.trim()])
+                .output()
+                .unwrap();
+            let state = String::from_utf8(state.stdout).unwrap();
+            !state.trim().is_empty() && !state.trim().starts_with('Z')
+        };
+        while is_running() {
+            assert!(started.elapsed() < Duration::from_secs(60), "{mode}");
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 }

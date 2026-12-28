@@ -4,6 +4,7 @@
 //! it never invokes Pandoc. Engines run directly (without a shell) in a private
 //! per-conversion directory, with bounded elapsed time and output size.
 
+mod copied_strings;
 mod images;
 mod tex_math;
 mod untrusted;
@@ -22,8 +23,10 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -310,6 +313,7 @@ fn render_intermediate(
         Intermediate::Ms => "ms",
         Intermediate::Typst => "typst",
     };
+    let document = &copied_strings::guarded(document, options, route, context)?;
     let registry = FormatRegistry::builtins();
     let mut intermediate_options = options.clone();
     intermediate_options.standalone = true;
@@ -501,6 +505,16 @@ fn run_engine_with_timeout_options(
     };
     let mut command = Command::new(command_path);
     command.current_dir(cwd).stdin(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    if matches!(
+        engine,
+        "pdflatex" | "xelatex" | "lualatex" | "latexmk" | "tectonic" | "context"
+    ) {
+        // A second layer: TeX writes only below its directory, and also a TeX
+        // that latexmk starts runs no commands.
+        command.env("openout_any", "p").env("shell_escape", "f");
+    }
     match engine {
         "pdflatex" | "xelatex" | "lualatex" => {
             command.args([
@@ -572,62 +586,41 @@ fn run_engine_with_timeout_options(
             format!("PDF engine {executable:?} is unavailable or could not start: {error}"),
         )
     })?;
-    let stdout_reader = child
-        .stdout
-        .take()
-        .map(|stdout| thread::spawn(move || read_diagnostic(stdout)));
-    let stderr = child.stderr.take().expect("stderr is piped");
-    let stderr_reader = thread::spawn(move || read_diagnostic(stderr));
+    let stdout_reader = child.stdout.take().map(DiagnosticReader::start);
+    let stderr_reader = child.stderr.take().map(DiagnosticReader::start);
     let started = Instant::now();
-    let status = loop {
+    let outcome = loop {
         if directory_size(cwd).map_or(true, |size| size > MAX_ENGINE_OUTPUT) {
-            let _ = child.kill();
-            let _ = child.wait();
-            if let Some(stdout_reader) = stdout_reader {
-                let _ = stdout_reader.join();
-            }
-            let _ = stderr_reader.join();
-            return Err(FormatError::new(
-                "pdf",
-                format!("PDF engine {engine:?} exceeded the output size limit"),
+            break Err(format!(
+                "PDF engine {engine:?} exceeded the output size limit"
             ));
         }
         match child.try_wait() {
-            Ok(Some(status)) => break status,
+            Ok(Some(status)) => break Ok(status),
             Ok(None) if started.elapsed() < timeout => thread::sleep(Duration::from_millis(5)),
             Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                if let Some(stdout_reader) = stdout_reader {
-                    let _ = stdout_reader.join();
-                }
-                let _ = stderr_reader.join();
-                return Err(FormatError::new(
-                    "pdf",
-                    format!(
-                        "PDF engine {engine:?} exceeded the {} ms time limit",
-                        timeout.as_millis()
-                    ),
+                break Err(format!(
+                    "PDF engine {engine:?} exceeded the {} ms time limit",
+                    timeout.as_millis()
                 ));
             }
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                if let Some(stdout_reader) = stdout_reader {
-                    let _ = stdout_reader.join();
-                }
-                let _ = stderr_reader.join();
-                return Err(FormatError::new(
-                    "pdf",
-                    format!("failed waiting for {engine}: {error}"),
-                ));
-            }
+            Err(error) => break Err(format!("failed waiting for {engine}: {error}")),
         }
     };
-    let stdout = stdout_reader
-        .and_then(|reader| reader.join().ok())
-        .unwrap_or_default();
-    let stderr = stderr_reader.join().unwrap_or_default();
+    let status = outcome.map_err(|message| {
+        stop_engine(&mut child);
+        FormatError::new("pdf", message)
+    })?;
+    // A process that the engine left behind can hold its output open.
+    let is_finished = [&stdout_reader, &stderr_reader]
+        .into_iter()
+        .flatten()
+        .all(|reader| reader.wait(timeout.saturating_sub(started.elapsed())));
+    if !is_finished {
+        stop_engine(&mut child);
+    }
+    let [stdout, stderr] = [stdout_reader, stderr_reader]
+        .map(|reader| reader.map(DiagnosticReader::text).unwrap_or_default());
     if !status.success() {
         let diagnostic = if stderr.is_empty() { stdout } else { stderr };
         return Err(FormatError {
@@ -662,19 +655,63 @@ fn directory_size(path: &Path) -> io::Result<u64> {
     Ok(total)
 }
 
-fn read_diagnostic(mut reader: impl Read) -> Vec<u8> {
-    let mut retained = Vec::new();
-    let mut buffer = [0; 4096];
-    loop {
-        match reader.read(&mut buffer) {
-            Ok(0) | Err(_) => break,
-            Ok(count) => {
-                let remaining = MAX_DIAGNOSTIC_BYTES.saturating_sub(retained.len());
-                retained.extend_from_slice(&buffer[..count.min(remaining)]);
-            }
-        }
+/// End the engine and the processes it started, such as the TeX that latexmk
+/// and context run. The engine leads a process group of its own.
+fn stop_engine(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        // The standard library can only signal the child itself.
+        let _ = Command::new("/bin/sh")
+            .args(["-c", "kill -KILL \"-$1\"", "sh", &child.id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
-    retained
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Reads what an engine prints in a thread of its own, which nobody has to
+/// wait for: a process that outlives the engine can keep the pipe open.
+struct DiagnosticReader {
+    retained: Arc<Mutex<Vec<u8>>>,
+    finished: Receiver<()>,
+}
+
+impl DiagnosticReader {
+    fn start(mut source: impl Read + Send + 'static) -> Self {
+        let retained = Arc::new(Mutex::new(Vec::new()));
+        let (finish, finished) = mpsc::channel();
+        let output = Arc::clone(&retained);
+        thread::spawn(move || {
+            let mut buffer = [0; 4096];
+            while let Ok(count) = source.read(&mut buffer)
+                && count > 0
+            {
+                let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
+                let remaining = MAX_DIAGNOSTIC_BYTES.saturating_sub(output.len());
+                output.extend_from_slice(&buffer[..count.min(remaining)]);
+            }
+            let _ = finish.send(());
+        });
+        Self { retained, finished }
+    }
+
+    /// Whether the output ends within the time.
+    fn wait(&self, limit: Duration) -> bool {
+        // What the engine itself wrote is in the pipe already.
+        self.finished
+            .recv_timeout(limit.max(Duration::from_millis(100)))
+            .is_ok()
+    }
+
+    fn text(self) -> Vec<u8> {
+        self.retained
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
 }
 
 struct TempDir {

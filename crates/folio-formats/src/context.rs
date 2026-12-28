@@ -1135,7 +1135,7 @@ fn table_width(width: f64) -> String {
     format!("{hundredths:.2}")
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         out.push_str(match ch {
