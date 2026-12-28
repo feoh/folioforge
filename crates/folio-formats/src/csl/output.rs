@@ -19,7 +19,6 @@ pub(super) enum Tag {
     Year,
     YearSuffix,
     CitationNumber,
-    Title,
     Locator,
 }
 
