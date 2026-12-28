@@ -583,6 +583,9 @@ pub struct FormatError {
     /// The writer needs a file that the document names and that is not there.
     /// Pandoc exits 99.
     pub resource_missing: bool,
+    /// The writer needs a file behind a URL, which is never fetched. Pandoc
+    /// exits 61 when it cannot fetch one.
+    pub fetch_failed: bool,
 }
 impl FormatError {
     pub(crate) fn new(format: &str, message: impl Into<String>) -> Self {
@@ -591,14 +594,31 @@ impl FormatError {
             message: message.into(),
             file_access_denied: false,
             resource_missing: false,
+            fetch_failed: false,
         }
     }
 
     pub(crate) fn missing_resource(format: &str, name: &str) -> Self {
+        // One letter before the colon is a Windows drive.
+        let is_url = name.split_once(':').is_some_and(|(scheme, _)| {
+            scheme.len() > 1
+                && !scheme.eq_ignore_ascii_case("file")
+                && scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+                && scheme
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
+        });
+        if is_url {
+            return Self {
+                fetch_failed: true,
+                ..Self::new(format, format!("could not fetch {name}"))
+            };
+        }
+        let path = name.strip_prefix("file:").unwrap_or(name);
         Self {
             // Pandoc opens an absolute path itself, so its absence is an
             // ordinary failure.
-            resource_missing: !std::path::Path::new(name).is_absolute(),
+            resource_missing: !std::path::Path::new(path).is_absolute(),
             ..Self::new(format, format!("file '{name}' not found in resource path"))
         }
     }
