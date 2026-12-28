@@ -21,7 +21,7 @@ With a reference document:
 | Settings that relate to a part which is not copied are left out, such as `w:attachedTemplate r:id` | any document made from a template | deliberate: the reference file has a dangling relationship |
 | Relationship parts of parts that are not copied are left out | main document named `word/document2.xml` | deliberate: orphans |
 | Page width that is not positive counts as unset; Pandoc writes pictures of negative size | `w:pgMar` wider than `w:pgSz` | deliberate |
-| Media of unknown type are `application/octet-stream`; Pandoc knows some, such as `.xyz` | `word/media/a.xyz` | open |
+| Media that are programs or documents, not pictures, sound, video, fonts or chemical data, are declared as `application/octet-stream`; Pandoc knows the types of some | `word/media/a.doc` | deliberate: Word shows no such file from `word/media` |
 
 ## Reader
 
@@ -29,7 +29,3 @@ With a reference document:
 | --- | --- | --- |
 | A comment that contains itself is read once; Pandoc does not finish | a `w:commentRangeStart` for a comment inside that comment | deliberate |
 | Notes and comments that add up to more than the node limit are an error | 30 comments that each open the next ten times | deliberate |
-| A caption whose paragraph mark was deleted joins the next caption; in Pandoc it joins the next text | `w:del` in the mark of a `Table Caption` before a table | open |
-| A horizontal rule in a comment takes up a line | `v:rect o:hr` in a comment | open |
-| `XE` fields are read as text instead of `indexref` spans | `<w:fldSimple w:instr="XE term">` | open |
-| Order of empty spans when revisions of one kind nest | `w:ins` in `w:ins` with nothing else inside | open; Word does not write it |
