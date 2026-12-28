@@ -384,8 +384,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc's EPUB 3 pages wrap a heading inside a list item, with what follows it, in a section; Folioforge writes the heading alone. html already does this."
+    "expected_warnings": []
   },
   {
     "id": "epub3-writer-block-structure-sections",
@@ -404,8 +403,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc's EPUB 3 pages wrap a heading inside a list item, with what follows it, in a section; Folioforge writes the heading alone. html already does this."
+    "expected_warnings": []
   },
   {
     "id": "epub3-writer-attribute-name-with-space",
