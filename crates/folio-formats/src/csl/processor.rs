@@ -7,7 +7,7 @@ use super::evaluate::{
     Cite, Compared, Entry, Evaluator, Mode, UndefinedMacros, identifier_url, is_english,
     recase_layout, strip_periods,
 };
-use super::item::Item;
+use super::item::{Date, Item};
 use super::locale::{self, Locales};
 use super::locator;
 use super::markup::push_inline;
@@ -105,9 +105,10 @@ enum GroupKey {
     People(String, Vec<usize>),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
-    /// Text that stands in for names, before any change of case.
-    Substitute(String),
-    /// The text apart from the year, where nothing stands in for names.
+    /// Text that stands in for names, before any change of case, and the dates
+    /// in it.
+    Substitute(String, Vec<Vec<Vec<i64>>>),
+    /// The text in front of the first date, where nothing stands in for names.
     Text(String),
 }
 
@@ -120,8 +121,9 @@ struct Piece<'i> {
     /// Any of these groups the item with others. Items with neither names nor
     /// a year stay apart.
     groups: Vec<GroupKey>,
-    /// The year, for collapsing suffixes.
-    year: String,
+    /// The years of the dates, for collapsing suffixes. Months and days do not
+    /// count.
+    years: Vec<Vec<Option<i64>>>,
     /// The citation number, if the citation shows it.
     number: Option<usize>,
     /// Whether the style shows nothing at all for the item. A names element
@@ -148,6 +150,16 @@ struct Sorted<'k> {
 }
 
 impl Piece<'_> {
+    fn shown_years(&self) -> Vec<Vec<Option<i64>>> {
+        let mut dates = Vec::new();
+        self.node.dates(&mut dates);
+        let years = |date: &&Date| {
+            let years = date.parts.iter().map(|parts| parts.first().copied());
+            years.collect()
+        };
+        dates.iter().map(years).collect()
+    }
+
     fn is_plain(&self) -> bool {
         self.node.find(Tag::Locator).is_none()
     }
@@ -269,7 +281,7 @@ impl<'a> Processor<'a> {
         match evaluator.error {
             Some(error) => Err(error),
             None => Ok((
-                Node::Join(String::new(), nodes),
+                Node::Join(String::new(), without_lone_suffix(nodes)),
                 Named {
                     people: evaluator.people,
                     lists: evaluator.lists,
@@ -366,16 +378,16 @@ impl<'a> Processor<'a> {
                             let compared = Some(Compared::Text);
                             let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;
                             let text = raw.find(Tag::Names).map(plain).unwrap_or_default();
-                            groups.push(GroupKey::Substitute(text));
+                            let mut dates = Vec::new();
+                            names.dates(&mut dates);
+                            let dates = dates.iter().map(|date| date.parts.clone()).collect();
+                            groups.push(GroupKey::Substitute(text, dates));
                         }
-                    } else if node.find(Tag::Year).is_some()
-                        && self.entries[entry].item.date("issued").is_some()
-                    {
-                        let mut rest = node.clone();
-                        for tag in [Tag::Year, Tag::YearSuffix, Tag::Locator] {
-                            rest.take(tag);
+                    } else {
+                        let mut texts = String::new();
+                        if node.before_date(budget, &mut texts) {
+                            groups.push(GroupKey::Text(texts));
                         }
-                        groups.push(GroupKey::Text(plain(&rest)));
                     }
                     let number = node.find(Tag::CitationNumber);
                     let number = number.map(|_| self.entries[entry].number);
@@ -390,7 +402,7 @@ impl<'a> Processor<'a> {
             pieces.push(Piece {
                 item,
                 groups,
-                year: String::new(),
+                years: Vec::new(),
                 unprinted: node.is_empty() && !has_names,
                 node,
                 has_names,
@@ -436,12 +448,6 @@ impl<'a> Processor<'a> {
                     }
                 }
             }
-            let entry = piece.item.entry.map(|entry| &self.entries[entry]);
-            let issued = entry.and_then(|entry| entry.item.date("issued"));
-            if let Some((year, issued)) = piece.node.find(Tag::Year).zip(issued) {
-                // A span of time is not the same as the year it is in.
-                piece.year = format!("{}/{}", plain(year), issued.parts.len());
-            }
         }
         let sorts = !self.style.citation.sort.is_empty() && pieces.len() > 1;
         if !author.is_empty() && sorts {
@@ -452,7 +458,7 @@ impl<'a> Processor<'a> {
                 node: names,
                 item: pieces[0].item,
                 groups: pieces[0].groups.clone(),
-                year: String::new(),
+                years: Vec::new(),
                 has_names: true,
                 number: None,
                 unprinted: false,
@@ -486,11 +492,14 @@ impl<'a> Processor<'a> {
                 has_author = false;
             }
         }
-        // Collapsing looks at names before their output, so that an item with
-        // none stands where a delimiter goes and leads its group.
+        // Collapsing looks at names and dates before their output, so that an
+        // item without any stands where a delimiter goes and leads its group.
         let collapses = self.style.citation_options.collapse.is_some();
         for chunk in &mut chunks {
-            chunk.retain(|piece| self.is_shown(piece) || (collapses && piece.has_names));
+            chunk.retain(|piece| {
+                let leads = collapses && (piece.has_names || !piece.node.is_empty());
+                leads || self.is_shown(piece)
+            });
         }
         chunks.retain(|chunk| !chunk.is_empty());
         let mut lead = Vec::new();
@@ -687,13 +696,22 @@ impl<'a> Processor<'a> {
                 // is an item of its own.
                 let mut leads = true;
                 group.retain(|piece| {
-                    let kept = leads || !piece.is_blank();
+                    let blank = if piece.has_names {
+                        piece.is_blank()
+                    } else {
+                        !piece.is_affixed() && piece.node.shows_nothing()
+                    };
+                    let kept = leads || !blank;
                     leads = piece.is_name();
                     kept
                 });
             }
+            for piece in &mut group {
+                piece.years = piece.shown_years();
+            }
             let runs = self.suffix_runs(&group);
-            let same_year = |pair: &[Piece<'_>]| !pair[0].is_name() && pair[0].year == pair[1].year;
+            let same_year =
+                |pair: &[Piece<'_>]| !pair[0].is_name() && pair[0].years == pair[1].years;
             let suffixes = matches!(
                 options.collapse,
                 Some(Collapse::YearSuffix | Collapse::YearSuffixRanged)
@@ -769,7 +787,7 @@ impl<'a> Processor<'a> {
                 Some(run)
                     if collapse
                         && !group[run.start].is_name()
-                        && group[run.start].year == piece.year
+                        && group[run.start].years == piece.years
                         && !self.has_text_date(piece) =>
                 {
                     run.end = index + 1;
@@ -816,9 +834,7 @@ impl<'a> Processor<'a> {
             let end = if end > index { end } else { index };
             let piece = &mut group[end];
             piece.node.take_all_names();
-            if !piece.year.is_empty() && !piece.node.keep_year_suffix() {
-                piece.node.take(Tag::Year);
-            }
+            piece.node.keep_year_suffixes();
             if self.is_shown(piece) {
                 let next = self.finished(piece);
                 if !output.is_empty() && !is_separated(&next) {
@@ -832,7 +848,9 @@ impl<'a> Processor<'a> {
 
     /// A citation whose names are left out still links to its reference.
     fn is_shown(&self, piece: &Piece<'_>) -> bool {
-        !piece.is_blank() || (self.link_citations && !piece.unprinted)
+        !piece.node.shows_nothing()
+            || piece.is_affixed()
+            || (self.link_citations && !piece.unprinted)
     }
 
     fn linked(&self, piece: &Piece<'_>, inlines: Vec<Inline>) -> Vec<Inline> {
@@ -901,6 +919,7 @@ impl<'a> Processor<'a> {
                 evaluator.explicit_year_suffix = self.explicit_suffix;
                 evaluator.undefined_macros = Some(&self.undefined_macros);
                 let nodes = evaluator.sequence(&area.children);
+                let nodes = without_lone_suffix(nodes);
                 budget.check().map(|()| (evaluator, nodes))
             };
             let (mut evaluator, mut nodes) = evaluate(None)?;
@@ -993,6 +1012,25 @@ impl<'a> Processor<'a> {
         }
         Ok(rendered)
     }
+}
+
+/// An output without a year suffix that stands behind nothing.
+fn without_lone_suffix(mut nodes: Vec<Node>) -> Vec<Node> {
+    if !nodes
+        .iter()
+        .any(|node| node.find(Tag::YearSuffix).is_some())
+    {
+        return nodes;
+    }
+    let mut rest = nodes.clone();
+    for node in &mut rest {
+        while node.take(Tag::YearSuffix).is_some() {}
+    }
+    let blank = rest.iter().any(|node| !node.is_empty());
+    if blank && rest.iter().all(Node::shows_nothing) {
+        nodes = rest;
+    }
+    nodes
 }
 
 fn trimmed(mut inlines: Vec<Inline>) -> Vec<Inline> {
@@ -1146,8 +1184,9 @@ fn count_names(node: &Node) -> usize {
         Node::Format(_, child)
         | Node::Tagged(_, child)
         | Node::Link(_, child)
+        | Node::Date(_, child)
         | Node::NoCase(child) => count_names(child),
-        Node::Empty | Node::Text(_) => 0,
+        Node::Empty | Node::Text(_) | Node::Blank => 0,
     }
 }
 
@@ -1163,8 +1202,9 @@ fn name_texts(node: &Node, budget: &Budget, texts: &mut Vec<String>) {
         Node::Format(_, child)
         | Node::Tagged(_, child)
         | Node::Link(_, child)
+        | Node::Date(_, child)
         | Node::NoCase(child) => name_texts(child, budget, texts),
-        Node::Empty | Node::Text(_) => {}
+        Node::Empty | Node::Text(_) | Node::Blank => {}
     }
 }
 
@@ -1250,8 +1290,9 @@ fn replace_names(
         Node::Format(_, child)
         | Node::Tagged(_, child)
         | Node::Link(_, child)
+        | Node::Date(_, child)
         | Node::NoCase(child) => replace_names(child, text, names, accept),
-        Node::Empty | Node::Text(_) => {}
+        Node::Empty | Node::Text(_) | Node::Blank => {}
     }
 }
 
@@ -1269,8 +1310,9 @@ fn replace_all_names(node: &mut Node, text: &mut Option<Node>) {
         Node::Format(_, child)
         | Node::Tagged(_, child)
         | Node::Link(_, child)
+        | Node::Date(_, child)
         | Node::NoCase(child) => replace_all_names(child, text),
-        Node::Empty | Node::Text(_) => {}
+        Node::Empty | Node::Text(_) | Node::Blank => {}
     }
 }
 
