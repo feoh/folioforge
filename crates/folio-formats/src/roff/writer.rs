@@ -10,6 +10,7 @@ use crate::latex::engine::{attribute, has_class, token_lines, without_notes};
 use crate::registry::{ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
 use crate::tex_layout::{Doc, stack};
+use crate::tiki::identifiers::ascii_residue;
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
@@ -17,6 +18,8 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Dialect {
@@ -48,6 +51,48 @@ impl Font {
         }
         format!("\\f[{name}]").into()
     }
+}
+
+/// Characters that would act on a request or start an equation by their number,
+/// which gropdf prints in the outline as the character.
+fn request_argument(text: &str) -> String {
+    text.replace('\\', "\\[u005C]")
+        .replace('"', "\\[u0022]")
+        .replace('@', "\\[u0040]")
+}
+
+/// The name of a destination in ASCII: letters lose their accents and other
+/// characters become their numbers.
+fn destination_name(identifier: &str) -> String {
+    let mut name = String::with_capacity(identifier.len());
+    for ch in identifier.chars() {
+        match ascii_residue(ch) {
+            Some(ch) if ch != '/' && !ch.is_ascii_control() => name.push(ch),
+            _ if ch == 'ı' => name.push('i'),
+            _ => name.push_str(&format!("_u{}_", u32::from(ch))),
+        }
+    }
+    request_argument(&name)
+}
+
+/// Text for a PostScript string: UTF-16 with a byte order mark if plain ASCII
+/// does not do. A byte that is no plain character or would act on the string,
+/// the request or eqn is an octal escape.
+fn postscript_outline(text: &str) -> String {
+    if text.is_ascii() && !text.contains(['"', '(', ')', '\\']) {
+        return request_argument(text);
+    }
+    let mut outline = "\\376\\377".to_owned();
+    for unit in text.encode_utf16() {
+        let [high, low] = unit.to_be_bytes();
+        outline.push_str(&format!("\\{high:03o}"));
+        if high == 0 && (b' '..=b'~').contains(&low) && !b"()\\\"@".contains(&low) {
+            outline.push(char::from(low));
+        } else {
+            outline.push_str(&format!("\\{low:03o}"));
+        }
+    }
+    outline
 }
 
 pub(crate) struct Roff<'a> {
@@ -159,6 +204,13 @@ impl<'a> Roff<'a> {
 
     fn has_pdf_links(&self) -> bool {
         self.options.pdf_engine.is_some()
+    }
+
+    /// The macros of pdfroff put the outline into PostScript strings, which
+    /// need UTF-16. gropdf reads the text itself.
+    fn has_postscript_outline(&self) -> bool {
+        let engine = self.options.pdf_engine.as_deref().map(Path::new);
+        engine.and_then(Path::file_stem) == Some(OsStr::new("pdfroff"))
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
@@ -373,7 +425,7 @@ impl<'a> Roff<'a> {
                 usize::try_from(level).is_ok_and(|level| level <= self.options.toc_depth);
             if self.options.table_of_contents && is_listed {
                 let indent = "\t".repeat(usize::try_from(level).unwrap_or(0));
-                let target = self.escape(&attr.identifier);
+                let target = destination_name(&attr.identifier);
                 let entry = Doc::from(format!(" -- \"{indent}{contents_number}"))
                     .then(self.line(&crate::layout::blocks::one_line(&title)).nowrap())
                     .then("\"");
@@ -390,7 +442,8 @@ impl<'a> Roff<'a> {
     }
 
     /// A title as plain text on one line. A backslash or a quotation mark would
-    /// act on the request, so they become glyph names.
+    /// act on the request, and eqn runs what stands between two `@` as its own
+    /// commands, which can read files. So they are written as numbers.
     fn outline_text(&mut self, title: &[Inline]) -> String {
         let Some(context) = self.outline.as_deref_mut() else {
             return String::new();
@@ -406,12 +459,14 @@ impl<'a> Roff<'a> {
         };
         let blocks = [Block::Plain(title.to_vec())];
         match crate::md::writer::fragment("plain", &blocks, &options, context) {
-            Ok(text) => text
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .replace('\\', "\\(rs")
-                .replace('"', "\\(dq"),
+            Ok(text) => {
+                let line = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+                if self.has_postscript_outline() {
+                    postscript_outline(&line)
+                } else {
+                    request_argument(&line)
+                }
+            }
             Err(error) => {
                 self.error.get_or_insert(error);
                 String::new()
@@ -423,7 +478,7 @@ impl<'a> Roff<'a> {
         if self.is_man() || !self.has_pdf_links() || identifier.is_empty() {
             return Doc::empty();
         }
-        format!(".pdfhref M \"{}\"", self.escape(identifier)).into()
+        format!(".pdfhref M \"{}\"", destination_name(identifier)).into()
     }
 
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
@@ -1074,7 +1129,7 @@ impl<'a> Roff<'a> {
             return content;
         }
         let (kind, destination) = match target.strip_prefix('#') {
-            Some(identifier) => ("L", self.escape(identifier)),
+            Some(identifier) => ("L", destination_name(identifier)),
             None => ("W", self.escape_url(target)),
         };
         Doc::from("\\c")
@@ -1089,7 +1144,7 @@ impl<'a> Roff<'a> {
     fn escape_url(&self, url: &str) -> String {
         let mut encoded = String::with_capacity(url.len());
         for ch in url.chars() {
-            if ch.is_whitespace() || ch.is_control() || "\"\\<>|{}[]^`".contains(ch) {
+            if !ch.is_ascii_graphic() || "\"\\<>|{}^`@".contains(ch) {
                 let mut buffer = [0; 4];
                 for byte in ch.encode_utf8(&mut buffer).bytes() {
                     encoded.push_str(&format!("%{byte:02X}"));

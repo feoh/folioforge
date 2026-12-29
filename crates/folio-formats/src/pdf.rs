@@ -42,6 +42,18 @@ enum Intermediate {
     Typst,
 }
 
+impl Intermediate {
+    fn format(self) -> &'static str {
+        match self {
+            Self::Latex => "latex",
+            Self::Context => "context",
+            Self::Html => "html5",
+            Self::Ms => "ms",
+            Self::Typst => "typst",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct EngineRoute {
     engine: &'static str,
@@ -277,6 +289,11 @@ fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
         })
 }
 
+/// The format that an engine reads, whose template a PDF document uses.
+pub fn intermediate_format(engine: Option<&str>) -> Result<&'static str, FormatError> {
+    resolve_route(engine).map(|route| route.intermediate.format())
+}
+
 fn accepts_tex_math(route: EngineRoute) -> bool {
     matches!(route.engine, "pdflatex" | "xelatex")
 }
@@ -346,13 +363,7 @@ fn render_intermediate(
     route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, FormatError> {
-    let name = match route.intermediate {
-        Intermediate::Latex => "latex",
-        Intermediate::Context => "context",
-        Intermediate::Html => "html5",
-        Intermediate::Ms => "ms",
-        Intermediate::Typst => "typst",
-    };
+    let name = route.intermediate.format();
     let document = &copied_strings::guarded(document, options, route, context)?;
     let registry = FormatRegistry::builtins();
     let mut intermediate_options = options.clone();

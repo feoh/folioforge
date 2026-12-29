@@ -185,7 +185,8 @@ fn in_ranges(ranges: &[(char, char)], ch: char) -> bool {
         .is_ok()
 }
 
-fn ascii_residue(ch: char) -> Option<char> {
+/// The ASCII character that is left of a character without its marks.
+pub(crate) fn ascii_residue(ch: char) -> Option<char> {
     if ch.is_ascii() {
         return Some(ch);
     }

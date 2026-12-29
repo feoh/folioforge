@@ -145,3 +145,18 @@ fn requests_after_a_line_break_inside_text_are_escaped_everywhere() {
         }
     }
 }
+
+/// eqn runs the text between two `@` as its commands, and `include` reads a file.
+#[test]
+fn headings_and_identifiers_cannot_start_an_equation() {
+    let source = br##"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[
+        {"t":"Header","c":[1,["x@include /f@",[],[]],[{"t":"Str","c":"a @include /f@ \\ \""}]]},
+        {"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"@include /f@"}],["#x@include /f@",""]]}]}]}"##;
+    for engine in ["groff", "pdfroff", "/usr/bin/groff"] {
+        let text = write(source, false, Some(engine));
+        assert!(!text.contains('@'), "{text}");
+        assert!(text.contains(".pdfhref O 1 \""), "{text}");
+    }
+    let text = write(source, false, Some("groff"));
+    assert!(text.contains(r#".pdfhref O 1 "a \[u0040]include /f\[u0040] \[u005C] \[u0022]""#));
+}

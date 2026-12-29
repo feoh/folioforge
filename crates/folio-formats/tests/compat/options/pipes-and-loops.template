@@ -1,0 +1,8 @@
+$-- The separator counts once for the column after a loop, and a text of
+$-- several lines is reversed as a whole.
+$note/reverse$
+$body/reverse$
+Names: $for(author)$$author$$sep$; $endfor$ $note$
+One: $for(note)$one$sep$ and $endfor$ $note$
+None: $for(gone)$one$sep$ and $endfor$ $note$
+$for(author)$$author/length$$sep$ $note$ $endfor$ $note$
