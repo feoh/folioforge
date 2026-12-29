@@ -54,7 +54,7 @@ jobs:
         run: |
           mkdir -p package
           cp "target/release/${{ matrix.binary }}" package/
-          cp README.md LICENSE-APACHE LICENSE-MIT LICENSES.md package/
+          cp README.md LICENSE LICENSE-APACHE LICENSE-MIT LICENSES.md package/
           cp -R docs benchmarks package/
           mkdir -p package/compat/3.14
           cp compat/3.14/CONFORMANCE.md package/compat/3.14/
@@ -96,7 +96,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item "target/release/${{ matrix.binary }}", README.md, LICENSE-APACHE, LICENSE-MIT, LICENSES.md package/
+          Copy-Item "target/release/${{ matrix.binary }}", README.md, LICENSE, LICENSE-APACHE, LICENSE-MIT, LICENSES.md package/
           Copy-Item docs, benchmarks package -Recurse
           New-Item -ItemType Directory -Force package/compat/3.14 | Out-Null
           Copy-Item compat/3.14/CONFORMANCE.md package/compat/3.14/

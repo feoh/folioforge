@@ -10,7 +10,7 @@ The package smoke workflow stages three native targets:
 | `folioforge-macos-arm64` | macOS 15, `aarch64-apple-darwin` | `.tar.gz` |
 | `folioforge-windows-x64` | `x86_64-pc-windows-msvc` | `.zip` |
 
-Each archive contains the `folioforge` executable, this README, the MIT and Apache-2.0 license texts, `LICENSES.md`, the operating documentation, and a target-filtered CycloneDX 1.6 SBOM. The workflow publishes SHA-256 files for both the archive and the standalone SBOM. It builds with the exact Rust version in `rust-toolchain.toml`, `Cargo.lock` and `--locked`; tar packages have sorted paths, fixed timestamps/ownership and deterministic gzip headers, while ZIP packages use sorted paths, fixed timestamps and stored entries. Pandoc and Haskell are not bundled and are not runtime dependencies.
+Each archive contains the `folioforge` executable, this README, the GPL, MIT and Apache-2.0 license texts, `LICENSES.md`, the operating documentation, and a target-filtered CycloneDX 1.6 SBOM. The workflow publishes SHA-256 files for both the archive and the standalone SBOM. It builds with the exact Rust version in `rust-toolchain.toml`, `Cargo.lock` and `--locked`; tar packages have sorted paths, fixed timestamps/ownership and deterministic gzip headers, while ZIP packages use sorted paths, fixed timestamps and stored entries. Pandoc and Haskell are not bundled and are not runtime dependencies.
 
 These are staged CI artifacts, not signed or published releases. From the workflow run's **Artifacts** section, download the artifact for your OS and architecture. On Linux, verify and extract with:
 
@@ -66,6 +66,6 @@ The benchmark contract defines eight workloads and the acceptance targets (at le
 
 ## Licensing and upgrades
 
-Folioforge code and documentation are offered under MIT or Apache-2.0. Preserve the included `LICENSE-MIT`, `LICENSE-APACHE`, and `LICENSES.md` when redistributing a package. `LICENSES.md` records the provenance and attribution for embedded entity, emoji, and citation data. Do not bundle Pandoc or its reference data with Folioforge artifacts; the oracle is for test tooling only.
+Folioforge is offered under the GNU General Public License, version 3 or later. Whoever redistributes a package must follow it, which includes offering the matching source. Preserve the included `LICENSE`, `LICENSE-MIT`, `LICENSE-APACHE`, and `LICENSES.md`. `LICENSES.md` records the provenance and attribution for embedded entity, emoji, and citation data. Do not bundle Pandoc or its reference data with Folioforge artifacts; the oracle is for test tooling only.
 
 There is no in-place updater. To upgrade, download the artifact for the same OS/architecture, verify its SHA-256 file, review the accompanying CycloneDX SBOM and license notices, run `--version` and `--help`, and smoke-test representative conversions on copies of your inputs. Replace the old executable only after the new one passes those checks; keep the prior binary available for rollback. Re-read this guide and the format-specific compatibility notes for each upgrade because supported directions and limitations can change.
