@@ -28,6 +28,18 @@ Pass an engine with `--pdf-engine=NAME`; absolute executable paths are supported
 - Exit statuses follow Pandoc: 43 when the engine fails and 47 when it is not installed. Refusals and time limits exit 1.
 - Intermediate writers are bounded subsets. Raw markup that the intermediate would copy, such as raw TeX for a TeX engine, fails explicitly because the engine would execute it; raw markup of other formats is left out, as in Pandoc. `pdflatex` and `xelatex` accept local PNG and JPEG images and the formulas described below; the other engines refuse images. The other TeX engines (`lualatex`, `latexmk`, `tectonic`, `context`) refuse math; the HTML, ms and Typst routes convert it to the notation of their engine. An SVG image ends the conversion with exit status 43 and a message that names it. Pandoc also exits 43 where `rsvg-convert` is not installed; where it is, Pandoc converts the image and Folioforge does not. A missing image is replaced by its description, with a warning. Metadata that does not change the engine's input, such as `references`, is not judged. `--pdf-engine-opt` accepts only the typed safe allowlist `-file-line-error`, `-synctex=0`, and `-synctex=1`, and only for `pdflatex`, `xelatex`, and `lualatex`; each accepted value is appended as exactly one argv element, without a shell. The restrictions are intentional: with the pinned Pandoc 3.14 executable (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`), a probe showed it forwards `-file-line-error` to `weasyprint`, while this implementation rejects that engine/option combination before spawning. Pandoc's raw pass-through therefore does not establish that an option has safe or meaningful semantics on every engine route. No arbitrary engine arguments, paths, output controls, or network-enabling values are accepted. Custom PDF templates and engine-specific stylesheet/variable controls are not implemented. Unsupported template inputs fail rather than being silently ignored. External engines may have their own feature-specific rendering differences.
 
+## Untrusted documents
+
+A PDF engine executes its source, so no text of a document may reach it as a command. Raw markup is refused, formulas are parsed and written anew, and `pdf/copied_strings.rs` refuses, drops or rewrites every other string that the intermediate writers copy without escaping. A test puts hostile text into each string position of a document and looks for it in the intermediate source.
+
+Know the limits of this evidence:
+
+- Only `pdflatex` and `xelatex` have been run on hostile documents. For ConTeXt, Typst, `pdfroff` and the HTML engines, only the intermediate source was checked, and `biblatex` was not installed.
+- This check is the only protection against reading files. With the TeX Live release it was tested with, `openin_any=p` did not stop `\input` from reading an absolute path.
+- An engine runs in its own process group, so Ctrl-C in a terminal does not reach it directly; the time limit ends it.
+
+For documents from people you do not trust, run the conversion in a container or another sandbox as well.
+
 ## Formulas for pdflatex and xelatex
 
 TeX would execute what a document hides in a formula. Folioforge therefore parses each formula with a closed grammar and writes it anew from its own tables (`crates/folio-formats/src/pdf/tex_math.rs`); the source text never reaches the engine. A formula with anything else is refused with exit status 1 and a message that names the command, environment or character. The grammar accepts:

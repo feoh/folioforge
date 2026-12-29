@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>repeated-authors-behind-et-al</title>
+    <id>repeated-authors-behind-et-al</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <text value="x" />
+    </layout>
+  </citation>
+  <bibliography subsequent-author-substitute="" subsequent-author-substitute-rule="partial-each" et-al-min="4" et-al-use-first="1" et-al-use-last="true">
+    <layout suffix=".">
+      <names variable="author">
+        <name delimiter="; " and="symbol" />
+      </names>
+      <text variable="title" prefix=" / " />
+    </layout>
+  </bibliography>
+</style>

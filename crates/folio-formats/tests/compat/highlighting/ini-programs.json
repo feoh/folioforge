@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ini"
+     ],
+     []
+    ],
+    "; Settings of the tide server.\n# Another comment.\n[server]\nhost = harbor.example.org\nport = 8080\ndebug = true\nratio = 2.5\n\n[storage]\npath = \"/var/lib/tides\"\nretries=3\ntimeout = 30s\nurl = https://example.org/api?x=1\n\n[log.file]\nlevel = info ; not a comment?\nname: tides.log\nempty =\nenabled = yes\ncolor = off"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ini"
+     ],
+     []
+    ],
+    "[core]\n\teditor = vim\n\tbare = false\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = git@example.org:harbor/tides.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[alias]\n\tst = status --short\n\tlg = \"log --oneline\"\n\n[Desktop Entry]\nName=Tides\nName[de]=Gezeiten\nExec=/usr/bin/tides %F\nSize=0x1F\nValues=1,2,3\nDefault=on\nNone=null"
+   ]
+  }
+ ]
+}

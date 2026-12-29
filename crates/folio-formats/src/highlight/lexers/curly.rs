@@ -29,6 +29,7 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
                  protected public readonly ref return sealed sizeof stackalloc static struct \
                  switch this throw true try typeof unchecked unsafe using virtual while",
             ),
+            rule(r"\b(yield)\s+(?:return|break)\b", Keyword),
             words(
                 Type,
                 "bool byte char const decimal double float int long object sbyte short string \

@@ -166,10 +166,7 @@ fn sortable_date(date: &Date) -> String {
 /// the year, the month and the day.
 pub(super) fn sortable_shown_date(date: &Date, wanted: [bool; 3]) -> String {
     let texts = date.parts.iter().take(2).map(|parts| {
-        let part = |index: usize| {
-            let part = parts.get(index).copied().filter(|part| *part != 0);
-            part.filter(|_| wanted[index])
-        };
+        let part = |index: usize| parts.get(index).copied().filter(|_| wanted[index]);
         let season = date.season.filter(|_| wanted[1] && parts.len() < 2);
         let mut text = String::new();
         if let Some(year) = part(0) {
@@ -179,7 +176,8 @@ pub(super) fn sortable_shown_date(date: &Date, wanted: [bool; 3]) -> String {
             text.push_str(&format!("{year:07}"));
         }
         let month = part(1).or(season.map(|season| season + 12));
-        for part in [month, part(2)].into_iter().flatten() {
+        let rest = [month, part(2)].into_iter().flatten();
+        for part in rest.filter(|part| *part != 0) {
             text.push_str(&format!("{:02}", part.clamp(0, 99)));
         }
         text

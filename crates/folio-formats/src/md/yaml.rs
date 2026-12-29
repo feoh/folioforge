@@ -662,6 +662,28 @@ mod tests {
     }
 
     #[test]
+    fn numbers_print_as_whole_numbers_decimals_or_with_an_exponent() {
+        for (source, expected) in [
+            ("1e3", "1000"),
+            ("1e18", "1000000000000000000"),
+            ("1e19", "1.0e19"),
+            ("12345678901234567890", "1.234567890123456789e19"),
+            ("1234567.5", "1234567.5"),
+            ("12345678.5", "1.23456785e7"),
+            ("0.1", "0.1"),
+            ("0.05", "5.0e-2"),
+            ("-1.25e-3", "-1.25e-3"),
+            ("0.0", "0"),
+        ] {
+            let mapped = mapping(&format!("a: {source}\n")).unwrap().unwrap();
+            let (Value::Number(text) | Value::Text(text)) = &mapped["a"] else {
+                panic!("{source} was {:?}", mapped["a"]);
+            };
+            assert_eq!(text, expected, "{source}");
+        }
+    }
+
+    #[test]
     fn plain_numbers_change_only_when_the_yaml_scalar_is_complete() {
         let source = "plain: 007\nplus: +07\nshort: 08\nnegative: -07\nzero: 00\nnegative-zero: -0\ndecimal: 00.5\nfraction: 01.5\nexponent: 01e3\noctal: 0o17\nhex: 0x1F\nlarge: 99999999999999999999\nunderscore: 0_7\nunderscored: 1_000\nbinary: 0b11\nquoted: \"007\"\ntagged: !!str 007\nanchored: &x 007\nflow: [01, 02]\nflow-map: {a: 01}\nitems:\n  - 01\n  - a: 02\n  -   03\n01: key\n? 02\n: explicit key\nblock: |\n  time: 007\n  more: 01\ncontinued: 0999\n  more\n";
         let mapped = mapping(source).unwrap().unwrap();

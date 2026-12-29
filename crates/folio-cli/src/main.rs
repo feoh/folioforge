@@ -723,6 +723,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         validate_stdout_kind(output_kind, io::stdout().is_terminal())
             .map_err(|error| format!("{error}: {output_format}"))?;
     }
+    folio_formats::highlight::warn_about_definitions(
+        &document,
+        &writer_adapter_options,
+        &to.0,
+        &mut context,
+    );
     let embed_resources = cli.embed_resources && html_page(output_format);
     let escape_characters =
         cli.ascii && folio_formats::ascii::has_character_references(output_format);

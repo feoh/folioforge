@@ -318,6 +318,25 @@ const TYPES: &[&str] = &[
     "void",
 ];
 
+/// Constants of `Math` and `Number`.
+const CONSTANTS: &[&str] = &[
+    "E",
+    "EPSILON",
+    "LN10",
+    "LN2",
+    "LOG10E",
+    "LOG2E",
+    "MAX_SAFE_INTEGER",
+    "MAX_VALUE",
+    "MIN_SAFE_INTEGER",
+    "MIN_VALUE",
+    "NEGATIVE_INFINITY",
+    "PI",
+    "POSITIVE_INFINITY",
+    "SQRT1_2",
+    "SQRT2",
+];
+
 /// Types made from other types, which stand out where a type is expected.
 const UTILITY_TYPES: &[&str] = &[
     "Exclude",
@@ -484,6 +503,9 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
             before == Previous::Symbol('.') || lexer.source[..lexer.position].ends_with(".#");
         let kind = match (is_property, next) {
             (_, Some('(')) => TokenKind::Function,
+            (true, _) if CONSTANTS.contains(&word) && follows_constant_owner(lexer) => {
+                TokenKind::Constant
+            }
             (_, Some('<')) if state.is_typescript && calls_with_types(&lexer.rest()[length..]) => {
                 TokenKind::Function
             }
@@ -527,6 +549,8 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
         && next.is_some_and(is_word_character)
     {
         TokenKind::Keyword
+    } else if CONSTANTS.contains(&word) {
+        TokenKind::Constant
     } else if word == "require" && next == Some('(') {
         TokenKind::Preprocessor
     } else if next == Some('(')
@@ -579,6 +603,12 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
             lexer.take(TokenKind::Normal, name.len());
         }
     }
+}
+
+/// Whether the name before the last dot is an object with constants.
+fn follows_constant_owner(lexer: &Lexer<'_>) -> bool {
+    let before = &lexer.source[..lexer.position];
+    before.ends_with("Math.") || before.ends_with("Number.")
 }
 
 /// Whether type arguments and then an opening parenthesis follow a name.
