@@ -8,6 +8,7 @@ use super::evaluate::Compared;
 use super::processor::Processor;
 use super::render_names::{GivenLevel, Identity};
 use super::style::{GivenNameRule, Position};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -26,7 +27,7 @@ pub(super) struct Disambiguation {
     /// citation names them.
     pub(super) given: HashMap<usize, GivenLevel>,
     /// Where the given names were added, if not everywhere. Only there do they
-    /// count when citations are compared.
+    /// count when citations are compared to add more names.
     pub(super) given_at: Option<HashMap<Place, GivenLevel>>,
     /// Whether that is only for the first name in the citation.
     pub(super) only_first: bool,
@@ -159,6 +160,10 @@ impl Disambiguator<'_, '_> {
                 }
             }
         }
+        // From here on given names count wherever the citation shows them.
+        for entry in seen.iter().map(|(entry, _)| *entry).collect::<HashSet<_>>() {
+            self.change(entry).given_at = None;
+        }
         if options.add_year_suffix {
             for entries in self.suffix_groups(&seen)? {
                 for (index, entry) in entries.into_iter().enumerate() {
@@ -178,24 +183,25 @@ impl Disambiguator<'_, '_> {
     /// that of the bibliography, or else as they are cited. Where groups
     /// overlap, the last one counts.
     fn suffix_groups(&mut self, uses: &[Use]) -> Result<Vec<Vec<usize>>, String> {
+        let mut groups = Vec::new();
         // These are in the order of their text.
-        let groups = self.classes(uses)?.into_iter().map(|group| {
+        for group in self.classes(uses)? {
             let mut known = HashSet::new();
             let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
             entries.retain(|entry| known.insert(*entry));
             entries.sort_by_key(|entry| self.processor.order[*entry]);
-            entries
-        });
-        let mut groups = groups.collect::<Vec<_>>();
-        groups.retain(|group| group.len() > 1);
-        groups.sort_by_cached_key(|group| self.ids(group));
-        Ok(groups)
-    }
-
-    fn ids(&self, entries: &[usize]) -> Vec<String> {
-        let ids = entries.iter();
-        ids.map(|entry| self.processor.entries[*entry].item.id.clone())
-            .collect()
+            if entries.len() < 2 {
+                continue;
+            }
+            // Names come after other text, and the fewer the later.
+            let look = self.rendering(group[0])?;
+            let hidden = look.text.ends_with('\u{1}');
+            let shown = hidden.then_some(Reverse(look.people.len()));
+            let id = self.processor.entries[entries[0]].item.id.clone();
+            groups.push(((id, !look.lists.is_empty(), shown), entries));
+        }
+        groups.sort_by(|(left, _), (right, _)| left.cmp(right));
+        Ok(groups.into_iter().map(|(_, entries)| entries).collect())
     }
 
     fn state(&self, entry: usize) -> &Disambiguation {
@@ -259,7 +265,9 @@ impl Disambiguator<'_, '_> {
     fn ambiguous(&mut self, uses: &[Use]) -> Result<Vec<Vec<Use>>, String> {
         let mut groups = only_ambiguous(self.classes(uses)?);
         groups.sort_by_cached_key(|group| {
-            let mut ids = self.ids(&group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>());
+            let ids = group.iter().map(|(entry, _)| *entry);
+            let ids = ids.map(|entry| self.processor.entries[entry].item.id.clone());
+            let mut ids = ids.collect::<Vec<_>>();
             ids.sort_unstable();
             ids.dedup();
             ids

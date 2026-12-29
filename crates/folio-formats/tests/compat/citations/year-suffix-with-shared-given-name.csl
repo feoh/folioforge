@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>year-suffix-with-shared-given-name</title>
+    <id>year-suffix-with-shared-given-name</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation disambiguate-add-givenname="true" givenname-disambiguation-rule="by-cite" disambiguate-add-year-suffix="true" et-al-min="3" et-al-use-first="2">
+    <layout>
+      <names variable="author">
+        <name form="short" />
+      </names>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout>
+      <text variable="title" />
+      <text variable="year-suffix" prefix="-" />
+    </layout>
+  </bibliography>
+</style>

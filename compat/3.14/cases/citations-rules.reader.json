@@ -1998,5 +1998,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-with-shared-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-with-shared-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-with-shared-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-with-shared-given-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-with-shared-given-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffixes-of-shortened-citations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffixes-of-shortened-citations.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffixes-of-shortened-citations.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffixes-of-shortened-citations.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffixes-of-shortened-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
