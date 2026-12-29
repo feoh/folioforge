@@ -187,16 +187,14 @@ pub fn tex_to_omml(source: &str, kind: MathType) -> Result<String, String> {
 /// annotation carries StarMath followed by the TeX source in a comment.
 pub fn tex_to_formula_object(source: &str, kind: MathType) -> Result<String, String> {
     let expression = tex::parse(source)?;
-    let starmath = starmath::StarMath {
-        display: kind == MathType::DisplayMath,
-    };
+    let starmath = starmath::render(&expression, kind == MathType::DisplayMath);
     let empty_source = source.is_empty();
     let source = source.strip_suffix('\n').unwrap_or(source);
     let source = source.replace('\n', "\n%% ");
     let annotation = if empty_source {
-        format!("{}\n%% TeX:", starmath.render(&expression))
+        format!("{starmath}\n%% TeX:")
     } else {
-        format!("{}\n%% TeX: {source}", starmath.render(&expression))
+        format!("{starmath}\n%% TeX: {source}")
     };
     Ok(mathml::document(
         &expression,

@@ -309,7 +309,8 @@ impl TexWriter {
             Expr::Identifier(text) => self.push(&symbol_text(text)),
             Expr::Function(text) if is_function(text) => self.push(&format!("\\{text}")),
             Expr::Function(text) => {
-                self.push(&format!("\\operatorname{{{}}}", symbol_text(text)));
+                let name = symbol_text(text).replace('\u{2006}', "\\,");
+                self.push(&format!("\\operatorname{{{name}}}"));
             }
             // Spaces of a fixed width, which need no gap after them.
             Expr::Symbol(_, text) if text == "\u{2004}" || text == "\u{200a}" => {

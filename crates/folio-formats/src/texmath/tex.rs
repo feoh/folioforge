@@ -1214,7 +1214,16 @@ impl Parser {
                     String::new(),
                 )
             }
-            "align" | "aligned" | "split" | "alignat" | "alignedat" | "flalign" => {
+            "flalign" => {
+                let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+                let columns = [ColumnAlignment::Left, ColumnAlignment::Right]
+                    .into_iter()
+                    .cycle()
+                    .take(width)
+                    .collect();
+                array(rows, columns, false)
+            }
+            "align" | "aligned" | "split" | "alignat" | "alignedat" => {
                 let width = rows.iter().map(Vec::len).max().unwrap_or(0);
                 let columns = [ColumnAlignment::Right, ColumnAlignment::Left]
                     .into_iter()
@@ -1223,15 +1232,19 @@ impl Parser {
                     .collect();
                 array(rows, columns, width > 1)
             }
-            "eqnarray" => array(
-                rows,
-                vec![
+            "eqnarray" => {
+                let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+                let columns = [
                     ColumnAlignment::Right,
                     ColumnAlignment::Center,
                     ColumnAlignment::Left,
-                ],
-                false,
-            ),
+                ];
+                array(
+                    rows,
+                    columns.into_iter().cycle().take(width).collect(),
+                    false,
+                )
+            }
             _ => return Err(format!("unsupported TeX environment {name}")),
         })
     }
