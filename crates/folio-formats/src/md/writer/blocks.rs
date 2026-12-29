@@ -1677,6 +1677,7 @@ impl Renderer<'_> {
             };
             if native {
                 label.keep_trailing_spaces();
+                label = label.nowrap();
                 if self.variant == Variant::Markua {
                     label = Node::Lines(label.render(None)).into();
                 }
@@ -1713,7 +1714,7 @@ impl Renderer<'_> {
                 }
                 out.push(blankline());
             } else {
-                out.push(cat![label.chomp(), "  ", Node::NewLine]);
+                out.push(cat![label.chomp().nowrap(), "  ", Node::NewLine]);
                 for definition in definitions.iter().filter(|blocks| !blocks.is_empty()) {
                     let contents = self.blocks(&plain_as_paragraphs(definition))?;
                     out.push(

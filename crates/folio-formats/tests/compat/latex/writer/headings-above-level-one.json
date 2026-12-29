@@ -1,0 +1,1 @@
+{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [-1, ["part", [], []], [{"t": "Str", "c": "part"}]]}, {"t": "Header", "c": [0, ["chapter", [], []], [{"t": "Str", "c": "chapter"}]]}, {"t": "Header", "c": [1, ["section", [], []], [{"t": "Str", "c": "section"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "x"}]}]}

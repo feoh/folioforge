@@ -1386,5 +1386,36 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-long-definition-terms",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-long-definition-terms"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-quoted-metadata-lines",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/quoted-metadata-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/quoted-metadata-lines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-quoted-metadata-lines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

@@ -1899,7 +1899,6 @@
     "id": "docx-writer-sweep-81132ae4-2",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-81132ae4-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-81132ae4-2.json",
-    "known_gap": "Upright capital Greek letters such as \\Upsilon: Pandoc adds m:rPr with m:sty \"p\", Folioforge writes a plain run.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1965,7 +1964,6 @@
     "id": "docx-writer-sweep-082648a0-3",
     "input": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0-3.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-sweep-082648a0-3.json",
-    "known_gap": "A sum directly followed by a product: Pandoc ends the m:nary of the sum before the rest of the formula, Folioforge puts the rest inside.",
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ],
@@ -1996,5 +1994,25 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-office-math-operands",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-office-math-operands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

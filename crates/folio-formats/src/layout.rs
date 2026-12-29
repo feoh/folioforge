@@ -50,6 +50,8 @@ pub enum Node {
     /// Text that is laid out already, with its line breaks. Many small nodes
     /// take several times the memory.
     Lines(String),
+    /// Text without line breaks that counts as this many columns.
+    Sized(usize, String),
     /// A rectangle placed beside neighbouring rectangles.
     Rect(usize, Vec<String>),
     /// A string repeated down the height of the neighbouring rectangles.
@@ -362,11 +364,26 @@ impl Doc {
 
     /// Rewrite the text itself, leaving the layout alone.
     pub fn replace_in_text(&mut self, from: &str, to: &str) {
+        self.rewrite_text(from, to, false);
+    }
+
+    /// Like [`Self::replace_in_text`], but lines break where the old text
+    /// would.
+    pub fn replace_keeping_width(&mut self, from: &str, to: &str) {
+        self.rewrite_text(from, to, true);
+    }
+
+    fn rewrite_text(&mut self, from: &str, to: &str, keep_width: bool) {
         for node in &mut self.0 {
             match node {
-                Node::Text(text) | Node::Lines(text) => *text = text.replace(from, to),
+                Node::Text(text) if keep_width && text.contains(from) => {
+                    *node = Node::Sized(width(text), text.replace(from, to));
+                }
+                Node::Text(text) | Node::Lines(text) | Node::Sized(_, text) => {
+                    *text = text.replace(from, to);
+                }
                 Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) => {
-                    inner.replace_in_text(from, to);
+                    inner.rewrite_text(from, to, keep_width);
                 }
                 _ => {}
             }
@@ -381,7 +398,9 @@ impl Doc {
             nodes.iter().all(|node| match node {
                 Node::Text(text) => !text.contains('\n'),
                 Node::Prefixed(_, inner) => is_settled(&inner.0, wrapped),
-                Node::Lines(_) | Node::Cr | Node::NewLine | Node::Blank(_) => true,
+                Node::Lines(_) | Node::Sized(..) | Node::Cr | Node::NewLine | Node::Blank(_) => {
+                    true
+                }
                 Node::Rect(..)
                 | Node::Fill(_)
                 | Node::BeforeNonBlank(_)
@@ -476,7 +495,7 @@ impl Measure {
                         }
                     }
                 }
-                Node::Rect(size, _) => self.advance(*size),
+                Node::Rect(size, _) | Node::Sized(size, _) => self.advance(*size),
                 Node::Space if !self.break_at_spaces || self.column == 0 => self.advance(1),
                 Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => self.column = 0,
                 Node::Prefixed(prefix, inner) => {
@@ -549,9 +568,11 @@ fn normalize(nodes: &[Node]) -> Vec<&Node> {
 
 fn starts_blank(node: &Node) -> bool {
     match node {
-        Node::Text(text) | Node::Lines(text) | Node::Fill(text) | Node::AfterBreak(text) => {
-            text.chars().next().is_some_and(char::is_whitespace)
-        }
+        Node::Text(text)
+        | Node::Lines(text)
+        | Node::Sized(_, text)
+        | Node::Fill(text)
+        | Node::AfterBreak(text) => text.chars().next().is_some_and(char::is_whitespace),
         Node::Rect(_, lines) => lines.iter().all(|line| line.trim().is_empty()),
         Node::Prefixed(_, inner) | Node::BeforeNonBlank(inner) | Node::Flush(inner) => {
             inner.0.first().is_some_and(starts_blank)
@@ -566,6 +587,7 @@ fn leading_width(nodes: &[&Node]) -> usize {
         match node {
             Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => break,
             Node::Text(text) => total += width(text),
+            Node::Sized(size, _) => total += size,
             Node::Lines(text) => {
                 total += width(text.split('\n').next().unwrap_or_default());
                 if text.contains('\n') {
@@ -592,6 +614,7 @@ impl Layout {
             let rest = &nodes[index + 1..];
             match nodes[index] {
                 Node::Text(text) => self.text(text),
+                Node::Sized(size, text) => self.sized_text(*size, text),
                 Node::Lines(text) => {
                     for (index, line) in text.split('\n').enumerate() {
                         if index > 0 {
@@ -711,12 +734,16 @@ impl Layout {
     }
 
     fn text(&mut self, text: &str) {
+        self.sized_text(width(text), text);
+    }
+
+    fn sized_text(&mut self, size: usize, text: &str) {
         if self.column == 0 && self.use_prefix && !self.prefix.is_empty() {
             self.output.push_str(&self.prefix);
             self.column += width(&self.prefix);
         }
         self.output.push_str(text);
-        self.column += width(text);
+        self.column += size;
         self.newlines = 0;
         self.line_has_text |= holds_line(text);
     }
@@ -777,6 +804,14 @@ mod tests {
             format!("{}\u{7} word", "x".repeat(67))
         );
         assert_eq!(width("a\u{9}\u{85}界"), width("a界"));
+    }
+
+    #[test]
+    fn escapes_can_take_no_columns() {
+        let mut doc = cat!["\"a\"", space(), "b", space(), "c"];
+        doc.replace_keeping_width("\"", "\\\"");
+        assert_eq!(doc.render(Some(5)), "\\\"a\\\" b\nc");
+        assert_eq!(doc.offset(), 7);
     }
 
     #[test]

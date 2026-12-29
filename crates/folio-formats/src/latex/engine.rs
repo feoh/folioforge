@@ -634,6 +634,8 @@ impl<'a> Engine<'a> {
             TopLevelDivision::Part | TopLevelDivision::Chapter if self.slides.is_some() => {
                 if level <= 1 { -1 } else { level - 1 }
             }
+            // Chapters and parts stand above the first level.
+            TopLevelDivision::Section | TopLevelDivision::Default => level.max(-1),
             _ => division.depth(level),
         };
         let command = match depth {
