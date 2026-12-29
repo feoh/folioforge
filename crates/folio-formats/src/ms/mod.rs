@@ -3,10 +3,9 @@
 //! It emits fragment requests directly from the typed document tree. Pandoc is
 //! used only by the conformance tests; no roff or PDF program is invoked here.
 use crate::layout::blocks::stringify;
-use crate::layout::{Doc, Node, cat};
 use crate::math::UnconvertedMath;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::roff::writer::{Dialect, Features, Roff};
+use crate::roff::writer::{Dialect, Roff};
 use crate::template::{self, FragmentWriter};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
@@ -49,8 +48,7 @@ impl Writer for MsWriter {
             let mut unused = Roff::new(options, Dialect::Ms, &unconverted_math);
             FragmentWriter::inlines(&mut unused, &title)?;
         }
-        let mut features = Features::default();
-        let body = writer.render_with(&document.blocks, &mut features)?;
+        let (body, features) = writer.body(&document.blocks)?;
         unconverted_math.warn(context);
         if let Some(variables) = &mut variables {
             variables.define("has-inline-math", features.inline_math);
@@ -64,13 +62,7 @@ impl Writer for MsWriter {
                 variables.define("highlighting-macros", macros);
             }
         }
-        let ending = if features.ends_in_space_line {
-            // The space keeps the line end before it apart from the template's.
-            cat![Node::NewLine, Node::Space]
-        } else {
-            Doc::default()
-        };
-        let output = template::finish_text("ms", options, variables, &body, ending)?;
+        let output = template::finish("ms", options, variables, body.into())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("ms", format!("failed writing output: {error}")))
     }

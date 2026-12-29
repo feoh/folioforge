@@ -136,9 +136,6 @@ pub(crate) struct Features {
     pub highlighting: bool,
     pub inline_math: bool,
     pub tables: bool,
-    /// The output ends in a line that has nothing but a space, which the
-    /// template keeps.
-    pub ends_in_space_line: bool,
 }
 
 impl<'a> Roff<'a> {
@@ -170,21 +167,13 @@ impl<'a> Roff<'a> {
         self
     }
 
-    pub fn render(self, blocks: &[Block]) -> Result<String, FormatError> {
-        self.render_with(blocks, &mut Features::default())
-    }
-
     pub fn has_tables(&self) -> bool {
         self.features.tables
     }
 
-    /// Render and tell what the output needs, including what was rendered
-    /// before.
-    pub fn render_with(
-        mut self,
-        blocks: &[Block],
-        features: &mut Features,
-    ) -> Result<String, FormatError> {
+    /// The body with its lines not filled yet, and what the output needs,
+    /// including what was rendered before.
+    pub fn body(mut self, blocks: &[Block]) -> Result<(Doc, Features), FormatError> {
         let mut document = self.blocks(blocks);
         let notes = std::mem::take(&mut self.end_notes);
         if !notes.is_empty() {
@@ -197,12 +186,9 @@ impl<'a> Roff<'a> {
                 .above(format!(".SS [{}]", index + 1))
                 .above(content);
         }
-        let width = (self.options.wrap == WrapMode::Auto).then_some(self.options.columns);
-        *features = self.features;
-        features.ends_in_space_line = document.ends_in_space_line();
         match self.error {
             Some(error) => Err(error),
-            None => Ok(document.render(width)),
+            None => Ok((document, self.features)),
         }
     }
 

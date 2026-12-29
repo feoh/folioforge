@@ -425,24 +425,6 @@ impl Doc {
         last == Some(&Token::NewLine)
     }
 
-    /// Whether the last line has nothing but breakable spaces.
-    pub fn ends_in_space_line(&self) -> bool {
-        let mut tokens = self
-            .tokens
-            .iter()
-            .rev()
-            .filter(|token| **token != Token::Pop);
-        tokens.next() == Some(&Token::Space)
-            && tokens
-                .find(|token| **token != Token::Space)
-                .is_some_and(|token| {
-                    matches!(
-                        token,
-                        Token::CarriageReturn | Token::NewLine | Token::BlankLines(_)
-                    )
-                })
-    }
-
     /// The blank line that the document asks for at its end, if it does.
     pub fn trailing_blank_line(&self) -> crate::layout::Doc {
         match self.tokens.iter().rev().find(|token| **token != Token::Pop) {
