@@ -1246,5 +1246,27 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "epub3-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "syntax-highlighting",
+      "epub3-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
   }
 ]

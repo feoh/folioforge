@@ -1892,5 +1892,51 @@
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ]
+  },
+  {
+    "id": "odt-writer-formula-joined-accents-in-table",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/sweep/formula-joined-accents-in-table.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/formula-joined-accents-in-table.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer",
+      "math"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc leaves out the space between two accents and writes \"hat yhat x\" for \\hat{y}\\hat{x}. LibreOffice reads yhat as one name, so the second accent is lost when the formula is edited. Folioforge writes \"hat y hat x\". The same cause as odt-writer-formula-joined-words, here in a table cell."
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-sweep-8bda4785"
+    ],
+    "id": "odt-writer-sweep-8bda4785",
+    "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-8bda4785.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-8bda4785.json",
+    "known_gap": "deliberate: Pandoc writes the StarMath `hat yhat x` for \\hat{y}\\hat{x}. The editor reads `yhat` as one name, so the second accent is lost when the formula is edited. Folioforge writes `hat y hat x`.",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "odt",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]

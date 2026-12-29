@@ -406,12 +406,22 @@ impl Renderer {
             .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
             .chain(&table.foot.rows)
             .collect();
+        // The blocks of cells past the last column do not count, their spans do.
         let cells = || {
             let rows = table.head.rows.iter().chain(rows.iter().copied());
-            rows.flat_map(|row| &row.cells)
+            rows.flat_map(|row| row.cells.iter().take(table.columns.len()))
         };
         let is_simple = !has_widths(table) && cells().all(is_one_line);
-        let is_written = cells().all(|cell| cell.row_span == 1 && cell.column_span == 1)
+        let has_spans = table
+            .head
+            .rows
+            .iter()
+            .chain(rows.iter().copied())
+            .any(|row| {
+                let mut cells = row.cells.iter();
+                cells.any(|cell| cell.row_span != 1 || cell.column_span != 1)
+            });
+        let is_written = !has_spans
             && (is_simple
                 || cells().all(|cell| {
                     let mut blocks = cell.blocks.iter();
