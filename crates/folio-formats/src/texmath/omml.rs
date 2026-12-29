@@ -322,7 +322,7 @@ impl Writer {
                 run(&upright(), text, output);
             }
             Expr::Scaled(_, inner) => self.expression(inner, style, output),
-            Expr::Space(width) => run("", &space(*width), output),
+            Expr::Space(width) => run(&properties(false), &space(*width), output),
             Expr::Group(children) => self.sequence(children, style, output),
             Expr::Delimited(open, content, close) => {
                 // Pandoc leaves sized delimiters alone directly inside others.
@@ -500,6 +500,7 @@ impl Writer {
             .columns
             .iter()
             .chain(std::iter::repeat_n(&ColumnAlignment::Center, missing))
+            .take(count)
             .map(|alignment| {
                 let alignment = match alignment {
                     ColumnAlignment::Left => "left",
