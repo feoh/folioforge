@@ -1,0 +1,18 @@
+{
+  "text-styles": {
+    "Keyword": {
+      "bold": true,
+      "italic": true,
+      "underline": true,
+      "text-color": "#203040"
+    },
+    "Comment": {
+      "italic": true,
+      "underline": true
+    },
+    "String": {
+      "bold": true,
+      "underline": true
+    }
+  }
+}

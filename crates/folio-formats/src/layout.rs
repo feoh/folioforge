@@ -432,6 +432,19 @@ impl Doc {
         self
     }
 
+    /// Forbid line breaks at all spaces, however deeply nested.
+    pub fn nowrap_nested(self) -> Doc {
+        let mut doc = self.nowrap();
+        for node in &mut doc.0 {
+            if let Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) =
+                node
+            {
+                *inner = std::mem::take(inner).nowrap_nested();
+            }
+        }
+        doc
+    }
+
     /// Width of the widest line when nothing is wrapped. Spaces that a break
     /// would swallow still count.
     pub fn offset(&self) -> usize {

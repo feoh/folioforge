@@ -1,0 +1,3 @@
+standalone: true
+pdf-engine: /opt/tex/bin/nonesuch
+pdf-engine-opts: ["-shell-escape"]

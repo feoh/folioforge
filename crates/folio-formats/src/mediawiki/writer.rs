@@ -45,7 +45,22 @@ impl Writer for MediaWikiWriter {
         }
         let mut output = renderer.out.finish();
         if let Some(variables) = variables {
-            output = template::fill("mediawiki", options, variables, text(&output))?;
+            let mut body = text(output.trim_end_matches('\n'));
+            // Other blocks end with a blank line, which merges with line ends of
+            // the template and of what it includes.
+            let ends_tight = matches!(
+                document.blocks.last(),
+                None | Some(
+                    Block::Plain(_)
+                        | Block::CodeBlock(..)
+                        | Block::BlockQuote(_)
+                        | Block::RawBlock(..)
+                )
+            );
+            if !renderer.has_notes && !ends_tight {
+                body.push(crate::layout::blankline());
+            }
+            output = template::fill("mediawiki", options, variables, body)?;
         } else if !output.ends_with('\n') {
             output.push('\n');
         }

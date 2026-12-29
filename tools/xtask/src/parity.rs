@@ -23,6 +23,7 @@ const TASK_CROSS_FORMAT_OPTIONS: &str =
 
 const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
 const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
+const TASK_PDF_ENGINES: &str = "tk-accept-images-and-formulas-on-the-pdf-engines-ot-385567";
 const TASK_LEFT_OUT_DEFINITIONS: &str =
     "tk-highlight-the-12-programming-languages-whose-pan-fd4be1";
 
@@ -42,6 +43,7 @@ const OWNERS: &[&str] = &[
     TASK_CROSS_FORMAT_OPTIONS,
     TASK_PACKAGE_WRITERS,
     TASK_PDF,
+    TASK_PDF_ENGINES,
     TASK_LEFT_OUT_DEFINITIONS,
 ];
 
@@ -73,7 +75,7 @@ fn option_task(option: &str) -> Option<&'static str> {
             TASK_CITATIONS
         }
         "--ipynb-output" => TASK_BIB_FAMILY,
-        "--pdf-engine" | "--pdf-engine-opt" => TASK_PDF,
+        "--pdf-engine" | "--pdf-engine-opt" => TASK_PDF_ENGINES,
         "--toc/--table-of-contents/--toc-depth"
         | "--math-method/--mathml/--webtex/--katex/--mathjax/--gladtex" => TASK_MARKDOWN_FAMILY,
         "--tab-stop/--preserve-tabs" => TASK_LIGHTWEIGHT_FAMILY,

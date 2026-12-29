@@ -975,7 +975,8 @@ impl<'a> Engine<'a> {
             return target.above(body).flush().then(Doc::cr());
         }
         if self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic {
-            return listing(attr, text).flush().then(Doc::cr());
+            // The first line end is not one that a template merges with its own.
+            return listing(attr, text).then(Doc::cr()).flush().then(Doc::cr());
         }
         let ends_verbatim = text.contains("\\end{verbatim}") || text.contains("\\end{Verbatim}");
         let highlights = self.options.syntax_highlighting != SyntaxHighlighting::None;

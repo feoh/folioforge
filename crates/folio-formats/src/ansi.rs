@@ -124,9 +124,10 @@ pub(crate) fn render(
         crate::math::warn_unconverted(context, &source, error);
     }
     if let Some(variables) = variables {
-        let mut marked =
-            body.merge_final_breaks()
-                .render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
+        let columns = options.template.body_columns("ansi", wrap_columns(options));
+        let mut marked = body
+            .merge_final_breaks()
+            .render_with(columns, PREFIX_START, PREFIX_END);
         // Styles without any text at the end do not start a line.
         let last_line = marked.rfind('\n').map_or(0, |end| end + 1);
         if is_only_styles(&marked[last_line..]) {
@@ -681,10 +682,11 @@ impl Renderer<'_> {
             .flatten()
             .map(str::to_owned);
         let content = match number {
-            Some(number) => self
-                .styled(change(), number.into())
-                .then(Doc::space())
-                .then(content),
+            Some(number) => {
+                let columns = text_width(&number) + 1;
+                let number = self.styled(change(), number.into()).then(Doc::space());
+                content.hang(columns, number)
+            }
             None => content,
         };
         if self.in_definition {

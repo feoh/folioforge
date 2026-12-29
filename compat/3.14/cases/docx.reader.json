@@ -840,5 +840,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-svg-picture-with-png-copy",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/svg-picture-with-png-copy.docx",
+    "json_document": "tests/compat/docx/reader/svg-picture-with-png-copy.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "media"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

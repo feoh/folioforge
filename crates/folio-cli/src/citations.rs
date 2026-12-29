@@ -146,7 +146,7 @@ fn read(
     context: &mut ConversionContext,
     kind: &str,
 ) -> Result<Vec<u8>, Failure> {
-    if source.trusted && source.path.is_file() {
+    if source.trusted && source.path.exists() && !source.path.is_dir() {
         return Ok(read_local_file(&source.path, kind)?);
     }
     let base = context.input_base().to_path_buf();

@@ -55,15 +55,22 @@ fn is_package(format: &str) -> bool {
 
 /// Report a template that cannot be used or an included file that is not there before anything is
 /// read or written.
-fn check_template_files(cli: &options::Cli, format: &str) -> Result<(), Failure> {
-    let options = TemplateOptions {
+///
+/// Returns the text of a template that is a pipe.
+fn check_template_files(cli: &options::Cli, format: &str) -> Result<Option<String>, Failure> {
+    let mut options = TemplateOptions {
         template: cli.template.clone(),
         data_dir: cli.data_directory(),
+        in_header: cli.include_in_header.clone(),
+        before_body: cli.include_before_body.clone(),
+        after_body: cli.include_after_body.clone(),
         ..TemplateOptions::default()
     };
     options
-        .check(format, cli.standalone || is_package(format))
+        .read_piped_template()
+        .and_then(|()| options.check(format, cli.standalone || is_package(format)))
         .map_err(|error| match error.fault {
+            TemplateFault::Encoding => Failure::new(92, error.message),
             TemplateFault::Missing => Failure::new(97, error.message),
             TemplateFault::Remote => Failure::new(61, error.message),
             TemplateFault::Syntax => {
@@ -80,9 +87,12 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<(), Failure>
         .iter()
         .chain(&cli.include_before_body)
         .chain(&cli.include_after_body);
-    match included.into_iter().find(|path| !path.exists()) {
+    match included
+        .into_iter()
+        .find(|path| !path.exists() || path.is_dir())
+    {
         Some(path) => Err(failure::not_found(&path.to_string_lossy())),
-        None => Ok(()),
+        None => Ok(options.piped_template),
     }
 }
 
@@ -96,12 +106,8 @@ fn load_syntax_definition(
             path.display()
         )
     })?;
-    if !metadata.is_file() {
-        return Err(format!(
-            "syntax definition {} is not a regular local file",
-            path.display()
-        )
-        .into());
+    if metadata.is_dir() {
+        return Err(format!("syntax definition {} is a directory", path.display()).into());
     }
     let file = File::open(path).map_err(|error| {
         format!(
@@ -447,6 +453,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         cli.pdf_engine.as_deref(),
     )?;
     let makes_pdf = pdf_source.is_some();
+    let pdf_engine_options = cli
+        .pdf_engine_options
+        .iter()
+        .filter(|_| makes_pdf)
+        .map(|option| options::parse_pdf_engine_option(option))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut to = formats::resolve(
         pdf_source.as_deref().or(cli.to.as_deref()),
         cli.output.as_slice(),
@@ -462,7 +474,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         || !cli.include_in_header.is_empty()
         || !cli.include_before_body.is_empty()
         || !cli.include_after_body.is_empty();
-    check_template_files(&cli, &to.0)?;
+    let piped_template = check_template_files(&cli, &to.0)?;
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     // Packages are complete documents, so readers treat the input as one too.
     from.1.standalone = cli.standalone || is_package(&to.0);
@@ -532,6 +544,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     }
     let template_data_dir = cli.data_directory();
     to.1.template.template = cli.template.take();
+    to.1.template.piped_template = piped_template;
     to.1.template.data_dir = template_data_dir.clone();
     to.1.template.metadata = cli
         .metadata
@@ -551,7 +564,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         .as_deref()
         .filter(|_| matches!(to.0.as_str(), "odt" | "fodt" | "docx" | "pptx"))
         .map(|path| {
-            if !path.is_file() {
+            if !path.exists() || path.is_dir() {
                 return Err(failure::not_found(&path.to_string_lossy()));
             }
             Ok(read_local_file(path, "reference document")?)
@@ -592,7 +605,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     };
     let mut writer_adapter_options = FormatOptions::from(writer_options);
     writer_adapter_options.pdf_intermediate = makes_pdf.then(|| to.0.clone());
-    writer_adapter_options.pdf_engine_options = cli.pdf_engine_options.clone();
+    writer_adapter_options.pdf_engine_options = pdf_engine_options;
     writer_adapter_options.number_sections = cli.number_sections;
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
     writer_adapter_options.section_divs = cli.section_divs;
@@ -931,13 +944,32 @@ fn finish_warnings(
     Ok(())
 }
 
+/// The text of a number from `--variable-json`: whole numbers have no fraction,
+/// and small ones an exponent, as in Haskell.
+fn number_text(number: &serde_json::Number) -> String {
+    let Some(value) = number.as_f64().filter(|_| number.is_f64()) else {
+        return number.to_string();
+    };
+    if value.fract() == 0.0 {
+        return format!("{}", if value == 0.0 { 0.0 } else { value });
+    }
+    if value.abs() >= 0.1 {
+        return value.to_string();
+    }
+    let text = format!("{value:e}");
+    match text.split_once('e') {
+        Some((digits, exponent)) if !digits.contains('.') => format!("{digits}.0e{exponent}"),
+        _ => text,
+    }
+}
+
 /// A variable from the command line or a defaults file.
 fn template_value(value: serde_json::Value) -> TemplateValue {
     use serde_json::Value;
     match value {
         Value::Null => TemplateValue::Null,
         Value::Bool(value) => value.into(),
-        Value::Number(value) => value.to_string().into(),
+        Value::Number(value) => number_text(&value).into(),
         Value::String(value) => value.into(),
         Value::Array(values) => {
             TemplateValue::List(values.into_iter().map(template_value).collect())
