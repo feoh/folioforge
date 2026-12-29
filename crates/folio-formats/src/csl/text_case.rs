@@ -168,6 +168,10 @@ fn transform(case: TextCase, inline: &mut Inline, state: &mut State, last: Optio
 /// Read a text that keeps its case. What follows it depends on how it ends.
 fn pass_over(case: TextCase, inlines: &[Inline], state: &mut State) {
     transform_text(case, &stringify(inlines), state, None);
+    // Unlike other markup, this does not join the letters around it to a word.
+    if *state == State::InWord {
+        *state = State::Attached;
+    }
 }
 
 fn transform_all(case: TextCase, inlines: &mut [Inline], state: &mut State) {

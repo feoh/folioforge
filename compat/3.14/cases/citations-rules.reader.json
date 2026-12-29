@@ -2318,7 +2318,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Where the groups of first and later citations that look alike overlap, Pandoc leaves out a given name that only the first of these groups needed (\"A, C, et al.\"); Folioforge keeps it (\"A, Aa C, et al.\"). Folioforge matched this document before it gave given names to all names at a position behind \"et al.\", which about a thousand of 20,000 random documents need and three do not. Dropping the given names of the earlier group makes more documents differ."
+    "known_gap": "Where the groups of first and later citations that look alike overlap, Pandoc leaves out a given name that only the first of these groups needed (\"A, C, et al.\"); Folioforge keeps it (\"A, Aa C, et al.\"). Folioforge matched this document before the rules for added names changed; of 20,000 random documents with overlapping groups, those changes fixed about a thousand and broke three like this one. Dropping the given names of the earlier group makes more documents differ."
   },
   {
     "id": "citations-given-names-of-several-pairs-after-a-short-list",
