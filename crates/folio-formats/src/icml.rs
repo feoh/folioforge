@@ -390,7 +390,8 @@ impl Icml<'_> {
                         self.doc.append(inner);
                     }
                 }
-                Err(_) => {
+                Err(reason) => {
+                    crate::math::warn_unconverted(self.context, source, reason);
                     let delimiter = match kind {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",

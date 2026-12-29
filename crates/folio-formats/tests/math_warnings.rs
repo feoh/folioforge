@@ -1,0 +1,68 @@
+//! A formula that stays TeX is named in a warning, by the writers for which
+//! Pandoc does so.
+use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+
+/// The writers that convert formulas, and so can fail to.
+const CONVERTING: &str = "ansi chunkedhtml commonmark docbook docbook4 docbook5 docx dzslides epub \
+    epub2 epub3 fodt html html4 html5 icml jats jats_archiving jats_articleauthoring \
+    jats_publishing jira man markdown_github markdown_phpextra markdown_strict ms muse odt \
+    opendocument plain pptx revealjs rtf s5 slideous slidy typst";
+
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn writers_name_the_formulas_they_leave_as_tex() {
+    let registry = FormatRegistry::builtins();
+    let source = include_bytes!("compat/options/unconverted-math.json");
+    let document = registry
+        .reader("json")
+        .unwrap()
+        .read(source, &FormatOptions::default(), &mut context())
+        .unwrap();
+    let converting = CONVERTING.split_whitespace().collect::<Vec<_>>();
+    let writers = include_str!("registered-writers.txt").split_whitespace();
+    // PDF output needs an engine.
+    for name in writers.filter(|name| *name != "pdf") {
+        for standalone in [false, true] {
+            let options = FormatOptions {
+                standalone,
+                ..FormatOptions::default()
+            };
+            let mut context = context();
+            registry
+                .writer(name)
+                .unwrap()
+                .write(
+                    &document,
+                    &options,
+                    &mut context,
+                    &mut BufferedOutput::default(),
+                )
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            let warnings = context.take_warnings();
+            let named = |formula: &str| {
+                let message = format!("Could not convert TeX math {formula}, rendering as TeX");
+                warnings.iter().any(|warning| warning.message == message)
+            };
+            let converts = converting.contains(&name);
+            for formula in [r"\known", r"\footnoted{n}", r"\displayed{d}"] {
+                assert_eq!(named(formula), converts, "{name}, {formula}: {warnings:?}");
+            }
+            if standalone {
+                let title = r"\heading{t}";
+                assert_eq!(named(title), converts, "{name}, title: {warnings:?}");
+            }
+            assert!(!named("x + y"), "{name}: {warnings:?}");
+        }
+    }
+}

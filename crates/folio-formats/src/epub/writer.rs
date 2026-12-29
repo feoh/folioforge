@@ -132,7 +132,7 @@ impl Writer for EpubWriter {
         let language = environment_language(context.is_sandboxed());
         metadata.complete(identifier, language, &timestamp);
         let stylesheets = self.stylesheets(&metadata, options, context)?;
-        crate::html::warn_about_math(&document, options, context);
+        crate::html::warn_about_math(&document, true, options, context);
 
         let mut blocks = std::mem::take(&mut document.blocks);
         let document = &document;

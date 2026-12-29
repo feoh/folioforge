@@ -81,7 +81,7 @@ impl Writer for ChunkedHtmlWriter {
             )));
         }
         add_metadata_options(&mut document, options);
-        crate::html::warn_about_math(&document, options, context);
+        crate::html::warn_about_math(&document, true, options, context);
         let images = image_urls(&document);
         let has_math = has_math(&document.blocks);
         let mut blocks = std::mem::take(&mut document.blocks);

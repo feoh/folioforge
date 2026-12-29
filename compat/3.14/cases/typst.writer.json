@@ -1186,5 +1186,27 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/ms-writer-math-longer-later-row.json",
     "reader": "json",
     "writer": "typst"
+  },
+  {
+    "id": "typst-writer-unconverted-math",
+    "reader": "json",
+    "writer": "typst",
+    "writer_options": [
+      "--standalone"
+    ],
+    "input": "crates/folio-formats/tests/compat/options/unconverted-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unconverted-math.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "typst-writer-unconverted-math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert TeX math \\heading{t}, rendering as TeX",
+      "Could not convert TeX math \\known, rendering as TeX",
+      "Could not convert TeX math \\footnoted{n}, rendering as TeX",
+      "Could not convert TeX math \\displayed{d}, rendering as TeX"
+    ]
   }
 ]

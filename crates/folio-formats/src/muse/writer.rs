@@ -9,6 +9,7 @@ use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
     Doc, blankline, blanklines, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
 };
+use crate::math::UnconvertedMath;
 use crate::registry::{ArtifactSink, BlockPosition, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::tiki::identifiers::{
@@ -28,7 +29,7 @@ impl Writer for MuseWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let extensions = Extensions::of_writer("muse", options);
@@ -46,6 +47,7 @@ impl Writer for MuseWriter {
             one_line: false,
             inside_link: false,
             tags: false,
+            unconverted_math: UnconvertedMath::default(),
         };
         let variables = template::begin(document, options, &mut state)?;
         let body = state.blocks(&document.blocks);
@@ -56,6 +58,7 @@ impl Writer for MuseWriter {
             notes.push(blankline());
         }
         let body = vsep([body, notes]);
+        state.unconverted_math.warn(context);
         let has_data_template = options
             .template
             .data_dir
@@ -122,6 +125,7 @@ impl template::FragmentWriter for State<'_> {
 }
 
 struct State<'a> {
+    unconverted_math: UnconvertedMath,
     options: &'a FormatOptions,
     amuse: bool,
     automatic_identifiers: bool,
@@ -560,7 +564,8 @@ impl State<'_> {
                 Ok(inlines) => {
                     out.extend(inlines);
                 }
-                Err(_) => {
+                Err(reason) => {
+                    self.unconverted_math.record(source, reason);
                     let mark = if *kind == MathType::DisplayMath {
                         "$$"
                     } else {

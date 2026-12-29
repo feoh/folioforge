@@ -1238,7 +1238,7 @@ impl<'a> ContentWriter<'a> {
             Err(_) => {
                 self.objects.warn(
                     DiagnosticCode::MathConversionFallback,
-                    format!("could not convert TeX math {source}, rendering as TeX"),
+                    format!("Could not convert TeX math {source}, rendering as TeX"),
                 );
                 let mark = match kind {
                     MathType::InlineMath => "$",

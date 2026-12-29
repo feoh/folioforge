@@ -4,6 +4,7 @@
 //! used only by the conformance tests; no roff or PDF program is invoked here.
 use crate::layout::blocks::stringify;
 use crate::layout::{Doc, Node, cat};
+use crate::math::UnconvertedMath;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{Dialect, Features, Roff};
 use crate::template::{self, FragmentWriter};
@@ -17,11 +18,12 @@ impl Writer for MsWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, "ms")?;
-        let mut writer = Roff::new(options, Dialect::Ms);
+        let unconverted_math = UnconvertedMath::default();
+        let mut writer = Roff::new(options, Dialect::Ms, &unconverted_math);
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
             let title = template::line_field(document, "title");
@@ -37,9 +39,16 @@ impl Writer for MsWriter {
                 .map(|author| stringify(author))
                 .collect::<Vec<_>>();
             variables.define("author-meta", writer.escape(&authors.join("; ")));
+        } else {
+            // A fragment does not show the title, but the reference warns
+            // about its formulas.
+            let title = template::line_field(document, "title");
+            let mut unused = Roff::new(options, Dialect::Ms, &unconverted_math);
+            FragmentWriter::inlines(&mut unused, &title)?;
         }
         let mut features = Features::default();
         let body = writer.render_with(&document.blocks, &mut features)?;
+        unconverted_math.warn(context);
         if let Some(variables) = &mut variables {
             variables.define("has-inline-math", features.inline_math);
             variables.define("hyphenate", true);

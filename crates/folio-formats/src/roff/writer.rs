@@ -7,6 +7,7 @@
 use crate::highlight::TokenKind;
 use crate::highlight::looks::Palette;
 use crate::latex::engine::{attribute, has_class, token_lines};
+use crate::math::UnconvertedMath;
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
 use crate::tex_layout::{Doc, stack};
@@ -66,6 +67,7 @@ pub(crate) struct Roff<'a> {
     in_definition_term: bool,
     error: Option<FormatError>,
     features: Features,
+    unconverted_math: &'a UnconvertedMath,
 }
 
 /// Width that relative column widths refer to, in ens.
@@ -92,7 +94,11 @@ pub(crate) struct Features {
 }
 
 impl<'a> Roff<'a> {
-    pub fn new(options: &'a FormatOptions, dialect: Dialect) -> Self {
+    pub fn new(
+        options: &'a FormatOptions,
+        dialect: Dialect,
+        unconverted_math: &'a UnconvertedMath,
+    ) -> Self {
         Self {
             options,
             dialect,
@@ -107,6 +113,7 @@ impl<'a> Roff<'a> {
             in_definition_term: false,
             error: None,
             features: Features::default(),
+            unconverted_math,
         }
     }
 
@@ -963,7 +970,11 @@ impl<'a> Roff<'a> {
 
     fn math(&mut self, kind: MathType, source: &str) -> Doc {
         let is_display = kind == MathType::DisplayMath;
-        let fallback = |mark: &str| Doc::text(&self.escape(&format!("{mark}{source}{mark}")));
+        let unconverted_math = self.unconverted_math;
+        let fallback = |writer: &Self, mark: &str, reason| {
+            unconverted_math.record(source, reason);
+            Doc::text(&writer.escape(&format!("{mark}{source}{mark}")))
+        };
         if !self.is_man() {
             return match crate::texmath::tex_to_eqn(source, is_display) {
                 Ok(formula) if is_display => Doc::cr()
@@ -972,13 +983,16 @@ impl<'a> Roff<'a> {
                     .above(".EN")
                     .then(Doc::cr()),
                 Ok(formula) => Doc::text(&format!("@{formula}@")),
-                Err(_) if is_display => Doc::cr().then(".RS 3").above(fallback("$$")).above(".RE"),
-                Err(_) => fallback("$"),
+                Err(reason) if is_display => Doc::cr()
+                    .then(".RS 3")
+                    .above(fallback(self, "$$", reason))
+                    .above(".RE"),
+                Err(reason) => fallback(self, "$", reason),
             };
         }
         let content = match crate::texmath::tex_to_inlines(source) {
             Ok(inlines) => self.inlines(&inlines),
-            Err(_) => fallback(if is_display { "$$" } else { "$" }),
+            Err(reason) => fallback(self, if is_display { "$$" } else { "$" }, reason),
         };
         if is_display {
             Doc::cr().then(".RS").above(content).above(".RE")

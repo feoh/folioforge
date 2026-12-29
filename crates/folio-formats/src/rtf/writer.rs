@@ -438,11 +438,7 @@ impl Renderer<'_> {
         match crate::texmath::tex_to_inlines(source) {
             Ok(inlines) => output.push_str(&self.inlines(&inlines)),
             Err(error) => {
-                self.context.warn(
-                    DiagnosticCode::MathConversionFallback,
-                    format!("could not convert TeX math {source}, rendering as TeX"),
-                    Some(error),
-                );
+                crate::math::warn_unconverted(self.context, source, error);
                 let delimiter = match kind {
                     MathType::InlineMath => "$",
                     MathType::DisplayMath => "$$",

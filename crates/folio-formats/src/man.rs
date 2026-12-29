@@ -1,5 +1,6 @@
 //! A native writer for the man output format.
 
+use crate::math::UnconvertedMath;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{Dialect, Roff};
 use crate::template::{self, FragmentWriter, TemplateContext};
@@ -13,10 +14,11 @@ impl Writer for ManWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut writer = Roff::new(options, Dialect::Man);
+        let unconverted_math = UnconvertedMath::default();
+        let mut writer = Roff::new(options, Dialect::Man, &unconverted_math);
         let title = template::line_field(document, "title");
         let title = FragmentWriter::inlines(&mut writer, &title)?;
         // The title starts a line of its own before the template takes it.
@@ -48,6 +50,7 @@ impl Writer for ManWriter {
             variables = Some(metadata);
         }
         let body = writer.render(&document.blocks)?;
+        unconverted_math.warn(context);
         let output = template::finish_text("man", options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("man", format!("failed writing output: {error}")))
