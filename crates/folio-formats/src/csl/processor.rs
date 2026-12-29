@@ -1285,7 +1285,7 @@ fn replace_names(
                 let gone = vanish && is_name(&children[index]);
                 replace_names(&mut children[index], text, names, accept);
                 if gone && children[index].is_empty() {
-                    if let Some(before) = separator {
+                    if let Some(before) = separator.filter(|before| before + 1 == index) {
                         children[before] = Node::Empty;
                     }
                     separator = Some(index + 1);

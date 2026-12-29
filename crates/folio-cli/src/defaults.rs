@@ -8,6 +8,7 @@ use folio_formats::MetaValue;
 use folio_formats::registry::CiteMethod;
 use folio_formats::registry::MathMethod;
 use serde_yaml::Value;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -602,7 +603,7 @@ pub(crate) fn load_metadata_file(
         .into());
     }
     let bytes = read_bounded(&found, "metadata file")?;
-    let value: Value = serde_yaml::from_slice(&bytes).map_err(|error| {
+    let value: Value = serde_yaml::from_slice(&metadata_yaml(&bytes)).map_err(|error| {
         Failure::new(
             64,
             format!(
@@ -637,6 +638,17 @@ pub(crate) fn load_metadata_file(
     convert().map_err(|message| Failure::new(64, message))
 }
 
+/// A YAML file with the numbers as metadata has them. What is not text is left
+/// for the parser to report.
+pub(crate) fn metadata_yaml(bytes: &[u8]) -> Cow<'_, [u8]> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => folio_formats::markdown::normalize_yaml_numbers(text)
+            .into_bytes()
+            .into(),
+        Err(_) => bytes.into(),
+    }
+}
+
 pub(crate) fn metadata_file_value(
     value: &Value,
     source: &Path,
@@ -656,7 +668,7 @@ pub(crate) fn metadata_file_value(
         }
         Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value, source)?)),
         Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(
-            &value.to_string(),
+            &folio_formats::markdown::yaml_number_text(value),
             source,
         )?)),
         Value::Sequence(values) => values

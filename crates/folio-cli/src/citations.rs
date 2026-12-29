@@ -1,6 +1,6 @@
 //! Styles, bibliographies and abbreviations for the `--citeproc` pass.
 
-use crate::defaults::metadata_file_value;
+use crate::defaults::{metadata_file_value, metadata_yaml};
 use crate::failure::{self, Failure};
 use crate::read_local_file;
 use folio_core::model::{DiagnosticCode, Document, MetaValue};
@@ -196,7 +196,8 @@ fn yaml_references(bytes: &[u8], path: &Path) -> Result<Vec<MetaValue>, Failure>
         )
     };
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let Some(first) = serde_yaml::Deserializer::from_slice(bytes).next() else {
+    let text = metadata_yaml(bytes);
+    let Some(first) = serde_yaml::Deserializer::from_slice(&text).next() else {
         return Ok(Vec::new());
     };
     let value = <serde_yaml::Value as serde::Deserialize>::deserialize(first)

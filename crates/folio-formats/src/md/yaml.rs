@@ -60,7 +60,7 @@ pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, S
 /// Normalize only complete plain YAML numeric values before YAML 1.2 parses
 /// them. Quotes, tags, keys, comments, block scalars, and continued scalars
 /// keep their source spelling.
-fn normalize_plain_numbers(source: &str) -> String {
+pub(crate) fn normalize_plain_numbers(source: &str) -> String {
     let mut output = String::with_capacity(source.len());
     let mut at = 0;
     let mut flow = Vec::new();
@@ -357,7 +357,7 @@ fn plain_continues(source: &str, next: usize, parent_indent: usize, in_flow: boo
 fn numeric_text_needs_quotes(number: &str) -> bool {
     number
         .split_once('e')
-        .is_some_and(|(mantissa, _)| mantissa.bytes().filter(u8::is_ascii_digit).count() > 19)
+        .is_some_and(|(mantissa, _)| mantissa.bytes().filter(u8::is_ascii_digit).count() > 16)
 }
 
 fn pandoc_text_number(token: &str) -> bool {
@@ -417,7 +417,9 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
     if fraction.is_none() && exponent.is_none() {
         let digits = whole.trim_start_matches('0');
         if digits.len() > 19 {
-            let mantissa = format!("{}.{}", &digits[..1], &digits[1..]);
+            let fraction = digits[1..].trim_end_matches('0');
+            let fraction = if fraction.is_empty() { "0" } else { fraction };
+            let mantissa = format!("{}.{fraction}", &digits[..1]);
             return Some(sign(format!("{mantissa}e{}", digits.len() - 1)));
         }
         return Some(sign(
@@ -572,13 +574,28 @@ fn convert(value: serde_yaml::Value) -> Result<Value, String> {
     })
 }
 
-/// Whole numbers print without a fraction.
-fn number_text(number: &serde_yaml::Number) -> String {
-    match number.as_f64() {
-        Some(value) if number.is_f64() && value.fract() == 0.0 && value.abs() < 1e15 => {
-            format!("{value:.0}")
-        }
-        _ => number.to_string(),
+/// Whole numbers print without a fraction, and very small or large ones with
+/// an exponent.
+pub(crate) fn number_text(number: &serde_yaml::Number) -> String {
+    let value = match number.as_f64() {
+        Some(value) if number.is_f64() && value.is_finite() => value,
+        _ => return number.to_string(),
+    };
+    if value == 0.0 {
+        return "0".to_owned();
+    }
+    let scientific = format!("{value:e}");
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let exponent = exponent.parse::<i32>().unwrap_or(0);
+    let digits = mantissa.bytes().filter(u8::is_ascii_digit).count() as i32;
+    if digits <= exponent + 1 && exponent < 19 {
+        format!("{value:.0}")
+    } else if (-1..7).contains(&exponent) {
+        value.to_string()
+    } else if mantissa.contains('.') {
+        scientific
+    } else {
+        format!("{mantissa}.0e{exponent}")
     }
 }
 
@@ -664,6 +681,24 @@ mod tests {
         assert_eq!(mapped["plain"], Value::Number("999".into()));
         assert_eq!(mapped["quoted"], Value::Text("0999".into()));
         assert_eq!(mapped["valid"], Value::Number("2001".into()));
+    }
+
+    #[test]
+    fn numbers_print_as_whole_numbers_decimals_or_with_an_exponent() {
+        for (source, expected) in [
+            ("1e3", "1000"),
+            ("1e18", "1000000000000000000"),
+            ("1e19", "1.0e19"),
+            ("1234567.5", "1234567.5"),
+            ("12345678.5", "1.23456785e7"),
+            ("0.1", "0.1"),
+            ("0.05", "5.0e-2"),
+            ("-1.25e-3", "-1.25e-3"),
+            ("0.0", "0"),
+        ] {
+            let mapped = mapping(&format!("a: {source}\n")).unwrap().unwrap();
+            assert_eq!(mapped["a"], Value::Number(expected.into()), "{source}");
+        }
     }
 
     #[test]

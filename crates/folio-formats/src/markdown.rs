@@ -142,6 +142,19 @@ impl MarkdownOptions {
     }
 }
 
+/// The text of a YAML file with its plain numbers written as document metadata
+/// has them, such as `7` for `007` and `1000` for `1e3`.
+#[must_use]
+pub fn normalize_yaml_numbers(source: &str) -> String {
+    crate::md::yaml::normalize_plain_numbers(source)
+}
+
+/// How a number of a YAML file reads in document metadata.
+#[must_use]
+pub fn yaml_number_text(number: &serde_yaml::Number) -> String {
+    crate::md::yaml::number_text(number)
+}
+
 /// Parse a document in one of Pandoc's Markdown dialects.
 pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, MarkdownError> {
     if options.tab_stop == 0 {
