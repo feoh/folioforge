@@ -1,5 +1,8 @@
 //! Office math markup output.
-use super::{Array, ColumnAlignment, Expr, FractionKind, Limits, Strike, Style, mathml::escape};
+use super::{
+    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, Strike, Style,
+    mathml::escape,
+};
 use folio_core::model::MathType;
 
 /// Stands in for an argument that is missing or empty.
@@ -58,12 +61,6 @@ fn style_properties(style: Style, is_letter: bool) -> String {
     }
 }
 
-/// Whether this is a capital Greek letter, which stands upright.
-fn is_capital_greek(text: &str) -> bool {
-    let mut characters = text.chars();
-    matches!(characters.next(), Some('Α'..='Ω')) && characters.next().is_none()
-}
-
 /// Pandoc rounds math widths to fixed glyphs, then repeats em-spaces in wide buckets.
 fn space(thousandths: i32) -> String {
     match thousandths {
@@ -117,66 +114,113 @@ fn large_operator(expression: &Expr) -> Option<Operator<'_>> {
     }
 }
 
+/// Greek capitals stand upright.
+fn is_upright_capital(text: &str) -> bool {
+    let mut letters = text.chars();
+    matches!(letters.next(), Some('Α'..='Ω')) && letters.next().is_none()
+}
+
+fn is_empty(content: Option<&Expr>) -> bool {
+    content.is_none_or(|content| match content {
+        Expr::Identifier(text) => text.is_empty(),
+        content => content.sequence().is_empty(),
+    })
+}
+
+/// Sized delimiters such as `\big(` and `\big)` with what they enclose, and
+/// what follows them. Deeply nested ones stay bare.
+fn scaled_fences(sequence: &[Expr]) -> Option<(&str, &[Expr], &str, &[Expr])> {
+    fn delimiter(expression: &Expr, class: Class) -> Option<&str> {
+        match expression {
+            Expr::Scaled(_, inner) => match inner.as_ref() {
+                Expr::Symbol(found, text) if *found == class => Some(text),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    let open = delimiter(sequence.first()?, Class::Open)?;
+    let mut depth = 0_usize;
+    for (index, expression) in sequence.iter().enumerate() {
+        if delimiter(expression, Class::Open).is_some() {
+            depth += 1;
+            if depth > MAX_DEPTH {
+                return None;
+            }
+        } else if let Some(close) = delimiter(expression, Class::Close) {
+            depth -= 1;
+            if depth == 0 {
+                return Some((open, &sequence[1..index], close, &sequence[index + 1..]));
+            }
+        }
+    }
+    None
+}
+
 impl Writer {
     fn sequence(&self, sequence: &[Expr], style: Option<Style>, output: &mut String) {
         let mut rest = sequence;
-        while let Some((first, after)) = rest.split_first() {
-            rest = match large_operator(first) {
-                Some(operator) => self.large_operator(&operator, after, style, output),
-                None => {
-                    self.expression(first, style, output);
-                    after
-                }
-            };
+        while !rest.is_empty() {
+            rest = self.leading_item(rest, true, style, output);
         }
     }
 
-    /// An operator with its operand, the first of the `rest`. An operand that is
-    /// an operator itself has its own operand. Returns what comes after it.
-    fn large_operator<'a>(
+    /// Write the first item, with its operand if it is a large operator, and
+    /// return what follows. Sized delimiters that match become a fence if
+    /// `pairs` says so.
+    fn leading_item<'a>(
         &self,
-        operator: &Operator<'_>,
-        rest: &'a [Expr],
+        sequence: &'a [Expr],
+        pairs: bool,
         style: Option<Style>,
         output: &mut String,
     ) -> &'a [Expr] {
-        let hidden = |script: Option<&Expr>| if script.is_none() { "on" } else { "off" };
-        output.push_str(&format!(
-            "<m:nary><m:naryPr>{}{}{}{}</m:naryPr>",
-            property("chr", operator.symbol),
-            property("limLoc", operator.limits),
-            property("subHide", hidden(operator.sub)),
-            property("supHide", hidden(operator.sup)),
-        ));
-        self.slot("sub", operator.sub, style, output);
-        self.slot("sup", operator.sup, style, output);
-        output.push_str("<m:e>");
-        let after = match rest.split_first() {
-            None => {
-                run("", EMPTY, output);
-                rest
+        let mut rest = sequence;
+        // The operand may be an operator with an operand of its own.
+        let mut operators = 0;
+        while let Some((first, after)) = rest.split_first()
+            && let Some(operator) = large_operator(first)
+        {
+            let hidden = |script: Option<&Expr>| if is_empty(script) { "on" } else { "off" };
+            output.push_str(&format!(
+                "<m:nary><m:naryPr>{}{}{}{}</m:naryPr>",
+                property("chr", operator.symbol),
+                property("limLoc", operator.limits),
+                property("subHide", hidden(operator.sub)),
+                property("supHide", hidden(operator.sup)),
+            ));
+            self.slot("sub", operator.sub, style, output);
+            self.slot("sup", operator.sup, style, output);
+            output.push_str("<m:e>");
+            operators += 1;
+            rest = after;
+        }
+        let scaled = if pairs { scaled_fences(rest) } else { None };
+        if let Some((open, content, close, after)) = scaled {
+            self.fenced([open, close], content, true, style, output);
+            rest = after;
+        } else if let Some((first, after)) = rest.split_first() {
+            if operators > 0 {
+                self.sequence(first.sequence(), style, output);
+            } else {
+                self.expression(first, style, output);
             }
-            Some((operand, after)) => match large_operator(operand) {
-                Some(inner) => self.large_operator(&inner, after, style, output),
-                None => {
-                    self.sequence(operand.sequence(), style, output);
-                    after
-                }
-            },
-        };
-        output.push_str("</m:e></m:nary>");
-        after
+            rest = after;
+        } else if operators > 0 {
+            run("", EMPTY, output);
+        }
+        output.push_str(&"</m:e></m:nary>".repeat(operators));
+        rest
     }
 
     /// One argument of a structure; Word marks an empty one as missing.
     fn slot(&self, name: &str, content: Option<&Expr>, style: Option<Style>, output: &mut String) {
         output.push_str(&format!("<m:{name}>"));
-        let sequence = content.map(Expr::sequence).unwrap_or_default();
-        let empty_identifier = matches!(content, Some(Expr::Identifier(text)) if text.is_empty());
-        if sequence.is_empty() || empty_identifier {
-            run("", EMPTY, output);
-        } else {
-            self.sequence(sequence, style, output);
+        match content {
+            Some(content) if !is_empty(Some(content)) => {
+                self.sequence(content.sequence(), style, output);
+            }
+            _ => run("", EMPTY, output),
         }
         output.push_str(&format!("</m:{name}>"));
     }
@@ -257,11 +301,10 @@ impl Writer {
         let upright = || style_properties(style.unwrap_or(Style::Normal), false);
         match expression {
             Expr::Number(text) => run(&properties(false), text, output),
-            Expr::Identifier(text)
-                if text.starts_with(['′', '″', '‴', '⁗']) || is_capital_greek(text) =>
-            {
+            Expr::Identifier(text) if text.starts_with(['′', '″', '‴', '⁗']) => {
                 run(&upright(), text, output);
             }
+            Expr::Identifier(text) if is_upright_capital(text) => run(&upright(), text, output),
             Expr::Identifier(text) => run(&properties(true), text, output),
             Expr::Function(text) | Expr::Symbol(_, text) if text == ":=" => {
                 output.push_str(&format!(
@@ -271,6 +314,10 @@ impl Writer {
                 run(&upright(), text, output);
                 output.push_str("</m:e></m:box>");
             }
+            // The style adds to the upright shape of a function's name.
+            Expr::Function(text) if style.is_some() => {
+                run(&(property("sty", "p") + &properties(false)), text, output);
+            }
             Expr::Function(text) | Expr::Symbol(_, text) | Expr::Middle(text) => {
                 run(&upright(), text, output);
             }
@@ -278,26 +325,12 @@ impl Writer {
             Expr::Space(width) => run("", &space(*width), output),
             Expr::Group(children) => self.sequence(children, style, output),
             Expr::Delimited(open, content, close) => {
-                let separator = content.iter().find_map(|part| match part {
-                    Expr::Middle(text) => Some(text.as_str()),
-                    _ => None,
-                });
-                output.push_str(&format!(
-                    "<m:d><m:dPr>{}{}{}<m:grow /></m:dPr>",
-                    property("begChr", open),
-                    property("sepChr", separator.unwrap_or_default()),
-                    property("endChr", close),
-                ));
-                for part in content.split(|part| matches!(part, Expr::Middle(_))) {
-                    if part.is_empty() {
-                        output.push_str("<m:e />");
-                        continue;
-                    }
-                    output.push_str("<m:e>");
-                    self.sequence(part, style, output);
-                    output.push_str("</m:e>");
-                }
-                output.push_str("</m:d>");
+                // Pandoc leaves sized delimiters alone directly inside others.
+                let content = match content.as_slice() {
+                    [Expr::Group(children)] => children,
+                    _ => content,
+                };
+                self.fenced([open, close], content, false, style, output);
             }
             Expr::Script { base, sub, sup } => {
                 self.scripts(base, sub.as_deref(), sup.as_deref(), style, output);
@@ -370,6 +403,38 @@ impl Writer {
                 self.structure("borderBox", &properties, &[("e", base)], style, output);
             }
         }
+    }
+
+    fn fenced(
+        &self,
+        [open, close]: [&str; 2],
+        content: &[Expr],
+        pairs: bool,
+        style: Option<Style>,
+        output: &mut String,
+    ) {
+        let separator = content.iter().find_map(|part| match part {
+            Expr::Middle(text) => Some(text.as_str()),
+            _ => None,
+        });
+        output.push_str(&format!(
+            "<m:d><m:dPr>{}{}{}<m:grow /></m:dPr>",
+            property("begChr", open),
+            property("sepChr", separator.unwrap_or_default()),
+            property("endChr", close),
+        ));
+        for mut part in content.split(|part| matches!(part, Expr::Middle(_))) {
+            if part.is_empty() {
+                output.push_str("<m:e />");
+                continue;
+            }
+            output.push_str("<m:e>");
+            while !part.is_empty() {
+                part = self.leading_item(part, pairs, style, output);
+            }
+            output.push_str("</m:e>");
+        }
+        output.push_str("</m:d>");
     }
 
     fn accent(

@@ -4,10 +4,11 @@
 //! writer boundary; unsupported input is returned to the adapter for a visible
 //! fallback rather than dropped.
 
-use folio_core::model::{Block, DiagnosticCode, Document, Inline, MathType};
+use folio_core::model::{Block, Diagnostic, DiagnosticCode, Document, Inline, MathType, MetaValue};
 use folio_core::resource::ConversionContext;
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use std::cell::RefCell;
 
 const MAX_MATH_XML_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MATH_XML_DEPTH: usize = 256;
@@ -128,44 +129,76 @@ fn local_name(qualified: &[u8]) -> String {
     name.rsplit(':').next().unwrap_or(name).to_ascii_lowercase()
 }
 
+/// Tell the user that a formula stays TeX, in the words of Pandoc.
+pub(crate) fn warn_unconverted(context: &mut ConversionContext, source: &str, reason: String) {
+    context.warn(
+        DiagnosticCode::MathConversionFallback,
+        format!("Could not convert TeX math {source}, rendering as TeX"),
+        Some(reason),
+    );
+}
+
+/// Put the `earlier` warnings back before those since then, without the
+/// formulas that they name already: a field that is rendered a second time
+/// does not repeat its warnings.
+pub(crate) fn drop_repeated_warnings(context: &mut ConversionContext, earlier: Vec<Diagnostic>) {
+    let is_repeated = |warning: &Diagnostic| {
+        warning.code == DiagnosticCode::MathConversionFallback
+            && earlier.iter().any(|known| known.message == warning.message)
+    };
+    let mut later = context.take_warnings();
+    later.retain(|warning| !is_repeated(warning));
+    for warning in earlier.into_iter().chain(later) {
+        context.warn(warning.code, warning.message, warning.cause);
+    }
+}
+
+/// Formulas that a writer without access to the context leaves as TeX, each
+/// with the reason.
+#[derive(Default)]
+pub(crate) struct UnconvertedMath(RefCell<Vec<(String, String)>>);
+
+impl UnconvertedMath {
+    pub fn record(&self, source: &str, reason: String) {
+        self.0.borrow_mut().push((source.to_owned(), reason));
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.borrow().len()
+    }
+
+    /// Forget what was recorded after the first `length` formulas.
+    pub fn truncate(&self, length: usize) {
+        self.0.borrow_mut().truncate(length);
+    }
+
+    pub fn warn(&self, context: &mut ConversionContext) {
+        for (source, reason) in self.0.take() {
+            warn_unconverted(context, &source, reason);
+        }
+    }
+}
+
 /// Find TeX expressions that the MathML backend cannot render faithfully.
 pub fn conversion_warnings(document: &Document) -> Vec<(String, String)> {
-    conversion_warnings_with(document, |source, kind| {
+    conversion_warnings_with(document, false, |source, kind| {
         tex_to_mathml(source, kind).map(|_| ())
     })
 }
 
 /// Find TeX expressions the plain HTML math renderer cannot represent.
 pub fn plain_html_conversion_warnings(document: &Document) -> Vec<(String, String)> {
-    conversion_warnings_with(document, |source, _| tex_to_plain_html(source).map(|_| ()))
+    conversion_warnings_with(document, false, |source, _| {
+        tex_to_plain_html(source).map(|_| ())
+    })
 }
 
-/// Warn about each formula that a writer leaves as TeX because `convert`
-/// rejects it.
-pub(crate) fn warn_about_tex(
-    document: &Document,
-    context: &mut ConversionContext,
-    convert: fn(&str, MathType) -> Result<(), String>,
-) {
-    for (source, error) in conversion_warnings_with(document, convert) {
-        context.warn(
-            DiagnosticCode::MathConversionFallback,
-            format!("Could not convert TeX math {source}, rendering as TeX"),
-            Some(error),
-        );
-    }
-}
-
-/// [`warn_about_tex`] for writers that turn formulas into styled text.
-pub(crate) fn warn_about_tex_in_text(document: &Document, context: &mut ConversionContext) {
-    warn_about_tex(document, context, |source, _| {
-        crate::texmath::tex_to_inlines(source).map(|_| ())
-    });
-}
-
-/// Find TeX expressions that `convert` rejects, with the reasons.
+/// Find TeX expressions that `convert` rejects, with the reasons. The metadata
+/// counts when a template shows it, and the description of an image does not:
+/// it is plain text in an attribute.
 pub(crate) fn conversion_warnings_with(
     document: &Document,
+    with_metadata: bool,
     convert: fn(&str, MathType) -> Result<(), String>,
 ) -> Vec<(String, String)> {
     fn visit_inlines(
@@ -189,7 +222,6 @@ pub(crate) fn conversion_warnings_with(
                 | Inline::SmallCaps(children)
                 | Inline::Quoted(_, children)
                 | Inline::Link(_, children, _)
-                | Inline::Image(_, children, _)
                 | Inline::Span(_, children)
                 | Inline::Cite(_, children) => visit_inlines(children, warnings, convert),
                 Inline::Note(blocks) => visit_blocks(blocks, warnings, convert),
@@ -198,8 +230,31 @@ pub(crate) fn conversion_warnings_with(
                 | Inline::Space
                 | Inline::SoftBreak
                 | Inline::LineBreak
+                | Inline::Image(..)
                 | Inline::RawInline(_, _) => {}
             }
+        }
+    }
+
+    fn visit_metadata(
+        value: &MetaValue,
+        warnings: &mut Vec<(String, String)>,
+        convert: fn(&str, MathType) -> Result<(), String>,
+    ) {
+        match value {
+            MetaValue::Map(values) => {
+                for value in values.values() {
+                    visit_metadata(value, warnings, convert);
+                }
+            }
+            MetaValue::List(values) => {
+                for value in values {
+                    visit_metadata(value, warnings, convert);
+                }
+            }
+            MetaValue::Inlines(inlines) => visit_inlines(inlines, warnings, convert),
+            MetaValue::Blocks(blocks) => visit_blocks(blocks, warnings, convert),
+            MetaValue::Bool(_) | MetaValue::String(_) => {}
         }
     }
 
@@ -272,6 +327,11 @@ pub(crate) fn conversion_warnings_with(
     }
 
     let mut warnings = Vec::new();
+    if with_metadata {
+        for value in document.metadata.values() {
+            visit_metadata(value, &mut warnings, convert);
+        }
+    }
     visit_blocks(&document.blocks, &mut warnings, convert);
     warnings
 }

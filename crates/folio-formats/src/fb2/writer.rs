@@ -7,7 +7,8 @@ use crate::xml_doc::{
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use folio_core::model::{
-    Alignment, Block, Document, Inline, MathType, MediaAsset, MetaValue, Table, Target,
+    Alignment, Block, DiagnosticCode, Document, Inline, MathType, MediaAsset, MetaValue, Table,
+    Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use quick_xml::events::Event;
@@ -125,7 +126,8 @@ struct Fb2<'a> {
     context: &'a mut ConversionContext,
     /// Target of every image so far; `imageN` names the Nth one.
     image_targets: Vec<String>,
-    assets: HashMap<String, Option<MediaAsset>>,
+    /// The images, or why they are unavailable.
+    assets: HashMap<String, Result<MediaAsset, String>>,
     notes: Vec<Vec<Node>>,
     /// Markers of the enclosing list items, repeated before each inner item.
     list_marker: String,
@@ -168,7 +170,7 @@ impl Fb2<'_> {
             ));
         }
         for (index, target) in self.image_targets.iter().enumerate().rev() {
-            if let Some(Some(asset)) = self.assets.get(target)
+            if let Some(Ok(asset)) = self.assets.get(target)
                 && embeds(target, asset)
             {
                 let media_type = asset
@@ -506,15 +508,32 @@ impl Fb2<'_> {
         let number = self.image_targets.len();
         if !self.assets.contains_key(&target.url) {
             let asset = match self.context.resolve(&target.url) {
-                Ok(ResolvedResource::Embedded { asset, .. }) => Some(asset),
-                _ => self.stored_asset(&target.url),
+                Ok(ResolvedResource::Embedded { asset, .. }) => Ok(asset),
+                Ok(ResolvedResource::Remote(_)) => {
+                    Err("remote resources are not fetched".to_owned())
+                }
+                Err(error) => Err(error.message),
             };
+            let asset = asset.or_else(|reason| self.stored_asset(&target.url).ok_or(reason));
             self.assets.insert(target.url.clone(), asset);
+        }
+        let problem = match &self.assets[&target.url] {
+            // Pandoc says nothing about broken data in the document itself.
+            _ if target.url.starts_with("data:") => None,
+            Err(reason) => Some(format!("Could not fetch resource {}: {reason}", target.url)),
+            Ok(asset) if asset.media_type.is_none() => {
+                Some(format!("Could not determine mime type for {}", target.url))
+            }
+            Ok(_) => None,
+        };
+        if let Some(problem) = problem {
+            self.context
+                .warn(DiagnosticCode::ResourceNotFound, problem, None);
         }
         let alternate = alternate_text(alternate, &self.caption);
         let embedded = matches!(
             self.assets.get(&target.url),
-            Some(Some(asset)) if embeds(&target.url, asset)
+            Some(Ok(asset)) if embeds(&target.url, asset)
         );
         if !keep_missing && !self.in_note && !embedded {
             return if kind == "imageType" {

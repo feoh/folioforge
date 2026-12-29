@@ -73,7 +73,7 @@ fn refuse_tags(value: &serde_yaml::Value, depth: usize) -> Result<(), String> {
 }
 
 fn parsed(source: &str) -> Result<serde_yaml::Value, String> {
-    let normalized = normalize_plain_numbers(source);
+    let normalized = normalize_plain_numbers(source)?;
     // The parser limits how many nodes aliases repeat, not how much text. What
     // it cannot read here, it reports below.
     if source.contains('*')
@@ -95,7 +95,23 @@ fn first_document<T: serde::de::DeserializeOwned>(source: &str) -> Result<T, ser
 /// Normalize only complete plain YAML numeric values before YAML 1.2 parses
 /// them. Quotes, tags, keys, comments, block scalars, and continued scalars
 /// keep their source spelling.
-fn normalize_plain_numbers(source: &str) -> String {
+///
+/// # Errors
+///
+/// If a number has an exponent that Pandoc refuses.
+pub fn normalize_plain_numbers(source: &str) -> Result<String, String> {
+    let mut out_of_range = None;
+    let normalized = normalize_numbers(source, &mut out_of_range);
+    match out_of_range {
+        None => Ok(normalized),
+        Some(number) => Err(format!(
+            "the exponent of the number is out of the range from -{MAX_EXPONENT} to {MAX_EXPONENT}, quote the value if it is a string, e.g. '{number}'"
+        )),
+    }
+}
+
+/// The first number that Pandoc refuses goes to `out_of_range`.
+fn normalize_numbers(source: &str, out_of_range: &mut Option<String>) -> String {
     let mut output = String::with_capacity(source.len());
     let mut at = 0;
     let mut flow = Vec::new();
@@ -293,6 +309,9 @@ fn normalize_plain_numbers(source: &str) -> String {
                     } else if let Some(special) = special_number(token) {
                         output.push_str(special);
                     } else if let Some(number) = normalize_yaml_number(token) {
+                        if exponent_is_out_of_range(&number) {
+                            out_of_range.get_or_insert_with(|| token.to_owned());
+                        }
                         if number.contains('e') {
                             output.push('\'');
                             output.push_str(&number);
@@ -425,6 +444,32 @@ fn special_number(token: &str) -> Option<&'static str> {
     })
 }
 
+/// The largest exponent of a number that Pandoc reads.
+const MAX_EXPONENT: i64 = 1000;
+
+/// Whether a number as Pandoc prints it has an exponent that Pandoc refuses.
+fn exponent_is_out_of_range(number: &str) -> bool {
+    number.split_once('e').is_some_and(|(_, exponent)| {
+        exponent
+            .parse::<i64>()
+            .map_or(true, |exponent| exponent.abs() > MAX_EXPONENT)
+    })
+}
+
+/// The exponent of a number. One of more digits than any real one is cut, so
+/// that sums with it cannot overflow.
+fn exponent(text: &str) -> Option<i64> {
+    const LIMIT: i64 = 1 << 40;
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let value = digits
+        .parse::<i64>()
+        .map_or(LIMIT, |value| value.min(LIMIT));
+    Some(if text.starts_with('-') { -value } else { value })
+}
+
 /// A number as Pandoc prints it.
 fn normalize_yaml_number(token: &str) -> Option<String> {
     let (negative, unsigned) = match token.strip_prefix('-') {
@@ -455,7 +500,7 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
             .map(|number| sign(number.to_string()));
     }
     let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
-        Some((mantissa, exponent)) => (mantissa, Some(exponent.parse::<i64>().ok()?)),
+        Some((mantissa, power)) => (mantissa, Some(exponent(power)?)),
         None => (unsigned, None),
     };
     let (whole, fraction) = match mantissa.split_once('.') {
@@ -659,6 +704,31 @@ mod tests {
         assert_eq!(mapped["plain"], Value::Number("999".into()));
         assert_eq!(mapped["quoted"], Value::Text("0999".into()));
         assert_eq!(mapped["valid"], Value::Number("2001".into()));
+    }
+
+    #[test]
+    fn exponents_beyond_a_thousand_are_errors() {
+        for number in [
+            "1e1001",
+            "1e-1001",
+            "123.45e999",
+            ".5e2000",
+            "1e9223372036854775807",
+            "-1e-9223372036854775808",
+            "1e99999999999999999999",
+        ] {
+            for source in [format!("a: {number}\n"), format!("a: [1, {number}]\n")] {
+                let error = mapping(&source).unwrap_err();
+                assert!(
+                    error.contains("out of the range from -1000 to 1000"),
+                    "{error}"
+                );
+            }
+            assert!(mapping(&format!("a: '{number}'\n{number}: b\n")).is_ok());
+        }
+        for number in ["1e1000", "1e-1000", "0e5000", "1e2000 x"] {
+            assert!(mapping(&format!("a: {number}\n")).is_ok(), "{number}");
+        }
     }
 
     #[test]

@@ -307,6 +307,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        pdf_intermediate: None,
         math_method: Some(folio_formats::registry::MathMethod::WebTeX {
             url: "https://example.test/?".into(),
         }),

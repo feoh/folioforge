@@ -1,7 +1,7 @@
 //! Document properties (`meta.xml`).
 use super::content::{escape, split_language};
 use crate::docx::writer::package::keywords;
-use crate::docx::writer::package::name_text;
+use crate::docx::writer::package::{authors, name_text};
 use crate::registry::FormatOptions;
 use folio_core::model::*;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -95,16 +95,6 @@ fn nested_text(value: &MetaValue) -> String {
     }
 }
 
-fn plain_list(value: Option<&MetaValue>) -> Vec<String> {
-    match value {
-        Some(MetaValue::List(values)) => values.iter().map(name_text).collect(),
-        Some(value @ (MetaValue::Inlines(_) | MetaValue::String(_) | MetaValue::Blocks(_))) => {
-            vec![plain(value)]
-        }
-        _ => Vec::new(),
-    }
-}
-
 /// Pandoc's pretty-printed `meta.xml` indents every continuation line by four spaces.
 fn indent_metadata_lines(text: &str) -> String {
     text.replace('\n', "\n    ")
@@ -158,19 +148,11 @@ pub(super) fn office_meta(document: &Document, language: Option<&Language>) -> S
         .map(|value| keywords(value, nested_text))
         .unwrap_or_default();
     let keywords = indent_metadata_lines(&keywords);
-    let authors = match document.metadata.get("author") {
-        Some(MetaValue::Blocks(_)) | None => String::new(),
-        Some(MetaValue::List(values)) => plain_list(Some(&MetaValue::List(
-            values
-                .iter()
-                // Pandoc skips map-valued authors but keeps empty inline entries.
-                .filter(|value| !matches!(value, MetaValue::Bool(_) | MetaValue::Map(_)))
-                .cloned()
-                .collect(),
-        )))
-        .join("; "),
-        author => plain_list(author).join("; "),
-    };
+    let authors = document
+        .metadata
+        .get("author")
+        .map(authors)
+        .unwrap_or_default();
     let authors = indent_metadata_lines(&authors);
     let mut lines = vec![
         format!("<meta:generator>{GENERATOR}</meta:generator>"),

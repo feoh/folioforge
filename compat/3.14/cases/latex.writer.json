@@ -1483,7 +1483,6 @@
     "id": "latex-writer-sweep-22a3a9e6",
     "input": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-22a3a9e6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/latex-writer-sweep-22a3a9e6.json",
-    "known_gap": "deliberate: Pandoc writes a level-0 heading as `\\chapter`, which its default class `article` does not define: pdflatex stops with \"Undefined control sequence\". Folioforge writes `\\section`.",
     "reader": "json",
     "writer": "latex"
   },
@@ -1702,6 +1701,20 @@
     "compare_as": "text",
     "feature_ids": [
       "latex-writer-directions-of-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-headings-above-level-one",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/headings-above-level-one.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/headings-above-level-one.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-headings-above-level-one"
     ],
     "expected_exit": 0,
     "expected_errors": [],

@@ -1309,5 +1309,19 @@
     "known_gap": "deliberate: a matrix whose first row is shorter than a later one: Pandoc writes only as many columns as the first row has (`ccol{ a above b }`), so that the cell c is lost. Folioforge writes it in a column of its own (`ccol{ c }`).",
     "reader": "json",
     "writer": "ms"
+  },
+  {
+    "id": "ms-writer-matched-norms",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/math/writer/norms.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/norms.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-matched-norms"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

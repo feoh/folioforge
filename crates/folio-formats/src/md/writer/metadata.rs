@@ -77,8 +77,8 @@ fn yaml_key_scalar(doc: Doc) -> Doc {
 }
 
 fn quoted_scalar(mut doc: Doc) -> Doc {
-    doc.replace_in_text("\\", "\\\\");
-    doc.replace_in_text("\"", "\\\"");
+    doc.replace_keeping_width("\\", "\\\\");
+    doc.replace_keeping_width("\"", "\\\"");
     cat!["\"", doc, "\""]
 }
 

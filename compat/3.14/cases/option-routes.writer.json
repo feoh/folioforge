@@ -3596,6 +3596,80 @@
     "expected_warnings": []
   },
   {
+    "id": "options-latex-ignores-pdf-engine",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--pdf-engine=xelatex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "pdf-engine",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-beamer-ignores-pdf-engine",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--pdf-engine=xelatex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "pdf-engine",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-fb2-missing-image-warning",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "json_document": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "media",
+      "missing-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not fetch resource no-such-gauge.png"
+    ]
+  },
+  {
+    "id": "options-icml-missing-image-warning",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "json_document": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "media",
+      "missing-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not fetch resource no-such-gauge.png"
+    ]
+  },
+  {
     "id": "options-html-syntax-definition-with-mistakes",
     "reader": "json",
     "writer": "html",
@@ -3692,5 +3766,42 @@
     "expected_warnings": [
       "Could not highlight code block"
     ]
+  },
+  {
+    "id": "options-plain-defaults-numbers",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "json_document": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "writer_options": [
+      "--defaults=defaults-numbers.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file",
+      "numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-defaults-large-numbers",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "json_document": "crates/folio-formats/tests/compat/options/missing-picture.json",
+    "writer_options": [
+      "--defaults=defaults-large-numbers.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file",
+      "numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A variable in a defaults file that is a whole number of 1e19 or more: Pandoc writes all digits (10000000000000000000), Folioforge an exponent (1.0e19), which is right for metadata. The text of numbers is settled before the file is parsed, where variables and metadata look alike."
   }
 ]
