@@ -246,5 +246,39 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<span data-pos=\"f@1:3-1:7\" data-pos=\"f@1:1-2:1\">item</span>`. The same attribute twice is a parse error in HTML and not well-formed in XHTML. Folioforge writes the first one."
+  },
+  {
+    "id": "html5-writer-nested-wrappers",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "html5-writer",
+      "wrapper-div"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<div id=\"b\" class=\"l\" data-wrapper=\"1\" data-pos=\"1\" id=\"a\" class=\"k\" data-q=\"r\">` for two wrappers. The same attribute twice is a parse error in HTML. Folioforge keeps the first value, as HTML parsers do."
+  },
+  {
+    "id": "html5-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "left-out-syntax-definition",
+      "syntax-highlighting",
+      "html5-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
   }
 ]
