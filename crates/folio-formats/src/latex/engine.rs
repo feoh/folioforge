@@ -982,7 +982,12 @@ impl<'a> Engine<'a> {
         }
         let ends_verbatim = text.contains("\\end{verbatim}") || text.contains("\\end{Verbatim}");
         let highlights = self.options.syntax_highlighting != SyntaxHighlighting::None;
-        if !(ends_verbatim || highlights && !attr.classes.is_empty()) {
+        let definitions = &self.options.syntax_definition;
+        let has_fault = highlights
+            && crate::highlight::definition_fault(definitions, &attr.classes, text).is_some();
+        // Code that ends a plain environment needs the other one all the same.
+        let is_marked = highlights && !attr.classes.is_empty() && !has_fault;
+        if !(ends_verbatim || is_marked) {
             let name = if self.in_note {
                 self.features.insert(Feature::VerbatimInNote);
                 "Verbatim"

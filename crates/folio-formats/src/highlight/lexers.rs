@@ -4,9 +4,11 @@
 use super::{Token, TokenKind};
 
 mod bash;
+mod basic;
 mod build;
 mod c;
 mod cmake;
+mod config;
 mod css;
 mod curly;
 mod diff;
@@ -20,6 +22,7 @@ mod json;
 mod latex;
 mod lua;
 mod make;
+mod ml;
 mod numeric;
 mod objects;
 mod perl;
@@ -28,12 +31,14 @@ mod python;
 mod r;
 mod ruby;
 mod rust;
+mod sed;
 mod shell;
 mod sql;
 mod table;
 mod toml;
 mod xml;
 mod yaml;
+mod zig;
 
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
@@ -82,6 +87,17 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
         "objective-c" => table::run(&mut lexer, &objects::OBJECTIVE_C),
         "octave" => table::run(&mut lexer, &numeric::OCTAVE),
         "scheme" => table::run(&mut lexer, &functional::SCHEME),
+        "awk" => table::run(&mut lexer, &shell::AWK),
+        "fsharp" => table::run(&mut lexer, &ml::FSHARP),
+        "graphql" => table::run(&mut lexer, &config::GRAPHQL),
+        "ini files" => table::run(&mut lexer, &config::INI),
+        "monobasic" => table::run(&mut lexer, &basic::MONOBASIC),
+        "nix" => table::run(&mut lexer, &config::NIX),
+        "objective caml" => table::run(&mut lexer, &ml::OCAML),
+        "protobuf" => table::run(&mut lexer, &config::PROTOBUF),
+        "sed" => sed::run(&mut lexer),
+        "terraform" => table::run(&mut lexer, &config::TERRAFORM),
+        "zig" => table::run(&mut lexer, &zig::ZIG),
         _ => return None,
     }
     Some(lexer.tokens)
@@ -330,6 +346,7 @@ mod tests {
     use super::tokenize;
 
     const LANGUAGES: &[&str] = &[
+        "awk",
         "bash",
         "c",
         "c#",
@@ -343,10 +360,13 @@ mod tests {
         "dockerfile",
         "elixir",
         "erlang",
+        "fsharp",
         "go",
+        "graphql",
         "groovy",
         "haskell",
         "html",
+        "ini files",
         "java",
         "javascript",
         "json",
@@ -356,23 +376,30 @@ mod tests {
         "lua",
         "makefile",
         "matlab",
+        "monobasic",
+        "nix",
+        "objective caml",
         "objective-c",
         "octave",
         "perl",
         "php",
         "powershell",
+        "protobuf",
         "python",
         "r script",
         "ruby",
         "rust",
         "scala",
         "scheme",
+        "sed",
         "sql",
         "swift",
+        "terraform",
         "toml",
         "typescript",
         "xml",
         "yaml",
+        "zig",
     ];
 
     fn classes(language: &str, source: &str) -> String {

@@ -854,10 +854,8 @@ impl Renderer<'_> {
     }
 
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
-        let is_numbered = attr
-            .classes
-            .iter()
-            .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+        let is_numbered =
+            crate::highlight::numbers_lines(&self.options.syntax_definition, &attr.classes, text);
         if !matches!(
             self.options.syntax_highlighting,
             SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic

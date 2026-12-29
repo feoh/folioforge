@@ -1257,8 +1257,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Where an empty substitute removes several names of a longer list, Pandoc leaves one delimiter in front of the rest. Folioforge leaves one for each name."
+    "expected_warnings": []
   },
   {
     "id": "citations-uncertain-date-year-suffix",
@@ -1393,8 +1392,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In a YAML bibliography, Pandoc reads \"issued: 0999\" as no date and \"issued: 1e3\" as the year 1000. Folioforge reads 999 and no date."
+    "expected_warnings": []
   },
   {
     "id": "citations-text-case-of-group",
@@ -1601,6 +1599,63 @@
     "feature_ids": [
       "citeproc",
       "citations-empty-names-in-nested-macros"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-short-title-after-substitute",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/short-title-after-substitute.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/short-title-after-substitute.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=short-title-after-substitute.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-short-title-after-substitute"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-raw-and-open-dates",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/raw-and-open-dates.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/raw-and-open-dates.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=raw-and-open-dates.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-raw-and-open-dates"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-repeated-authors-behind-et-al",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/repeated-authors-behind-et-al.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/repeated-authors-behind-et-al.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=repeated-authors-behind-et-al.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-repeated-authors-behind-et-al"
     ],
     "expected_exit": 0,
     "expected_errors": [],

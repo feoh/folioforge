@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "awk"
+     ],
+     []
+    ],
+    "#!/usr/bin/awk -f\n# Sums the heights of each harbor.\nBEGIN {\n    FS = \",\"\n    OFS = \"\\t\"\n    limit = 100\n}\n\nfunction max(a, b) {\n    return a > b ? a : b\n}\n\n/^#/ { next }\n\nNR > 1 && $2 != \"\" {\n    total[$1] += $2 * 1.5\n    count[$1]++\n    best = max(best, $2)\n}\n\n$3 ~ /low|high\\/x/ {\n    gsub(/[ \\t]+/, \"_\", $3)\n    print $1, length($3), substr($3, 1, 4)\n}\n\nEND {\n    for (name in total) {\n        if (count[name] >= limit) continue\n        printf \"%s %5.2f\\n\", name, total[name] / count[name]\n    }\n    while ((getline line < \"ports.txt\") > 0) {\n        split(line, parts, \":\")\n        print toupper(parts[1]) > \"/dev/stderr\"\n    }\n    delete total\n    exit 0\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "awk"
+     ],
+     []
+    ],
+    "#!/bin/awk\nBEGIN { RS = \"\"; IGNORECASE = 1; srand(); x = rand() }\n{\n    line = $0\n    if (match(line, \"[0-9]+\")) {\n        n = substr(line, RSTART, RLENGTH) + 0\n        do { n -= 1 } while (n > 10)\n    } else if (!(line in seen)) {\n        seen[line] = NF\n    }\n    sub(\"a\", \"b&\", $NF)\n    print FILENAME \":\" FNR \": \" $NF | \"sort -u\"\n    close(\"sort -u\")\n    y = sprintf(\"%c\", 65) index(line, \"b\") int(3.7) % 2 ^ 3\n    system(\"date\")\n    cmd = ENVIRON[\"HOME\"] tolower(\"A\")\n    switch (n) { case 1: break; default: exit }\n    print \"a\\\"b\\\\n\" >> \"out.txt\"\n}\n$1 == \"x\", $1 == \"y\" { print; nextfile }\n!/skip/ && NF { print $(NF - 1) }"
+   ]
+  }
+ ]
+}

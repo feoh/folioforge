@@ -112,10 +112,65 @@ struct Rule {
     children: Vec<Rule>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Move {
     Pop,
     Push(usize),
+    /// To a context that the definition does not have.
+    Missing(Target),
+}
+
+/// Languages of Pandoc 3.14 that no class of a code block names in this way.
+const MORE_LANGUAGES: [&str; 12] = [
+    "Alerts",
+    "Apache Configuration",
+    "Debian Control",
+    "GCCExtensions",
+    "Intel x86 (NASM)",
+    "MIPS Assembler",
+    "PHP/PHP",
+    "R documentation",
+    "SPDX-Comments",
+    "SQL (MySQL)",
+    "SQL (PostgreSQL)",
+    "x.org Configuration",
+];
+
+/// `context##language`; the language is empty for the definition's own.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Target {
+    context: String,
+    language: String,
+}
+
+impl Target {
+    fn new(text: &str) -> Self {
+        let (context, language) = text.split_once("##").unwrap_or((text, ""));
+        Self {
+            context: context.to_owned(),
+            language: language.to_owned(),
+        }
+    }
+
+    /// Whether the target is in a language that is known, but whose rules
+    /// cannot be used here. Such a target counts as staying.
+    fn is_elsewhere(&self, definitions: &[CustomSyntaxDefinition]) -> bool {
+        let name = &self.language;
+        !name.is_empty()
+            && (super::reference_language(name).is_some()
+                || super::short_name_language(name).is_some()
+                || MORE_LANGUAGES.contains(&name.as_str())
+                || (definitions.iter()).any(|definition| definition.language.name == *name))
+    }
+}
+
+/// Why code has no tokens although a definition has its language.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CustomSyntaxError {
+    /// The definition is wrong in a rule that the code needs. Pandoc leaves
+    /// such code plain and warns.
+    Definition(String),
+    Limit(String),
 }
 
 #[derive(Clone, Debug)]
@@ -136,7 +191,10 @@ enum Matcher {
         ignore_case: bool,
         minimal: bool,
     },
-    Regex(Arc<Regex>),
+    Regex(Arc<Pattern>),
+    /// A pattern that cannot be compiled.
+    BrokenRegex(String),
+    MissingRules(Target),
     Keyword {
         list: String,
         ignore_case: Option<bool>,
@@ -349,6 +407,7 @@ fn style_kind(style: &str) -> TokenKind {
 const DELIMITERS: &str = " \n\t.():!+,-<=>%&*/;?[]^{|}~\\";
 
 struct Reader<'a> {
+    language: &'a str,
     contexts: HashMap<&'a str, usize>,
     elements: Vec<&'a Element>,
     kinds: HashMap<&'a str, TokenKind>,
@@ -382,6 +441,7 @@ impl Language {
             .map(|item| (item.value("name"), style_kind(item.value("defStyleNum"))))
             .collect();
         let mut reader = Reader {
+            language: name,
             contexts: elements
                 .iter()
                 .enumerate()
@@ -464,8 +524,17 @@ impl Reader<'_> {
             .unwrap_or(TokenKind::Normal)
     }
 
-    /// `#pop#pop!Name`, `Name` or `#stay`. Contexts of other languages are
-    /// not available, and count as staying.
+    /// The context of a name, which can say `##` and the own language after it.
+    /// The language alone stands for its first context.
+    fn index(&self, name: &str) -> Option<usize> {
+        match name.split_once("##") {
+            Some(("", language)) if language == self.language => Some(0),
+            Some((name, language)) if language == self.language => self.contexts.get(name).copied(),
+            _ => self.contexts.get(name).copied(),
+        }
+    }
+
+    /// `#pop#pop!Name`, `Name` or `#stay`.
     fn moves(&self, target: &str) -> Vec<Move> {
         let mut moves = Vec::new();
         let mut rest = target.trim();
@@ -473,8 +542,10 @@ impl Reader<'_> {
             moves.push(Move::Pop);
             rest = tail.strip_prefix('!').unwrap_or(tail);
         }
-        if let Some(index) = self.contexts.get(rest) {
-            moves.push(Move::Push(*index));
+        if let Some(index) = self.index(rest) {
+            moves.push(Move::Push(index));
+        } else if !matches!(rest, "" | "#stay") {
+            moves.push(Move::Missing(Target::new(rest)));
         }
         moves
     }
@@ -496,7 +567,16 @@ impl Reader<'_> {
                 rules.push(self.rule(element, own_kind, including)?);
                 continue;
             }
-            let Some(index) = self.contexts.get(element.value("context")).copied() else {
+            let Some(index) = self.index(element.value("context")) else {
+                rules.push(Rule {
+                    matcher: Matcher::MissingRules(Target::new(element.value("context"))),
+                    kind: own_kind,
+                    moves: Vec::new(),
+                    lookahead: false,
+                    first_non_space: false,
+                    column: None,
+                    children: Vec::new(),
+                });
                 continue;
             };
             if including.contains(&index) || including.len() >= MAX_INCLUDE_DEPTH {
@@ -546,9 +626,10 @@ impl Reader<'_> {
                         minimal,
                     }
                 } else {
-                    let regex = compile(text, ignore_case, minimal, None)
-                        .ok_or_else(|| format!("unsupported regular expression {text:?}"))?;
-                    Matcher::Regex(Arc::new(regex))
+                    compile(text, ignore_case, minimal, None).map_or_else(
+                        || Matcher::BrokenRegex(text.to_owned()),
+                        |regex| Matcher::Regex(Arc::new(regex)),
+                    )
                 }
             }
             "keyword" => Matcher::Keyword {
@@ -591,13 +672,34 @@ impl Reader<'_> {
     }
 }
 
+#[derive(Debug)]
+struct Pattern {
+    regex: Regex,
+    /// Pandoc's look-behinds do not see what precedes the position where a
+    /// match is tried. Line starts and word boundaries do.
+    starts_blind: bool,
+}
+
 /// A pattern that matches at the position it is tried at, and nowhere else.
 fn compile(
     pattern: &str,
     ignore_case: bool,
     minimal: bool,
     size_limit: Option<usize>,
-) -> Option<Regex> {
+) -> Option<Pattern> {
+    // Pandoc has no named groups.
+    let has_names = pattern.match_indices("(?").any(|(at, _)| {
+        let rest = &pattern[at + 2..];
+        rest.starts_with("P<")
+            || rest.starts_with('<') && !rest.starts_with("<=") && !rest.starts_with("<!")
+    });
+    if has_names {
+        return None;
+    }
+    let starts_blind = (pattern.contains("(?<=") || pattern.contains("(?<!"))
+        && !["^", "\\b", "\\B"]
+            .iter()
+            .any(|look| pattern.contains(look));
     let pattern = translate(pattern);
     let flags = match (ignore_case, minimal) {
         (true, true) => "(?iU)",
@@ -612,7 +714,10 @@ fn compile(
     if let Some(limit) = size_limit {
         builder.delegate_size_limit(limit);
     }
-    builder.build().ok()
+    Some(Pattern {
+        regex: builder.build().ok()?,
+        starts_blind,
+    })
 }
 
 /// Spell what differs from Perl's notation: `[` inside a character class and
@@ -698,17 +803,19 @@ pub fn tokenize_custom_definitions(
     definitions: &[CustomSyntaxDefinition],
     class: &str,
     source: &str,
-) -> Result<Option<Vec<Token>>, String> {
+) -> Result<Option<Vec<Token>>, CustomSyntaxError> {
     let Some(definition) = find_custom_syntax(definitions, class) else {
         return Ok(None);
     };
     if source.len() > MAX_CODE_BYTES {
-        return Err(format!(
+        return Err(CustomSyntaxError::Limit(format!(
             "code block exceeds the {MAX_CODE_BYTES} byte custom syntax limit"
-        ));
+        )));
     }
     Tokenizer {
         language: &definition.language,
+        definitions,
+        fault: RefCell::default(),
         stack: vec![(0, Vec::new())],
         tokens: Vec::new(),
         steps: Cell::new(0),
@@ -718,13 +825,16 @@ pub fn tokenize_custom_definitions(
     .map(Some)
 }
 
-type DynamicRegexes = HashMap<(bool, bool, String), Option<Arc<Regex>>>;
+type DynamicRegexes = HashMap<(bool, bool, String), Option<Arc<Pattern>>>;
 
 /// What a context was entered with: the groups of the matched pattern.
 type Captures = Vec<String>;
 
 struct Tokenizer<'a> {
     language: &'a Language,
+    definitions: &'a [CustomSyntaxDefinition],
+    /// What is wrong with a rule that was tried.
+    fault: RefCell<Option<String>>,
     stack: Vec<(usize, Captures)>,
     tokens: Vec<Token>,
     steps: Cell<usize>,
@@ -738,20 +848,26 @@ struct Match {
 }
 
 impl Tokenizer<'_> {
-    fn run(mut self, source: &str) -> Result<Vec<Token>, String> {
+    fn run(mut self, source: &str) -> Result<Vec<Token>, CustomSyntaxError> {
+        if source.is_empty() {
+            return Ok(self.tokens);
+        }
         let mut lines = source.split('\n').peekable();
         while let Some(line) = lines.next() {
             if line.len() > MAX_LINE_BYTES {
-                return Err(format!(
+                return Err(CustomSyntaxError::Limit(format!(
                     "code line exceeds the {MAX_LINE_BYTES} byte syntax-highlighting limit"
-                ));
+                )));
             }
-            let continues = self.line(line)?;
+            let continues = self.line(line).map_err(CustomSyntaxError::Limit)?;
             if lines.peek().is_some() {
                 super::push_token(&mut self.tokens, TokenKind::Normal, "\n");
             }
             if !continues {
                 self.end_line(line.is_empty());
+            }
+            if let Some(fault) = self.fault.take() {
+                return Err(CustomSyntaxError::Definition(fault));
             }
         }
         Ok(self.tokens)
@@ -791,6 +907,15 @@ impl Tokenizer<'_> {
                         .push((*index, captures.cloned().unwrap_or_default()));
                 }
                 Move::Push(_) => {}
+                Move::Missing(target) if target.is_elsewhere(self.definitions) => {}
+                Move::Missing(target) => {
+                    let language = match target.language.as_str() {
+                        "" => &self.language.name,
+                        language => language,
+                    };
+                    let place = format!("({language:?},{:?})", target.context);
+                    self.report(format!("Unknown syntax or context: {place}"));
+                }
             }
         }
     }
@@ -803,6 +928,9 @@ impl Tokenizer<'_> {
         let mut idle = 0;
         let mut continues = false;
         while position < line.len() {
+            if self.fault.borrow().is_some() {
+                break;
+            }
             if self.tokens.len() > MAX_CODE_TOKENS {
                 return Err("code block exceeds the syntax-highlighting token limit".into());
             }
@@ -813,8 +941,9 @@ impl Tokenizer<'_> {
                 let mut end = position + matched.length;
                 continues = matches!(rule.matcher, Matcher::LineContinue(_));
                 if !rule.lookahead && end > position {
-                    if let Some((_, child)) =
-                        self.first_match(&rule.children, line, end, first_non_space)?
+                    if end < line.len()
+                        && let Some((_, child)) =
+                            self.first_match(&rule.children, line, end, first_non_space)?
                     {
                         end += child.length;
                     }
@@ -849,6 +978,14 @@ impl Tokenizer<'_> {
         Ok(continues)
     }
 
+    fn report(&self, fault: String) {
+        self.fault.borrow_mut().get_or_insert(fault);
+    }
+
+    fn report_regex(&self, pattern: &str) {
+        self.report(format!("Error compiling regex {pattern}"));
+    }
+
     fn spend(&self, steps: usize) {
         self.steps.set(self.steps.get().saturating_add(steps));
     }
@@ -863,7 +1000,7 @@ impl Tokenizer<'_> {
         pattern: String,
         ignore_case: bool,
         minimal: bool,
-    ) -> Option<Arc<Regex>> {
+    ) -> Option<Arc<Pattern>> {
         let mut regexes = self.regexes.borrow_mut();
         let key = (ignore_case, minimal, pattern);
         if let Some(regex) = regexes.get(&key) {
@@ -880,9 +1017,14 @@ impl Tokenizer<'_> {
         regex
     }
 
-    fn regex_match(&self, regex: &Regex, line: &str, position: usize) -> Option<Match> {
+    fn regex_match(&self, pattern: &Pattern, line: &str, position: usize) -> Option<Match> {
+        let (line, position) = if pattern.starts_blind {
+            (&line[position..], 0)
+        } else {
+            (line, position)
+        };
         let start = (line.len() > TIMED_LINE_BYTES).then(Instant::now);
-        let result = regex.captures_from_pos(line, position);
+        let result = pattern.regex.captures_from_pos(line, position);
         if let Some(start) = start {
             self.spend_time(start.elapsed());
         }
@@ -927,6 +1069,9 @@ impl Tokenizer<'_> {
             }
             if let Some(matched) = self.matches(&rule.matcher, line, position) {
                 return Ok(Some((rule, matched)));
+            }
+            if self.fault.borrow().is_some() {
+                break;
             }
         }
         Ok(None)
@@ -998,16 +1143,40 @@ impl Tokenizer<'_> {
                 ignore_case,
                 minimal,
             } => {
-                let pattern = fill(pattern, captures(), |capture| {
+                let filled = fill(pattern, captures(), |capture| {
                     fancy_regex::escape(capture).into_owned()
                 });
-                self.regex_match(
-                    &*self.dynamic_regex(pattern, *ignore_case, *minimal)?,
-                    line,
-                    position,
-                )
+                let Some(regex) = self.dynamic_regex(filled, *ignore_case, *minimal) else {
+                    self.report_regex(pattern);
+                    return None;
+                };
+                self.regex_match(&regex, line, position)
+            }
+            Matcher::BrokenRegex(pattern) => {
+                self.report_regex(pattern);
+                None
+            }
+            Matcher::MissingRules(target) => {
+                if !target.is_elsewhere(self.definitions) {
+                    let context = &target.context;
+                    let owner = match target.language.as_str() {
+                        "" => &language.name,
+                        owner => owner,
+                    };
+                    self.report(format!(
+                        "IncludeRules in {} requires undefined context {context}##{owner}",
+                        language.name
+                    ));
+                }
+                None
             }
             Matcher::Keyword { list, ignore_case } => {
+                let Some(words) = language.lists.get(list) else {
+                    if !Target::new(list).is_elsewhere(self.definitions) {
+                        self.report(format!("Keyword with unresolved list {list:?}"));
+                    }
+                    return None;
+                };
                 if !language.is_delimiter(previous) {
                     return None;
                 }
@@ -1015,7 +1184,6 @@ impl Tokenizer<'_> {
                     .find(|character| language.is_delimiter(Some(character)))
                     .unwrap_or(rest.len());
                 let word = &rest[..end];
-                let words = language.lists.get(list)?;
                 let known = words.exact.contains(word)
                     || ignore_case.unwrap_or(language.ignores_keyword_case)
                         && words.lowercase.contains(&word.to_lowercase());
@@ -1170,5 +1338,52 @@ fn escape_length(text: &str) -> usize {
         },
         Some('0') => 1 + count(tail, 8, 4),
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Target;
+
+    #[test]
+    fn languages_of_pandoc_are_elsewhere_and_others_are_missing() {
+        for name in [
+            "Alerts",
+            "Apache Configuration",
+            "C++",
+            "Comments",
+            "Debian Control",
+            "Doxygen",
+            "DoxygenLua",
+            "GCCExtensions",
+            "GNU Assembler",
+            "HTML",
+            "INI Files",
+            "ISO C++",
+            "Intel x86 (NASM)",
+            "JavaScript React (JSX)",
+            "Javadoc",
+            "MIPS Assembler",
+            "Modelines",
+            "Mustache/Handlebars (HTML)",
+            "PHP/PHP",
+            "R documentation",
+            "RELAX NG",
+            "RelaxNG-Compact",
+            "SPDX-Comments",
+            "SQL (MySQL)",
+            "SQL (PostgreSQL)",
+            "Troff Mandoc",
+            "Yacc/Bison",
+            "nginx Configuration",
+            "reStructuredText",
+            "x.org Configuration",
+        ] {
+            let target = Target::new(&format!("Any##{name}"));
+            assert!(target.is_elsewhere(&[]), "{name}");
+        }
+        for name in ["Any##Nope", "##Nope", "Nope", ""] {
+            assert!(!Target::new(name).is_elsewhere(&[]), "{name}");
+        }
     }
 }

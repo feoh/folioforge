@@ -3473,5 +3473,103 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "options-html-syntax-definition-with-mistakes",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/unfinished-code.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unfinished-code.json",
+    "writer_options": [
+      "--syntax-definition=unfinished.xml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-definition",
+      "diagnostics"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not highlight code block"
+    ]
+  },
+  {
+    "id": "options-latex-syntax-definition-with-mistakes",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/unfinished-code.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unfinished-code.json",
+    "writer_options": [
+      "--syntax-definition=unfinished.xml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-definition",
+      "diagnostics"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not highlight code block"
+    ]
+  },
+  {
+    "id": "options-latex-syntax-definition-with-mistakes-verbatim",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/unfinished-code-verbatim.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unfinished-code-verbatim.json",
+    "writer_options": [
+      "--syntax-definition=unfinished.xml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-definition"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not highlight code block"
+    ],
+    "known_gap": "deliberate: Pandoc writes code whose definition has a mistake into a verbatim environment even if the code says \\\\end{verbatim}. The environment ends there and TeX runs the rest of the code as commands. Folioforge uses the Highlighting environment for such code, as Pandoc does if no class is given."
+  },
+  {
+    "id": "options-html-syntax-definition-with-mistakes-numbered",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/unfinished-code-numbered.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unfinished-code-numbered.json",
+    "writer_options": [
+      "--syntax-definition=unfinished.xml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-definition"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not highlight code block"
+    ]
+  },
+  {
+    "id": "options-context-syntax-definition-with-mistakes-numbered",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/options/unfinished-code-numbered.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unfinished-code-numbered.json",
+    "writer_options": [
+      "--syntax-definition=unfinished.xml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-definition"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not highlight code block"
+    ]
   }
 ]

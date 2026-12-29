@@ -1006,10 +1006,11 @@ impl<'a> ContentWriter<'a> {
                 .flatten();
         let Some(tokens) = tokens else {
             // Asking for line numbers formats code as source in any language.
-            let numbered = attr
-                .classes
-                .iter()
-                .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+            let numbered = crate::highlight::numbers_lines(
+                &self.options.syntax_definition,
+                &attr.classes,
+                code,
+            );
             return numbered.then(|| {
                 code.split('\n')
                     .map(|line| vec![(TokenKind::Normal, line.to_owned())])
