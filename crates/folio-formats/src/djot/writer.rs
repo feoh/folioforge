@@ -229,7 +229,7 @@ impl State<'_> {
                 if format == "djot" {
                     return cat![text(source), blankline()];
                 }
-                let fence = "`".repeat(longest_run(source).max(2) + 1);
+                let fence = fence_for(source);
                 cat![
                     format!("{fence}={format}"),
                     cr(),
@@ -280,7 +280,7 @@ impl State<'_> {
                 cat![block_attributes(&attr), heading, blankline()]
             }
             Block::CodeBlock(attr, code) => {
-                let fence = "`".repeat(longest_run(code).max(2) + 1);
+                let fence = fence_for(code);
                 let language = attr
                     .key_values
                     .iter()
@@ -1021,6 +1021,17 @@ fn fence_count(blocks: &[Block], outermost: bool) -> usize {
 /// Whether the blocks are one heading and what belongs to it.
 fn is_section(blocks: &[Block]) -> bool {
     matches!(blocks, [Block::Header(level, ..), rest @ ..] if stays_in_section(*level, rest))
+}
+
+/// Backticks that no line of the source can end. The reference overlooks lines
+/// with an indent, which end its fence too.
+fn fence_for(source: &str) -> String {
+    let marks = |line: &str| {
+        let line = line.trim_start();
+        line.len() - line.trim_start_matches('`').len()
+    };
+    let longest = source.lines().map(marks).max().unwrap_or(0);
+    "`".repeat(longest.max(2) + 1)
 }
 
 fn longest_run(source: &str) -> usize {
