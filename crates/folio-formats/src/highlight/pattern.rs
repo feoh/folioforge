@@ -1486,16 +1486,18 @@ impl Machine<'_> {
     }
 
     /// Match the text of a group again.
-    fn repeat_group(&self, state: &mut State, group: usize, ignore_case: bool) -> bool {
+    fn repeat_group(&mut self, state: &mut State, group: usize, ignore_case: bool) -> bool {
         let Some((start, end)) = self.group(group) else {
             return false;
         };
-        self.repeat_text(state, &self.text[start..end], ignore_case)
+        let text = self.text;
+        self.repeat_text(state, &text[start..end], ignore_case)
     }
 
-    fn repeat_text(&self, state: &mut State, wanted: &str, ignore_case: bool) -> bool {
+    fn repeat_text(&mut self, state: &mut State, wanted: &str, ignore_case: bool) -> bool {
         match super::prefix_length(&self.text[state.position..], wanted, ignore_case) {
             Some(length) => {
+                self.steps += length / BYTES_PER_STEP;
                 state.position += length;
                 true
             }

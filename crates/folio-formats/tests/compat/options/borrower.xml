@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language [
+  <!-- An entity can hold the characters "]>" that end the declarations. -->
+  <!ENTITY open "[^\]>\s]+(?=[\]>])">
+]>
+<language name="Borrower" section="Other" version="1" kateversion="5.0" extensions="*.borrower">
+  <highlighting>
+    <list name="types">
+      <item>berth</item>
+      <include>primitives##JavaScript</include>
+      <include>class_builtin##JavaScript</include>
+    </list>
+    <contexts>
+      <context name="Normal" attribute="Text" lineEndContext="#stay">
+        <StringDetect String="py:" attribute="Mark" context="##Python"/>
+        <StringDetect String="js:" attribute="Mark" context="Object##JavaScript"/>
+        <StringDetect String="both:" attribute="Mark" context="Quoted!Inner"/>
+        <RegExpr String="&open;" attribute="Mark" context="#stay"/>
+        <keyword String="types" attribute="Type" context="#stay"/>
+        <IncludeRules context="##Alerts" includeAttrib="true"/>
+        <RegExpr String="(?|&lt;(\w++)|\{(\w++))" attribute="Mark" context="Until"/>
+      </context>
+      <context name="Quoted" attribute="Quoted" lineEndContext="#pop"/>
+      <context name="Inner" attribute="Type" lineEndContext="#pop">
+        <DetectChar char="." attribute="Mark" context="#pop"/>
+      </context>
+      <context name="Until" attribute="Quoted" lineEndContext="#stay" fallthroughContext="#pop">
+        <RegExpr String=".*?/%1" attribute="Quoted" context="#pop" dynamic="true"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Text" defStyleNum="dsNormal"/>
+      <itemData name="Mark" defStyleNum="dsKeyword"/>
+      <itemData name="Type" defStyleNum="dsDataType"/>
+      <itemData name="Quoted" defStyleNum="dsString"/>
+    </itemDatas>
+  </highlighting>
+</language>

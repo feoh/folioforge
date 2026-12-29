@@ -85,6 +85,8 @@ fn source(file: &str) -> Option<String> {
 mod tests {
     use super::{LANGUAGES, NOT_BUNDLED, language_for_reference, read_language, source};
 
+    use sha2::{Digest, Sha256};
+
     #[test]
     fn every_definition_can_be_read() {
         assert_eq!(LANGUAGES.len() + NOT_BUNDLED.len(), 195);
@@ -115,5 +117,26 @@ mod tests {
         }
         assert!(language_for_reference("ada").is_none());
         assert!(language_for_reference("nosuch").is_none());
+    }
+
+    /// `LICENSES.md` records each file with its hash and license, and each
+    /// that is left out.
+    #[test]
+    fn every_definition_has_a_recorded_license() {
+        let licenses = include_str!("../../../../LICENSES.md");
+        for (_, file) in LANGUAGES {
+            let hash = Sha256::digest(source(file).unwrap().as_bytes());
+            let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+            let start = format!("| `{file}.xml` | ");
+            let end = format!(" | `{hash}` |");
+            let mut rows = licenses.lines().filter(|line| line.starts_with(&start));
+            let row = rows
+                .next()
+                .unwrap_or_else(|| panic!("{file} is not recorded"));
+            assert!(row.ends_with(&end), "{row}");
+            assert!(row.len() > start.len() + end.len(), "{row}");
+        }
+        let recorded = licenses.lines().filter(|line| line.starts_with("| `"));
+        assert_eq!(recorded.count(), LANGUAGES.len());
     }
 }

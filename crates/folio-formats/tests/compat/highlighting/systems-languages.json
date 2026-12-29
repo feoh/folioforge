@@ -64,19 +64,6 @@
     [
      "",
      [
-      "ada"
-     ],
-     []
-    ],
-    "with Ada.Text_IO; use Ada.Text_IO;\n-- Says hello.\nprocedure Hello is\n   N : Integer := 3;\nbegin\n   Put_Line (\"Hello\" & Integer'Image (N));\nend Hello;"
-   ]
-  },
-  {
-   "t": "CodeBlock",
-   "c": [
-    [
-     "",
-     [
       "gleam"
      ],
      []

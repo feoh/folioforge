@@ -24,6 +24,9 @@ const MAX_LINE_END_DEPTH: usize = 256;
 /// the rest of the line as text of the context that it has reached.
 const MAX_IDLE_MOVES: usize = 1_024;
 const MAX_LIST_DEPTH: usize = 8;
+/// Steps for a rule that is put in the place of an inclusion, which takes
+/// memory for each context.
+const RULE_STEPS: usize = 16;
 
 /// The tokens of `source` in the first of the definitions that has the class.
 /// `None` means that no definition does.
@@ -107,13 +110,16 @@ struct Entry {
 /// The groups of the last pattern that led to a context or matched in it.
 type Captures = Vec<Option<String>>;
 
+/// The number of a language and the name of one of its lists.
+type ListName = (usize, String);
+
 struct Tokenizer<'a> {
     definitions: &'a [CustomSyntaxDefinition],
     origins: Vec<Origin>,
     targets: HashMap<(usize, Target), Resolved>,
     rules: HashMap<Place, Rc<Rules>>,
     /// The lists of a keyword rule: its own and those that it includes.
-    lists: HashMap<(usize, String), Rc<[(usize, String)]>>,
+    lists: HashMap<ListName, Rc<[ListName]>>,
     /// What is wrong with a rule that was tried.
     fault: RefCell<Option<String>>,
     stack: Vec<(Place, Captures)>,
@@ -416,14 +422,15 @@ impl<'a> Tokenizer<'a> {
     ) {
         // Rules that are still to come, with the language that they are from
         // and the kind that takes the place of normal text.
-        let mut pending = vec![(language, TokenKind::Normal, rules.to_vec().into_iter())];
+        let own = rules.iter().cloned().collect::<Vec<_>>();
+        let mut pending = vec![(language, TokenKind::Normal, own.into_iter())];
         while let Some((language, normal, rules)) = pending.last_mut() {
             let (language, normal) = (*language, *normal);
             let Some(rule) = rules.next() else {
                 pending.pop();
                 continue;
             };
-            self.spend(1);
+            self.spend(RULE_STEPS);
             let place = match &rule.matcher {
                 Matcher::Rules(Move::Push(context), _) => Some(Place {
                     language,
@@ -523,7 +530,7 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// The lists of a keyword rule, or none if the language lacks its list.
-    fn lists(&mut self, language: usize, name: &str) -> Rc<[(usize, String)]> {
+    fn lists(&mut self, language: usize, name: &str) -> Rc<[ListName]> {
         let key = (language, name.to_owned());
         if let Some(lists) = self.lists.get(&key) {
             return lists.clone();
@@ -540,7 +547,7 @@ impl<'a> Tokenizer<'a> {
         language: usize,
         name: &str,
         depth: usize,
-        lists: &mut Vec<(usize, String)>,
+        lists: &mut Vec<ListName>,
     ) {
         let own = self.language(language);
         let Some(list) = own.lists.get(name) else {
@@ -655,7 +662,10 @@ impl<'a> Tokenizer<'a> {
                 if starts && ends { length } else { 0 }
             }
             Matcher::DynamicString { text, ignore_case } => fill(text, &captured)
-                .and_then(|text| prefix_length(rest, &text, *ignore_case))
+                .and_then(|text| {
+                    self.spend(text.len() / 8);
+                    prefix_length(rest, &text, *ignore_case)
+                })
                 .unwrap_or(0),
             Matcher::Regex(expression) => {
                 let Some(pattern) = expression.pattern() else {

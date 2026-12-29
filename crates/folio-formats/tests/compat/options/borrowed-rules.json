@@ -1,0 +1,62 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "borrower"
+     ],
+     []
+    ],
+    "plain berth text TODO\n<b a berth /b berth\n{c no end\nboth: one. two\nplain again a]b"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "borrower"
+     ],
+     []
+    ],
+    "py: def f(x): return \"s\" # note\nx = 1.5"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "borrower"
+     ],
+     []
+    ],
+    "js: { a: 1 } // note\nvar x;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "borrower"
+     ],
+     []
+    ],
+    "abstract null Array number berth\nx a> y"
+   ]
+  }
+ ]
+}

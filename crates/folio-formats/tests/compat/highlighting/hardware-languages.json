@@ -51,19 +51,6 @@
     [
      "",
      [
-      "opencl"
-     ],
-     []
-    ],
-    "__kernel void scale(__global float *a) {\n  int i = get_global_id(0); // one\n  a[i] *= 2.0f;\n}"
-   ]
-  },
-  {
-   "t": "CodeBlock",
-   "c": [
-    [
-     "",
-     [
       "gnuassembler"
      ],
      []
