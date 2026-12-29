@@ -3,10 +3,11 @@
 //! It emits fragment requests directly from the typed document tree. Pandoc is
 //! used only by the conformance tests; no roff or PDF program is invoked here.
 use crate::layout::blocks::stringify;
+use crate::layout::{Doc, Node, cat};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{Dialect, Features, Roff};
 use crate::template::{self, FragmentWriter};
-use folio_core::model::Document;
+use folio_core::model::{Document, MathType};
 use folio_core::resource::ConversionContext;
 
 pub struct MsWriter;
@@ -16,11 +17,14 @@ impl Writer for MsWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, "ms")?;
-        let mut writer = Roff::new(options, Dialect::Ms);
+        crate::math::warn_about_tex(document, context, |source, kind| {
+            crate::texmath::tex_to_eqn(source, kind == MathType::DisplayMath).map(|_| ())
+        });
+        let mut writer = Roff::new(options, Dialect::Ms).with_outline(context);
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
             let title = template::line_field(document, "title");
@@ -51,7 +55,13 @@ impl Writer for MsWriter {
                 variables.define("highlighting-macros", macros);
             }
         }
-        let output = template::finish_text("ms", options, variables, &body, Default::default())?;
+        let ending = if features.ends_in_space_line {
+            // The space keeps the line end before it apart from the template's.
+            cat![Node::NewLine, Node::Space]
+        } else {
+            Doc::default()
+        };
+        let output = template::finish_text("ms", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("ms", format!("failed writing output: {error}")))
     }

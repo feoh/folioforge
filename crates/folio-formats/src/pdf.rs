@@ -9,8 +9,6 @@ mod images;
 mod tex_math;
 mod untrusted;
 
-use crate::latex::engine::math_source;
-
 use crate::registry::{
     ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
     PdfEngineOption, Writer,
@@ -42,6 +40,18 @@ enum Intermediate {
     Html,
     Ms,
     Typst,
+}
+
+impl Intermediate {
+    fn format(self) -> &'static str {
+        match self {
+            Self::Latex => "latex",
+            Self::Context => "context",
+            Self::Html => "html5",
+            Self::Ms => "ms",
+            Self::Typst => "typst",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -164,6 +174,9 @@ impl Writer for PdfWriter {
         } else {
             images::stage(&mut engine_document, document, context)?
         };
+        if accepts_tex_math(route) {
+            serialize_math(&mut engine_document);
+        }
         let intermediate = render_intermediate(&engine_document, options, route, context)?;
         check_engine_source(engine_document, &intermediate, options, route, context)?;
         if !images.is_empty() {
@@ -276,6 +289,27 @@ fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
         })
 }
 
+/// The format that an engine reads, whose template a PDF document uses.
+pub fn intermediate_format(engine: Option<&str>) -> Result<&'static str, FormatError> {
+    resolve_route(engine).map(|route| route.intermediate.format())
+}
+
+fn accepts_tex_math(route: EngineRoute) -> bool {
+    matches!(route.engine, "pdflatex" | "xelatex")
+}
+
+/// Replace every supported formula by what `tex_math` makes of it. The others
+/// stay, and `check_raw_and_math` refuses those that the engine would get.
+fn serialize_math(document: &mut Document) {
+    walk::document(document, &mut |part| {
+        if let Part::Inline(Inline::Math(_, source)) = part
+            && let Ok(serialized) = tex_math::serialized(source)
+        {
+            *source = serialized;
+        }
+    });
+}
+
 fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatError> {
     if !matches!(
         route.intermediate,
@@ -283,21 +317,22 @@ fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatEr
     ) {
         return Ok(());
     }
-    if !matches!(route.engine, "pdflatex" | "xelatex") {
+    if !accepts_tex_math(route) {
         return Err(FormatError::new(
             "pdf",
             format!("math is unsupported with the {} PDF engine", route.engine),
         ));
     }
-    // Check the very same source that the LaTeX writer encloses in math
-    // delimiters. Full display environments never pass this grammar.
-    if !tex_math::supported(&math_source(source)) {
-        return Err(FormatError::new(
-            "pdf",
-            "math is unsupported outside the PDF formula subset",
-        ));
-    }
-    Ok(())
+    let problem = match tex_math::serialized(source) {
+        // Only a formula that the serializer wrote is the same after it.
+        Ok(serialized) if serialized == source => return Ok(()),
+        Ok(_) => "the formula was not serialized".to_owned(),
+        Err(problem) => problem,
+    };
+    Err(FormatError::new(
+        "pdf",
+        format!("math is unsupported outside the PDF formula subset: {problem}"),
+    ))
 }
 
 fn render_intermediate(
@@ -306,13 +341,7 @@ fn render_intermediate(
     route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, FormatError> {
-    let name = match route.intermediate {
-        Intermediate::Latex => "latex",
-        Intermediate::Context => "context",
-        Intermediate::Html => "html5",
-        Intermediate::Ms => "ms",
-        Intermediate::Typst => "typst",
-    };
+    let name = route.intermediate.format();
     let document = &copied_strings::guarded(document, options, route, context)?;
     let registry = FormatRegistry::builtins();
     let mut intermediate_options = options.clone();

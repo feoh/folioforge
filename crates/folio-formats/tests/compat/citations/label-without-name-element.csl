@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>label-without-name-element</title>
+    <id>label-without-name-element</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout delimiter="; ">
+      <names variable="editor">
+        <label suffix=" " />
+        <substitute>
+          <names variable="translator">
+            <label form="short" />
+          </names>
+        </substitute>
+      </names>
+    </layout>
+  </citation>
+</style>

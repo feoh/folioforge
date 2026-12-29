@@ -1,0 +1,9 @@
+$-- A variable at the end of a line keeps its column if only spaces part it
+$-- from the directive before it.
+Title: $title$ $body$
+$for(author)$$author$$sep$, $endfor$ $body$
+<main>$title$: $body$</main>
+$title$ ${styles.citations.html()}
+$if(title)$ $title$ $body$
+$endif$
+$missing/left 6 "[" "]"$ $title/right 6 "[" "]"$ $missing/right 4$.

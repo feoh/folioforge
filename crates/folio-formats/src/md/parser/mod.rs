@@ -457,6 +457,30 @@ pub(crate) fn parse(source: &str, options: &MarkdownOptions) -> Result<Parsed, M
     })
 }
 
+/// The value of a YAML file as metadata, whose strings are Markdown.
+pub(crate) fn metadata_file(
+    source: &str,
+    options: &MarkdownOptions,
+) -> Result<MetaValue, MarkdownError> {
+    let value = super::yaml::file(source).map_err(|message| MarkdownError { line: 0, message })?;
+    let mut parser = Parser::new("".into(), options, None);
+    let mut metadata = parser.metadata_value(value.clone());
+    if parser.incomplete && parser.error.is_none() {
+        let known = std::mem::take(&mut parser.defined);
+        parser = Parser::new("".into(), options, Some(known));
+        metadata = parser.metadata_value(value);
+    }
+    if let Some(error) = parser.error {
+        return Err(error);
+    }
+    NoteExpander {
+        notes: &parser.defined.footnotes,
+        budget: MAX_NOTE_EXPANSION,
+    }
+    .metadata(&mut metadata)?;
+    Ok(metadata)
+}
+
 impl<'o> Parser<'o> {
     fn new(text: Rc<str>, options: &'o MarkdownOptions, known: Option<Definitions>) -> Self {
         Self {
@@ -514,6 +538,12 @@ impl<'o> Parser<'o> {
     /// End of the line containing `at` (the position of its line feed).
     fn line_end(&self, at: usize) -> usize {
         self.source.line_end(at)
+    }
+
+    /// Whether a line feed ends the line at `at`. The last line of a metadata
+    /// value has none, and a block that needs one does not start there.
+    fn is_ended(&self, at: usize) -> bool {
+        self.line_end(at) < self.source.text.len()
     }
 
     fn next_line(&self, at: usize) -> usize {

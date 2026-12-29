@@ -6,16 +6,20 @@
 
 use crate::highlight::TokenKind;
 use crate::highlight::looks::Palette;
-use crate::latex::engine::{attribute, has_class, token_lines};
-use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
+use crate::latex::engine::{attribute, has_class, token_lines, without_notes};
+use crate::registry::{ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
 use crate::tex_layout::{Doc, stack};
+use crate::tiki::identifiers::ascii_residue;
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
     Row, Table,
 };
+use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Dialect {
@@ -49,6 +53,48 @@ impl Font {
     }
 }
 
+/// Characters that would act on a request or start an equation by their number,
+/// which gropdf prints in the outline as the character.
+fn request_argument(text: &str) -> String {
+    text.replace('\\', "\\[u005C]")
+        .replace('"', "\\[u0022]")
+        .replace('@', "\\[u0040]")
+}
+
+/// The name of a destination in ASCII: letters lose their accents and other
+/// characters become their numbers.
+fn destination_name(identifier: &str) -> String {
+    let mut name = String::with_capacity(identifier.len());
+    for ch in identifier.chars() {
+        match ascii_residue(ch) {
+            Some(ch) if ch != '/' && !ch.is_ascii_control() => name.push(ch),
+            _ if ch == 'ı' => name.push('i'),
+            _ => name.push_str(&format!("_u{}_", u32::from(ch))),
+        }
+    }
+    request_argument(&name)
+}
+
+/// Text for a PostScript string: UTF-16 with a byte order mark if plain ASCII
+/// does not do. A byte that is no plain character or would act on the string,
+/// the request or eqn is an octal escape.
+fn postscript_outline(text: &str) -> String {
+    if text.is_ascii() && !text.contains(['"', '(', ')', '\\']) {
+        return request_argument(text);
+    }
+    let mut outline = "\\376\\377".to_owned();
+    for unit in text.encode_utf16() {
+        let [high, low] = unit.to_be_bytes();
+        outline.push_str(&format!("\\{high:03o}"));
+        if high == 0 && (b' '..=b'~').contains(&low) && !b"()\\\"@".contains(&low) {
+            outline.push(char::from(low));
+        } else {
+            outline.push_str(&format!("\\{low:03o}"));
+        }
+    }
+    outline
+}
+
 pub(crate) struct Roff<'a> {
     options: &'a FormatOptions,
     dialect: Dialect,
@@ -61,11 +107,12 @@ pub(crate) struct Roff<'a> {
     end_note_count: usize,
     /// Ms notes waiting for the end of the current word.
     pending_notes: Vec<Vec<Block>>,
-    heading_number: usize,
     heading_bold: bool,
     in_definition_term: bool,
     error: Option<FormatError>,
     features: Features,
+    /// Renders titles as plain text for the outline of a PDF file.
+    outline: Option<&'a mut ConversionContext>,
 }
 
 /// Width that relative column widths refer to, in ens.
@@ -80,12 +127,15 @@ impl template::FragmentWriter for Roff<'_> {
     }
 }
 
-/// Constructs in the output that need definitions in the template.
+/// What the template needs to know about the output.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Features {
     pub highlighting: bool,
     pub inline_math: bool,
     pub tables: bool,
+    /// The output ends in a line that has nothing but a space, which the
+    /// template keeps.
+    pub ends_in_space_line: bool,
 }
 
 impl<'a> Roff<'a> {
@@ -99,12 +149,17 @@ impl<'a> Roff<'a> {
             end_notes: Vec::new(),
             end_note_count: 0,
             pending_notes: Vec::new(),
-            heading_number: 0,
+            outline: None,
             heading_bold: false,
             in_definition_term: false,
             error: None,
             features: Features::default(),
         }
+    }
+
+    pub fn with_outline(mut self, context: &'a mut ConversionContext) -> Self {
+        self.outline = Some(context);
+        self
     }
 
     pub fn render(self, blocks: &[Block]) -> Result<String, FormatError> {
@@ -136,6 +191,7 @@ impl<'a> Roff<'a> {
         }
         let width = (self.options.wrap == WrapMode::Auto).then_some(self.options.columns);
         *features = self.features;
+        features.ends_in_space_line = document.ends_in_space_line();
         match self.error {
             Some(error) => Err(error),
             None => Ok(document.render(width)),
@@ -148,6 +204,13 @@ impl<'a> Roff<'a> {
 
     fn has_pdf_links(&self) -> bool {
         self.options.pdf_engine.is_some()
+    }
+
+    /// The macros of pdfroff put the outline into PostScript strings, which
+    /// need UTF-16. gropdf reads the text itself.
+    fn has_postscript_outline(&self) -> bool {
+        let engine = self.options.pdf_engine.as_deref().map(Path::new);
+        engine.and_then(Path::file_stem) == Some(OsStr::new("pdfroff"))
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
@@ -345,27 +408,77 @@ impl<'a> Roff<'a> {
             })
             .collect();
         let content = self.line(&crate::layout::blocks::one_line(&title));
-        self.heading_bold = false;
-        self.font = outer;
         let mut heading = Doc::from(format!("{request} {level}")).above(content);
         if self.has_pdf_links() {
-            self.heading_number += 1;
+            let (outline_number, contents_number) = if is_numbered {
+                ("\\*[SN]  ", "\\*[SN]\\~\\~")
+            } else {
+                ("", "")
+            };
+            // The text of a note does not fit into an argument of a request.
+            let title = without_notes(&title);
+            let outline = self.outline_text(&title);
             heading = heading
-                .above(format!(
-                    ".pdfhref O {} \"{}\"",
-                    self.heading_number,
-                    self.escape(&crate::passes::plain_text(&title))
-                ))
+                .above(format!(".pdfhref O {level} \"{outline_number}{outline}\""))
                 .above(self.anchor(&attr.identifier));
+            let is_listed =
+                usize::try_from(level).is_ok_and(|level| level <= self.options.toc_depth);
+            if self.options.table_of_contents && is_listed {
+                let indent = "\t".repeat(usize::try_from(level).unwrap_or(0));
+                let target = destination_name(&attr.identifier);
+                let entry = Doc::from(format!(" -- \"{indent}{contents_number}"))
+                    .then(self.line(&crate::layout::blocks::one_line(&title)).nowrap())
+                    .then("\"");
+                heading = heading
+                    .above(".XS")
+                    .above(format!(".pdfhref L -D \"{target}\" \\"))
+                    .above(entry)
+                    .above(".XE");
+            }
         }
+        self.heading_bold = false;
+        self.font = outer;
         heading
+    }
+
+    /// A title as plain text on one line. A backslash or a quotation mark would
+    /// act on the request, and eqn runs what stands between two `@` as its own
+    /// commands, which can read files. So they are written as numbers.
+    fn outline_text(&mut self, title: &[Inline]) -> String {
+        let Some(context) = self.outline.as_deref_mut() else {
+            return String::new();
+        };
+        let options = FormatOptions {
+            wrap: WrapMode::None,
+            // Pandoc's own plain text leaves struck text unmarked here.
+            extensions: vec![ExtensionOverride {
+                name: "strikeout".into(),
+                enabled: false,
+            }],
+            ..FormatOptions::default()
+        };
+        let blocks = [Block::Plain(title.to_vec())];
+        match crate::md::writer::fragment("plain", &blocks, &options, context) {
+            Ok(text) => {
+                let line = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+                if self.has_postscript_outline() {
+                    postscript_outline(&line)
+                } else {
+                    request_argument(&line)
+                }
+            }
+            Err(error) => {
+                self.error.get_or_insert(error);
+                String::new()
+            }
+        }
     }
 
     fn anchor(&self, identifier: &str) -> Doc {
         if self.is_man() || !self.has_pdf_links() || identifier.is_empty() {
             return Doc::empty();
         }
-        format!(".pdfhref M \"{}\"", self.escape(identifier)).into()
+        format!(".pdfhref M \"{}\"", destination_name(identifier)).into()
     }
 
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
@@ -375,10 +488,7 @@ impl<'a> Roff<'a> {
         if tokens.is_none()
             && !self.is_man()
             && self.options.syntax_highlighting != SyntaxHighlighting::None
-            && attr
-                .classes
-                .iter()
-                .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"))
+            && crate::highlight::numbers_lines(&self.options.syntax_definition, &attr.classes, text)
         {
             self.features.highlighting |= !text.is_empty();
             tokens = Some(vec![crate::highlight::Token {
@@ -416,40 +526,23 @@ impl<'a> Roff<'a> {
         if !self.is_man() && is_highlighted && text.starts_with('.') {
             lines[0].insert_str(0, "\\&");
         }
-        let content = Doc::text(&lines.join("\n"));
-        if self.is_man() {
-            let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
-            let blank_lines = if trailing_newlines == 2 {
-                1
-            } else if !is_highlighted && trailing_newlines > 2 {
-                2
-            } else {
-                0
-            };
-            let end = if blank_lines > 0 {
-                content.above(Doc::blanks(blank_lines)).above(".EE")
-            } else {
-                content.above(".EE")
-            };
-            return Doc::from(".IP").above(".EX").above(end);
+        if self.is_man() && is_highlighted {
+            // Lines without a token are blank lines, which merge.
+            lines.dedup_by(|next, line| next.is_empty() && line.is_empty());
         }
-        let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
-        let blank_lines = if !is_highlighted && trailing_newlines == 2 {
-            1
-        } else if !is_highlighted && trailing_newlines > 2 {
-            2
-        } else {
-            0
-        };
-        let end = if blank_lines > 0 {
-            content.above(Doc::blanks(blank_lines)).above("\\f[]")
-        } else {
-            content.above("\\f[]")
-        };
+        let mut content = Doc::text(&lines.join("\n"));
+        if !text.is_empty() && (self.is_man() || !is_highlighted) {
+            // Also a last line that is empty ends.
+            content.push(Doc::text("\n"));
+        }
+        if self.is_man() {
+            return Doc::from(".IP").above(".EX").above(content).above(".EE");
+        }
         Doc::from(".IP")
             .above(".nf")
             .above("\\f[C]")
-            .above(end)
+            .above(content)
+            .above("\\f[]")
             .above(".fi")
     }
 
@@ -1036,7 +1129,7 @@ impl<'a> Roff<'a> {
             return content;
         }
         let (kind, destination) = match target.strip_prefix('#') {
-            Some(identifier) => ("L", self.escape(identifier)),
+            Some(identifier) => ("L", destination_name(identifier)),
             None => ("W", self.escape_url(target)),
         };
         Doc::from("\\c")
@@ -1051,7 +1144,7 @@ impl<'a> Roff<'a> {
     fn escape_url(&self, url: &str) -> String {
         let mut encoded = String::with_capacity(url.len());
         for ch in url.chars() {
-            if ch.is_whitespace() || ch.is_control() || "\"\\<>|{}[]^`".contains(ch) {
+            if !ch.is_ascii_graphic() || "\"\\<>|{}^`@".contains(ch) {
                 let mut buffer = [0; 4];
                 for byte in ch.encode_utf8(&mut buffer).bytes() {
                     encoded.push_str(&format!("%{byte:02X}"));

@@ -696,6 +696,13 @@ impl Parser {
             return Ok(Some(nucleus(text, meaning)));
         }
         let expression = match name.as_str() {
+            // Not an accent here: what follows is an expression of its own.
+            "^" => Expr::Symbol(Class::Ordinary, "^".into()),
+            _ if text_commands::is_accent(&name) => self.accented_letter(&name),
+            "textasciicircum" | "textasciitilde" | "textbackslash" => {
+                let letter = text_commands::letter(&name).unwrap_or_default();
+                Expr::Text(Style::Normal, letter.into())
+            }
             "frac" => self.fraction(FractionKind::Normal)?,
             "dfrac" => self.fraction(FractionKind::Display)?,
             "tfrac" => self.fraction(FractionKind::Text)?,
@@ -850,6 +857,30 @@ impl Parser {
             _ => return Err(format!("unsupported TeX command \\{name}")),
         };
         Ok(Some(Nucleus::plain(expression)))
+    }
+
+    /// The character after a text accent, alone or in braces. Without one the
+    /// name of the accent stands for itself.
+    fn accented_letter(&mut self, name: &str) -> Expr {
+        self.position = after_space(&self.input, self.position);
+        let braced = (self.peek() == Some('{')).then(|| {
+            let start = after_space(&self.input, self.position + 1);
+            let base = self.input.get(start).filter(|base| **base != '}');
+            let end = base.map_or(start, |_| after_space(&self.input, start + 1));
+            (base.copied(), end)
+        });
+        let base = match braced {
+            Some((base, end)) if self.input.get(end) == Some(&'}') => {
+                self.position = end + 1;
+                base
+            }
+            _ => self.next(),
+        };
+        let text = base.map_or_else(
+            || name.to_owned(),
+            |base| text_commands::accented(name, base),
+        );
+        Expr::Text(Style::Normal, text)
     }
 
     fn define(&mut self) -> Parsed<()> {
@@ -1014,7 +1045,12 @@ impl Parser {
         let expression = if let Some(name) = self.peek_command() {
             self.position += 1 + name.chars().count();
             match meaning(&name) {
-                Some((text, Meaning::Symbol(class))) => Expr::Symbol(class, text.into()),
+                // Pandoc takes none of the arrows here, nor these brackets.
+                Some((text, Meaning::Symbol(class @ (Class::Open | Class::Close))))
+                    if !matches!(text, "⟮" | "⟯" | "⌞" | "⌟") =>
+                {
+                    Expr::Symbol(class, text.into())
+                }
                 _ => return Err("invalid TeX delimiter".into()),
             }
         } else {
@@ -1042,11 +1078,6 @@ impl Parser {
         }
         match self.delimiter()? {
             Expr::Symbol(Class::Open | Class::Close, text) => Ok(text),
-            Expr::Symbol(Class::Relation, text)
-                if matches!(text.as_str(), "↑" | "↓" | "↕" | "⇑" | "⇓" | "⇕") =>
-            {
-                Ok(text)
-            }
             _ => Err("invalid TeX delimiter".into()),
         }
     }
@@ -1140,7 +1171,8 @@ impl Parser {
             "vmatrix" => fenced("∣", "∣", rows),
             "Vmatrix" => fenced("∥", "∥", rows),
             "cases" => {
-                let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+                // The first row sets the columns.
+                let width = rows.first().map_or(0, Vec::len);
                 Expr::Delimited(
                     "{".into(),
                     vec![array(rows, vec![ColumnAlignment::Left; width], false)],

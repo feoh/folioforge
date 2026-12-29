@@ -9,15 +9,16 @@ use crate::highlight::looks::{Palette, terminal_settings};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
 use crate::layout::width as text_width;
-use crate::plain::{quotation_marks, subscript, superscript};
+use crate::plain::{quotation_marks, shifted, subscript, superscript};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
 use crate::tex_layout::{Doc, join, stack};
 use crate::writer::{OrderedListCounter, WrapMode, sanitize_terminal_text};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
-    MathType, MetaValue, Row, Table,
+    Alignment, Attr, Block, Caption, Cell, DiagnosticCode, Document, Inline, ListAttributes,
+    ListNumberStyle, MathType, MetaValue, Row, Table,
 };
+use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 
 const RESET: &str = "\x1b[0m";
@@ -72,7 +73,11 @@ fn leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
     crate::layout::width(first_word) + crate::layout::width(leading_text) > columns
 }
 
-pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<String, FormatError> {
+pub(crate) fn render(
+    document: &Document,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> Result<String, FormatError> {
     let numbered;
     let document = if options.number_sections {
         numbered = crate::passes::annotate_section_numbers(document, &[]);
@@ -82,6 +87,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     };
     let mut renderer = Renderer {
         options,
+        math_errors: Vec::new(),
         columns: options.columns,
         changes: Vec::new(),
         notes: Vec::new(),
@@ -99,8 +105,10 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         variables.insert("meta-json", without_markers(&json.render(None)));
         // The notes of the title are numbered again, but written once.
         let notes = std::mem::take(&mut renderer.notes);
+        let math_errors = std::mem::take(&mut renderer.math_errors);
         let title_block = renderer.title_block(document);
         renderer.notes = notes;
+        renderer.math_errors = math_errors;
         variables.define("titleblock", title_block);
     }
     let mut body = renderer.blocks(&document.blocks);
@@ -113,21 +121,39 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     if !note_section.is_empty() {
         body = body.above_blank(note_section);
     }
+    for (source, error) in renderer.math_errors {
+        context.warn(
+            DiagnosticCode::MathConversionFallback,
+            format!("Could not convert TeX math {source}, rendering as TeX"),
+            Some(error),
+        );
+    }
     if let Some(error) = renderer.error {
         return Err(error);
     }
-    let ends_line = body.ends_line();
+    let ends_line = body.ends_line() || body.ends_in_space_line();
+    // The line end of code is part of its text.
+    let ends_in_text = body.ends_in_newline();
     let mut marked = body.render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
     let text_end = marked.trim_end_matches('\n').len();
     marked.truncate(text_end);
     if let Some(variables) = variables {
+        // Styles without any text at the end do not start a line.
+        let last_line = marked.rfind('\n').map_or(0, |end| end + 1);
+        if !ends_in_text && last_line < marked.len() && is_only_styles(&marked[last_line..]) {
+            marked.truncate(last_line);
+            if last_line > 0 {
+                // The template merges one line end with its own.
+                marked.push('\n');
+            }
+        }
         marked = template::fill("ansi", options, variables, crate::layout::text(&marked))?;
         let output = apply(&marked, &renderer.changes);
         return Ok(format!("{output}{RESET}{LINK_END}"));
     }
     // Line ends without any text before them are not written.
     let last_line = marked.rsplit('\n').next().unwrap_or_default();
-    let is_ended = last_line.ends_with(EMPTY_ITEM) && visible(last_line).is_empty();
+    let is_ended = !ends_in_text && is_only_styles(last_line);
     if ends_line && !marked.is_empty() && !is_ended {
         marked.push('\n');
     }
@@ -323,6 +349,11 @@ fn switch(current: &mut Style, wanted: &Style, out: &mut String) {
     current.clone_from(wanted);
 }
 
+/// Whether a line has nothing to see, not even a sequence of highlighted code.
+fn is_only_styles(marked: &str) -> bool {
+    !marked.contains(RAW_START) && visible(marked).is_empty()
+}
+
 /// Text with its markers removed.
 fn visible(marked: &str) -> String {
     let mut out = String::new();
@@ -456,6 +487,8 @@ fn aligned_right(content: &Doc, width: usize) -> Doc {
 
 struct Renderer<'a> {
     options: &'a FormatOptions,
+    /// Formulas that stay TeX, each with the reason.
+    math_errors: Vec<(String, String)>,
     /// Width available to tables.
     columns: usize,
     changes: Vec<Change>,
@@ -825,10 +858,8 @@ impl Renderer<'_> {
     }
 
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
-        let is_numbered = attr
-            .classes
-            .iter()
-            .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+        let is_numbered =
+            crate::highlight::numbers_lines(&self.options.syntax_definition, &attr.classes, text);
         if !matches!(
             self.options.syntax_highlighting,
             SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
@@ -1006,6 +1037,14 @@ impl Renderer<'_> {
         result
     }
 
+    fn script(&mut self, children: &[Inline], shift: fn(char) -> Option<char>) -> Doc {
+        match shifted(children, shift) {
+            Some(shifted) => self.inlines(&shifted),
+            // Links and styles have no raised or lowered form.
+            None => self.inlines(children).inside("(", ")"),
+        }
+    }
+
     fn wrapped(&mut self, change: Change, children: &[Inline]) -> Doc {
         let content = self.inlines(children);
         self.styled(change, content)
@@ -1020,8 +1059,8 @@ impl Renderer<'_> {
             Inline::Strong(children) => self.wrapped(Change::Bold, children),
             Inline::Underline(children) => self.wrapped(Change::Underline, children),
             Inline::Strikeout(children) => self.wrapped(Change::Strike, children),
-            Inline::Superscript(children) => script(self.inlines(children), superscript),
-            Inline::Subscript(children) => script(self.inlines(children), subscript),
+            Inline::Superscript(children) => self.script(children, superscript),
+            Inline::Subscript(children) => self.script(children, subscript),
             Inline::SmallCaps(children) | Inline::Cite(_, children) | Inline::Span(_, children) => {
                 self.inlines(children)
             }
@@ -1043,7 +1082,8 @@ impl Renderer<'_> {
             }
             Inline::Math(kind, source) => match crate::texmath::tex_to_inlines(source) {
                 Ok(inlines) => self.inlines(&inlines),
-                Err(_) => {
+                Err(error) => {
+                    self.math_errors.push((source.clone(), error));
                     let mark = if *kind == MathType::DisplayMath {
                         "$$"
                     } else {
@@ -1106,15 +1146,6 @@ impl Renderer<'_> {
 const RULE_WIDTH: usize = 20;
 /// Limit on the width a document can give a column, in lines.
 const MAX_SHARE: f64 = 8.0;
-
-fn script(content: Doc, convert: fn(char) -> Option<char>) -> Doc {
-    // Links and styles inside have no raised or lowered form.
-    let rendered = content.render(None);
-    match rendered.chars().map(convert).collect::<Option<String>>() {
-        Some(converted) => Doc::text(&converted),
-        None => content.inside("(", ")"),
-    }
-}
 
 fn markers(attributes: ListAttributes, count: usize) -> Vec<String> {
     let is_roman = matches!(

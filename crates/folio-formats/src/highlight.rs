@@ -1,7 +1,9 @@
 //! Bounded language-aware code tokenization shared by native writers.
 
-use crate::registry::{FormatError, SyntaxHighlighting};
-use folio_core::model::Attr;
+use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
+use folio_core::model::{Attr, Block, DiagnosticCode, Document, Inline};
+use folio_core::resource::ConversionContext;
+use std::cell::RefCell;
 use std::sync::OnceLock;
 use two_face::re_exports::syntect::parsing::{
     ParseState, Scope, ScopeRepository, ScopeStack, SyntaxSet,
@@ -17,7 +19,8 @@ mod theme;
 pub use theme::{HighlightTheme, parse_theme};
 
 pub use definition::{
-    CustomSyntaxDefinition, find_custom_syntax, parse_custom_syntax, tokenize_custom_definitions,
+    CustomSyntaxDefinition, CustomSyntaxError, find_custom_syntax, parse_custom_syntax,
+    tokenize_custom_definitions,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -69,16 +72,18 @@ pub const MAX_SYNTAX_DEFINITIONS: usize = 16;
 
 /// The tokens of code in the language that one of its classes names, from the
 /// syntax definitions given with the document or a built-in lexer. `None`
-/// means that no class names a known language.
+/// means that no class names a known language, or that its definition is wrong.
 pub fn tokenize_classes<'a>(
     definitions: &[CustomSyntaxDefinition],
     classes: impl IntoIterator<Item = &'a String> + Clone,
     source: &str,
 ) -> Result<Option<Vec<Token>>, String> {
     for class in classes.clone() {
-        let tokens = tokenize_custom_definitions(definitions, class, source)?;
-        if tokens.is_some() {
-            return Ok(tokens);
+        match tokenize_custom_definitions(definitions, class, source) {
+            Ok(None) => {}
+            Ok(tokens) => return Ok(tokens),
+            Err(CustomSyntaxError::Definition(_)) => return Ok(None),
+            Err(CustomSyntaxError::Limit(message)) => return Err(message),
         }
     }
     let Some(class) = classes
@@ -95,6 +100,103 @@ pub fn tokenize_classes<'a>(
             text: source.to_owned(),
         }]
     })))
+}
+
+/// Whether the lines of a code block get numbers, which also makes it source
+/// code if no class names its language.
+pub(crate) fn numbers_lines(
+    definitions: &[CustomSyntaxDefinition],
+    classes: &[String],
+    source: &str,
+) -> bool {
+    let is_asked = classes
+        .iter()
+        .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+    is_asked && definition_fault(definitions, classes, source).is_none()
+}
+
+/// The mistake that keeps the definition for these classes from being used.
+pub(crate) fn definition_fault(
+    definitions: &[CustomSyntaxDefinition],
+    classes: &[String],
+    source: &str,
+) -> Option<String> {
+    let mut results = classes
+        .iter()
+        .map(|class| tokenize_custom_definitions(definitions, class, source));
+    match results.find(|result| !matches!(result, Ok(None)))? {
+        Err(CustomSyntaxError::Definition(fault)) => Some(fault),
+        _ => None,
+    }
+}
+
+/// Report code that stays plain in `writer` because of a mistake in a syntax
+/// definition.
+pub fn warn_about_definitions(
+    document: &Document,
+    options: &FormatOptions,
+    writer: &str,
+    context: &mut ConversionContext,
+) {
+    let definitions = &options.syntax_definition;
+    let is_highlighted = !matches!(
+        options.syntax_highlighting,
+        SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+    );
+    // Pandoc highlights code for ansi and pptx too, but says nothing there.
+    let reports = matches!(
+        writer,
+        "beamer"
+            | "chunkedhtml"
+            | "context"
+            | "docx"
+            | "dzslides"
+            | "epub"
+            | "epub2"
+            | "epub3"
+            | "fodt"
+            | "html"
+            | "html4"
+            | "html5"
+            | "latex"
+            | "man"
+            | "ms"
+            | "odt"
+            | "opendocument"
+            | "pdf"
+            | "revealjs"
+            | "s5"
+            | "slideous"
+            | "slidy"
+    );
+    if definitions.is_empty() || !is_highlighted || !reports {
+        return;
+    }
+    let code = RefCell::new(Vec::new());
+    crate::xml_doc::walk_blocks(
+        &document.blocks,
+        &mut |block| {
+            if let Block::CodeBlock(attr, source) = block {
+                code.borrow_mut().push((attr, source));
+            }
+        },
+        &mut |inline| {
+            if let Inline::Code(attr, source) = inline
+                && writer != "man"
+            {
+                code.borrow_mut().push((attr, source));
+            }
+        },
+    );
+    for (attr, source) in code.into_inner() {
+        if let Some(fault) = definition_fault(definitions, &attr.classes, source) {
+            context.warn(
+                DiagnosticCode::HighlightingFallback,
+                format!("Could not highlight code block: {fault}"),
+                None,
+            );
+        }
+    }
 }
 
 impl TokenKind {

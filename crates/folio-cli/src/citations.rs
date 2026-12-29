@@ -1,11 +1,11 @@
 //! Styles, bibliographies and abbreviations for the `--citeproc` pass.
 
-use crate::defaults::metadata_file_value;
 use crate::failure::{self, Failure};
 use crate::read_local_file;
 use folio_core::model::{DiagnosticCode, Document, MetaValue};
 use folio_core::resource::ConversionContext;
 use folio_formats::csl::{Abbreviations, citeproc};
+use folio_formats::markdown::parse_metadata_file;
 use folio_formats::registry::{CiteMethod, FormatOptions, FormatRegistry};
 use std::path::{Path, PathBuf};
 
@@ -195,26 +195,17 @@ fn yaml_references(bytes: &[u8], path: &Path) -> Result<Vec<MetaValue>, Failure>
             format!("bibliography {}: invalid YAML: {error}", path.display()),
         )
     };
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let Some(first) = serde_yaml::Deserializer::from_slice(bytes).next() else {
-        return Ok(Vec::new());
-    };
-    let value = <serde_yaml::Value as serde::Deserialize>::deserialize(first)
+    let source = std::str::from_utf8(bytes).map_err(|error| invalid(&error))?;
+    let value = parse_metadata_file(source, "markdown", &FormatOptions::default())
         .map_err(|error| invalid(&error))?;
-    let references = match &value {
-        serde_yaml::Value::Mapping(fields) => fields.get("references"),
+    let references = match value {
+        MetaValue::Map(mut fields) => fields.remove("references"),
         value => Some(value),
     };
-    match references {
-        Some(references @ serde_yaml::Value::Sequence(_)) => {
-            match metadata_file_value(references, path, 0) {
-                Ok(MetaValue::List(references)) => Ok(references),
-                Ok(_) => Ok(Vec::new()),
-                Err(error) => Err(invalid(&error)),
-            }
-        }
-        _ => Ok(Vec::new()),
-    }
+    Ok(match references {
+        Some(MetaValue::List(references)) => references,
+        _ => Vec::new(),
+    })
 }
 
 fn load_bibliographies(

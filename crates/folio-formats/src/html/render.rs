@@ -26,6 +26,8 @@ pub(crate) struct Renderer<'a> {
     pub incremental: bool,
     /// Whether the slides being rendered already share a reveal.js stack.
     pub in_slide_stack: bool,
+    /// Whether this is a part of a slide that can have pauses.
+    pub in_slide: bool,
     pub has_highlight: bool,
     pub has_math: bool,
     /// Whether a quotation was marked up as an element.
@@ -79,6 +81,7 @@ impl<'a> Renderer<'a> {
             identifier_prefix: options.identifier_prefix.clone(),
             incremental: options.incremental.unwrap_or(false),
             in_slide_stack: false,
+            in_slide: false,
             has_highlight: false,
             has_math: false,
             has_q_tags: false,
@@ -111,7 +114,7 @@ impl<'a> Renderer<'a> {
     fn flows_spaced(&mut self, flows: &[Flow<'_>], spacing: Spacing, out: &mut Markup) {
         let mut items = Vec::with_capacity(flows.len());
         for (index, flow) in flows.iter().enumerate() {
-            if matches!(flow, Flow::SectionEnd) {
+            if matches!(flow, Flow::SectionEnd) && !self.in_slide {
                 continue;
             }
             items.push(flow);
@@ -229,8 +232,9 @@ impl<'a> Renderer<'a> {
         );
     }
 
-    /// Render items one per line. On slides, each part after a pause gets a
-    /// container that is revealed separately.
+    /// Render items one per line. On slides, what follows a pause gets a
+    /// container that is revealed separately, up to the end of the section that
+    /// the pause is in.
     fn join<T: Item>(
         &mut self,
         items: &[&T],
@@ -238,44 +242,95 @@ impl<'a> Renderer<'a> {
         out: &mut Markup,
         mut render: impl FnMut(&mut Self, &T, &mut Markup),
     ) {
+        /// Open sections and pauses, innermost last.
+        enum Open {
+            Section(i64),
+            Pause,
+        }
+        let pause_class = self
+            .slides
+            .filter(|_| self.in_slide)
+            .map(SlideFormat::pause_class);
         let mut first = true;
         let mut separate = |out: &mut Markup| {
             if !std::mem::take(&mut first) && spacing == Spacing::Lines {
                 out.newline();
             }
         };
-        let has_pauses = self.slides.is_some();
-        for (index, part) in items
-            .split(|item| has_pauses && item.block().is_some_and(is_pause))
-            .enumerate()
-        {
-            if part.is_empty() {
+        let mut open = Vec::new();
+        let close_pause = |out: &mut Markup| {
+            out.newline();
+            out.close("div");
+        };
+        for (index, item) in items.iter().enumerate() {
+            let Some(class) = pause_class else {
+                if self.is_hidden(*item) {
+                    self.discard(*item, &mut render);
+                } else {
+                    separate(out);
+                    render(self, item, out);
+                }
                 continue;
-            }
-            if index == 0 {
-                for item in part {
-                    if self.is_hidden(*item) {
-                        self.discard(*item, &mut render);
-                    } else {
-                        separate(out);
-                        render(self, item, out);
+            };
+            if item.ends_section() {
+                while let Some(ended) = open.pop() {
+                    match ended {
+                        Open::Pause => close_pause(out),
+                        Open::Section(_) => break,
                     }
                 }
                 continue;
             }
-            separate(out);
-            let class = self.slides.map_or("", SlideFormat::pause_class);
-            out.open("div", &[("class".into(), class.into())]);
-            for item in part {
-                if self.is_hidden(*item) {
-                    self.discard(*item, &mut render);
-                } else {
-                    out.newline();
-                    render(self, item, out);
+            if item.block().is_some_and(is_pause) {
+                if matches!(open.last(), Some(Open::Pause)) {
+                    open.pop();
+                    close_pause(out);
+                }
+                // A pause before another one or before nothing has no part.
+                let has_part = items.get(index + 1).is_some_and(|next| {
+                    !next.block().is_some_and(is_pause)
+                        && !next.ends_section()
+                        && !next.leading_level().is_some_and(|level| {
+                            open.iter()
+                                .any(|open| matches!(open, Open::Section(outer) if level <= *outer))
+                        })
+                });
+                if has_part {
+                    separate(out);
+                    out.open("div", &[("class".into(), class.into())]);
+                    open.push(Open::Pause);
+                }
+                continue;
+            }
+            if let Some(level) = item.leading_level() {
+                while let Some(section) = open
+                    .iter()
+                    .rposition(|open| matches!(open, Open::Section(_)))
+                    .filter(|at| matches!(open[*at], Open::Section(outer) if level <= outer))
+                {
+                    for ended in open.drain(section..).rev() {
+                        if matches!(ended, Open::Pause) {
+                            close_pause(out);
+                        }
+                    }
                 }
             }
-            out.newline();
-            out.close("div");
+            if self.is_hidden(*item) {
+                self.discard(*item, &mut render);
+            } else {
+                separate(out);
+                render(self, item, out);
+            }
+            if item.is_heading()
+                && let Some(level) = item.leading_level()
+            {
+                open.push(Open::Section(level));
+            }
+        }
+        for ended in open.into_iter().rev() {
+            if matches!(ended, Open::Pause) {
+                close_pause(out);
+            }
         }
     }
 
@@ -611,7 +666,10 @@ impl<'a> Renderer<'a> {
 
     /// Render items that follow something already on the current line.
     pub(crate) fn lines_after(&mut self, flows: &[Flow<'_>], out: &mut Markup) {
-        if !flows.is_empty() {
+        let shows_nothing = |flow: &Flow<'_>| {
+            self.in_slide && flow.block().is_some_and(is_pause) || matches!(flow, Flow::SectionEnd)
+        };
+        if !flows.iter().all(shows_nothing) {
             out.newline();
             self.flows(flows, out);
         }
@@ -1229,7 +1287,7 @@ impl<'a> Renderer<'a> {
         match blocks.split_last() {
             None => {}
             Some((last @ (Block::Para(inlines) | Block::Plain(inlines)), rest))
-                if !(self.slides.is_some() && rest.iter().any(is_pause)) =>
+                if !(self.in_slide && rest.iter().any(is_pause)) =>
             {
                 self.blocks(rest, &mut content);
                 if !content.is_empty() {
@@ -1450,6 +1508,17 @@ fn is_wrapper(attr: &Attr, children: usize) -> bool {
 trait Item {
     fn block(&self) -> Option<&Block>;
     fn div(&self) -> Option<&Attr>;
+    /// Whether the items after this one are in the section that it heads.
+    fn is_heading(&self) -> bool {
+        false
+    }
+    /// See [`Flow::leading_level`].
+    fn leading_level(&self) -> Option<i64> {
+        None
+    }
+    fn ends_section(&self) -> bool {
+        false
+    }
 }
 
 impl Item for Block {
@@ -1478,6 +1547,18 @@ impl Item for Flow<'_> {
             Flow::Div(attr, _) => Some(attr),
             _ => None,
         }
+    }
+
+    fn is_heading(&self) -> bool {
+        matches!(self, Flow::Heading(_))
+    }
+
+    fn leading_level(&self) -> Option<i64> {
+        Flow::leading_level(self)
+    }
+
+    fn ends_section(&self) -> bool {
+        matches!(self, Flow::SectionEnd)
     }
 }
 

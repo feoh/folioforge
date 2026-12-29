@@ -1,6 +1,8 @@
 //! YAML metadata shared by the Markdown and CommonMark readers.
-use folio_core::model::{Block, Inline};
 use std::collections::BTreeMap;
+
+/// How deep the values of a metadata file may be nested.
+const MAX_FILE_DEPTH: usize = 64;
 
 /// A YAML node reduced to what document metadata distinguishes.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,21 +41,54 @@ pub(crate) fn metadata_block(source: &str) -> Option<(&str, usize)> {
 
 /// Parse a metadata mapping. `None` means valid YAML that is not a mapping.
 pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, String> {
+    match convert(parsed(source)?)? {
+        Value::Null => Ok(Some(BTreeMap::new())),
+        Value::Mapping(entries) => Ok(Some(entries)),
+        _ => Ok(None),
+    }
+}
+
+/// Parse a whole YAML file, of which only the first document counts. A tag asks
+/// for code or a type, so a file from the user may not have one.
+pub(crate) fn file(source: &str) -> Result<Value, String> {
+    let value = parsed(source)?;
+    refuse_tags(&value, 0)?;
+    convert(value)
+}
+
+fn refuse_tags(value: &serde_yaml::Value, depth: usize) -> Result<(), String> {
+    if depth > MAX_FILE_DEPTH {
+        return Err(format!("nesting exceeds {MAX_FILE_DEPTH} levels"));
+    }
+    match value {
+        serde_yaml::Value::Tagged(_) => Err("tagged YAML values are not supported".to_owned()),
+        serde_yaml::Value::Sequence(items) => items
+            .iter()
+            .try_for_each(|item| refuse_tags(item, depth + 1)),
+        serde_yaml::Value::Mapping(entries) => entries
+            .values()
+            .try_for_each(|item| refuse_tags(item, depth + 1)),
+        _ => Ok(()),
+    }
+}
+
+fn parsed(source: &str) -> Result<serde_yaml::Value, String> {
     let normalized = normalize_plain_numbers(source);
     // The parser limits how many nodes aliases repeat, not how much text. What
     // it cannot read here, it reports below.
     if source.contains('*')
-        && let Ok(TextBytes(bytes)) = serde_yaml::from_str(&normalized)
+        && let Ok(TextBytes(bytes)) = first_document(&normalized)
         && !crate::repetition::may_copy(bytes.saturating_sub(source.len()))
     {
         return Err("aliases repeat more text than the limit allows".to_owned());
     }
-    let value: serde_yaml::Value =
-        serde_yaml::from_str(&normalized).map_err(|error| describe(&error.to_string()))?;
-    match value {
-        serde_yaml::Value::Null => Ok(Some(BTreeMap::new())),
-        serde_yaml::Value::Mapping(entries) => convert_mapping(entries).map(Some),
-        _ => Ok(None),
+    first_document(&normalized).map_err(|error| describe(&error.to_string()))
+}
+
+fn first_document<T: serde::de::DeserializeOwned>(source: &str) -> Result<T, serde_yaml::Error> {
+    match serde_yaml::Deserializer::from_str(source).next() {
+        Some(document) => T::deserialize(document),
+        None => serde_yaml::from_str(source),
     }
 }
 
@@ -238,7 +273,14 @@ fn normalize_plain_numbers(source: &str) -> String {
                         if flow.is_empty() {
                             mark = index;
                         }
-                        output.push_str(token);
+                        // Pandoc keeps the spelling of a key, whatever its type.
+                        if !tagged_value && resolves_to_other_type(token) {
+                            output.push('\'');
+                            output.push_str(token);
+                            output.push('\'');
+                        } else {
+                            output.push_str(token);
+                        }
                         if key {
                             explicit_key = false;
                         }
@@ -248,8 +290,10 @@ fn normalize_plain_numbers(source: &str) -> String {
                         tagged_value = false;
                     } else if !complete || continues {
                         output.push_str(token);
+                    } else if let Some(special) = special_number(token) {
+                        output.push_str(special);
                     } else if let Some(number) = normalize_yaml_number(token) {
-                        if numeric_text_needs_quotes(&number) {
+                        if number.contains('e') {
                             output.push('\'');
                             output.push_str(&number);
                             output.push('\'');
@@ -354,10 +398,11 @@ fn plain_continues(source: &str, next: usize, parent_indent: usize, in_flow: boo
     false
 }
 
-fn numeric_text_needs_quotes(number: &str) -> bool {
-    number
-        .split_once('e')
-        .is_some_and(|(mantissa, _)| mantissa.bytes().filter(u8::is_ascii_digit).count() > 19)
+fn resolves_to_other_type(token: &str) -> bool {
+    matches!(
+        token,
+        "~" | "null" | "Null" | "NULL" | "true" | "True" | "TRUE" | "false" | "False" | "FALSE"
+    ) || normalize_yaml_number(token).is_some()
 }
 
 fn pandoc_text_number(token: &str) -> bool {
@@ -370,6 +415,17 @@ fn pandoc_text_number(token: &str) -> bool {
                 .all(|byte| byte.is_ascii_digit() || byte == b'_')
 }
 
+/// What Pandoc reads for infinity and for what is not a number.
+fn special_number(token: &str) -> Option<&'static str> {
+    Some(match token {
+        ".inf" | ".Inf" | ".INF" | "+.inf" | "+.Inf" | "+.INF" => "'+inf'",
+        "-.inf" | "-.Inf" | "-.INF" => "'-inf'",
+        ".nan" | ".NaN" | ".NAN" => "~",
+        _ => return None,
+    })
+}
+
+/// A number as Pandoc prints it.
 fn normalize_yaml_number(token: &str) -> Option<String> {
     let (negative, unsigned) = match token.strip_prefix('-') {
         Some(unsigned) => (true, unsigned),
@@ -414,16 +470,6 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
     {
         return None;
     }
-    if fraction.is_none() && exponent.is_none() {
-        let digits = whole.trim_start_matches('0');
-        if digits.len() > 19 {
-            let mantissa = format!("{}.{}", &digits[..1], &digits[1..]);
-            return Some(sign(format!("{mantissa}e{}", digits.len() - 1)));
-        }
-        return Some(sign(
-            if digits.is_empty() { "0" } else { digits }.to_owned(),
-        ));
-    }
     let fraction = fraction.unwrap_or_default();
     let mut digits = format!("{whole}{fraction}");
     let mut point = whole.len() as i64 + exponent.unwrap_or(0);
@@ -436,15 +482,10 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
     while digits.len() > 1 && digits.ends_with('0') {
         digits.pop();
     }
-    if !(-6..=19).contains(&point) {
-        let exponent = point - 1;
-        let fraction = &digits[1..];
-        let mantissa = if fraction.is_empty() {
-            digits[..1].to_owned()
-        } else {
-            format!("{}.{}", &digits[..1], fraction)
-        };
-        return Some(sign(format!("{mantissa}e{exponent}")));
+    let whole_number = point >= digits.len() as i64;
+    if !(whole_number && point <= 19 || !whole_number && (0..=7).contains(&point)) {
+        let fraction = if digits.len() > 1 { &digits[1..] } else { "0" };
+        return Some(sign(format!("{}.{fraction}e{}", &digits[..1], point - 1)));
     }
     let plain = if point <= 0 {
         format!("0.{}{}", "0".repeat((-point) as usize), digits)
@@ -549,8 +590,11 @@ fn convert_mapping(entries: serde_yaml::Mapping) -> Result<BTreeMap<String, Valu
                 Value::Null => "null".to_owned(),
                 Value::Bool(value) => value.to_string(),
                 Value::Number(number) => number,
-                Value::Sequence(_) | Value::Mapping(_) => {
-                    return Err("metadata keys must be scalars".to_owned());
+                Value::Sequence(_) => {
+                    return Err("expected a scalar key, but got a list".to_owned());
+                }
+                Value::Mapping(_) => {
+                    return Err("expected a scalar key, but got a mapping".to_owned());
                 }
             };
             Ok((key, convert(value)?))
@@ -580,55 +624,6 @@ fn number_text(number: &serde_yaml::Number) -> String {
         }
         _ => number.to_string(),
     }
-}
-
-/// Collapse the blocks of a metadata string into inline content; consecutive
-/// blocks are separated by a line break.
-pub(crate) fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
-    let mut out = Vec::new();
-    for block in blocks {
-        let inlines = match block {
-            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => inlines,
-            Block::LineBlock(lines) => {
-                let mut joined = Vec::new();
-                for line in lines {
-                    if !joined.is_empty() {
-                        joined.push(Inline::LineBreak);
-                    }
-                    joined.extend(line);
-                }
-                joined
-            }
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                blocks_to_inlines(items.into_iter().flatten().collect())
-            }
-            Block::DefinitionList(items) => {
-                let mut joined = Vec::new();
-                for (term, definitions) in items {
-                    joined.extend(term);
-                    joined.push(Inline::Str(":".into()));
-                    joined.push(Inline::Space);
-                    joined.extend(blocks_to_inlines(
-                        definitions.into_iter().flatten().collect(),
-                    ));
-                }
-                joined
-            }
-            Block::BlockQuote(inner) | Block::Div(_, inner) => blocks_to_inlines(inner),
-            Block::CodeBlock(attr, text) => vec![Inline::Code(attr, text)],
-            Block::RawBlock(format, text) => vec![Inline::RawInline(format, text)],
-            Block::Figure(_, _, content) => blocks_to_inlines(content),
-            Block::HorizontalRule | Block::Table(_) => Vec::new(),
-        };
-        if inlines.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push(Inline::LineBreak);
-        }
-        out.extend(inlines);
-    }
-    out
 }
 
 #[cfg(test)]
@@ -664,6 +659,28 @@ mod tests {
         assert_eq!(mapped["plain"], Value::Number("999".into()));
         assert_eq!(mapped["quoted"], Value::Text("0999".into()));
         assert_eq!(mapped["valid"], Value::Number("2001".into()));
+    }
+
+    #[test]
+    fn numbers_print_as_whole_numbers_decimals_or_with_an_exponent() {
+        for (source, expected) in [
+            ("1e3", "1000"),
+            ("1e18", "1000000000000000000"),
+            ("1e19", "1.0e19"),
+            ("12345678901234567890", "1.234567890123456789e19"),
+            ("1234567.5", "1234567.5"),
+            ("12345678.5", "1.23456785e7"),
+            ("0.1", "0.1"),
+            ("0.05", "5.0e-2"),
+            ("-1.25e-3", "-1.25e-3"),
+            ("0.0", "0"),
+        ] {
+            let mapped = mapping(&format!("a: {source}\n")).unwrap().unwrap();
+            let (Value::Number(text) | Value::Text(text)) = &mapped["a"] else {
+                panic!("{source} was {:?}", mapped["a"]);
+            };
+            assert_eq!(text, expected, "{source}");
+        }
     }
 
     #[test]

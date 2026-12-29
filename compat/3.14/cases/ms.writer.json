@@ -1195,7 +1195,6 @@
     "id": "ms-writer-sweep-81132ae4-2",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-81132ae4-2.json",
-    "known_gap": "TeX math with the text accent \\v without an argument: Pandoc reads it as the letter v (roman \"v\" in eqn), Folioforge reports a TeX error and writes the source.",
     "reader": "json",
     "writer": "ms"
   },
@@ -1211,7 +1210,6 @@
     "id": "ms-writer-sweep-3ecbf44c",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-3ecbf44c.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-3ecbf44c.json",
-    "known_gap": "A paragraph of nothing but a space, last in a standalone document: Pandoc writes an empty line after .LP, Folioforge does not.",
     "reader": "json",
     "writer": "ms",
     "writer_options": [
@@ -1230,7 +1228,6 @@
     "id": "ms-writer-sweep-222d88c1",
     "input": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-222d88c1.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-sweep-222d88c1.json",
-    "known_gap": "A paragraph of nothing but a space, last in a standalone document: Pandoc writes an empty line after .LP, Folioforge does not.",
     "reader": "json",
     "writer": "ms",
     "writer_options": [
@@ -1250,5 +1247,68 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "ms-writer-code-line-ends"
+    ],
+    "id": "ms-writer-code-line-ends",
+    "input": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
+    "reader": "json",
+    "writer": "ms"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "ms-writer-math-text-accents"
+    ],
+    "id": "ms-writer-math-text-accents",
+    "input": "crates/folio-formats/tests/compat/roff/writer/math-text-accents.json",
+    "json_document": "crates/folio-formats/tests/compat/roff/writer/math-text-accents.json",
+    "reader": "json",
+    "writer": "ms"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-code-empty-highlighted"
+    ],
+    "id": "ms-writer-code-empty-highlighted",
+    "input": "crates/folio-formats/tests/compat/known-gaps/code-empty-highlighted.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/code-empty-highlighted.json",
+    "known_gap": "An empty code block with a known language: Pandoc writes the highlighting macros into the preamble, Folioforge does not.",
+    "reader": "json",
+    "writer": "ms",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-math-longer-later-row"
+    ],
+    "id": "ms-writer-math-longer-later-row",
+    "input": "crates/folio-formats/tests/compat/known-gaps/ms-writer-math-longer-later-row.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/ms-writer-math-longer-later-row.json",
+    "known_gap": "deliberate: a matrix whose first row is shorter than a later one: Pandoc writes only as many columns as the first row has (`ccol{ a above b }`), so that the cell c is lost. Folioforge writes it in a column of its own (`ccol{ c }`).",
+    "reader": "json",
+    "writer": "ms"
   }
 ]

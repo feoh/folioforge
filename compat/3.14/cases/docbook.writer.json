@@ -309,5 +309,20 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "docbook-writer-section-in-list-item", "reader": "json", "writer": "docbook", "input": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json", "writer_options": [], "compare_as": "text", "feature_ids": ["docbook-writer", "sections"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "A heading in a list item that starts a section of its own: Pandoc puts the namespace declarations only on sections at the top; Folioforge puts them on this one too."}
+  {
+    "id": "docbook-writer-section-in-list-item",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-in-list-item.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer",
+      "sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

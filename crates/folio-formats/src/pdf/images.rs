@@ -1,6 +1,7 @@
 //! Only these generated filenames, never the original image references, reach TeX.
 
 use super::MAX_ENGINE_OUTPUT;
+use crate::latex::engine::is_svg;
 use crate::registry::FormatError;
 use crate::walk::{self, Part};
 use folio_core::model::{Attr, ContentDigest, DiagnosticCode, Document, Inline};
@@ -126,6 +127,20 @@ pub(super) fn stage(
             let index = match by_digest.get(&asset.digest) {
                 Some(&index) => index,
                 None => {
+                    if is_svg(&target.url) || asset.media_type.as_deref() == Some("image/svg+xml") {
+                        // Pandoc converts these with rsvg-convert. Where that
+                        // is not installed, it warns and the engine fails.
+                        return Err(FormatError {
+                            engine_status: Some(43),
+                            ..FormatError::new(
+                                "pdf",
+                                format!(
+                                    "could not convert image {}: SVG images are not supported in PDF; use PNG or JPEG",
+                                    target.url
+                                ),
+                            )
+                        });
+                    }
                     let extension = raster_extension(&asset.bytes).ok_or_else(|| {
                         FormatError::new("pdf", "PDF image staging supports only PNG and JPEG")
                     })?;

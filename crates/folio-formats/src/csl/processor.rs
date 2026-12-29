@@ -900,7 +900,7 @@ impl<'a> Processor<'a> {
         let options = &self.style.bibliography_options;
         let budget = self.budget;
         let mut rendered = Vec::new();
-        let mut before = Repeated::default();
+        let mut before = None;
         for &index in &self.listed {
             let entry = &self.entries[index];
             let held = budget.held();
@@ -928,11 +928,11 @@ impl<'a> Processor<'a> {
             let (mut evaluator, mut nodes) = evaluate(None)?;
             // An entry that does not show its address links its titles to it
             // or, without one, all of itself.
-            let mut address = None;
-            if self.link_bibliography && !evaluator.shows_address {
-                address = item_address(&entry.item);
-                if evaluator.shows_title && address.is_some() {
-                    (evaluator, nodes) = evaluate(address.take())?;
+            let mut address = item_address(&entry.item).filter(|_| !evaluator.shows_address);
+            if evaluator.shows_title {
+                let address = address.take().filter(|_| self.link_bibliography);
+                if address.is_some() {
+                    (evaluator, nodes) = evaluate(address)?;
                 }
             }
             if let Some(error) = evaluator.error {
@@ -949,13 +949,17 @@ impl<'a> Processor<'a> {
             if let Some(substitute) = &options.subsequent_author_substitute {
                 match nodes
                     .iter_mut()
-                    .find(|node| !node.is_empty())
+                    .find(|node| node.is_output())
                     .and_then(|node| node.leading_mut(Tag::Names))
                 {
                     Some(target) => {
                         let count = count_names(target);
                         let people = evaluator.people.iter().take(count);
-                        let names = people.map(|person| person.id).collect();
+                        let mut names = people.map(|person| person.id).collect::<Vec<_>>();
+                        // The last name behind an ellipsis is not among those.
+                        if names.len() < count {
+                            names.extend(evaluator.listed.last());
+                        }
                         let text = if count == 0 {
                             target.plain(budget)
                         } else {
@@ -965,19 +969,24 @@ impl<'a> Processor<'a> {
                         };
                         budget.texts(1 + count, substitute);
                         budget.check()?;
-                        // An entry that is all link keeps its names.
+                        // An entry that is all link keeps its names, also where
+                        // the document wants no links.
                         let rule = address.is_none().then_some(options.substitute_rule);
                         let shown = Repeated {
                             text,
                             names,
                             listed: std::mem::take(&mut evaluator.listed),
                         };
-                        substitute_names(target, shown, &mut before, substitute, rule);
+                        if let Some(before) = &mut before {
+                            substitute_names(target, shown, before, substitute, rule);
+                        } else {
+                            before = Some(shown);
+                        }
                     }
-                    None => before = Repeated::default(),
+                    None => before = None,
                 }
             }
-            if let Some(address) = address {
+            if let Some(address) = address.filter(|_| self.link_bibliography) {
                 link_entry(&mut nodes, address, options.second_field_align, budget);
             }
             if area.format.strip_periods {
@@ -1143,7 +1152,8 @@ fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
     if end > start + 1 { end } else { start }
 }
 
-/// Items with the same names, brought together at the first of them.
+/// Items with the same names, brought together at the first of them. Only that
+/// one is compared with later items.
 fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
@@ -1151,14 +1161,14 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
         let found = piece.groups.iter().find_map(|key| known.get(key).copied());
         // An author on its own does not join citations before it.
         let found = found.filter(|_| !piece.is_name());
-        let group = found.unwrap_or(groups.len());
+        if let Some(group) = found {
+            groups[group].push(piece);
+            continue;
+        }
         for key in &piece.groups {
-            known.entry(key.clone()).or_insert(group);
+            known.entry(key.clone()).or_insert(groups.len());
         }
-        match groups.get_mut(group) {
-            Some(group) => group.push(piece),
-            None => groups.push(vec![piece]),
-        }
+        groups.push(vec![piece]);
     }
     groups
 }
@@ -1195,7 +1205,6 @@ fn name_texts(node: &Node, budget: &Budget, texts: &mut Vec<String>) {
 }
 
 /// The names that were last spelled out, or the text that stood in for them.
-#[derive(Default)]
 struct Repeated {
     /// What the shown names look like, or the text that stood in for them.
     text: String,
@@ -1217,9 +1226,10 @@ fn substitute_names(
     let same_list = *names == before.names && shown.listed == before.listed;
     // Nothing stands between names that are gone.
     let vanishes = same_list && substitute.is_empty() && shown.listed.len() == names.len();
-    let shared = names
+    let shared = shown
+        .listed
         .iter()
-        .zip(&before.names)
+        .zip(&before.listed)
         .take_while(|(left, right)| left == right)
         .count();
     let substitute = Node::text(substitute);
@@ -1240,7 +1250,7 @@ fn substitute_names(
                 replace_names(target, &substitute, &mut names.iter(), &|_| true);
             }
             Some(SubstituteRule::PartialEach) if shared > 0 => {
-                let repeated = &names[..shared];
+                let repeated = &before.listed[..shared];
                 replace_names(target, &substitute, &mut names.iter(), &|name| {
                     repeated.contains(name)
                 });
@@ -1269,8 +1279,20 @@ fn replace_names(
             }
         }
         Node::Join(_, children) => {
-            for child in children {
-                replace_names(child, text, names, accept);
+            // Nothing stands between names that are gone.
+            let vanish = text.is_empty();
+            let mut separator = None;
+            for index in 0..children.len() {
+                let gone = vanish && is_name(&children[index]);
+                replace_names(&mut children[index], text, names, accept);
+                if gone && children[index].is_empty() {
+                    if let Some(before) = separator.filter(|before| before + 1 == index) {
+                        children[before] = Node::Empty;
+                    }
+                    separator = Some(index + 1);
+                } else if gone {
+                    separator = None;
+                }
             }
         }
         Node::Format(_, child)

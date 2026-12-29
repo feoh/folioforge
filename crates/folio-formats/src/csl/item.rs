@@ -262,6 +262,9 @@ impl Date {
                 return edtf(&plain(other)).unwrap_or_default().into();
             }
         };
+        if let Some(raw) = fields.get("raw") {
+            return edtf(&plain(raw)).unwrap_or_default().into();
+        }
         let season = number(fields, "season");
         let parts = match fields.get("date-parts") {
             Some(MetaValue::List(ranges)) => ranges
@@ -320,8 +323,15 @@ impl Date {
 
 impl From<CslDate> for Date {
     fn from(date: CslDate) -> Self {
+        // The open end of a range is a part of its own.
+        let open = |parts: Vec<i64>| if parts.is_empty() { vec![0] } else { parts };
+        let is_range = date.parts.len() > 1;
         Self {
-            parts: date.parts,
+            parts: if is_range {
+                date.parts.into_iter().map(open).collect()
+            } else {
+                date.parts
+            },
             circa: date.circa,
             season: None,
             literal: None,

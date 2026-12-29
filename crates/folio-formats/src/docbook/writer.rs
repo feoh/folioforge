@@ -6,8 +6,8 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision
 use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, blocks_to_inlines, code_language, dimension, email_link, escape,
-    image_address, into_sections, is_tight, section_depth, section_parts, sections,
-    shallowest_heading, simple_table, text_of, uses_mathml, visit_blocks, xml_id,
+    image_address, is_tight, numbered_sections, section_parts, simple_table, text_of, uses_mathml,
+    visit_blocks, xml_id,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
@@ -48,16 +48,22 @@ impl Writer for DocBookWriter {
         &self,
         mut document: Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if uses_mathml(options) {
+            crate::math::warn_about_tex(&document, context, |source, kind| {
+                crate::texmath::tex_to_mathml(source, kind).map(|_| ())
+            });
+        } else {
+            crate::math::warn_about_tex_in_text(&document, context);
+        }
         let mut writer = DocBook {
             doc: XmlDoc::new(options),
             version: self.0,
             division: options
                 .top_level_division
                 .unwrap_or(TopLevelDivision::Default),
-            shallowest: shallowest_heading(&document),
             standalone: template::is_wanted(options),
             mathml: uses_mathml(options),
             identifier_prefix: &options.identifier_prefix,
@@ -71,7 +77,8 @@ impl Writer for DocBookWriter {
         } else {
             None
         };
-        let content = into_sections(std::mem::take(&mut document.blocks)).map_err(error)?;
+        let content = numbered_sections(std::mem::take(&mut document.blocks), writer.division)
+            .map_err(error)?;
         writer.blocks(&content)?;
         drop(content);
         let output = if let Some(mut variables) = variables {
@@ -102,7 +109,6 @@ struct DocBook<'a> {
     doc: XmlDoc,
     version: DocBookVersion,
     division: TopLevelDivision,
-    shallowest: i64,
     standalone: bool,
     /// Whether math is MathML rather than ordinary text.
     mathml: bool,
@@ -124,16 +130,10 @@ impl FragmentWriter for DocBook<'_> {
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         // Each value has headings of its own.
-        let shallowest = shallowest_heading(&Document {
-            blocks: blocks.to_vec(),
-            ..Document::empty()
-        });
-        let shallowest = std::mem::replace(&mut self.shallowest, shallowest);
-        let blocks = &sections(blocks).map_err(error)?;
+        let blocks = &numbered_sections(blocks.to_vec(), self.division).map_err(error)?;
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
         let result = DocBook::blocks(self, blocks);
-        self.shallowest = shallowest;
         let content = std::mem::replace(&mut self.doc, outer);
         result.map(|()| content.into_doc())
     }
@@ -323,10 +323,9 @@ impl DocBook<'_> {
     }
 
     fn section(&mut self, block: &Block) -> Result<(), FormatError> {
-        let Some((section, level, attr, title, content)) = section_parts(block) else {
+        let Some((section, depth, attr, title, content)) = section_parts(block) else {
             return Ok(());
         };
-        let depth = section_depth(level, self.shallowest, self.division);
         let tag = match (depth, self.version) {
             (..=-1, _) => "part".to_owned(),
             (0, _) => "chapter".to_owned(),

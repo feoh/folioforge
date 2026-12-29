@@ -252,6 +252,15 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
             .unwrap();
         output.status.code()
     };
+    for (name, template) in [
+        ("no-partial.html", "${gone()}$body$"),
+        ("unclosed.html", "$if(title)$ $body$"),
+        ("mistake", "$if(title)$ $body$"),
+        ("unknown-pipe.html", "$title/shout$"),
+        ("whole.html", "$body$"),
+    ] {
+        fs::write(home.join(name), template).unwrap();
+    }
     for (defaults, status) in [
         ("highlight-style: zz", 6),
         ("highlight-style: [zz]", 64),
@@ -267,6 +276,7 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
         ("html-math-method: {method: mathjax, url: 3}", 64),
         ("include-in-header: zz", 99),
         ("template: zz", 97),
+        ("template: https://localhost/default.html5", 61),
         ("syntax-definition: in.md", 67),
         ("from: ''", 20),
     ] {
@@ -276,11 +286,28 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
     for (arguments, status) in [
         (["-H", "zz"], 99),
         (["--template", "zz"], 97),
+        (["--template", "no-partial.html"], 97),
+        (["--template", "unclosed.html"], 5),
+        (["--template", "unknown-pipe.html"], 5),
+        (["--template", "HTTPS://localhost/default.html5"], 61),
+        (["--template", "file:whole.html"], 0),
+        (["--template", "mistake"], 97),
         (["--syntax-definition", "in.md"], 67),
         (["-t", ""], 20),
         (["--columns", "0"], 6),
     ] {
         assert_eq!(run(&arguments), Some(status), "{arguments:?}");
+    }
+    // A PDF document uses the template of the format that its engine reads.
+    let templates = home.join("data").join("templates");
+    fs::create_dir_all(&templates).unwrap();
+    for (engine, format) in [("pdflatex", "latex"), ("typst", "typst"), ("groff", "ms")] {
+        let engine = format!("--pdf-engine={engine}");
+        let arguments = ["--data-dir=data", &engine, "-o", "out.pdf"];
+        let missing = [&arguments[..], &["--template=zz"]].concat();
+        assert_eq!(run(&missing), Some(97), "{engine}");
+        fs::write(templates.join(format!("default.{format}")), "$if(").unwrap();
+        assert_eq!(run(&arguments), Some(5), "{engine}");
     }
     fs::remove_dir_all(home).unwrap();
 }

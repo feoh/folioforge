@@ -1077,5 +1077,19 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "muse-writer-multiline-pipe-cells",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "muse-writer-multiline-pipe-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

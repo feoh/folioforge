@@ -595,7 +595,7 @@ impl FormatError {
         Self {
             // Pandoc opens an absolute path itself, so its absence is an
             // ordinary failure.
-            resource_missing: !std::path::Path::new(path).is_absolute(),
+            resource_missing: !(path.starts_with('/') || std::path::Path::new(path).is_absolute()),
             ..Self::new(format, format!("file '{name}' not found in resource path"))
         }
     }

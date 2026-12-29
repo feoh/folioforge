@@ -59,6 +59,7 @@ impl Evaluator<'_> {
             (_, Some(_)) if !parts.is_empty() && year.is_none() => return Node::Empty,
             (_, Some(literal)) if !literal.is_empty() => self.text(literal),
             ([], _) => return Node::Empty,
+            (parts, _) if parts.iter().all(Vec::is_empty) => return Node::Empty,
             ([only], _) => {
                 let node = shown(self.single(only, date, &parts, &localized.delimiter));
                 self.with_year_suffix(node, &element.variable)
@@ -105,9 +106,10 @@ impl Evaluator<'_> {
                     return part.clone();
                 };
                 let mut part = part.clone();
-                if !own.form.is_empty() {
-                    part.form.clone_from(&own.form);
-                }
+                // Without a form of its own the part has the usual one, not that
+                // of the locale.
+                part.form.clone_from(&own.form);
+                part.range_delimiter.clone_from(&own.range_delimiter);
                 let format = &mut part.format;
                 format.italic = own.format.italic.or(format.italic);
                 format.bold = own.format.bold.or(format.bold);
@@ -117,10 +119,11 @@ impl Evaluator<'_> {
                 format.text_case = own.format.text_case.or(format.text_case);
                 format.quotes |= own.format.quotes;
                 format.strip_periods |= own.format.strip_periods;
-                if !own.format.prefix.is_empty() {
+                // The affixes of the locale go first.
+                if format.prefix.is_empty() {
                     format.prefix.clone_from(&own.format.prefix);
                 }
-                if !own.format.suffix.is_empty() {
+                if format.suffix.is_empty() {
                     format.suffix.clone_from(&own.format.suffix);
                 }
                 part
@@ -181,7 +184,13 @@ impl Evaluator<'_> {
             if start.is_empty() {
                 return Node::Empty;
             }
-            return Node::Join(String::new(), vec![start, Node::text("–")]);
+            // An end that is there but says nothing leaves the range open.
+            let dash = if end.is_empty() {
+                Node::Empty
+            } else {
+                Node::text("–")
+            };
+            return Node::Join(String::new(), vec![start, dash]);
         }
         let shown = |value: &[i64], part: &DatePart| {
             !self.date_part(value, date, part, true, true).is_empty()

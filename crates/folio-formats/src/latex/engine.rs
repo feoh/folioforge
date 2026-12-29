@@ -982,7 +982,12 @@ impl<'a> Engine<'a> {
         }
         let ends_verbatim = text.contains("\\end{verbatim}") || text.contains("\\end{Verbatim}");
         let highlights = self.options.syntax_highlighting != SyntaxHighlighting::None;
-        if !(ends_verbatim || highlights && !attr.classes.is_empty()) {
+        let definitions = &self.options.syntax_definition;
+        let has_fault = highlights
+            && crate::highlight::definition_fault(definitions, &attr.classes, text).is_some();
+        // Code that ends a plain environment needs the other one all the same.
+        let is_marked = highlights && !attr.classes.is_empty() && !has_fault;
+        if !(ends_verbatim || is_marked) {
             let name = if self.in_note {
                 self.features.insert(Feature::VerbatimInNote);
                 "Verbatim"
@@ -1535,7 +1540,7 @@ fn contains(inlines: &[Inline], wanted: &impl Fn(&Inline) -> bool) -> bool {
 }
 
 /// Text without markup, but with its quotation marks.
-fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
+pub(crate) fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut result = Vec::new();
     for inline in inlines {
         if matches!(inline, Inline::Note(_)) {
@@ -1694,7 +1699,7 @@ fn dimension(value: &str, relative_to: &str) -> Option<String> {
     }
 }
 
-pub(super) fn is_svg(target: &str) -> bool {
+pub(crate) fn is_svg(target: &str) -> bool {
     target.to_ascii_lowercase().ends_with(".svg")
 }
 
@@ -1970,7 +1975,7 @@ fn push_token(token: &Token, inline: bool, out: &mut String) {
 
 /// Math source that can be followed by its closing delimiter: a comment on the
 /// last line needs a line end first.
-pub(crate) fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
+fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
     let has_comment = source.lines().last().is_some_and(|line| {
         line.match_indices('%')
             .any(|(index, _)| !line[..index].ends_with('\\'))
