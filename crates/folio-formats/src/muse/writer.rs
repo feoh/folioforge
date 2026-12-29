@@ -28,9 +28,10 @@ impl Writer for MuseWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::math::warn_about_tex_in_text(document, context);
         let extensions = Extensions::of_writer("muse", options);
         let mut state = State {
             options,

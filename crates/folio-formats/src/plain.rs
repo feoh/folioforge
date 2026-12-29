@@ -25,6 +25,7 @@ impl Writer for PlainWriter {
         }
         let format = if self.ansi { "ansi" } else { "plain" };
         let output = if self.ansi {
+            crate::math::warn_about_tex_in_text(document, context);
             crate::ansi::render(document, options)?
         } else {
             crate::md::writer::plain::render(document, options, context)?
