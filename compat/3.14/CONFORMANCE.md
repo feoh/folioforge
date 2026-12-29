@@ -136,7 +136,7 @@ cargo run --locked --offline -p xtask -- compat ledger \
 | `candidate_gap` | A case differs, a name is not registered, or the manifest declares the option unsupported or partial. |
 | `observed_lossy` | The outputs match on a fixture that probes a loss; the case does not say which text Pandoc drops. |
 | `observed_empty` | Both programs produced empty output for every fixture, as Pandoc does for a bibliography without references. |
-| `observed_both_failed` | Both programs exited with the same failure on a crossed fixture, so no output was compared. |
+| `observed_both_failed` | Both programs exited with the same failure on a crossed fixture, so no output was compared. A route is `matched` all the same if a passing case pins that failure (the same input without options, its exit status and its message in `expected_errors`) and another passing case of the route compared an output. |
 | `conditional_unmeasured` | The row needs an engine that no accepted result used. |
 | `untested` | At least one case has no accepted result, or no case or fixture covers the row. |
 

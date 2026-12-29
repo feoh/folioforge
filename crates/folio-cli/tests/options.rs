@@ -393,12 +393,16 @@ fn a_pdf_file_is_made_from_the_requested_format_or_refused() {
         format!("--pdf-engine={}", path.display())
     };
     let tex = engine("pdflatex");
+    let tex_dev = engine("pdflatex-dev");
+    let lua_dev = engine("lualatex-dev");
     let html = engine("weasyprint");
     let typst = engine("typst");
     for (engine, format, expected) in [
         (&tex, "latex", "\\section{Head}"),
         (&tex, "latex-smart", "\\section{Head}"),
         (&tex, "beamer", "\\begin{frame}{Head}"),
+        (&tex_dev, "latex", "\\section{Head}"),
+        (&lua_dev, "beamer", "\\begin{frame}{Head}"),
         (&html, "html", "<h1 id=\"head\">Head</h1>"),
         (&typst, "typst", "= Head"),
     ] {
