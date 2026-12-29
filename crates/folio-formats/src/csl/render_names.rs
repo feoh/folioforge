@@ -177,6 +177,8 @@ fn merged(own: &Format, outer: &Format) -> Format {
         small_caps: own.small_caps.or(outer.small_caps),
         underline: own.underline.or(outer.underline),
         vertical: own.vertical.or(outer.vertical),
+        text_case: own.text_case.or(outer.text_case),
+        strip_periods: own.strip_periods || outer.strip_periods,
         ..own.clone()
     }
 }
@@ -255,6 +257,7 @@ impl Evaluator<'_> {
             self.substituted
                 .extend(lists.iter().map(|list| list.variable.clone()));
         }
+        // Text case goes to each name, not to what stands around them.
         let name_format = merged(&names.name_format, format);
         if options.form == Some(NameForm::Count) {
             let count: usize = lists
@@ -293,7 +296,6 @@ impl Evaluator<'_> {
             prefix: format.prefix.clone(),
             suffix: format.suffix.clone(),
             display: format.display,
-            text_case: format.text_case,
             ..Format::default()
         };
         let delimiter = options.names_delimiter.unwrap_or_default();
@@ -481,9 +483,11 @@ impl Evaluator<'_> {
             .enumerate()
             .map(|(index, name)| {
                 (
-                    self.name(names, options, name, inverted(index), level(index))
-                        .formatted(format, self.budget)
-                        .tagged(Tag::Name),
+                    self.styled(
+                        self.name(names, options, name, inverted(index), level(index)),
+                        format,
+                    )
+                    .tagged(Tag::Name),
                     index,
                 )
             })
@@ -494,12 +498,14 @@ impl Evaluator<'_> {
         let words = delimiter.contains(char::is_alphanumeric);
         // The reference drops the space of a delimiter when names have a
         // prefix with a space of its own.
-        let spaced_prefix = format.prefix.starts_with(' ') || format.prefix.ends_with(' ');
-        let delimiter = if spaced_prefix {
-            delimiter.trim_end()
-        } else {
-            delimiter
-        };
+        let is_spaced = |affix: &str| affix.starts_with(' ') || affix.ends_with(' ');
+        let mut delimiter = delimiter;
+        if is_spaced(&format.prefix) {
+            delimiter = delimiter.trim_end();
+        }
+        if is_spaced(&format.suffix) {
+            delimiter = delimiter.trim_start();
+        }
         let delimiter = if self.sorts_variable {
             " "
         } else if self.mode == Mode::Sort && !words {
@@ -547,12 +553,7 @@ impl Evaluator<'_> {
             } else {
                 " "
             };
-            let space = if spaced_prefix || before.ends_with(' ') {
-                ""
-            } else {
-                " "
-            };
-            let separator = self.text(&format!("{before}{space}"));
+            let separator = self.text(before);
             if self.mode == Mode::Sort {
                 parts.push(self.text(delimiter));
                 parts.extend(list.last().map(|last| {
@@ -566,9 +567,11 @@ impl Evaluator<'_> {
                     parts.push(Node::text(" "));
                     let last = list.len() - 1;
                     parts.push(
-                        self.name(names, options, &list[last], inverted(last), level(last))
-                            .formatted(format, self.budget)
-                            .tagged(Tag::Name),
+                        self.styled(
+                            self.name(names, options, &list[last], inverted(last), level(last)),
+                            format,
+                        )
+                        .tagged(Tag::Name),
                     );
                 }
             } else {
@@ -623,11 +626,25 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        // A style that cannot add given names tells references apart by
-        // family names, however much of a name it shows.
-        let families_only =
-            self.comparing == Some(Compared::Names) && !self.style.citation_options.add_given_name;
-        let short = (families_only || options.form == Some(NameForm::Short)) && level.is_none();
+        if self.comparing == Some(Compared::Names) {
+            // Parts that do not show tell people apart as well. Given names do
+            // so only where the style could add them.
+            let given = if self.style.citation_options.add_given_name {
+                text(&name.given)
+            } else {
+                ""
+            };
+            let parts = [
+                text(&name.non_dropping_particle),
+                text(&name.family),
+                text(&name.dropping_particle),
+                text(&name.suffix),
+                given,
+            ];
+            let parts = parts.map(|part| self.literal(part));
+            return Node::Join("\u{2}".into(), parts.into());
+        }
+        let short = options.form == Some(NameForm::Short) && level.is_none();
         if !self.sorts_variable && text(&name.family).is_empty() {
             // Particles and suffixes only show with a family name.
             return match name.given.as_deref() {
@@ -660,15 +677,6 @@ impl Evaluator<'_> {
             } else {
                 with_particle()
             };
-            if self.comparing == Some(Compared::Names) {
-                // Parts that do not show tell people apart as well.
-                let hidden = [text(&name.dropping_particle), text(&name.suffix)];
-                let hidden = hidden.map(|part| self.literal(part)).into_iter();
-                return Node::Join(
-                    "\u{2}".into(),
-                    std::iter::once(shown).chain(hidden).collect(),
-                );
-            }
             return affixed(shown, &family_format);
         }
         let mut given = text(&name.given).to_owned();

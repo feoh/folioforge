@@ -66,8 +66,9 @@ impl<'a> Media<'a> {
 
     /// The file for a source address, if it can be read.
     pub(super) fn file(&mut self, url: &str) -> Result<Option<usize>, FormatError> {
-        if let Some(known) = self.known.get(url) {
-            return Ok(*known);
+        // A missing file is looked for again, with another warning.
+        if let Some(Some(known)) = self.known.get(url) {
+            return Ok(Some(*known));
         }
         let index = self.new_file(url)?;
         self.known.insert(url.to_owned(), index);

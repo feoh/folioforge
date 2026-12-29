@@ -111,8 +111,6 @@ impl DocumentWriter<'_> {
             Inline::RawInline(format, content) => {
                 if format == "openxml" {
                     output.push_str(content);
-                } else {
-                    self.warn_not_rendered("inline", format);
                 }
             }
             Inline::Link(_, children, target) => self.link(children, target, run, output),

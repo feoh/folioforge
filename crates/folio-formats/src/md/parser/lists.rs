@@ -2,6 +2,7 @@
 use super::scan;
 use super::{Parser, sequence};
 use folio_core::model::{Block, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle};
+use std::collections::hash_map::Entry;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum MarkerKind {
@@ -219,8 +220,10 @@ impl Parser<'_> {
         {
             return None;
         }
-        let (number, style) = if example.is_some() {
-            (self.next_example, ListNumberStyle::Example)
+        let (number, style) = if let Some(label) = &example {
+            // A label that is used again keeps its number.
+            let known = self.defined.examples.get(label).copied();
+            (known.unwrap_or(self.next_example), ListNumberStyle::Example)
         } else {
             label_number(label, expected.map(|(style, _)| style))?
         };
@@ -328,9 +331,11 @@ impl Parser<'_> {
             } = &marker.kind
             {
                 let number = self.next_example;
-                self.next_example += 1;
-                if !label.is_empty() {
-                    self.defined.examples.insert(label.clone(), number);
+                if label.is_empty() {
+                    self.next_example += 1;
+                } else if let Entry::Vacant(vacant) = self.defined.examples.entry(label.clone()) {
+                    vacant.insert(number);
+                    self.next_example += 1;
                 }
             }
             items.push(self.list_item(&marker));

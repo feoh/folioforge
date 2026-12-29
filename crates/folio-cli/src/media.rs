@@ -1,6 +1,6 @@
 //! `--extract-media`: images of a document as files of their own.
 
-use folio_core::model::{Attr, DiagnosticCode, Document, Inline, MediaAsset, MediaReference};
+use folio_core::model::{DiagnosticCode, Document, Inline, MediaAsset, MediaReference};
 use folio_core::resource::ResolvedResource;
 use folio_formats::ConversionContext;
 use folio_formats::walk::{self, Part};
@@ -141,7 +141,7 @@ pub(crate) fn extract(
     let mut failure = None;
     walk::document(document, &mut |part| {
         let Part::Inline(inline) = part else { return };
-        let Inline::Image(_, description, image) = inline else {
+        let Inline::Image(attributes, description, image) = inline else {
             return;
         };
         if !names.contains_key(&image.url) {
@@ -166,14 +166,17 @@ pub(crate) fn extract(
                 ),
                 None,
             );
-            let attributes = Attr {
-                identifier: String::new(),
-                classes: vec!["image".into(), "placeholder".into()],
-                key_values: vec![
+            let mut attributes = attributes.clone();
+            attributes
+                .classes
+                .splice(..0, ["image".into(), "placeholder".into()]);
+            attributes.key_values.splice(
+                ..0,
+                [
                     ("original-image-src".into(), image.url.clone()),
                     ("original-image-title".into(), image.title.clone()),
                 ],
-            };
+            );
             *inline = Inline::Span(attributes, std::mem::take(description));
             return;
         };

@@ -41,7 +41,8 @@ pub(crate) struct Cli {
     pub list_of_tables: bool,
     pub top_level_division: Option<TopLevelDivision>,
     pub pdf_engine: Option<String>,
-    pub pdf_engine_options: Vec<PdfEngineOption>,
+    /// As given: only a conversion to PDF checks them.
+    pub pdf_engine_options: Vec<String>,
     pub shift_heading_level_by: Option<i64>,
     pub template: Option<PathBuf>,
     pub reference_doc: Option<PathBuf>,
@@ -1023,11 +1024,12 @@ impl Cli {
                 self.add_variable(key, value.into());
             }
             "variable-json" => {
-                let (key, value) = value.split_once(':').unwrap_or((value, "true"));
+                let (key, value) = value.split_once(['=', ':']).unwrap_or((value, "true"));
                 let value = serde_json::from_str(value).map_err(|error| {
                     failure::option(format!("Could not parse '{value}' as JSON:\n{error}"))
                 })?;
-                self.add_variable(key, value);
+                // Unlike `--variable`, this replaces what the name had.
+                self.variables.insert(key.to_owned(), value);
             }
             "wrap" => {
                 self.wrap = Some(choice(
@@ -1107,9 +1109,7 @@ impl Cli {
             "columns" => self.columns = Some(number(name, value, 1.., POSITIVE)?),
             "tab-stop" => self.tab_stop = Some(number(name, value, 1.., POSITIVE)?),
             "pdf-engine" => self.pdf_engine = Some(parse_pdf_engine(value)?),
-            "pdf-engine-opt" => self
-                .pdf_engine_options
-                .push(parse_pdf_engine_option(value)?),
+            "pdf-engine-opt" => self.pdf_engine_options.push(value.to_owned()),
             "reference-doc" => self.reference_doc = Some(path()),
             "request-header" | "typst-input" => {}
             "abbreviations" => self.abbreviations = Some(path()),
@@ -1265,7 +1265,7 @@ impl Cli {
 
 /// Where a user keeps data files: the directory for application data, or the
 /// older `~/.pandoc` if there is none.
-fn default_data_directory() -> Option<PathBuf> {
+pub(crate) fn default_data_directory() -> Option<PathBuf> {
     let variable = |name| {
         std::env::var_os(name)
             .map(PathBuf::from)
@@ -1379,7 +1379,8 @@ fn parse_pdf_engine(value: &str) -> Result<String, Failure> {
     )))
 }
 
-fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, Failure> {
+/// The options that an engine may get: others can run programs or write files.
+pub(crate) fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, Failure> {
     match value {
         "-file-line-error" => Ok(PdfEngineOption::FileLineError),
         "-synctex=0" => Ok(PdfEngineOption::Synctex(false)),
@@ -1392,11 +1393,11 @@ fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cli, LineEnding, Verbosity, parse_args};
+    use super::{Cli, LineEnding, Verbosity, parse_args, parse_pdf_engine_option};
     use crate::failure::Failure;
     use folio_formats::MetaValue;
     use folio_formats::registry::{
-        EmailObfuscation, MathMethod, PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
+        EmailObfuscation, MathMethod, SyntaxHighlighting, TopLevelDivision,
     };
     use serde_json::json;
     use std::ffi::OsString;
@@ -1455,7 +1456,6 @@ mod tests {
             "--top-level-division=nonesuch",
             "--syntax-highlighting=nonesuch",
             "--pdf-engine=nonesuch",
-            "--pdf-engine-opt=-shell-escape",
             "--variable-json=a:[1",
         ] {
             message(&[wrong]);
@@ -1485,7 +1485,9 @@ mod tests {
         assert_eq!(cli.metadata["b"], MetaValue::Bool(true));
         assert_eq!(cli.metadata["c"], MetaValue::String("tRUE".into()));
         let cli = parse(&["-Vx=1", "-Vx", "--variable-json=x:{\"y\":2}"]).unwrap();
-        assert_eq!(cli.variables["x"], json!(["1", "true", { "y": 2 }]));
+        assert_eq!(cli.variables["x"], json!({ "y": 2 }));
+        let cli = parse(&["--variable-json=x=1", "-Vx=2", "-Vx"]).unwrap();
+        assert_eq!(cli.variables["x"], json!([1, "2", "true"]));
     }
 
     #[test]
@@ -1528,7 +1530,9 @@ mod tests {
         assert_eq!(cli.shift_heading_level_by, Some(1));
         assert_eq!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic));
         assert_eq!(cli.line_ending, LineEnding::CrLf);
-        assert_eq!(cli.pdf_engine_options, [PdfEngineOption::Synctex(true)]);
+        assert_eq!(cli.pdf_engine_options, ["-synctex=1"]);
+        assert!(parse_pdf_engine_option("-synctex=1").is_ok());
+        assert!(parse_pdf_engine_option("-shell-escape").is_err());
         assert_eq!(cli.indented_code_classes, ["a", "b", "c"]);
         assert_eq!(cli.identifier_prefix, "x-");
         assert_eq!(cli.email_obfuscation, EmailObfuscation::References);

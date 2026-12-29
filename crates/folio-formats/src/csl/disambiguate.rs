@@ -26,8 +26,8 @@ pub(super) struct Disambiguation {
     /// People whose short names show more of the given name, wherever the
     /// citation names them.
     pub(super) given: HashMap<usize, GivenLevel>,
-    /// Where the given names were added, if not everywhere. Only there do they
-    /// count when citations are compared to add more names.
+    /// Where the given names were added, while looking for the names that
+    /// need them. Only there do they count when citations are compared then.
     pub(super) given_at: Option<HashMap<Place, GivenLevel>>,
     /// Whether that is only for the first name in the citation.
     pub(super) only_first: bool,
@@ -69,13 +69,11 @@ type States = Vec<(usize, Disambiguation)>;
 enum Extent {
     /// After the first position that tells some uses apart.
     FirstSplit,
-    /// As soon as one use is unique.
-    FirstUnique,
     /// When nothing is left to tell apart.
     Full,
 }
 
-/// A change that made at least one use unique or split a class.
+/// A change that made at least one use unique.
 struct Progress {
     states: States,
     left: Vec<Use>,
@@ -85,12 +83,15 @@ struct Progress {
 struct Expansion {
     position: usize,
     levels: Vec<Added>,
+    /// Whether every reference has a name there that needs a given name.
+    covers_all: bool,
 }
 
 /// More of a given name for one name of a reference.
 struct Added {
     entry: usize,
-    place: Place,
+    /// Where the reference has the name, if it does at the same position.
+    place: Option<Place>,
     person: usize,
     level: GivenLevel,
 }
@@ -158,6 +159,9 @@ impl Disambiguator<'_, '_> {
                     self.whole_lists = true;
                     group = self.add_given_names(group, Extent::FirstSplit)?;
                     self.whole_lists = false;
+                    for (entry, _) in &before {
+                        self.change(*entry).given_at = None;
+                    }
                 }
                 if options.add_names && !group.is_empty() {
                     self.compared = Compared::Names;
@@ -211,12 +215,8 @@ impl Disambiguator<'_, '_> {
             if entries.len() < 2 {
                 continue;
             }
-            // Names come after other text, and the fewer the later.
-            let look = self.rendering(group[0])?;
-            let hidden = look.text.ends_with('\u{1}');
-            let shown = hidden.then_some(Reverse(look.people.len()));
             let id = self.processor.entries[entries[0]].item.id.clone();
-            groups.push(((id, !look.lists.is_empty(), shown), entries));
+            groups.push(((id, self.look_order(group[0])?), entries));
         }
         groups.sort_by(|(left, _), (right, _)| left.cmp(right));
         Ok(groups.into_iter().map(|(_, entries)| entries).collect())
@@ -278,19 +278,29 @@ impl Disambiguator<'_, '_> {
         Ok(rendering)
     }
 
-    /// Groups of uses that look the same but cite different references. The
-    /// sorted ids decide the order, and the text among equals.
+    /// Groups of uses that look the same but cite different references. Names
+    /// come after other text, and the fewer the later. Among equals, the sorted
+    /// ids decide the order.
     fn ambiguous(&mut self, uses: &[Use]) -> Result<Vec<Vec<Use>>, String> {
-        let mut groups = only_ambiguous(self.classes(uses)?);
-        groups.sort_by_cached_key(|group| {
+        let mut groups = Vec::new();
+        for group in only_ambiguous(self.classes(uses)?) {
             let ids = group.iter().map(|(entry, _)| *entry);
             let ids = ids.map(|entry| self.processor.entries[entry].item.id.clone());
             let mut ids = ids.collect::<Vec<_>>();
             ids.sort_unstable();
             ids.dedup();
-            ids
-        });
-        Ok(groups)
+            groups.push(((self.look_order(group[0])?, ids), group));
+        }
+        groups.sort_by(|(left, _), (right, _)| left.cmp(right));
+        Ok(groups.into_iter().map(|(_, group)| group).collect())
+    }
+
+    /// What the look of a citation says about the place of its group.
+    fn look_order(&mut self, used: Use) -> Result<(bool, Option<Reverse<usize>>), String> {
+        let look = self.rendering(used)?;
+        let hidden = look.text.ends_with('\u{1}');
+        let shown = hidden.then_some(Reverse(look.people.len()));
+        Ok((!look.lists.is_empty(), shown))
     }
 
     /// Groups of uses that look the same, without those that show nothing.
@@ -317,23 +327,28 @@ impl Disambiguator<'_, '_> {
             .unwrap_or(0);
         let mut shown = 1;
         while !group.is_empty() && shown <= most {
-            let classes = self.classes(&group)?.len();
-            let mut progress = self.try_names(&group, shown, given_names, classes, Extent::Full)?;
+            let mut progress = self.try_names(&group, shown)?;
             if progress.is_none() {
                 let helpful = earliest(shown + 1, most, |shown| {
-                    let probe =
-                        self.try_names(&group, shown, given_names, classes, Extent::FirstUnique)?;
-                    Ok(probe.is_some())
+                    Ok(self.try_names(&group, shown)?.is_some())
                 })?;
                 if let Some(helpful) = helpful {
                     shown = helpful;
-                    progress = self.try_names(&group, shown, given_names, classes, Extent::Full)?;
+                    progress = self.try_names(&group, shown)?;
                 }
             }
             let Some(progress) = progress else {
                 break;
             };
             self.restore(progress.states);
+            if given_names {
+                // References that "et al." tells apart need no given names.
+                self.compared = Compared::Text;
+                for alike in self.ambiguous(&group)? {
+                    self.try_given_names(alike)?;
+                }
+                self.compared = Compared::Names;
+            }
             group = progress.left;
             shown += 1;
         }
@@ -390,16 +405,9 @@ impl Disambiguator<'_, '_> {
         Ok(())
     }
 
-    /// What showing this many names would do for a group that had some number
-    /// of classes, or nothing when it would not help.
-    fn try_names(
-        &mut self,
-        group: &[Use],
-        shown: usize,
-        given_names: bool,
-        classes: usize,
-        extent: Extent,
-    ) -> Result<Option<Progress>, String> {
+    /// What showing this many names would do for a group, or nothing when it
+    /// would not make any citation unique.
+    fn try_names(&mut self, group: &[Use], shown: usize) -> Result<Option<Progress>, String> {
         let named = self.count_named(group)?;
         let before = self.states(group);
         for (entry, _) in &before {
@@ -410,22 +418,8 @@ impl Disambiguator<'_, '_> {
             self.restore(before);
             return Ok(None);
         }
-        let split = self.classes(group)?;
-        let more_classes = split.len() > classes;
-        let ambiguous = only_ambiguous(split);
-        let mut unique = ambiguous.iter().map(Vec::len).sum::<usize>() < group.len();
-        let mut left = Vec::new();
-        for class in ambiguous {
-            if !given_names || (extent == Extent::FirstUnique && (more_classes || unique)) {
-                left.extend(class);
-                continue;
-            }
-            let size = class.len();
-            let rest = self.try_given_names(class, extent)?;
-            unique |= rest.len() < size;
-            left.extend(rest);
-        }
-        let progress = (more_classes || unique).then(|| Progress {
+        let left = self.ambiguous(group)?.concat();
+        let progress = (left.len() < group.len()).then(|| Progress {
             states: self.states(group),
             left,
         });
@@ -442,15 +436,15 @@ impl Disambiguator<'_, '_> {
     }
 
     /// Expand given names, but keep them only when that settles every use or
-    /// when they are the first. Returns the uses that still need more names.
-    fn try_given_names(&mut self, class: Vec<Use>, extent: Extent) -> Result<Vec<Use>, String> {
+    /// when they are the first.
+    fn try_given_names(&mut self, class: Vec<Use>) -> Result<(), String> {
         let before = self.states(&class);
         let first = before.iter().all(|(_, state)| state.given.is_empty());
-        let left = self.add_given_names(class, extent)?;
+        let left = self.add_given_names(class, Extent::Full)?;
         if !left.is_empty() && !first {
             self.restore(before);
         }
-        Ok(left)
+        Ok(())
     }
 
     fn most_names(&self, entry: usize) -> usize {
@@ -470,13 +464,14 @@ impl Disambiguator<'_, '_> {
                 left.extend(class);
                 continue;
             };
-            // The first name behind "et al." that could be told apart ends the
-            // search as well.
+            // Names behind "et al." end the search as well, once all of them
+            // at one position get a given name.
             let mut visible = 0;
             for used in &class {
                 visible = visible.max(self.rendering(*used)?.people.len());
             }
-            let hidden = expansions.iter().position(|step| step.position >= visible);
+            let ends = |step: &Expansion| step.position >= visible && step.covers_all;
+            let hidden = expansions.iter().position(ends);
             let last = hidden.unwrap_or(last);
             let before = self.states(&class);
             let splits = |count: usize, disambiguator: &mut Self| {
@@ -494,13 +489,7 @@ impl Disambiguator<'_, '_> {
                 left.extend(class);
                 continue;
             }
-            let still = ambiguous.iter().map(Vec::len).sum::<usize>();
-            let done = match extent {
-                Extent::FirstSplit => true,
-                Extent::FirstUnique => still < class.len(),
-                Extent::Full => false,
-            };
-            if done {
+            if extent == Extent::FirstSplit {
                 left.extend(ambiguous.concat());
                 left.extend(pending.into_iter().flat_map(|(class, _)| class));
                 return Ok(left);
@@ -512,18 +501,23 @@ impl Disambiguator<'_, '_> {
     }
 
     fn expand(&mut self, expansions: &[Expansion]) {
+        let whole_lists = self.whole_lists;
         for added in expansions.iter().flat_map(|step| &step.levels) {
             let state = self.change(added.entry);
             state.given.insert(added.person, added.level);
-            let places = state.given_at.get_or_insert_default();
-            places.insert(added.place, added.level);
+            if whole_lists {
+                let places = state.given_at.get_or_insert_default();
+                if let Some(place) = added.place {
+                    places.insert(place, added.level);
+                }
+            }
         }
     }
 
     /// The given names to show from a position on, without the positions where
     /// that changes nothing.
     fn expansions(&mut self, group: &[Use], start: usize) -> Result<Vec<Expansion>, String> {
-        let mut shown = Vec::with_capacity(group.len());
+        let mut shown: Vec<(usize, Rc<Rendering>)> = Vec::with_capacity(group.len());
         if !self.whole_lists {
             for used in group {
                 shown.push((used.0, self.rendering(*used)?));
@@ -540,6 +534,8 @@ impl Disambiguator<'_, '_> {
             }
             self.restore(before);
         }
+        let mut known = HashSet::new();
+        shown.retain(|(entry, _)| known.insert(*entry));
         let budget = self.processor.budget;
         let most = shown.iter().map(|(_, rendering)| rendering.people.len());
         let most = most.max().unwrap_or(0);
@@ -548,30 +544,42 @@ impl Disambiguator<'_, '_> {
             if !budget.spend_each(shown.len(), NAME_UNITS) {
                 budget.check()?;
             }
-            let here = || {
-                shown.iter().filter_map(move |(entry, rendering)| {
-                    let person = rendering.people.get(position)?;
-                    Some((*entry, rendering.place(position), person))
-                })
-            };
-            let first = here().next().map(|(_, _, person)| person.id);
-            if here().all(|(_, _, person)| Some(person.id) == first) {
+            let people = shown
+                .iter()
+                .filter_map(|(_, rendering)| rendering.people.get(position));
+            let people = people.collect::<Vec<_>>();
+            if people.windows(2).all(|pair| pair[0].id == pair[1].id) {
                 continue;
             }
             budget.spend_each(shown.len(), LEVEL_UNITS);
             let mut namesakes = Namesakes::default();
-            for (_, _, person) in here() {
+            for person in &people {
                 namesakes.add(person);
             }
+            let mut covers_all = people.len() == shown.len();
             let mut levels = Vec::new();
-            for (entry, place, person) in here() {
+            // Pandoc leaves out the lists that end before this position, but
+            // hands the names of the others to the references in their order.
+            // Behind a short list, a reference gets a name of the next one,
+            // which shows only where it names the same person.
+            for ((entry, rendering), person) in shown.iter().zip(people) {
+                let entry = *entry;
+                let own = rendering.people.get(position);
+                let place = own
+                    .filter(|own| own.id == person.id)
+                    .map(|_| rendering.place(position));
                 let Some(level) = namesakes.level(person, true) else {
+                    covers_all = false;
                     continue;
                 };
                 budget.spend(LEVEL_UNITS);
                 budget.check()?;
-                let known = self.state(entry).given_at.as_ref();
-                if known.and_then(|known| known.get(&place)) != Some(&level) {
+                let state = self.state(entry);
+                let known = match (&place, &state.given_at) {
+                    (Some(place), Some(known)) => known.get(place),
+                    _ => state.given.get(&person.id),
+                };
+                if known != Some(&level) {
                     levels.push(Added {
                         entry,
                         place,
@@ -581,7 +589,11 @@ impl Disambiguator<'_, '_> {
                 }
             }
             if !levels.is_empty() {
-                expansions.push(Expansion { position, levels });
+                expansions.push(Expansion {
+                    position,
+                    levels,
+                    covers_all,
+                });
             }
         }
         Ok(expansions)

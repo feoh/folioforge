@@ -48,10 +48,17 @@ pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, S
     }
 }
 
-/// Parse a whole YAML file, of which only the first document counts. A tag asks
-/// for code or a type, so a file from the user may not have one.
+/// Parse a whole YAML file, of which only the first document counts, though the
+/// others must be valid too. A tag asks for code or a type, so a file from the
+/// user may not have one.
 pub(crate) fn file(source: &str) -> Result<Value, String> {
     let value = parsed(source)?;
+    // After `...` the parser wants another `---`, unlike Pandoc's.
+    let checked = source.split("\n...").next().unwrap_or(source);
+    for document in serde_yaml::Deserializer::from_str(checked).skip(1) {
+        <serde::de::IgnoredAny as serde::Deserialize>::deserialize(document)
+            .map_err(|error| describe(&error.to_string()))?;
+    }
     refuse_tags(&value, 0)?;
     convert(value)
 }
@@ -229,7 +236,10 @@ fn normalize_numbers(
                 index += 1;
                 continue;
             }
-            if byte == b':' && colon_delimits(line, index) {
+            // In a flow mapping no space is needed after a quoted key.
+            let follows_quote =
+                !flow.is_empty() && index > 0 && matches!(line.as_bytes()[index - 1], b'"' | b'\'');
+            if byte == b':' && (follows_quote || colon_delimits(line, index)) {
                 explicit_key = false;
                 value_expected = true;
                 output.push(':');
