@@ -8,7 +8,7 @@ use super::locale::Locales;
 use super::locator::Locator;
 use super::number;
 use super::output::{Node, Tag};
-use super::render_names::Identity;
+use super::render_names::{Identity, NameSettings};
 use super::style::{
     Area, Branch, Condition, Element, Format, Kind, Label, Match, NameOptions, Names, NumberForm,
     Plural, Position, Style, TermForm,
@@ -164,6 +164,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) people: Vec<Rc<Identity>>,
     /// Where in `people` each list of names starts.
     pub(super) lists: Vec<usize>,
+    /// The different settings that names were shown with.
+    pub(super) name_settings: Vec<NameSettings>,
     /// Everyone in the first list of names, shown or not.
     pub(super) listed: Vec<usize>,
     /// The variable that holds that list.
@@ -248,6 +250,7 @@ impl<'a> Evaluator<'a> {
             inherited_names: None,
             people: Vec::new(),
             lists: Vec::new(),
+            name_settings: Vec::new(),
             listed: Vec::new(),
             listed_as: String::new(),
             says_ibid: false,
@@ -435,8 +438,10 @@ impl<'a> Evaluator<'a> {
         // Tags that later steps look for stay where they are.
         let tags = [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber];
         let is_leaf = matches!(node, Node::Empty | Node::Text(_) | Node::NoCase(_));
-        let tagged =
-            !is_leaf && (node.has_date() || tags.iter().any(|tag| node.find(*tag).is_some()));
+        let tagged = !is_leaf
+            && (node.has_date()
+                || node.has_listed()
+                || tags.iter().any(|tag| node.find(*tag).is_some()));
         if matches!(node, Node::Blank) {
             return;
         }

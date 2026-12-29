@@ -1582,8 +1582,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Where the style repeats the same names element, Pandoc takes all of them out of an author-in-text or suppressed citation. Elements with other options or variables stay. Folioforge takes out the first only."
+    "expected_warnings": []
   },
   {
     "id": "citations-empty-names-in-nested-macros",
@@ -1732,6 +1731,25 @@
     "feature_ids": [
       "citeproc",
       "citations-editor-after-editor-and-translator"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-author-without-outer-formatting",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-without-outer-formatting.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-without-outer-formatting.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-without-outer-formatting.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-without-outer-formatting"
     ],
     "expected_exit": 0,
     "expected_errors": [],

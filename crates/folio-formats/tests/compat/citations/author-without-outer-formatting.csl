@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>author-without-outer-formatting</title>
+    <id>author-without-outer-formatting</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <names variable="author" prefix="{" suffix="}" font-style="italic">
+        <substitute>
+          <text variable="title" prefix="&lt;" suffix="&gt;" />
+        </substitute>
+      </names>
+      <names variable="editor translator" prefix=" / " suffix="." font-style="italic" />
+      <names variable="editor" prefix=" # " font-style="italic">
+        <name form="count" />
+      </names>
+    </layout>
+  </citation>
+</style>

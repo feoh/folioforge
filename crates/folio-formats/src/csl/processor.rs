@@ -421,11 +421,11 @@ impl<'a> Processor<'a> {
             match piece.item.mode {
                 CitationMode::NormalCitation => {}
                 CitationMode::SuppressAuthor => {
-                    piece.node.take(Tag::Names);
+                    piece.node.take_author(budget);
                 }
                 CitationMode::AuthorInText => {
                     let whole = piece.node.clone();
-                    let names = piece.node.take(Tag::Names);
+                    let names = piece.node.take_author(budget);
                     let names = match piece.item.entry {
                         // "Ibid." names nobody, but the text still does.
                         Some(entry)
@@ -437,7 +437,7 @@ impl<'a> Processor<'a> {
                                 ..piece.item.cite.clone()
                             };
                             let mut later = self.evaluate_citation(entry, &later, None)?.0;
-                            let names = later.take(Tag::Names);
+                            let names = later.take_author(budget);
                             only_author = names.is_some() && whole.is_empty();
                             names
                         }

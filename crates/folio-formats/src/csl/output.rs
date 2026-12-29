@@ -15,6 +15,9 @@ use std::rc::Rc;
 pub(super) enum Tag {
     /// The output of a `cs:names` element, with whatever substituted it.
     Names,
+    /// The names of one variable or all that substitutes them, with the number
+    /// of the settings that they are shown with.
+    Listed(usize),
     /// One name inside a `cs:names` element.
     Name,
     /// The year or date that a year suffix belongs to.
@@ -267,6 +270,54 @@ impl Node {
             | Self::NoCase(child) => child.leading_mut(tag),
             Self::Empty | Self::Text(_) | Self::Blank => None,
         }
+    }
+
+    pub(super) fn has_listed(&self) -> bool {
+        match self {
+            Self::Tagged(Tag::Listed(_), _) => true,
+            Self::Join(_, children) => children.iter().any(Self::has_listed),
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::Date(_, child)
+            | Self::NoCase(child) => child.has_listed(),
+            Self::Empty | Self::Text(_) | Self::Blank => false,
+        }
+    }
+
+    fn listed_mut(&mut self, accept: &dyn Fn(&Self) -> bool) -> Option<&mut Self> {
+        if matches!(self, Self::Tagged(Tag::Listed(_), _)) && accept(self) {
+            return Some(self);
+        }
+        match self {
+            Self::Join(_, children) => {
+                let mut children = children.iter_mut();
+                children.find_map(|child| child.listed_mut(accept))
+            }
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::Date(_, child)
+            | Self::NoCase(child) => child.listed_mut(accept),
+            Self::Empty | Self::Text(_) | Self::Blank => None,
+        }
+    }
+
+    /// Take the first names out of the output, wherever the style shows them
+    /// in the same way.
+    pub(super) fn take_author(&mut self, budget: &Budget) -> Option<Self> {
+        let author = std::mem::take(self.listed_mut(&|_| true)?);
+        let Self::Tagged(tag, _) = &author else {
+            return None;
+        };
+        let text = author.plain(budget);
+        let is_same = |node: &Self| {
+            matches!(node, Self::Tagged(own, _) if own == tag) && node.plain(budget) == text
+        };
+        while let Some(repeated) = self.listed_mut(&is_same) {
+            *repeated = Self::Empty;
+        }
+        Some(author)
     }
 
     pub(super) fn take_all_names(&mut self) {
