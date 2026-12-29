@@ -1294,7 +1294,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "When added names only split the references into groups that stay ambiguous, here by a particle of the last name, Pandoc goes back to \"et al.\"; Folioforge keeps the added names."
+    "known_gap": "When added names only split the references into groups that each stay ambiguous, Pandoc goes back to \"et al.\"; Folioforge keeps the added names. Here a particle of the last name splits them; other names do the same."
   },
   {
     "id": "citations-given-name-with-suppressed-peer",
@@ -2115,5 +2115,45 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "For a reference without a type, Pandoc keeps a group that calls only the variable \"type\", as if it had an empty value; Folioforge drops the group."
+  },
+  {
+    "id": "citations-year-suffix-after-accessed-date",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-after-accessed-date.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-after-accessed-date.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-after-accessed-date.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-after-accessed-date"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc puts the year suffix after the first date that is shown, also where that is the date of access; Folioforge always puts it after the date of issue."
+  },
+  {
+    "id": "citations-example-list-label-used-again",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/example-list-label-used-again.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/example-list-label-used-again.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=example-list-label-used-again.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-example-list-label-used-again"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "An example list item whose label an earlier item has takes the number of that item in Pandoc; Folioforge counts on. This is the Markdown reader, not citeproc."
   }
 ]

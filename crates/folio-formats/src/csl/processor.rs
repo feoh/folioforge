@@ -755,8 +755,11 @@ impl<'a> Processor<'a> {
             let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
-                // Between groups, the delimiter also follows another one.
-                if !output.is_empty() && (!is_open || position == 0) {
+                // Between groups, the delimiter also follows another one, after
+                // a date without text but not after nothing.
+                let after_blank =
+                    position == 0 && last.as_ref().is_some_and(|last| !last.node.is_empty());
+                if !output.is_empty() && (!is_open || after_blank) {
                     let delimiter = match position {
                         0 => between,
                         _ if group[run.start - 1].is_name() => {
