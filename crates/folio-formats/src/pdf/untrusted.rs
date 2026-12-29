@@ -12,6 +12,10 @@ fn is_unsafe_field(intermediate: Intermediate, name: &str) -> bool {
         Intermediate::Html => matches!(name, "css" | "highlighting-css" | "math"),
         // The template passes these to Lua.
         Intermediate::Latex => name.ends_with("fontfallback"),
+        Intermediate::Beamer => {
+            name.ends_with("fontfallback")
+                || matches!(name, "background-image" | "logo" | "titlegraphic")
+        }
         Intermediate::Typst => matches!(name, "csl" | "template"),
         Intermediate::Context | Intermediate::Ms => false,
     }

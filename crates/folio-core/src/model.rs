@@ -451,6 +451,8 @@ pub enum DiagnosticCode {
     MediaLimitExceeded,
     InvalidResourceUri,
     ResourceDenied,
+    /// The file is there and may be used, but reading it fails.
+    ResourceUnreadable,
     ResourceNotFound,
     ResourceLimitExceeded,
     ResourceTimeout,

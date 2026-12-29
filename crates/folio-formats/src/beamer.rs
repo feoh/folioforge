@@ -50,14 +50,7 @@ impl Writer for BeamerWriter {
 }
 
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
-    crate::highlight::validate_style(&options.syntax_highlighting, "beamer")?;
-    if options.pdf_engine.is_some() {
-        return Err(FormatError::new(
-            "beamer",
-            "PDF engine options are unsupported",
-        ));
-    }
-    Ok(())
+    crate::highlight::validate_style(&options.syntax_highlighting, "beamer")
 }
 
 /// Options that `\begin{frame}` accepts as classes of the slide heading.

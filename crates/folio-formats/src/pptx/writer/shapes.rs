@@ -437,11 +437,16 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
     }
 
     fn picture(&mut self, picture: &Picture, area: Frame) -> Result<(), String> {
-        let index = self.output.image(&picture.source)?;
+        let has_caption = !picture.description.is_empty();
+        let Some(index) = self.output.image(&picture.source)? else {
+            if has_caption {
+                self.caption(&picture.description, area);
+            }
+            return Ok(());
+        };
         let media = &self.output.media[index];
         let (width, height) = natural_size(&media.bytes);
         let id = self.relationships.add_image(&media.file);
-        let has_caption = !picture.description.is_empty();
         let available = Frame {
             height: area.height - if has_caption { CAPTION_HEIGHT } else { 0 },
             ..area
