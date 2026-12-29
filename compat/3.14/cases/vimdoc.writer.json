@@ -1626,5 +1626,36 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "vimdoc-writer-sweep-d1523e0a"
+    ],
+    "id": "vimdoc-writer-sweep-d1523e0a",
+    "input": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-d1523e0a.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/vimdoc-writer-sweep-d1523e0a.json",
+    "reader": "json",
+    "writer": "vimdoc",
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "vimdoc-writer-surplus-table-cells",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/surplus-table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/surplus-table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "vimdoc-writer-surplus-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
