@@ -558,17 +558,21 @@ fn value_line(value: &MetaValue) -> Option<Vec<Inline>> {
 }
 
 /// Links to the headings of the document, as nested lists. Headings of the
-/// class `unlisted` and those deeper than `--toc-depth` are left out.
+/// class `unlisted`, what is below them and those deeper than `--toc-depth` are left out.
 pub fn table_of_contents(document: &Document, options: &FormatOptions) -> Block {
     // Pandoc numbers these contents without the offset of `--number-offset`.
-    let entries = crate::passes::build_section_outline(document, options.number_sections)
-        .into_iter()
-        .filter(|entry| {
-            // A number brings an unlisted heading back.
-            !(entry.unlisted && entry.number.is_none())
-                && usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
-        })
-        .collect::<Vec<_>>();
+    let mut entries = crate::passes::build_section_outline(document, options.number_sections);
+    let mut hidden = i64::MAX;
+    entries.retain(|entry| {
+        // An unlisted heading takes those below it along. A number brings it
+        // back.
+        if entry.level > hidden {
+            return false;
+        }
+        let is_hidden = entry.unlisted && entry.number.is_none();
+        hidden = if is_hidden { entry.level } else { i64::MAX };
+        !is_hidden && usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
+    });
     Block::BulletList(contents_items(&entries))
 }
 

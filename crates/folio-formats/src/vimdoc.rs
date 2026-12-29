@@ -189,12 +189,11 @@ impl Renderer {
                             keeps_line_ends: self.wrap == WrapMode::Preserve,
                         };
                         bare.inlines(title);
-                        label.push_str(&bare.text);
                         let tag = match target.trim_start_matches('#') {
                             "" => String::new(),
                             target => format!("|{}{target}|", self.prefix),
                         };
-                        lines.push(self.contents_line(&label, &tag));
+                        lines.push(self.contents_line(&label, &bare.text, &tag));
                     }
                     Block::BulletList(items) => self.contents(items, inner, numbered, lines),
                     _ => {}
@@ -203,25 +202,22 @@ impl Renderer {
         }
     }
 
-    fn contents_line(&self, label: &str, tag: &str) -> String {
+    /// `start` is the indentation and the number, which are never cut.
+    fn contents_line(&self, start: &str, title: &str, tag: &str) -> String {
         const FEWEST_DOTS: usize = 3;
         let free = (self.columns + HIDDEN_MARKS).saturating_sub(tag.chars().count() + 1);
-        let dots = free.saturating_sub(label.chars().count() + 1);
+        let width = start.chars().count();
+        let dots = free.saturating_sub(width + title.chars().count() + 1);
         if dots >= FEWEST_DOTS {
-            return format!("{label} {} {tag}", ".".repeat(dots));
+            return format!("{start}{title} {} {tag}", ".".repeat(dots));
         }
-        let indent: String = label
-            .chars()
-            .take_while(|character| character.is_whitespace())
-            .collect();
-        if free < FEWEST_DOTS {
-            return format!("{indent}... {tag}");
-        }
-        let kept = free - FEWEST_DOTS;
-        let label: String = label.chars().take(kept).collect();
-        let label = label.trim_end();
-        let dots = free.saturating_sub(label.chars().count());
-        format!("{label}{} {tag}", ".".repeat(dots))
+        let kept = free.saturating_sub(width + FEWEST_DOTS);
+        let title: String = title.chars().take(kept).collect();
+        let title = title.trim_end();
+        let dots = free
+            .saturating_sub(width + title.chars().count())
+            .max(FEWEST_DOTS);
+        format!("{start}{title}{} {tag}", ".".repeat(dots))
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {

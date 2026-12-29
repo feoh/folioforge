@@ -676,10 +676,11 @@ impl Renderer<'_> {
             .flatten()
             .map(str::to_owned);
         let content = match number {
-            Some(number) => self
-                .styled(change(), number.into())
-                .then(Doc::space())
-                .then(content),
+            Some(number) => {
+                let columns = text_width(&number) + 1;
+                let number = self.styled(change(), number.into()).then(Doc::space());
+                content.hang(columns, number)
+            }
             None => content,
         };
         if self.in_definition {

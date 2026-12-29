@@ -91,6 +91,7 @@ fn is_absolute(url: &str) -> bool {
         || url
             .get(..5)
             .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
+            && url[5..].starts_with('/')
 }
 
 fn contains_ignoring_case(text: &[u8], pattern: &[u8]) -> bool {
