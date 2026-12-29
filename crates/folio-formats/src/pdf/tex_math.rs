@@ -1196,12 +1196,10 @@ impl Formula<'_> {
             return Err("array without columns".to_owned());
         };
         self.output.push('{');
-        let mut count = 0;
-        for column in columns.chars().filter(|ch| *ch != ' ') {
+        for (count, column) in columns.chars().filter(|ch| *ch != ' ').enumerate() {
             if !matches!(column, 'l' | 'c' | 'r' | '|') || count == MAX_ARRAY_COLUMNS {
                 return Err("array with columns other than l, c, r and |".to_owned());
             }
-            count += 1;
             self.output.push(column);
         }
         self.output.push('}');

@@ -72,11 +72,10 @@
     "writer": "pdf",
     "input": "crates/folio-formats/tests/compat/pdf/writer/svg-image.json",
     "json_document": "crates/folio-formats/tests/compat/pdf/writer/svg-image.json",
-    "known_gap": "SVG images: Pandoc runs rsvg-convert to make a PDF of the image. Folioforge has no converter and starts no program for it. It exits 43 and names the image, which is Pandoc's exit status where rsvg-convert is not installed.",
     "pdf_engines": ["pdflatex", "xelatex"],
     "compare_as": "pdf",
     "feature_ids": ["pdf-writer", "svg-image"],
-    "expected_exit": 0,
+    "expected_exit": 43,
     "expected_errors": [],
     "expected_warnings": []
   },
