@@ -1,0 +1,283 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "abnf"
+     ],
+     []
+    ],
+    "; Messages of the tide gauge\ngauge-message  = header CRLF *( reading CRLF ) [ checksum ]\nheader         = \"GAUGE\" SP station SP version\nstation        = ALPHA 2*7( ALPHA / DIGIT / \"-\" )\nversion        = 1*DIGIT \".\" 1*DIGIT\nreading        = time SP level [ SP quality ]\ntime           = 2DIGIT \":\" 2DIGIT [ \":\" 2DIGIT ]\nlevel          = [ \"+\" / \"-\" ] 1*3DIGIT \".\" 1DIGIT\nquality        = %s\"Good\" / %i\"poor\" / \"missing\"\nchecksum       = \"*\" 2HEXDIG\nseparator      =/ %x2C           ; a comma\nseparator      =/ %d13.10 / %x20-7E\nbits           = %b1010 / %b0-1\nnote           = <free text, see the manual>\nlist           = 1#element\nelement        = *2( WSP / \",\") token\ntoken          = 1*( %x21 / %x23-27 / ALPHA )\nnested         = ( \"a\" / ( \"b\" \"c\" ) ) *5\"d\""
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "apache"
+     ],
+     []
+    ],
+    "# Virtual host of the harbour office\nServerRoot \"/etc/httpd\"\nListen 443\nLoadModule rewrite_module modules/mod_rewrite.so\n\n<VirtualHost *:443>\n    ServerName harbour.example.org\n    ServerAlias www.harbour.example.org *.harbour.example.net\n    DocumentRoot \"/srv/www/harbour\"\n    SSLEngine on\n    SSLCertificateFile /etc/ssl/harbour.pem\n\n    <Directory \"/srv/www/harbour\">\n        Options -Indexes +FollowSymLinks\n        AllowOverride None\n        Require all granted\n    </Directory>\n\n    <IfModule mod_rewrite.c>\n        RewriteEngine On\n        RewriteCond %{HTTP_HOST} ^www\\.(.+)$ [NC]\n        RewriteRule ^/tide/([0-9]+)$ /tide.php?day=$1 [L,QSA]\n    </IfModule>\n\n    <FilesMatch \"\\.(php|inc)$\">\n        SetHandler application/x-httpd-php\n    </FilesMatch>\n\n    ErrorLog logs/harbour-error_log\n    LogLevel warn\n    CustomLog \"logs/access_log\" combined\n    KeepAliveTimeout 15\n</VirtualHost>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "asn1"
+     ],
+     []
+    ],
+    "-- Messages between gauges\nHarbour-Protocol { iso(1) org(3) harbour(99) }\n\nDEFINITIONS AUTOMATIC TAGS ::=\n\nBEGIN\n\nIMPORTS Certificate FROM PKIX1Explicit88;\nEXPORTS ALL;\n\nTideReading ::= SEQUENCE {\n    station     UTF8String (SIZE (1..32)),\n    level       REAL,\n    quality     ENUMERATED { good(0), poor(1), missing(2) },\n    taken       GeneralizedTime OPTIONAL,\n    flags       BIT STRING DEFAULT '0101'B,\n    ...\n}\n\nReport ::= CHOICE {\n    reading  [0] IMPLICIT TideReading,\n    error    [1] INTEGER (0..255),\n    list     SEQUENCE OF TideReading\n}\n\nmaxStations INTEGER ::= 64\nempty NULL ::= NULL\nenabled BOOLEAN ::= TRUE\n\nEND"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cabal"
+     ],
+     []
+    ],
+    "cabal-version:      2.4\nname:               harbour\nversion:            0.3.1.0\nsynopsis:           Tide tables for small ports\nlicense:            BSD-3-Clause\nauthor:             Anna Lund\nmaintainer:         anna@example.org\nbuild-type:         Simple\n-- Extra files\nextra-doc-files:    CHANGELOG.md\n\nflag dev\n    description: Turn on warnings\n    default:     False\n    manual:      True\n\ncommon warnings\n    ghc-options: -Wall -O2\n\nlibrary\n    import:           warnings\n    exposed-modules:  Harbour.Tide\n                      Harbour.Berth\n    build-depends:    base >=4.14 && <5,\n                      text ^>=2.0,\n                      containers\n    hs-source-dirs:   src\n    default-language: Haskell2010\n    if flag(dev) || os(windows)\n        ghc-options: -Werror\n    else\n        cpp-options: -DRELEASE\n\nexecutable harbour\n    main-is:          Main.hs\n    build-depends:    base, harbour\n\ntest-suite spec\n    type:             exitcode-stdio-1.0\n    main-is:          Spec.hs\nsource-repository head\n    type:     git\n    location: https://example.org/harbour.git"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "changelog"
+     ],
+     []
+    ],
+    "2025-03-01  Anna Lund  <anna@example.org>\n\n\t* src/tide.c (read_level): Check for NULL.\n\t(write_level): New function.\n\t* doc/manual.texi: Mention bug #123.\n\n2025-02-11  Bo Berg  <bo@example.org>\n\n\tRelease 1.4.\n\n\t* configure.ac: Bump version to 1.4.\n\t* src/berth.c, src/berth.h: Rename `count' to `total'.\n\n2024-12-24  Anna Lund  <anna@example.org>\n\n\t* NEWS: Update.\n\t- fixes PR 77\n\t* Makefile.am (EXTRA_DIST): Add tide.dat.\n\n2024-11-02  Cy Dahl\n\n\t* lib/harbour.py: Initial import."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "csv"
+     ],
+     []
+    ],
+    "station,time,level,quality\nnorth,06:00,1.52,good\n\"south, inner\",06:00,\"0,98\",poor\neast,06:10,-0.15,\n\"with \"\"quotes\"\"\",07:00,1.2e3,good\nwest,,,\n\"line one\nline two\",08:00,2,good\n; not a comment,1,2,3\nlast,09:00,0x1F,'single'"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dot"
+     ],
+     []
+    ],
+    "/* The harbour */\ndigraph harbour {\n    // general settings\n    graph [rankdir=LR, label=\"Harbour plan\", fontsize=12];\n    node [shape=box, style=\"rounded,filled\", fillcolor=\"#eef5ff\"];\n    edge [color=gray40, arrowhead=vee];\n\n    office [label=\"Harbour\\noffice\"];\n    pier_n [label=<<b>North</b> pier>, URL=\"https://example.org\"];\n    pier_s;\n    3.5 -> -2;\n\n    subgraph cluster_berths {\n        label = \"Berths\";\n        n1; n2; s1 [shape=ellipse, width=1.5];\n        { rank = same; n1; n2 }\n    }\n\n    office -> pier_n -> n1 [weight=2, style=dashed];\n    office -> pier_s:e -> s1;\n    n1 -> n2 [dir=both, label=\"ferry \\\"Anna\\\"\"];\n    # preprocessor line\n}\nstrict graph g { a -- b -- c; }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dtd"
+     ],
+     []
+    ],
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- Document type of the harbour list -->\n<!ENTITY % text \"(#PCDATA | em | code)*\">\n<!ENTITY copy \"&#169; Harbour office\">\n<!ENTITY logo SYSTEM \"logo.png\" NDATA png>\n<!NOTATION png PUBLIC \"image/png\">\n\n<!ELEMENT harbour (title, berth+, note?)>\n<!ELEMENT title %text;>\n<!ELEMENT berth (boat | empty)*>\n<!ELEMENT boat EMPTY>\n<!ELEMENT note ANY>\n<!ELEMENT em (#PCDATA)>\n\n<!ATTLIST harbour\n    name    CDATA   #REQUIRED\n    country NMTOKEN \"NO\"\n    kind    (port | marina) \"port\">\n<!ATTLIST boat\n    id      ID      #REQUIRED\n    owner   IDREF   #IMPLIED\n    flag    CDATA   #FIXED \"none\">\n\n<![INCLUDE[\n<!ELEMENT extra (#PCDATA)>\n]]>\n<!ENTITY % more SYSTEM \"more.mod\">\n%more;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gpr"
+     ],
+     []
+    ],
+    "--  Project of the harbour tools\nwith \"shared.gpr\";\n\nproject Harbour is\n\n   type Mode_Type is (\"debug\", \"release\");\n   Mode : Mode_Type := external (\"MODE\", \"debug\");\n\n   for Source_Dirs use (\"src\", \"src/\" & Mode);\n   for Object_Dir use \"obj\";\n   for Main use (\"tide.adb\");\n   for Languages use (\"Ada\", \"C\");\n\n   package Compiler is\n      case Mode is\n         when \"debug\" =>\n            for Default_Switches (\"Ada\") use (\"-g\", \"-gnata\");\n         when others =>\n            for Default_Switches (\"Ada\") use Shared.Compiler'Default_Switches (\"Ada\") & \"-O2\";\n      end case;\n   end Compiler;\n\n   package Builder is\n      for Executable (\"tide.adb\") use \"tide\";\n   end Builder;\n\n   Files := ();\n   null;\nend Harbour;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "logfile"
+     ],
+     []
+    ],
+    "2025-03-01 06:00:01,123 INFO  [main] harbour.Tide - Started\n2025-03-01 06:00:02 DEBUG reading /var/lib/tide/north.dat\n2025-03-01T06:00:03Z WARN sensor 3 is slow (120 ms)\n2025-03-01 06:00:04 ERROR could not read \"south\": timeout\nException in thread \"main\" java.io.IOException: closed\n    at harbour.Tide.read(Tide.java:42)\nMar  1 06:00:05 pier sshd[1234]: Failed password for root from 192.0.2.10 port 22\n[critical] disk full\nnotice: 5 berths free\ntrace: x = 0x1F\nFATAL: giving up\nsuccess, no errors\nhttps://example.org/log?id=1\nVerbose output off\nfail"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mermaid"
+     ],
+     []
+    ],
+    "---\ntitle: Harbour\n---\nflowchart LR\n    %% The way of a boat\n    A[Sea] --> B{Berth free?}\n    B -->|yes| C(Moor)\n    B -- no --> D[[Wait]]\n    D -.-> B\n    C ==> E((Office)):::done\n    subgraph north [North pier]\n        direction TB\n        n1 --- n2\n    end\n    classDef done fill:#9f6,stroke:#333,stroke-width:2px\n    style A fill:#bbf\n    click A \"https://example.org\" \"Site\"\n    linkStyle 0 stroke:red"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mermaid"
+     ],
+     []
+    ],
+    "sequenceDiagram\n    autonumber\n    participant B as Boat\n    actor O as Office\n    B->>O: Is N1 free?\n    activate O\n    Note over B,O: By radio\n    alt free\n        O-->>B: Yes\n    else taken\n        O--xB: No\n    end\n    loop Every hour\n        B->>B: Check\n    end\n    deactivate O"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mermaid"
+     ],
+     []
+    ],
+    "classDiagram\n    class Gauge {\n        +String name\n        -double level\n        +read(path) bool\n    }\n    Gauge <|-- Buoy : extends\n    Gauge \"1\" o-- \"*\" Reading\n    <<interface>> Gauge"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mermaid"
+     ],
+     []
+    ],
+    "gantt\n    title Repairs\n    dateFormat YYYY-MM-DD\n    section Pier\n    Paint :done, p1, 2025-03-01, 7d\n    Dry :crit, after p1, 3d"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "meson"
+     ],
+     []
+    ],
+    "project('harbour', ['c', 'cpp'],\n  version : '1.4.0',\n  default_options : ['warning_level=3', 'c_std=c11'])\n\n# Dependencies\ncc = meson.get_compiler('c')\nm_dep = cc.find_library('m', required : false)\nglib = dependency('glib-2.0', version : '>= 2.60')\n\nconf = configuration_data()\nconf.set('VERSION', '\"@0@\"'.format(meson.project_version()))\nconfigure_file(output : 'config.h', configuration : conf)\n\nsources = files('tide.c', 'berth.c')\nif host_machine.system() == 'windows' and not get_option('plain')\n  sources += 'win.c'\nelif glib.found() or true\n  message('Found glib\\n')\nelse\n  error('missing')\nendif\n\nforeach name : ['tide', 'berth']\n  executable(name, name + '.c', sources,\n    dependencies : [m_dep, glib],\n    install : true)\nendforeach\n\nlib = shared_library('harbour', sources, include_directories : include_directories('inc'))\ntest('levels', find_program('test.py'), args : [lib], timeout : 0x1F)\nsubdir('doc')\ntext = '''many\nlines'''\nx = 5 > 3 ? 1 : 2"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nginx"
+     ],
+     []
+    ],
+    "# The harbour site\nuser www-data;\nworker_processes auto;\n\nevents {\n    worker_connections 1024;\n}\n\nhttp {\n    include       mime.types;\n    log_format main '$remote_addr - $request \"$status\"';\n    sendfile on;\n    gzip_types text/css application/json;\n\n    upstream app {\n        server 127.0.0.1:8080 weight=2;\n        server unix:/run/app.sock backup;\n    }\n\n    map $http_upgrade $connection {\n        default upgrade;\n        ''      close;\n    }\n\n    server {\n        listen 443 ssl http2;\n        server_name harbour.example.org *.example.net;\n        ssl_certificate /etc/ssl/harbour.pem;\n        client_max_body_size 10m;\n\n        location / {\n            try_files $uri $uri/ =404;\n        }\n        location ~* \\.(png|css)$ {\n            expires 30d;\n            add_header Cache-Control \"public\";\n        }\n        location /api/ {\n            proxy_pass http://app;\n            proxy_set_header Host $host;\n            if ($request_method = POST) { return 403; }\n        }\n        rewrite ^/old/(.*)$ /new/$1 permanent;\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ninja"
+     ],
+     []
+    ],
+    "# Build of the harbour tools\nninja_required_version = 1.10\nbuilddir = build\ncflags = -Wall -O2 $\n    -DVERSION=\\\"1.4\\\"\n\nrule cc\n  command = gcc $cflags -MMD -MF $out.d -c $in -o $out\n  description = CC $out\n  depfile = $out.d\n  deps = gcc\n\nrule link\n  command = gcc $in -o $out ${libs}\n  pool = link_pool\n\npool link_pool\n  depth = 4\n\nbuild $builddir/tide.o: cc src/tide.c | config.h || gen\n  cflags = $cflags -g\nbuild tide: link $builddir/tide.o\n  libs = -lm\nbuild all: phony tide\nbuild gen: phony\ndefault all\ninclude rules.ninja\nsubninja sub/build.ninja"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "relaxng"
+     ],
+     []
+    ],
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- Schema of the harbour list -->\n<grammar xmlns=\"http://relaxng.org/ns/structure/1.0\"\n         datatypeLibrary=\"http://www.w3.org/2001/XMLSchema-datatypes\">\n  <start>\n    <ref name=\"harbour\"/>\n  </start>\n  <define name=\"harbour\">\n    <element name=\"harbour\">\n      <attribute name=\"name\"><text/></attribute>\n      <zeroOrMore>\n        <ref name=\"berth\"/>\n      </zeroOrMore>\n    </element>\n  </define>\n  <define name=\"berth\" combine=\"choice\">\n    <element name=\"berth\">\n      <optional>\n        <attribute name=\"depth\"><data type=\"decimal\"/></attribute>\n      </optional>\n      <choice>\n        <value>free</value>\n        <element name=\"boat\"><empty/></element>\n        <list><oneOrMore><data type=\"int\"><param name=\"minInclusive\">0</param></data></oneOrMore></list>\n      </choice>\n      <custom>&amp; more</custom>\n    </element>\n  </define>\n</grammar>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "relaxngcompact"
+     ],
+     []
+    ],
+    "# Schema of the harbour list\ndefault namespace = \"https://example.org/harbour\"\nnamespace a = \"http://relaxng.org/ns/annotations\"\ndatatypes xsd = \"http://www.w3.org/2001/XMLSchema-datatypes\"\n\nstart = harbour\n\nharbour =\n  element harbour {\n    attribute name { text },\n    attribute country { \"NO\" | \"SE\" }?,\n    berth*\n  }\n\n## A berth\nberth = element berth {\n  attribute depth { xsd:decimal { minInclusive = \"0\" } },\n  (boat | empty)\n}\nboat |= element boat { xsd:string & mixed { note* } }\nnote = element note { list { xsd:int+ } }\nother = element * - harbour { notAllowed }\ninclude \"more.rnc\" { x = parent y }\ndiv { z = grammar { external \"z.rnc\" } }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "todo"
+     ],
+     []
+    ],
+    "(A) 2025-03-01 Paint the pier +harbour @outside due:2025-04-01\n(B) Call Anna @phone\nx 2025-02-11 2025-02-01 Check the gauge +tide\n(C) Read https://example.org/tides\nPlain task\nx (A) done with priority\n(D) t:2025-05-01 rec:1w Clean berth N1 +harbour +north"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "xorg"
+     ],
+     []
+    ],
+    "# The screen of the harbour office\nSection \"ServerLayout\"\n    Identifier     \"Layout0\"\n    Screen      0  \"Screen0\" 0 0\n    InputDevice    \"Keyboard0\" \"CoreKeyboard\"\n    Option         \"BlankTime\" \"10\"\nEndSection\n\nSection \"Device\"\n    Identifier     \"Device0\"\n    Driver         \"modesetting\"\n    VendorName     \"None\"\n    BusID          \"PCI:1:0:0\"\nEndSection\n\nSection \"Screen\"\n    Identifier     \"Screen0\"\n    Device         \"Device0\"\n    DefaultDepth    24\n    SubSection     \"Display\"\n        Depth       24\n        Modes      \"1920x1080\" \"1280x720\"\n    EndSubSection\nEndSection"
+   ]
+  }
+ ]
+}

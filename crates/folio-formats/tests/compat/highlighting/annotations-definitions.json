@@ -1,0 +1,101 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "comments"
+     ],
+     []
+    ],
+    "TODO check the tide table before 2025-03-01\nFIXME: the level is wrong when the sensor is wet\nNOTE the harbour closes at 22:00\nWARNING do not moor here, see https://example.org/tide?x=1\nHACK works around a bug in the driver\nBUG 1234 levels are rounded twice\nALERT: storm\nPlain text that says nothing of note.\nDEPRECATED use the new gauge\nNOTICE and ATTENTION and DANGER\nSECURITY keep the key out of the log\n{{{ start of a fold\nTBD who paints the pier\n}}}\n### three hashes\nXXX old mark\nCAUTION wet paint\nSPDX-License-Identifier: MIT\nBEGIN region\nEND region"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "doxygen"
+     ],
+     []
+    ],
+    "/**\n * @file tide.c\n * @brief Reads the tide gauge.\n *\n * Long description with <b>bold</b> text and @c code.\n * @param[in]  path   The file to read.\n * @param[out] level  Where the level goes.\n * @return 0 on success, see read_all().\n * @retval -1 The file is missing.\n * \\note Not thread safe.\n * \\warning Slow on \\e large files.\n * @code\n * int n = read_level(\"tide.txt\", &level);\n * @endcode\n * @f$ x^2 + y^2 @f$\n * @todo Check the units.\n * @see https://example.org/tide\n * @{\n */\n/// A short comment with \\ref read_level and TODO\n//!< After a member @a level\n/** One line. */\n//@{ group\n/*! \\class Gauge gauge.h \"inc/gauge.h\"\n    \\brief A gauge &amp; more\n    @author Anna <a href=\"x.html\">Lund</a>\n*/"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "doxygenlua"
+     ],
+     []
+    ],
+    "--- Reads the tide gauge.\n-- @param path The file to read\n-- @return the level\n--! @brief A short comment\n--! @c code and \\e emphasis, <b>bold</b>\n--! @code\n--! local n = read(\"tide.txt\")\n--! @endcode\n--! @todo Check the units\n--[[!\n  @author Anna Lund\n  \\note Not thread safe\n]]\n--[=[ plain ]=]\n--!< after a member"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gcc"
+     ],
+     []
+    ],
+    "int counter __attribute__((aligned(16), unused));\n__extension__ typedef long long wide;\nstatic __inline__ int max(int a, int b) { return __builtin_expect(a > b, 1) ? a : b; }\n#if __GNUC__ >= 4\n__asm__ __volatile__(\"nop\" : : : \"memory\");\n#endif\ntypeof(counter) copy = 0;\nvoid fail(void) __attribute__((noreturn));\n__auto_type x = __builtin_popcount(0x1F);\nconst char *f = __FUNCTION__;\n[[gnu::always_inline]] int y;\n_Pragma(\"GCC diagnostic push\")\n__thread int t = __COUNTER__;\nsize_t s = __alignof__(int) + __SIZEOF_INT__;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javadoc"
+     ],
+     []
+    ],
+    "/**\n * Reads the tide gauge.\n * <p>The level is in <b>metres</b>, see {@link Gauge#read(String)}.\n *\n * @author Anna Lund\n * @version 1.4\n * @param path  the file to read\n * @param <T>   the type of a level\n * @return the level, or {@code null}\n * @throws java.io.IOException if the file is missing\n * @see Berth\n * @see <a href=\"https://example.org\">Site</a>\n * @since 1.2\n * @deprecated Use {@linkplain Buoy buoys}.\n * {@inheritDoc}\n */\n/** One line with {@value #LIMIT}. */\n/** @serial */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "modelines"
+     ],
+     []
+    ],
+    "kate: syntax bash; indent-width 4; replace-tabs on;\n# kate: space-indent on; tab-width 8; remove-trailing-spaces all;\n// kate: encoding utf-8; line-numbers true; word-wrap-column 80;\nkate: hl C++; auto-brackets off;\nkate-mimetype(text/x-c++src): indent-mode cstyle;\nplain text\nvim: set ts=4:"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "spdxcomments"
+     ],
+     []
+    ],
+    "SPDX-License-Identifier: MIT\nSPDX-FileCopyrightText: 2025 Anna Lund <anna@example.org>\nSPDX-License-Identifier: GPL-3.0-or-later WITH Classpath-exception-2.0\nSPDX-License-Identifier: (MIT OR Apache-2.0) AND BSD-3-Clause\nSPDX-FileContributor: Bo Berg\nSPDX-FileType: SOURCE\nSPDX-License-Identifier: GPL-2.0\nSPDX-License-Identifier: LicenseRef-Harbour\nplain text\nSPDX-SnippetBegin\nSPDX-SnippetEnd"
+   ]
+  }
+ ]
+}
