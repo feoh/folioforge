@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>year-suffix-of-near-notes-with-nocite</title>
+    <id>year-suffix-of-near-notes-with-nocite</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true">
+    <layout>
+      <choose>
+        <if type="chapter">
+          <text value="T" />
+        </if>
+        <else-if position="near-note">
+          <text value="T" />
+        </else-if>
+        <else>
+          <text value="U" />
+        </else>
+      </choose>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout>
+      <text variable="title" />
+      <text variable="year-suffix" />
+    </layout>
+  </bibliography>
+</style>

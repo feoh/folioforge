@@ -8,7 +8,7 @@ use super::locale::Locales;
 use super::locator::Locator;
 use super::number;
 use super::output::{Node, Tag};
-use super::render_names::Identity;
+use super::render_names::{Identity, NameSettings};
 use super::style::{
     Area, Branch, Condition, Element, Format, Kind, Label, Match, NameOptions, Names, NumberForm,
     Plural, Position, Style, TermForm,
@@ -164,10 +164,12 @@ pub(super) struct Evaluator<'a> {
     pub(super) people: Vec<Rc<Identity>>,
     /// Where in `people` each list of names starts.
     pub(super) lists: Vec<usize>,
+    /// The different settings that names were shown with.
+    pub(super) name_settings: Vec<NameSettings>,
+    /// The variable of each list that a citation shows and everyone in it.
+    pub(super) shown_lists: Vec<(String, Vec<usize>)>,
     /// Everyone in the first list of names, shown or not.
     pub(super) listed: Vec<usize>,
-    /// The variable that holds that list.
-    pub(super) listed_as: String,
     /// Whether the output refers to the citation before it.
     pub(super) says_ibid: bool,
     /// Whether any list of names was cut short.
@@ -248,8 +250,9 @@ impl<'a> Evaluator<'a> {
             inherited_names: None,
             people: Vec::new(),
             lists: Vec::new(),
+            name_settings: Vec::new(),
             listed: Vec::new(),
-            listed_as: String::new(),
+            shown_lists: Vec::new(),
             says_ibid: false,
             truncated: false,
             called: 0,
@@ -435,8 +438,10 @@ impl<'a> Evaluator<'a> {
         // Tags that later steps look for stay where they are.
         let tags = [Tag::Names, Tag::Year, Tag::YearSuffix, Tag::CitationNumber];
         let is_leaf = matches!(node, Node::Empty | Node::Text(_) | Node::NoCase(_));
-        let tagged =
-            !is_leaf && (node.has_date() || tags.iter().any(|tag| node.find(*tag).is_some()));
+        let tagged = !is_leaf
+            && (node.has_date()
+                || node.has_listed()
+                || tags.iter().any(|tag| node.find(*tag).is_some()));
         if matches!(node, Node::Blank) {
             return;
         }
@@ -535,7 +540,7 @@ impl<'a> Evaluator<'a> {
             Condition::Type(kinds) => kinds.contains(&self.entry.item.kind),
             Condition::Variable(name) => match name.as_str() {
                 "locator" => self.cite.locator.is_some(),
-                "citation-number" => true,
+                "citation-number" | "citation-label" => true,
                 "year-suffix" => self.entry.disambiguation.year_suffix.is_some(),
                 "first-reference-note-number" => self.cite.first_note.is_some(),
                 _ => self.is_set(name),
@@ -589,6 +594,11 @@ impl<'a> Evaluator<'a> {
                     .map(|locator| locator.text.clone());
             }
             "citation-number" => return Some(self.entry.number.to_string()),
+            "citation-label" => {
+                let size = super::label::text_size(&self.entry.item);
+                let label = || super::label::label(&self.entry.item);
+                return self.budget.copy(size).then(label).flatten();
+            }
             "first-reference-note-number" => {
                 return self.cite.first_note.map(|number| number.to_string());
             }
@@ -621,12 +631,7 @@ impl<'a> Evaluator<'a> {
                 .text(&self.entry.number.to_string())
                 .tagged(Tag::CitationNumber),
             "citation-label" => {
-                let size = super::label::text_size(&self.entry.item);
-                let label = if self.budget.copy(size) {
-                    super::label::label(&self.entry.item)
-                } else {
-                    None
-                };
+                let label = self.value(name);
                 if label.is_none() && self.budget.copy(self.entry.item.id.len()) {
                     self.warnings.push(format!(
                         "citation-label of unknown type for {}",

@@ -15,6 +15,9 @@ use std::rc::Rc;
 pub(super) enum Tag {
     /// The output of a `cs:names` element, with whatever substituted it.
     Names,
+    /// The names of one variable or all that substitutes them, with the number
+    /// of the settings that they are shown with.
+    Listed(usize),
     /// One name inside a `cs:names` element.
     Name,
     /// The year or date that a year suffix belongs to.
@@ -267,6 +270,80 @@ impl Node {
             | Self::NoCase(child) => child.leading_mut(tag),
             Self::Empty | Self::Text(_) | Self::Blank => None,
         }
+    }
+
+    pub(super) fn has_listed(&self) -> bool {
+        match self {
+            Self::Tagged(Tag::Listed(_), _) => true,
+            Self::Join(_, children) => children.iter().any(Self::has_listed),
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::Date(_, child)
+            | Self::NoCase(child) => child.has_listed(),
+            Self::Empty | Self::Text(_) | Self::Blank => false,
+        }
+    }
+
+    /// The first names, by which items group, and the number of lists in them.
+    pub(super) fn first_listed(&self) -> Option<(&Self, usize)> {
+        fn lists(node: &Node) -> usize {
+            match node {
+                Node::Tagged(Tag::Listed(_), child) => lists(child).max(1),
+                Node::Join(_, children) => children.iter().map(lists).sum(),
+                Node::Format(_, child)
+                | Node::Tagged(_, child)
+                | Node::Link(_, child)
+                | Node::Date(_, child)
+                | Node::NoCase(child) => lists(child),
+                Node::Empty | Node::Text(_) | Node::Blank => 0,
+            }
+        }
+        match self {
+            Self::Tagged(Tag::Listed(_), _) => Some((self, lists(self))),
+            Self::Join(_, children) => children.iter().find_map(Self::first_listed),
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::Date(_, child)
+            | Self::NoCase(child) => child.first_listed(),
+            Self::Empty | Self::Text(_) | Self::Blank => None,
+        }
+    }
+
+    fn listed_mut(&mut self, accept: &dyn Fn(&Self) -> bool) -> Option<&mut Self> {
+        if matches!(self, Self::Tagged(Tag::Listed(_), _)) && accept(self) {
+            return Some(self);
+        }
+        match self {
+            Self::Join(_, children) => {
+                let mut children = children.iter_mut();
+                children.find_map(|child| child.listed_mut(accept))
+            }
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::Date(_, child)
+            | Self::NoCase(child) => child.listed_mut(accept),
+            Self::Empty | Self::Text(_) | Self::Blank => None,
+        }
+    }
+
+    /// Take the first names out of the output, wherever the style shows them
+    /// in the same way.
+    pub(super) fn take_author(&mut self, budget: &Budget) -> Option<Self> {
+        let author = std::mem::take(self.listed_mut(&|_| true)?);
+        let Self::Tagged(tag, _) = &author else {
+            return None;
+        };
+        let text = author.plain(budget);
+        let is_same = |node: &Self| {
+            matches!(node, Self::Tagged(own, _) if own == tag) && node.plain(budget) == text
+        };
+        while let Some(repeated) = self.listed_mut(&is_same) {
+            *repeated = Self::Empty;
+        }
+        Some(author)
     }
 
     pub(super) fn take_all_names(&mut self) {
@@ -523,12 +600,6 @@ fn is_text(inline: &Inline) -> bool {
 pub(super) fn past_empty_links(inlines: &[Inline]) -> &[Inline] {
     let start = inlines.iter().position(is_text);
     &inlines[start.unwrap_or(inlines.len())..]
-}
-
-/// The last character before links without content.
-pub(super) fn last_shown_character(inlines: &[Inline]) -> Option<char> {
-    let end = inlines.iter().rposition(is_text)?;
-    last_character(&inlines[..=end])
 }
 
 /// Remove the spaces at the end, also before links without content.
@@ -871,9 +942,17 @@ fn move_inside(inlines: &mut Vec<Inline>, close: &str) {
             && let Some(quotation) = output.last_mut()
             && let Some((children, end)) = closing_quotation(quotation, close)
         {
-            let mark = text.remove(0);
-            if !ends_with_stop(&children[..end]) {
-                children.insert(end, Inline::Str(mark.to_string()));
+            let mut end = end;
+            // Another mark behind the one that moves meets it there.
+            for _ in 0..2 {
+                if !text.starts_with(['.', ',']) {
+                    break;
+                }
+                let mark = text.remove(0);
+                if !ends_with_stop(&children[..end]) {
+                    children.insert(end, Inline::Str(mark.to_string()));
+                    end += 1;
+                }
             }
             if text.is_empty() {
                 continue;

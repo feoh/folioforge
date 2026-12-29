@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>periods-and-spaces-around-citations</title>
+    <id>periods-and-spaces-around-citations</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout suffix=".">
+      <choose>
+        <if type="book">
+          <text variable="title" quotes="true" />
+        </if>
+      </choose>
+    </layout>
+  </citation>
+</style>

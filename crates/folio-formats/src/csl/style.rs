@@ -101,7 +101,7 @@ pub(super) struct DatePart {
     pub(super) format: Format,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Label {
     pub(super) variable: String,
     pub(super) form: TermForm,
@@ -180,7 +180,7 @@ pub(super) struct Names {
     pub(super) text: usize,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct EtAl {
     pub(super) term: String,
     pub(super) format: Format,
@@ -214,7 +214,7 @@ pub(super) enum SortOrder {
 }
 
 /// Name attributes, which a style, an area and a `cs:name` may each set.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct NameOptions {
     pub(super) and: Option<And>,
     pub(super) delimiter: Option<String>,

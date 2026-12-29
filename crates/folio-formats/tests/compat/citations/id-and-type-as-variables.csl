@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>id-and-type-as-variables</title>
+    <id>id-and-type-as-variables</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <sort>
+      <key variable="type" />
+    </sort>
+    <layout delimiter="; ">
+      <text variable="id" prefix=" " />
+      <text variable="type" prefix=" " />
+      <text variable="citation-key" prefix=" " />
+      <choose>
+        <if variable="id type" match="any">
+          <text value="!" />
+        </if>
+      </choose>
+    </layout>
+  </citation>
+</style>
