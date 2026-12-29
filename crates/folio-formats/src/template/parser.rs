@@ -1,6 +1,6 @@
 //! Parser for the template language.
 
-use super::TemplateError;
+use super::{TemplateError, TemplateFault};
 use crate::layout::{self, Doc, Node};
 
 /// Nested conditionals and loops.
@@ -59,8 +59,13 @@ fn parse_source(
     partial_depth: usize,
     partials: &mut usize,
 ) -> Result<Vec<Part>, TemplateError> {
+    let source: Vec<char> = source.chars().collect();
+    let first_line_end = source
+        .iter()
+        .position(|ch| matches!(ch, '\n' | '\r'))
+        .unwrap_or(source.len());
     let mut parser = Parser {
-        source: source.chars().collect(),
+        source,
         loader,
         partial_depth,
         partials,
@@ -71,6 +76,8 @@ fn parse_source(
         nested: None,
         in_directive: false,
         breaking: false,
+        after_spaces: 0,
+        first_line_end,
         depth: 0,
     };
     let parts = parser.template()?;
@@ -78,6 +85,10 @@ fn parse_source(
         Some(_) => Err(parser.unexpected()),
         None => Ok(parts),
     }
+}
+
+fn syntax_error(message: String) -> TemplateError {
+    TemplateError::with_fault(TemplateFault::Syntax, message)
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +109,9 @@ struct Parser<'a> {
     in_directive: bool,
     /// Whether spaces are breakable, as between two `$~$`.
     breaking: bool,
+    /// Where the last text of nothing but spaces on the first line ended.
+    after_spaces: usize,
+    first_line_end: usize,
     depth: usize,
 }
 
@@ -152,7 +166,7 @@ impl Parser<'_> {
             Some(ch) => format!("{ch:?}"),
             None => "end of input".to_owned(),
         };
-        TemplateError::new(format!(
+        syntax_error(format!(
             "unexpected {found} (line {}, column {})",
             line + 1,
             self.at.column
@@ -248,6 +262,11 @@ impl Parser<'_> {
                 }
                 Some(_) => {
                     let text = self.take_while(|ch| !matches!(ch, '$' | '\n' | '\r'));
+                    if self.at.index <= self.first_line_end
+                        && text.trim_matches([' ', '\t']).is_empty()
+                    {
+                        self.after_spaces = self.at.index;
+                    }
                     Part::Literal(self.literal(&text))
                 }
             };
@@ -478,13 +497,16 @@ impl Parser<'_> {
         Ok(Part::Nested(parts))
     }
 
-    /// A value alone on its line keeps the indentation of that line.
+    /// A value alone on its line keeps the indentation of that line. On the
+    /// first line, a value at the end keeps its column if only spaces separate
+    /// it from another directive.
     fn place(&mut self, start: Position, part: Part, drop_line_end: bool) -> Part {
-        let begins_line = self.source[..start.index]
-            .iter()
-            .rev()
-            .take_while(|ch| !matches!(ch, '\n' | '\r'))
-            .all(|ch| matches!(ch, ' ' | '\t'));
+        let begins_line = start.index == self.after_spaces
+            || self.source[..start.index]
+                .iter()
+                .rev()
+                .take_while(|ch| !matches!(ch, '\n' | '\r'))
+                .all(|ch| matches!(ch, ' ' | '\t'));
         let alone = begins_line && self.at_line_end();
         if begins_line && drop_line_end {
             self.skip_rest_of_line();
@@ -546,7 +568,7 @@ impl Parser<'_> {
                 "left" => self.block_pipe(layout::Justify::Left)?,
                 "right" => self.block_pipe(layout::Justify::Right)?,
                 "center" => self.block_pipe(layout::Justify::Center)?,
-                _ => return Err(TemplateError::new(format!("unknown pipe {name}"))),
+                _ => return Err(syntax_error(format!("unknown pipe {name}"))),
             });
         }
         Ok(pipes)
@@ -631,8 +653,9 @@ impl Parser<'_> {
             }
             let source = (self.loader)(name)?;
             let source = source.strip_suffix('\n').unwrap_or(&source);
-            parse_source(source, self.loader, self.partial_depth + 1, self.partials)
-                .map_err(|error| TemplateError::new(format!("{name}: {error}")))?
+            parse_source(source, self.loader, self.partial_depth + 1, self.partials).map_err(
+                |error| TemplateError::with_fault(error.fault, format!("{name}: {error}")),
+            )?
         };
         Ok(Part::Partial(parts, self.pipes()?))
     }

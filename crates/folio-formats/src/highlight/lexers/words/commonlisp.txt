@@ -1,0 +1,88 @@
+abort abs acons acos acosh add-method adjoin adjust-array adjustable-array-p allocate-instance
+alpha-char-p alphanumericp and append apply apropos apropos-list aref arithmetic-error array
+array-dimension array-dimension-limit array-dimensions array-displacement array-element-type
+array-has-fill-pointer-p array-in-bounds-p array-rank array-rank-limit array-row-major-index
+array-total-size arrayp ash asin asinh assert assoc assoc-if assoc-if-not atan atanh atom
+base-char base-string bignum bit bit-and bit-andc1 bit-eqv bit-ior bit-nand bit-nor bit-not
+bit-orc1 bit-vector bit-vector-p bit-xor block boole boolean both-case-p boundp break
+broadcast-stream built-in-class butlast byte byte-position byte-size caaaar caaar caadr caar cadar
+cadddr caddr cadr call-arguments-limit call-method call-next-method car case catch ccase cdar
+cdddr cddr cdr ceiling cell-error cerror change-class char char-code char-code-limit char-downcase
+char-equal char-greaterp char-int char-lessp char-name char-not-equal char-upcase char/= char<
+char<= char= char> char>= character characterp check-type cis class class-name class-of
+clear-input clear-output close clrhash code-char coerce compilation-speed compile compile-file
+compiled-function compiled-function-p compiler-macro complement complex complexp
+compute-applicable-methods compute-restarts concatenate concatenated-stream cond condition
+conjugate cons consp constantly constantp continue control-error copy-alist copy-list
+copy-readtable copy-seq copy-structure copy-symbol copy-tree cos cosh count count-if count-if-not
+ctypecase debug decf declaim declaration declare decode-float decode-universal-time defclass
+defconstant defgeneric define-compiler-macro define-condition define-method-combination
+define-modify-macro define-setf-expander define-symbol-macro defmacro defmethod defpackage
+defparameter defsetf defstruct deftype defun defvar delete delete-duplicates delete-file delete-if
+delete-if-not delete-package denominator deposit-field describe describe-object destructuring-bind
+digit-char digit-char-p directory disassemble division-by-zero do do* do-all-symbols
+do-external-symbols do-symbols documentation dolist dotimes double-float dpb dribble
+dynamic-extent ecase echo-stream ed eighth elt encode-universal-time end-of-file endp
+enough-namestring ensure-directories-exist ensure-generic-function eq eql equal equalp error
+etypecase eval eval-when evenp every exp export expt extended-char fboundp fceiling fdefinition
+ffloor fifth file-author file-error file-length file-namestring file-position file-stream
+file-write-date fill fill-pointer find find-all-symbols find-class find-if find-if-not find-method
+find-package find-restart find-symbol finish-output first fixnum flet float float-digits floatp
+floor fmakunbound force-output format formatter fourth fresh-line fround ftruncate ftype funcall
+function function-keywords function-lambda-expression functionp gcd generic-function gensym
+gentemp get get-decoded-time get-internal-real-time get-internal-run-time get-macro-character
+get-output-stream-string get-properties get-setf-expansion get-universal-time getf gethash go
+graphic-char-p handler-bind handler-case hash-table hash-table-count hash-table-p hash-table-size
+hash-table-test host-namestring identity if ignorable ignore ignore-errors imagpart import
+in-package incf initialize-instance inline input-stream-p inspect integer integer-decode-float
+integer-length integerp interactive-stream-p intern internal-time-units-per-second intersection
+invalid-method-error invoke-debugger invoke-restart isqrt keyword keywordp labels lambda
+lambda-list-keywords last lcm ldb ldb-test ldiff length let let* lisp-implementation-type list
+list* list-all-packages list-length listen listp load load-logical-pathname-translations
+load-time-value locally log logand logandc1 logbitp logcount logeqv logical-pathname logior lognot
+logorc1 logtest logxor long-float loop loop-finish lower-case-p machine-type macro-function
+macroexpand macroexpand-1 macrolet make-array make-broadcast-stream make-condition make-hash-table
+make-instance make-list make-package make-pathname make-random-state make-sequence make-string
+make-string-input-stream make-string-output-stream make-symbol make-two-way-stream makunbound map
+map-into mapc mapcan mapcar mapcon maphash mapl maplist mask-field max member member-if
+member-if-not merge merge-pathnames method method-combination min minusp mismatch mod
+most-negative-fixnum most-positive-fixnum muffle-warning multiple-value-bind multiple-value-call
+multiple-value-list multiple-value-prog1 multiple-value-setq multiple-values-limit name-char
+namestring nbutlast nconc next-method-p nil nintersection ninth no-applicable-method
+no-next-method not notany notevery notinline nreconc nreverse nset-difference nstring-downcase
+nstring-upcase nsubst nsubst-if nsubstitute nth nth-value nthcdr null number numberp numerator
+nunion oddp open open-stream-p optimize or otherwise output-stream-p package package-error
+package-name package-nicknames package-use-list packagep pairlis parse-error parse-integer
+parse-namestring pathname pathname-directory pathname-name pathname-type pathnamep peek-char phase
+pi plusp pop position position-if position-if-not pprint pprint-newline prin1 prin1-to-string
+princ princ-to-string print print-object print-unreadable-object probe-file proclaim prog prog*
+prog1 prog2 progn program-error progv provide psetf psetq push pushnew quote random random-state
+rassoc ratio rational rationalize rationalp read read-byte read-char read-char-no-hang
+read-from-string read-line read-sequence reader-error readtable real realp realpart reduce
+reinitialize-instance rem remf remhash remove remove-duplicates remove-if remove-if-not
+remove-method remprop rename-file rename-package replace require rest restart restart-bind
+restart-case restart-name return return-from revappend reverse room rotatef round row-major-aref
+rplaca rplacd safety satisfies sbit scale-float schar search second sequence serious-condition set
+set-difference set-dispatch-macro-character set-exclusive-or set-macro-character setf setq seventh
+shadow shadowing-import shared-initialize shiftf short-float signal signed-byte signum
+simple-array simple-base-string simple-bit-vector simple-error simple-string simple-string-p
+simple-type-error simple-vector simple-vector-p sin single-float sinh sixth sleep slot-boundp
+slot-exists-p slot-makunbound slot-missing slot-unbound slot-value software-type some sort space
+special special-operator-p speed sqrt stable-sort standard standard-char standard-char-p
+standard-class standard-generic-function standard-method standard-object step storage-condition
+stream stream-element-type stream-error stream-external-format streamp string string-capitalize
+string-downcase string-equal string-greaterp string-left-trim string-lessp string-not-equal
+string-right-trim string-stream string-trim string-upcase string/= string< string<= string=
+string> string>= stringp structure structure-class structure-object style-warning sublis subseq
+subsetp subst subst-if substitute substitute-if subtypep svref sxhash symbol symbol-function
+symbol-macrolet symbol-name symbol-package symbol-plist symbol-value symbolp t tagbody tailp tan
+tanh tenth terpri the third throw time trace translate-logical-pathname translate-pathname
+tree-equal truename truncate two-way-stream type type-error type-of typecase typep
+unbound-variable undefined-function unexport unintern union unless unread-char unsigned-byte
+untrace unuse-package unwind-protect update-instance-for-different-class upper-case-p use-package
+use-value user-homedir-pathname values values-list vector vector-pop vector-push
+vector-push-extend vectorp warn warning when wild-pathname-p with-accessors with-compilation-unit
+with-condition-restarts with-hash-table-iterator with-input-from-string with-open-file
+with-open-stream with-output-to-string with-package-iterator with-simple-restart with-slots
+with-standard-io-syntax write write-byte write-char write-line write-sequence write-string
+write-to-string y-or-n-p yes-or-no-p zerop

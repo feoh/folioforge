@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivec"
+     ],
+     []
+    ],
+    "#import <Foundation/Foundation.h>\n#import \"Tide.h\"\n\n@class Harbor;\n@protocol GaugeDelegate <NSObject>\n@optional\n- (void)gauge:(id)gauge didAdd:(double)height;\n@end\n\n/** One reading of the gauge. */\n@interface Gauge : NSObject <NSCopying>\n@property (nonatomic, copy, readonly) NSString *name;\n@property (nonatomic, weak) id<GaugeDelegate> delegate;\n- (instancetype)initWithName:(NSString *)name;\n+ (Gauge *)shared;\n@end\n\nstatic const int kLimit = 100;\n\n@implementation Gauge {\n    NSMutableArray<NSNumber *> *_readings;\n}\n\n- (instancetype)initWithName:(NSString *)name {\n    self = [super init];\n    if (self) {\n        _name = [name copy];\n        _readings = [[NSMutableArray alloc] init];\n    }\n    return self;\n}\n\n// Keeps only the newest readings.\n- (BOOL)add:(double)height error:(NSError **)error {\n    if (_readings.count >= kLimit) {\n        NSLog(@\"%@ is full: %lu\\n\", self.name, (unsigned long)_readings.count);\n        return NO;\n    }\n    [_readings addObject:@(height * 1.5e3)];\n    [self.delegate gauge:self didAdd:height];\n    return YES;\n}\n@end"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivec"
+     ],
+     []
+    ],
+    "#define MAX_TIDES 0x1F\n#pragma mark - Startup\n#ifdef DEBUG\n#include <stdio.h>\n#endif\n\ntypedef NS_ENUM(NSInteger, Season) {\n    SeasonWinter = 1,\n    SeasonSummer\n};\n\nint main(int argc, char * argv[]) {\n    @autoreleasepool {\n        NSDictionary *ports = @{ @\"oban\": @3, @\"leith\": @YES };\n        NSArray *list = @[@\"a\", @\"b\"];\n        __block NSUInteger total = 0;\n        for (NSString *port in ports) {\n            total += [ports[port] integerValue];\n        }\n        [list enumerateObjectsUsingBlock:^(id obj, NSUInteger idx, BOOL *stop) {\n            printf(\"%s\\n\", [obj UTF8String]);\n            if (idx == 1) *stop = YES;\n        }];\n        @try {\n            [NSException raise:@\"Bad\" format:@\"code %d\", 'x'];\n        } @catch (NSException *exception) {\n            NSLog(@\"%@\", exception);\n        } @finally {\n            total--;\n        }\n        SEL action = @selector(add:error:);\n        dispatch_async(dispatch_get_main_queue(), ^{ [[Gauge shared] description]; });\n        switch (total) { case 0: break; default: return 1; }\n        /* A block comment. */\n        float ratio = 2.0f; struct Point { int x; } point;\n        while (total != nil && ratio < 3) { total++; }\n    }\n    return NULL == 0 ? EXIT_SUCCESS : 0;\n}"
+   ]
+  }
+ ]
+}

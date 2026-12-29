@@ -192,12 +192,14 @@ impl Renderer<'_> {
             self.section_heading(section, heading, out);
             self.block_notes(out);
         }
+        let outer = std::mem::replace(&mut self.in_slide, true);
         if is_title_slide {
             out.newline();
             self.flows(content, out);
         } else {
             self.lines_after(content, out);
         }
+        self.in_slide = outer;
         // Pandoc leaves the notes of a title slide to the next slide, so those
         // after the last one are lost.
         if !is_title_slide {

@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nnamespace Harbor.Tides\n{\n    /// <summary>One reading of the gauge.</summary>\n    public record Reading(DateTime At, double Height);\n\n    [Serializable]\n    public sealed class Gauge : IDisposable\n    {\n        private readonly List<Reading> _readings = new List<Reading>();\n        private const int Limit = 100;\n\n        public string Name { get; private set; } = \"north\";\n\n        public event EventHandler<Reading> Added;\n\n        // Keeps only the newest readings.\n        public void Add(double height, bool force = false)\n        {\n            if (_readings.Count >= Limit && !force)\n            {\n                throw new InvalidOperationException($\"{Name} is full: {_readings.Count}\");\n            }\n            var reading = new Reading(DateTime.UtcNow, height);\n            _readings.Add(reading);\n            Added?.Invoke(this, reading);\n        }\n\n        public double? Highest() => _readings.Any() ? _readings.Max(r => r.Height) : null;\n\n        public void Dispose()\n        {\n            foreach (var reading in _readings)\n            {\n                Console.WriteLine(\"{0:t}\\t{1}\", reading.At, reading.Height * 1.5e3);\n            }\n            _readings.Clear(); /* nothing else to free */\n        }\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "#region Startup\nusing Microsoft.AspNetCore.Builder;\nusing static System.Math;\n\nvar builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddSingleton<ITideStore, TideStore>();\nvar app = builder.Build();\n#endregion\n\napp.MapGet(\"/tides/{port}\", async (string port, ITideStore store) =>\n{\n    string path = @\"C:\\data\\\" + port;\n    char mark = '\\n';\n    int flags = 0xFF | 1_000;\n    decimal price = 12.50m;\n    long big = 42L;\n    float half = 0.5f;\n#if DEBUG\n    Console.Error.WriteLine($\"port {port,10} costs {price:F2}\");\n#endif\n    var tides = from t in await store.LoadAsync(path)\n                where t.Height > Sqrt(2) && t is not null\n                orderby t.At descending\n                select t;\n    return tides switch\n    {\n        null => Results.NotFound(),\n        _ => Results.Ok(tides),\n    };\n});\n\n/* Runs until\n   it is stopped. */\napp.Run();\n\npublic interface ITideStore\n{\n    Task<IEnumerable<Tide>> LoadAsync(string path);\n}\n\npublic struct Point<T> where T : struct\n{\n    public T X, Y;\n    public static bool operator ==(Point<T> a, Point<T> b) => a.X.Equals(b.X);\n    public override string ToString() => nameof(Point<T>) + typeof(T).Name;\n}"
+   ]
+  }
+ ]
+}
