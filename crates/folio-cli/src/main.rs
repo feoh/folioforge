@@ -422,8 +422,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         &registry,
         &mut warnings,
     )?;
-    let mut to = formats::resolve(
+    let pdf_source = formats::pdf_source(
         cli.to.as_deref(),
+        cli.output.as_deref(),
+        cli.pdf_engine.as_deref(),
+    )?;
+    let makes_pdf = pdf_source.is_some();
+    let mut to = formats::resolve(
+        pdf_source.as_deref().or(cli.to.as_deref()),
         cli.output.as_slice(),
         Direction::Output,
         &registry,
@@ -432,7 +438,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     for warning in &warnings {
         report(cli.verbosity, warning);
     }
-    cli.standalone |= cli.template.is_some()
+    cli.standalone |= makes_pdf
+        || cli.template.is_some()
         || !cli.include_in_header.is_empty()
         || !cli.include_before_body.is_empty()
         || !cli.include_after_body.is_empty();
@@ -442,7 +449,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     from.1.standalone = cli.standalone
         || matches!(
             to.0.as_str(),
-            "docx" | "odt" | "pptx" | "pdf" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+            "docx" | "odt" | "pptx" | "epub" | "epub2" | "epub3" | "chunkedhtml"
         );
     from.1.preserve_tabs = cli.preserve_tabs;
     from.1.tab_stop = cli.tab_stop;
@@ -568,6 +575,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         strip_comments: cli.strip_comments,
     };
     let mut writer_adapter_options = FormatOptions::from(writer_options);
+    writer_adapter_options.pdf_intermediate = makes_pdf.then(|| to.0.clone());
     writer_adapter_options.pdf_engine_options = cli.pdf_engine_options.clone();
     writer_adapter_options.number_sections = cli.number_sections;
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
@@ -685,17 +693,21 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .join("\n")
             .into());
     }
-    let writer = registry.writer(&to.0).map_err(|error| error.to_string())?;
+    let output_format = if makes_pdf { "pdf" } else { to.0.as_str() };
+    let writer = registry
+        .writer(output_format)
+        .map_err(|error| error.to_string())?;
     let output_kind = registry
-        .output_kind(&to.0)
+        .output_kind(output_format)
         .map_err(|error| error.to_string())?;
     let destination = cli.output.as_deref().filter(|path| path.as_os_str() != "-");
     if destination.is_none() {
         validate_stdout_kind(output_kind, io::stdout().is_terminal())
-            .map_err(|error| format!("{error}: {}", to.0))?;
+            .map_err(|error| format!("{error}: {output_format}"))?;
     }
-    let embed_resources = cli.embed_resources && html_page(&to.0);
-    let escape_characters = cli.ascii && folio_formats::ascii::has_character_references(&to.0);
+    let embed_resources = cli.embed_resources && html_page(output_format);
+    let escape_characters =
+        cli.ascii && folio_formats::ascii::has_character_references(output_format);
     let rewrite_text = escape_characters
         || embed_resources
         || (cli.line_ending == LineEnding::CrLf && output_kind == OutputKind::Text);
@@ -728,7 +740,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         if let Some(path) = unpack {
             install_archive(&buffer.main, path)?;
         } else {
-            deliver(destination, &to.0, |sink| {
+            deliver(destination, output_format, |sink| {
                 sink.write_main(&buffer.main)?;
                 buffer
                     .named
@@ -737,7 +749,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             })?;
         }
     } else {
-        deliver(destination, &to.0, |sink| {
+        deliver(destination, output_format, |sink| {
             writer
                 .write_owned(document, &writer_adapter_options, &mut context, sink)
                 .map_err(io::Error::other)

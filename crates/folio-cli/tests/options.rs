@@ -341,3 +341,146 @@ fn table_columns_are_measured_against_the_line_width() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+/// The name of the output and the format decide together how a PDF is made.
+/// Source text never goes into a file that is called one.
+#[cfg(unix)]
+#[test]
+fn a_pdf_file_is_made_from_the_requested_format_or_refused() {
+    let files = Workspace::new(
+        "pdf-source",
+        &[
+            ("a.md", "# Head\n\ntext\n"),
+            (
+                "raw.md",
+                "text\n\n```{=beamer}\n\\input{x}\n```\n\n```{=ms}\n.so x\n```\n",
+            ),
+        ],
+    );
+    // The stub keeps its input beside itself.
+    let stub = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../folio-formats/tests/compat/pdf/writer/engine-success.sh");
+    let engine = |name: &str| {
+        let path = files.path(name);
+        std::os::unix::fs::symlink(&stub, &path).unwrap();
+        format!("--pdf-engine={}", path.display())
+    };
+    let tex = engine("pdflatex");
+    let html = engine("weasyprint");
+    let typst = engine("typst");
+    for (engine, format, expected) in [
+        (&tex, "latex", "\\section{Head}"),
+        (&tex, "latex-smart", "\\section{Head}"),
+        (&tex, "beamer", "\\begin{frame}{Head}"),
+        (&html, "html", "<h1 id=\"head\">Head</h1>"),
+        (&typst, "typst", "= Head"),
+    ] {
+        for output in ["a.pdf", "b.PDF"] {
+            let status = isolated_command(&files.0)
+                .current_dir(&files.0)
+                // The stub copies files.
+                .env("PATH", "/usr/bin:/bin")
+                .args(["a.md", "-t", format, engine, "-o", output])
+                .status()
+                .unwrap();
+            assert!(status.success(), "{format} {output}");
+            let pdf = fs::read(files.path(output)).unwrap();
+            assert!(pdf.starts_with(b"%PDF-"), "{format} {output}");
+        }
+        let source = fs::read_to_string(files.path("input.log")).unwrap();
+        assert!(source.contains(expected), "{format}: {source}");
+        fs::remove_file(files.path("input.log")).unwrap();
+    }
+    for (args, status) in [
+        (&["a.md", "-t", "rst"][..], 4),
+        (&["none.md", "-t", "html4"], 4),
+        (&["a.md", "-t", "docx"], 4),
+        (&["a.md", "-t", "pdf+smart"], 4),
+        (&["a.md", "-t", "html", &tex], 4),
+        (&["a.md", "-t", "ms", &typst], 4),
+        (&["a.md", "-t", "latex+nonesuch"], 23),
+        (
+            &["a.md", "-t", "context", "--pdf-engine=/nonesuch/context"],
+            47,
+        ),
+        // Raw markup of the format that the engine reads would be executed.
+        (&["raw.md", "-t", "beamer", &tex], 1),
+        (&["raw.md", "-t", "ms", "--pdf-engine=/nonesuch/groff"], 1),
+    ] {
+        let output = files.run(&[args, &["-o", "c.pdf"]].concat());
+        assert_eq!(output.status.code(), Some(status), "{args:?}");
+        assert!(!files.path("c.pdf").exists(), "{args:?}");
+    }
+    assert!(!files.path("input.log").exists());
+    let upper = files.run(&["a.md", "-t", "PDF", "-o", "c.txt"]);
+    assert_eq!(upper.status.code(), Some(22));
+}
+
+#[test]
+fn writers_that_make_no_pdf_ignore_its_engine() {
+    let files = Workspace::new(
+        "pdf-engine-ignored",
+        &[
+            ("a.md", "# Head\n"),
+            ("d.yaml", "to: latex\npdf-engine: xelatex\n"),
+        ],
+    );
+    let latex = files.text(&["a.md", "-t", "latex"]);
+    assert_eq!(
+        files.text(&["a.md", "-t", "latex", "--pdf-engine=xelatex"]),
+        latex
+    );
+    assert_eq!(files.text(&["a.md", "-d", "d.yaml"]), latex);
+    for format in ["beamer", "html", "rst", "typst", "context"] {
+        assert_eq!(
+            files.text(&["a.md", "-t", format, "--pdf-engine=xelatex"]),
+            files.text(&["a.md", "-t", format])
+        );
+    }
+}
+
+#[test]
+fn numbers_of_defaults_files_have_the_text_of_the_reference() {
+    let files = Workspace::new("numbers", &[("a.md", "text"), ("t.tpl", "$v$|$m$")]);
+    for (number, variable, metadata) in [
+        ("1e3", "1000", "1000"),
+        ("1.0", "1", "1"),
+        ("-0.0", "0", "0"),
+        ("007", "7", "7"),
+        ("0b11", "0b11", "0b11"),
+        ("\"007\"", "007", "007"),
+        ("0.1", "0.1", "0.1"),
+        ("-1.5e-3", "-1.5e-3", "-1.5e-3"),
+        ("9999999.5", "9999999.5", "9999999.5"),
+        ("12345678.9", "1.23456789e7", "1.23456789e7"),
+        ("1e18", "1000000000000000000", "1000000000000000000"),
+        ("1e19", "10000000000000000000", "1.0e19"),
+        (".inf", "+inf", "+inf"),
+        (".nan", "", ""),
+    ] {
+        let defaults = format!("variables: {{v: {number}}}\nmetadata: {{m: {number}}}\n");
+        fs::write(files.path("d.yaml"), defaults).unwrap();
+        assert_eq!(
+            files.text(&["a.md", "-d", "d.yaml", "--template=t.tpl"]),
+            format!("{variable}|{metadata}"),
+            "{number}"
+        );
+    }
+}
+
+#[test]
+fn a_defaults_file_names_the_output_only_as_output_file() {
+    let files = Workspace::new(
+        "output-key",
+        &[
+            ("a.md", "text"),
+            ("good.yaml", "output-file: a.txt\nnumber-offset: [1e0]\n"),
+            ("bad.yaml", "output: b.txt\n"),
+        ],
+    );
+    files.text(&["a.md", "-d", "good.yaml"]);
+    assert!(files.path("a.txt").is_file());
+    let output = files.run(&["a.md", "-d", "bad.yaml"]);
+    assert_eq!(output.status.code(), Some(64));
+    assert!(!files.path("b.txt").exists());
+}

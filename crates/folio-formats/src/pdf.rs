@@ -38,10 +38,65 @@ static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Intermediate {
     Latex,
+    Beamer,
     Context,
     Html,
     Ms,
     Typst,
+}
+
+impl Intermediate {
+    fn is_latex(self) -> bool {
+        matches!(self, Self::Latex | Self::Beamer)
+    }
+
+    fn writer(self) -> &'static str {
+        match self {
+            Self::Latex => "latex",
+            Self::Beamer => "beamer",
+            Self::Context => "context",
+            Self::Html => "html5",
+            Self::Ms => "ms",
+            Self::Typst => "typst",
+        }
+    }
+}
+
+/// Formats that a PDF can be made from. The first route of each has the
+/// engine that is used unless another is asked for.
+fn intermediate_named(format: &str) -> Option<Intermediate> {
+    Some(match format {
+        "latex" => Intermediate::Latex,
+        "beamer" => Intermediate::Beamer,
+        "context" => Intermediate::Context,
+        "html" | "html5" => Intermediate::Html,
+        "ms" => Intermediate::Ms,
+        "typst" => Intermediate::Typst,
+        _ => return None,
+    })
+}
+
+/// The format to make a PDF from with this engine, or with the default one if
+/// a format is requested. The message says what does not go together.
+pub fn intermediate_format(
+    engine: Option<&str>,
+    requested: Option<&str>,
+) -> Result<&'static str, String> {
+    let Some(format) = requested else {
+        let route = resolve_route(engine, None).map_err(|error| error.message)?;
+        return Ok(route.intermediate.writer());
+    };
+    if let Some(engine) = engine {
+        let route = resolve_route(Some(engine), None).map_err(|error| error.message)?;
+        if intermediate_named(format).is_none_or(|wanted| !route.can_read(wanted)) {
+            return Err(format!(
+                "pdf-engine {engine} is not compatible with output format {format}"
+            ));
+        }
+    }
+    intermediate_named(format)
+        .map(Intermediate::writer)
+        .ok_or_else(|| format!("cannot produce pdf output from {format}"))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -49,6 +104,12 @@ struct EngineRoute {
     engine: &'static str,
     intermediate: Intermediate,
     extension: &'static str,
+}
+
+impl EngineRoute {
+    fn can_read(&self, format: Intermediate) -> bool {
+        self.intermediate == format || self.intermediate.is_latex() && format.is_latex()
+    }
 }
 
 const ROUTES: &[EngineRoute] = &[
@@ -130,14 +191,17 @@ impl Writer for PdfWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        if !options.extensions.is_empty() {
+        if !options.extensions.is_empty() && options.pdf_intermediate.is_none() {
             return Err(FormatError::new(
                 "pdf",
                 "PDF writer extensions are not supported",
             ));
         }
         let mut image_count = 0;
-        let route = resolve_route(options.pdf_engine.as_deref())?;
+        let route = resolve_route(
+            options.pdf_engine.as_deref(),
+            options.pdf_intermediate.as_deref(),
+        )?;
         walk_document_inlines(document, &mut |event| {
             if matches!(event, InlineEvent::Start(InlineStart::Image(..))) {
                 image_count += 1;
@@ -214,7 +278,7 @@ impl Writer for PdfWriter {
         }
         // For a document without pages, pdfTeX leaves an empty file, which
         // Pandoc passes on. XeTeX leaves none, and Pandoc fails.
-        if route.intermediate == Intermediate::Latex
+        if route.intermediate.is_latex()
             && fs::metadata(&output_path).is_ok_and(|metadata| metadata.len() == 0)
             && tex_log(&temp.path)
                 .lines()
@@ -256,15 +320,30 @@ impl Writer for PdfWriter {
     }
 }
 
-fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
-    let executable = engine.unwrap_or("pdflatex");
+fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRoute, FormatError> {
+    let format = format
+        .map(|name| {
+            intermediate_named(name).ok_or_else(|| {
+                FormatError::new("pdf", format!("cannot produce pdf output from {name}"))
+            })
+        })
+        .transpose()?;
+    let Some(executable) = engine else {
+        let format = format.unwrap_or(Intermediate::Latex);
+        let mut route = *ROUTES
+            .iter()
+            .find(|route| route.can_read(format))
+            .expect("every intermediate has an engine");
+        route.intermediate = format;
+        return Ok(route);
+    };
     let name = Path::new(executable)
         .file_name()
         .and_then(OsStr::to_str)
         .unwrap_or(executable)
         .to_ascii_lowercase();
     let name = name.strip_suffix(".exe").unwrap_or(&name);
-    ROUTES
+    let mut route = ROUTES
         .iter()
         .copied()
         .find(|route| route.engine == name)
@@ -273,14 +352,21 @@ fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
                 "pdf",
                 format!("unsupported PDF engine {executable:?}; choose a documented engine"),
             )
-        })
+        })?;
+    if let Some(format) = format {
+        if !route.can_read(format) {
+            return Err(FormatError::new(
+                "pdf",
+                format!("{} cannot read {}", route.engine, format.writer()),
+            ));
+        }
+        route.intermediate = format;
+    }
+    Ok(route)
 }
 
 fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatError> {
-    if !matches!(
-        route.intermediate,
-        Intermediate::Latex | Intermediate::Context
-    ) {
+    if !route.intermediate.is_latex() && route.intermediate != Intermediate::Context {
         return Ok(());
     }
     if !matches!(route.engine, "pdflatex" | "xelatex") {
@@ -306,13 +392,7 @@ fn render_intermediate(
     route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, FormatError> {
-    let name = match route.intermediate {
-        Intermediate::Latex => "latex",
-        Intermediate::Context => "context",
-        Intermediate::Html => "html5",
-        Intermediate::Ms => "ms",
-        Intermediate::Typst => "typst",
-    };
+    let name = route.intermediate.writer();
     let document = &copied_strings::guarded(document, options, route, context)?;
     let registry = FormatRegistry::builtins();
     let mut intermediate_options = options.clone();
@@ -395,7 +475,7 @@ fn check_raw_and_math(
     walk_document_inlines(document, &mut |event| {
         if let InlineEvent::Math(_, source) = event {
             validate_engine_math(route, source)?;
-            has_tex_math |= route.intermediate == Intermediate::Latex;
+            has_tex_math |= route.intermediate.is_latex();
         }
         Ok::<(), FormatError>(())
     })?;
@@ -415,6 +495,7 @@ fn has_raw_markup(document: &Document, intermediate: Intermediate) -> bool {
         let format = format.to_ascii_lowercase();
         match intermediate {
             Intermediate::Latex => matches!(format.as_str(), "latex" | "tex"),
+            Intermediate::Beamer => matches!(format.as_str(), "latex" | "tex" | "beamer"),
             Intermediate::Context => matches!(format.as_str(), "context" | "tex"),
             // The HTML writer takes TeX environments for math.
             Intermediate::Html => {
@@ -753,7 +834,7 @@ impl Drop for TempDir {
 
 #[cfg(test)]
 mod tests {
-    use super::{Intermediate, ROUTES, resolve_route};
+    use super::{Intermediate, ROUTES, intermediate_format, resolve_route};
 
     #[test]
     fn every_documented_engine_has_a_route() {
@@ -774,26 +855,46 @@ mod tests {
         ];
         assert_eq!(ROUTES.len(), names.len());
         for name in names {
-            assert_eq!(resolve_route(Some(name)).unwrap().engine, name);
+            assert_eq!(resolve_route(Some(name), None).unwrap().engine, name);
         }
     }
 
     #[test]
     fn absolute_engine_paths_select_by_basename() {
         assert_eq!(
-            resolve_route(Some("/opt/tools/pdflatex"))
+            resolve_route(Some("/opt/tools/pdflatex"), None)
                 .unwrap()
                 .intermediate,
             Intermediate::Latex
         );
-        assert!(resolve_route(Some("unlisted-engine")).is_err());
+        assert!(resolve_route(Some("unlisted-engine"), None).is_err());
+    }
+
+    #[test]
+    fn a_requested_format_chooses_or_refuses_the_engine() {
+        for (format, engine) in [
+            ("latex", "pdflatex"),
+            ("beamer", "pdflatex"),
+            ("context", "context"),
+            ("html5", "weasyprint"),
+            ("ms", "groff"),
+            ("typst", "typst"),
+        ] {
+            assert_eq!(resolve_route(None, Some(format)).unwrap().engine, engine);
+            assert_eq!(intermediate_format(None, Some(format)), Ok(format));
+            assert_eq!(intermediate_format(Some(engine), Some(format)), Ok(format));
+        }
+        assert_eq!(intermediate_format(Some("groff"), None), Ok("ms"));
+        assert!(intermediate_format(None, Some("html4")).is_err());
+        assert!(intermediate_format(Some("groff"), Some("latex")).is_err());
+        assert!(resolve_route(Some("groff"), Some("beamer")).is_err());
     }
 
     #[cfg(windows)]
     #[test]
     fn windows_executable_suffix_is_accepted() {
         assert_eq!(
-            resolve_route(Some(r"C:\tools\PDFlatex.EXE"))
+            resolve_route(Some(r"C:\tools\PDFlatex.EXE"), None)
                 .unwrap()
                 .intermediate,
             Intermediate::Latex

@@ -60,7 +60,7 @@ pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, S
 /// Normalize only complete plain YAML numeric values before YAML 1.2 parses
 /// them. Quotes, tags, keys, comments, block scalars, and continued scalars
 /// keep their source spelling.
-fn normalize_plain_numbers(source: &str) -> String {
+pub fn normalize_plain_numbers(source: &str) -> String {
     let mut output = String::with_capacity(source.len());
     let mut at = 0;
     let mut flow = Vec::new();

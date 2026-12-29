@@ -204,6 +204,9 @@ pub struct FormatOptions {
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Writer to make the engine's input with, if not the engine's usual one.
+    /// The extensions are those of this writer.
+    pub pdf_intermediate: Option<String>,
     /// Target-specific math rendering method.
     pub math_method: Option<MathMethod>,
     /// Explicit safe options for supported PDF engine routes.
@@ -525,6 +528,7 @@ impl Default for FormatOptions {
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            pdf_intermediate: None,
             math_method: None,
             pdf_engine_options: Vec::new(),
             syntax_highlighting: SyntaxHighlighting::default(),
