@@ -2339,5 +2339,25 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "After a shorter list of names, Pandoc shows no given names for the last names of two pairs that need them (\"C+E+Aa A+F\" twice), so the citations of each pair stay alike; Folioforge tells them apart (\"C+E+Aa A+Aa F\"). Without the shorter list both show them."
+  },
+  {
+    "id": "citations-sentence-case-inside-a-word-with-markup",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sentence-case-inside-a-word-with-markup.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sentence-case-inside-a-word-with-markup.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sentence-case-inside-a-word-with-markup.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sentence-case-inside-a-word-with-markup"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In sentence case, Pandoc lowers a capital that follows markup inside a word (\"*H*Oo\" becomes \"*H*oo\"); Folioforge keeps the rest of the word as it is."
   }
 ]
