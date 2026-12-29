@@ -70,7 +70,7 @@ impl State<'_> {
                 empty || list_is_tight(std::slice::from_ref(&note)) && blocks_end_in_line(&note);
             let marker = format!("{}.", items.len() + 1);
             let contents = self.blocks(&note);
-            items.push(hang(4, format!("{marker:3} "), contents));
+            items.push(hang(self.tab_stop(), self.list_marker(&marker), contents));
             empty_notes.push(empty);
         }
         if items.is_empty() {
@@ -130,12 +130,13 @@ impl State<'_> {
             Block::BlockQuote(blocks) => self.blocks(blocks),
             Block::Div(_, blocks) => cat![self.blocks(blocks), blankline()],
             Block::BulletList(items) => {
+                let marker = format!("-{}", " ".repeat(self.tab_stop().saturating_sub(1).max(1)));
                 let contents = items
                     .iter()
                     .enumerate()
                     .map(|(index, item)| {
                         self.item(
-                            "-   ",
+                            &marker,
                             item,
                             items.get(index + 1).is_some_and(Vec::is_empty),
                         )
@@ -151,7 +152,7 @@ impl State<'_> {
                     .enumerate()
                     .map(|(index, (item, marker))| {
                         self.item(
-                            &format!("{marker:3} "),
+                            &self.list_marker(&marker),
                             item,
                             items.get(index + 1).is_some_and(Vec::is_empty),
                         )
@@ -201,8 +202,18 @@ impl State<'_> {
         }
     }
 
+    fn tab_stop(&self) -> usize {
+        self.options.tab_stop.unwrap_or(4).clamp(1, 64)
+    }
+
+    /// The marker of an ordered list item with the space after it.
+    fn list_marker(&self, marker: &str) -> String {
+        let width = self.tab_stop().saturating_sub(1).max(3);
+        format!("{marker:width$} ")
+    }
+
     fn item(&mut self, marker: &str, blocks: &[Block], next_item_is_empty: bool) -> Doc {
-        let contents = hang(4, marker, self.blocks(blocks));
+        let contents = hang(self.tab_stop(), marker, self.blocks(blocks));
         if next_item_is_empty && ends_with_definition_list(blocks) {
             cat![contents, blankline()]
         } else if blocks_end_in_line(blocks) {

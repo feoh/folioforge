@@ -1379,12 +1379,13 @@ impl Renderer<'_> {
                 (0..line_ends).for_each(|_| out.push(Node::NewLine));
                 return cat![out, blankline()];
             }
+            let indent = " ".repeat(self.tab_stop());
             for (index, line) in code.split('\n').enumerate() {
                 if index > 0 {
                     out.push(Node::NewLine);
                 }
                 if !line.is_empty() {
-                    out.push(format!("    {line}"));
+                    out.push(format!("{indent}{line}"));
                 }
             }
             // The indentation drops two of the line ends; the others are text.
@@ -1632,8 +1633,14 @@ impl Renderer<'_> {
         } else {
             begin_beside(contents, item)
         };
+        // The four-space rule indents bullet lists through their markers.
+        let indent = if self.on("four_space_rule") && !marker.starts_with('-') {
+            self.tab_stop()
+        } else {
+            marker.len()
+        };
         cat![
-            hang(marker.len(), marker, keep_first_break(contents)),
+            hang(indent, marker, keep_first_break(contents)),
             if tight { cr() } else { blankline() },
         ]
     }
@@ -2158,7 +2165,9 @@ impl Renderer<'_> {
             let gap = if note.is_empty() {
                 Doc::default()
             } else if starts_with_text {
-                Doc::from(" ")
+                // Pandoc fills up to the tab stop as if all markers were `[^1]:`.
+                let width = format!("[^{prefix}{index}]:").chars().count();
+                Doc::from(" ".repeat(self.tab_stop().saturating_sub(width).max(1)))
             } else if self.variant == Variant::Markua
                 && matches!(note.first(), Some(Block::CodeBlock(..)))
             {
