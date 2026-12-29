@@ -25,8 +25,13 @@ fn symbol_text(text: &str) -> String {
             Some(name) => writer.push(name),
             None if character == ' ' => writer.push("\\ "),
             None if character == '\u{a0}' => writer.push("~"),
-            None if character == '\u{200b}' => {
-                writer.out.push_str("\\hspace{0pt}");
+            // Spaces of a fixed width, which need no gap after them.
+            None if matches!(character, '\u{200b}' | '\u{2005}' | '\u{2006}') => {
+                writer.out.push_str(match character {
+                    '\u{2005}' => "\\:",
+                    '\u{2006}' => "\\,",
+                    _ => "\\hspace{0pt}",
+                });
                 writer.after_command = false;
             }
             None => writer.push(character.encode_utf8(&mut [0; 4])),
