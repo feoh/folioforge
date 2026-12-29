@@ -204,7 +204,8 @@ impl<'a> Processor<'a> {
             entries: items
                 .into_iter()
                 .enumerate()
-                .map(|(index, (source, item))| Entry {
+                .map(|(index, (source, item))| (index, source, item.with_own_variables()))
+                .map(|(index, source, item)| Entry {
                     identities: identities.of(&item, style.initialize_with_hyphen),
                     english: is_english(&item).unwrap_or_else(|| locales.is_english()),
                     item,
@@ -754,7 +755,8 @@ impl<'a> Processor<'a> {
             let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
-                if !output.is_empty() && !is_open {
+                // Between groups, the delimiter also follows another one.
+                if !output.is_empty() && (!is_open || position == 0) {
                     let delimiter = match position {
                         0 => between,
                         _ if group[run.start - 1].is_name() => {

@@ -113,6 +113,20 @@ impl Item {
         has_id.then_some(item)
     }
 
+    /// The item with its id and type as variables that a style can show. The
+    /// key takes the place of any other citation key.
+    pub(super) fn with_own_variables(mut self) -> Self {
+        for (name, value) in [
+            ("id", &self.id),
+            ("citation-key", &self.id),
+            ("type", &self.kind),
+        ] {
+            let value = Variable::Text(value.clone());
+            self.variables.insert(name.to_owned(), value);
+        }
+        self
+    }
+
     pub(crate) fn names(&self, name: &str) -> Option<&[Name]> {
         match self.variables.get(name) {
             Some(Variable::Names(names)) => Some(names),

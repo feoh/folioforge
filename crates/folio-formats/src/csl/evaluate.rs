@@ -540,7 +540,7 @@ impl<'a> Evaluator<'a> {
             Condition::Type(kinds) => kinds.contains(&self.entry.item.kind),
             Condition::Variable(name) => match name.as_str() {
                 "locator" => self.cite.locator.is_some(),
-                "citation-number" => true,
+                "citation-number" | "citation-label" => true,
                 "year-suffix" => self.entry.disambiguation.year_suffix.is_some(),
                 "first-reference-note-number" => self.cite.first_note.is_some(),
                 _ => self.is_set(name),
@@ -594,6 +594,11 @@ impl<'a> Evaluator<'a> {
                     .map(|locator| locator.text.clone());
             }
             "citation-number" => return Some(self.entry.number.to_string()),
+            "citation-label" => {
+                let size = super::label::text_size(&self.entry.item);
+                let label = || super::label::label(&self.entry.item);
+                return self.budget.copy(size).then(label).flatten();
+            }
             "first-reference-note-number" => {
                 return self.cite.first_note.map(|number| number.to_string());
             }
@@ -626,12 +631,7 @@ impl<'a> Evaluator<'a> {
                 .text(&self.entry.number.to_string())
                 .tagged(Tag::CitationNumber),
             "citation-label" => {
-                let size = super::label::text_size(&self.entry.item);
-                let label = if self.budget.copy(size) {
-                    super::label::label(&self.entry.item)
-                } else {
-                    None
-                };
+                let label = self.value(name);
                 if label.is_none() && self.budget.copy(self.entry.item.id.len()) {
                     self.warnings.push(format!(
                         "citation-label of unknown type for {}",
