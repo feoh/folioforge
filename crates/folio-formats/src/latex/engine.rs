@@ -1635,7 +1635,13 @@ fn bookmark_text(inlines: &[Inline], context: Context, ascii: bool) -> String {
             other => match children_of(other) {
                 Some(children) => out.push_str(&bookmark_text(children, context, ascii)),
                 None => {
-                    let text = crate::passes::plain_text(std::slice::from_ref(other));
+                    // Line feeds inside of text stay, unlike breaks between words.
+                    let text = match other {
+                        Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
+                            text.clone()
+                        }
+                        _ => crate::passes::plain_text(std::slice::from_ref(other)),
+                    };
                     out.push_str(&if ascii {
                         escape::escape_to_ascii(&text, context)
                     } else {
