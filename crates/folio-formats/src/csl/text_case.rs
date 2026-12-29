@@ -1,6 +1,7 @@
 //! The `text-case` attribute, applied to inlines.
 
 pub(super) use super::style::TextCase;
+use crate::layout::blocks::stringify;
 use folio_core::model::Inline;
 
 /// Words that stay lowercase in title case unless they start or end a title.
@@ -70,7 +71,7 @@ const SMALL_WORDS: [&str; 61] = [
 const MORE_SMALL_WORDS: [&str; 5] = ["von", "with", "within", "without", "yet"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum State {
+enum State {
     /// Before the first word of the text.
     Start,
     /// Before the first word of a later sentence.
@@ -81,40 +82,38 @@ pub(super) enum State {
     AfterApostrophe,
     /// Directly after a letter.
     InWord,
+    /// After other punctuation that directly follows a word.
+    Attached,
     Middle,
 }
 
-/// Change the case of a text from a state on. `ends` tells whether it may hold
-/// the last word.
+impl State {
+    /// Whether nothing separates the next letter from the text before it.
+    fn is_attached(self) -> bool {
+        matches!(
+            self,
+            Self::InWord | Self::Attached | Self::AfterApostrophe | Self::AfterStop
+        )
+    }
+}
+
+/// Change the case of a text. `ends` tells whether it may hold the last word.
 pub(super) fn apply(
     case: TextCase,
     mut inlines: Vec<Inline>,
     english: bool,
     ends: bool,
-    state: &mut State,
 ) -> Vec<Inline> {
     if case == TextCase::Title && !english {
         return inlines;
     }
     let last = last_word(&inlines).filter(|_| ends);
+    let mut state = State::Start;
     for (index, inline) in inlines.iter_mut().enumerate() {
         let last = last.and_then(|(at, offset)| (at == index).then_some(offset));
-        transform(case, inline, state, last);
+        transform(case, inline, &mut state, last);
     }
     inlines
-}
-
-/// Change the case of a delimiter or affix inside a text.
-pub(super) fn apply_to_affix(
-    case: TextCase,
-    affix: &str,
-    english: bool,
-    state: &mut State,
-) -> String {
-    if case == TextCase::Title && !english {
-        return affix.to_owned();
-    }
-    transform_text(case, affix, state, None)
 }
 
 /// The top-level string that holds the last word, and where the word starts.
@@ -144,7 +143,7 @@ fn transform(case: TextCase, inline: &mut Inline, state: &mut State, last: Optio
         Inline::Space | Inline::SoftBreak | Inline::LineBreak => space(state),
         Inline::Span(attr, children) => {
             if attr.classes.iter().any(|class| class == "nocase") {
-                *state = State::Middle;
+                pass_over(case, children, state);
             } else {
                 transform_all(case, children, state);
             }
@@ -155,16 +154,20 @@ fn transform(case: TextCase, inline: &mut Inline, state: &mut State, last: Optio
         | Inline::Strikeout(children)
         | Inline::Quoted(_, children)
         | Inline::Cite(_, children)
-        | Inline::Link(_, children, _) => transform_all(case, children, state),
-        Inline::Superscript(_)
-        | Inline::Subscript(_)
-        | Inline::SmallCaps(_)
-        | Inline::Code(..)
-        | Inline::Math(..)
-        | Inline::RawInline(..)
-        | Inline::Image(..)
-        | Inline::Note(_) => *state = State::Middle,
+        | Inline::Link(_, children, _)
+        | Inline::Image(_, children, _) => transform_all(case, children, state),
+        Inline::Superscript(children)
+        | Inline::Subscript(children)
+        | Inline::SmallCaps(children) => pass_over(case, children, state),
+        // Raw markup is no text.
+        Inline::RawInline(..) => {}
+        Inline::Code(..) | Inline::Math(..) | Inline::Note(_) => *state = State::Middle,
     }
+}
+
+/// Read a text that keeps its case. What follows it depends on how it ends.
+fn pass_over(case: TextCase, inlines: &[Inline], state: &mut State) {
+    transform_text(case, &stringify(inlines), state, None);
 }
 
 fn transform_all(case: TextCase, inlines: &mut [Inline], state: &mut State) {
@@ -213,12 +216,25 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
                 *state
             }
             '-' | '/' | '–' | '—' => State::Middle,
+            _ if *state == State::AfterStop && is_symbol(first) => *state,
+            _ if state.is_attached() => State::Attached,
             _ if matches!(state, State::Start | State::SentenceStart) => *state,
             _ => State::Middle,
         };
         position += first.len_utf8();
     }
     output
+}
+
+/// Whether a character is a symbol, not punctuation. A sentence that ends
+/// before one still ends there.
+fn is_symbol(character: char) -> bool {
+    matches!(
+        character,
+        '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~'
+            | '¢'..='¦' | '¨' | '©' | '¬' | '®'..='±' | '´' | '¸' | '×' | '÷'
+            | '\u{20a0}'..='\u{20c0}' | '\u{2100}'..='\u{2bff}'
+    )
 }
 
 fn changes_all(case: TextCase) -> bool {
@@ -240,16 +256,11 @@ fn word_case(case: TextCase, word: &str, state: State, last: bool, alone: bool) 
         TextCase::Lowercase => word.to_lowercase(),
         TextCase::Uppercase => word.to_uppercase(),
         TextCase::CapitalizeFirst if state == State::Start => capitalized(word),
-        TextCase::CapitalizeAll
-            if state != State::AfterApostrophe && !(state == State::AfterStop && letter) =>
-        {
-            capitalized(word)
-        }
+        TextCase::CapitalizeAll if !state.is_attached() => capitalized(word),
         TextCase::Sentence if starts => capitalized(word),
         TextCase::Sentence if is_capitalized(word) => word.to_lowercase(),
         TextCase::Title
-            if starts
-                || (state != State::AfterApostrophe && !letter && (last || !is_small(word))) =>
+            if starts || (!state.is_attached() && !letter && (last || !is_small(word))) =>
         {
             capitalized(word)
         }
@@ -290,11 +301,10 @@ pub(super) fn capitalize_first(inlines: &mut [Inline]) {
 mod tests {
     use super::*;
     use crate::csl::text_inlines;
-    use crate::layout::blocks::stringify;
 
     fn cased(case: TextCase, text: &str) -> String {
         let inlines = text_inlines(text);
-        stringify(&apply(case, inlines, true, true, &mut State::Start))
+        stringify(&apply(case, inlines, true, true))
     }
 
     #[test]
@@ -348,13 +358,7 @@ mod tests {
 
     #[test]
     fn other_languages_have_no_title_case() {
-        let inlines = apply(
-            TextCase::Title,
-            text_inlines("un livre rouge"),
-            false,
-            true,
-            &mut State::Start,
-        );
+        let inlines = apply(TextCase::Title, text_inlines("un livre rouge"), false, true);
         assert_eq!(stringify(&inlines), "un livre rouge");
     }
 }

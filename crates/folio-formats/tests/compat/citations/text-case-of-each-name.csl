@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>text-case-of-each-name</title>
+    <id>text-case-of-each-name</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true" collapse="year-suffix">
+    <layout delimiter="; ">
+      <names variable="editor author" delimiter=" and x " text-case="title" prefix="pre ">
+        <name form="short"/>
+        <label prefix=" (as " suffix=")"/>
+        <substitute>
+          <names variable="translator"/>
+          <text variable="title"/>
+        </substitute>
+      </names>
+       
+      <group text-case="uppercase" delimiter=" del ">
+        <names variable="author">
+          <substitute>
+            <text variable="title"/>
+          </substitute>
+        </names>
+        <date variable="issued">
+          <date-part name="year"/>
+        </date>
+      </group>
+    </layout>
+  </citation>
+</style>
