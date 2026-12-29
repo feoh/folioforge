@@ -4,7 +4,7 @@ use super::attributes::{attributes, borrow_pairs, key_values, push_classes, push
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
 use crate::highlight::{
-    Token, TokenKind, find_custom_syntax, highlighter_language, start_line,
+    CustomSyntaxError, Token, TokenKind, find_custom_syntax, highlighter_language, start_line,
     tokenize_custom_definitions,
 };
 use crate::registry::SyntaxHighlighting;
@@ -88,10 +88,8 @@ impl Renderer<'_> {
             ));
             return;
         }
-        let number_lines = attr
-            .classes
-            .iter()
-            .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+        let number_lines =
+            crate::highlight::numbers_lines(&self.options.syntax_definition, &attr.classes, source);
         if !self.highlighting() || (highlighted.is_none() && !number_lines) {
             let mut attributes = attributes(attr, self.naming());
             if self.omits_directives() {
@@ -231,8 +229,10 @@ impl Renderer<'_> {
             let definitions = &self.options.syntax_definition;
             if let Some(definition) = find_custom_syntax(definitions, class) {
                 let tokens = tokenize_custom_definitions(definitions, class, source)
-                    .unwrap_or_else(|message| {
-                        self.fail(message);
+                    .unwrap_or_else(|error| {
+                        if let CustomSyntaxError::Limit(message) = error {
+                            self.fail(message);
+                        }
                         None
                     });
                 return Some((definition.short_name().to_owned(), tokens?));
