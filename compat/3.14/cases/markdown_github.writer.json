@@ -580,5 +580,20 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "markdown-github-writer-multiline-pipe-cells", "reader": "json", "writer": "markdown_github", "input": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json", "compare_as": "text", "feature_ids": ["multiline-pipe-cells"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "markdown-github-writer-multiline-pipe-cells", "reader": "json", "writer": "markdown_github", "input": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json", "compare_as": "text", "feature_ids": ["multiline-pipe-cells"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "markdown-github-writer-raw-html-only-line-ends",
+    "reader": "json",
+    "writer": "markdown_github",
+    "input": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "raw-html-only-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Raw HTML that is nothing but line ends, as the last block after a list whose last item is such a block: Pandoc writes two more line ends at the end of the document. Making the line ends text, as for raw Markdown, fixes this document but breaks such a block after a paragraph."
+  }
 ]

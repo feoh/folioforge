@@ -751,6 +751,24 @@ fn line_ends(count: usize) -> Doc {
     ends
 }
 
+/// The term of a definition list is not wrapped, however long it is.
+fn on_one_line(term: &Doc) -> Doc {
+    Node::Lines(term.render(None)).into()
+}
+
+/// Drop the line ends at the end of raw text, which `Doc::chomp` keeps.
+fn without_final_line_ends(mut contents: Doc) -> Doc {
+    while let Some(Node::Lines(text)) = contents.nodes_mut().last_mut() {
+        text.truncate(text.trim_end_matches('\n').len());
+        if !text.is_empty() {
+            break;
+        }
+        contents.nodes_mut().pop();
+        contents = contents.chomp();
+    }
+    contents
+}
+
 fn plain_as_paragraphs(blocks: &[Block]) -> Vec<Block> {
     let paragraph = |block: &Block| match block {
         Block::Plain(inlines) => Block::Para(inlines.clone()),
@@ -776,10 +794,27 @@ fn opening_block(blocks: &[Block]) -> Option<&Block> {
     }
 }
 
+/// Whether a Markua aside or blurb writes first.
+fn opens_with_aside(blocks: &[Block]) -> bool {
+    match blocks.first() {
+        Some(Block::Div(attr, inner)) => {
+            attr.classes
+                .iter()
+                .any(|class| matches!(class.as_str(), "aside" | "blurb"))
+                || opens_with_aside(inner)
+        }
+        Some(Block::Figure(_, _, inner)) => opens_with_aside(inner),
+        _ => false,
+    }
+}
+
 /// Contents beside a mark, where a break before the first block shows.
 fn keep_first_break(contents: Doc) -> Doc {
     match contents.nodes().first() {
         Some(Node::Blank(_) | Node::NewLine) => cat![Node::Text(String::new()), contents],
+        Some(Node::Lines(raw)) if raw.starts_with('\n') => {
+            cat![Node::Text(String::new()), contents]
+        }
         _ => contents,
     }
 }
@@ -799,10 +834,24 @@ fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
 fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
     let mut marks = String::new();
     let opening = opening_block(blocks);
-    let mut first = (opening, contents.nodes().first());
-    while let (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) = first {
-        marks.push_str(prefix);
-        first = (opening_block(inner), quoted.nodes().first());
+    let mut first = (blocks.first(), contents.nodes().first());
+    loop {
+        first = match first {
+            (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) => {
+                marks.push_str(prefix);
+                (inner.first(), quoted.nodes().first())
+            }
+            // The mark of an aside is not printed beside another one.
+            (Some(Block::Div(_, inner)), Some(Node::Prefixed(prefix, noted)))
+                if matches!(prefix.as_str(), "A> " | "B> ") =>
+            {
+                (inner.first(), noted.nodes().first())
+            }
+            (Some(Block::Div(_, inner) | Block::Figure(_, _, inner)), node) => {
+                (inner.first(), node)
+            }
+            _ => break,
+        };
     }
     // So is the indentation of code.
     if let (Some(Block::CodeBlock(_, code)), Some(Node::Prefixed(prefix, _))) = first
@@ -892,8 +941,8 @@ impl Renderer<'_> {
             let literal = match block {
                 Block::RawBlock(format, raw)
                     if index > 0
-                        && !written
                         && !raw.is_empty()
+                        && raw.trim_matches('\n').is_empty()
                         && is_markdown(format, self.variant)
                         && !part.is_empty() =>
                 {
@@ -902,10 +951,11 @@ impl Renderer<'_> {
                 _ => None,
             };
             match out.nodes().last() {
-                Some(Node::Blank(blank)) if literal.is_some() => {
-                    let blank = blank + literal.unwrap_or_default();
-                    out.nodes_mut().pop();
-                    out.push(Node::Blank(blank));
+                Some(Node::Blank(_)) if literal.is_some() => {
+                    // The last one can merge with what follows.
+                    let kept = "\n".repeat(literal.unwrap_or_default() - 1);
+                    out.push(Node::Lines(kept));
+                    out.push(Node::NewLine);
                 }
                 _ if literal.is_some() => {
                     (0..literal.unwrap_or_default()).for_each(|_| out.push(Node::NewLine));
@@ -1002,16 +1052,20 @@ impl Renderer<'_> {
                     );
                 let opens_header = self.variant == Variant::Markua
                     && matches!(
-                        inner.first(),
+                        opening_block(inner),
                         Some(Block::Header(_, attr, _)) if is_empty_attr(attr)
                     );
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
+                let opens_aside = self.variant == Variant::Markua && opens_with_aside(inner);
                 let opens_conditional_break = matches!(contents.nodes().first(), Some(Node::Cr));
                 let contents = if opens_plain_blank {
                     cat![Node::Text(String::new()), contents]
                 } else if opens_header {
                     cat![Node::Text(String::new()), Node::NewLine, contents]
+                } else if opens_aside {
+                    // Its mark shows from the second line on.
+                    cat![Node::Text(String::new()), begin_beside(contents, inner)]
                 } else if opens_blank {
                     cat![Node::Text(String::new()), contents]
                 } else if opens_conditional_break {
@@ -1281,6 +1335,11 @@ impl Renderer<'_> {
                     out.push(format!("    {line}"));
                 }
             }
+            // As in raw text, all line ends but the last are kept from the third on.
+            let ends = line_ends - code.len();
+            if ends > 2 {
+                out.push(Node::Lines("\n".repeat(ends - 1)));
+            }
             return cat![out, blankline()];
         }
         let mark = if self.variant != Variant::CommonMark
@@ -1361,7 +1420,7 @@ impl Renderer<'_> {
         // A raw block without text is nothing but its line ends and one more.
         if content.is_empty()
             && self.variant != Variant::CommonMark
-            && (is_markdown(format, self.variant)
+            && (is_markdown(format, self.variant) && newlines < 3
                 || is_html(format) && self.keeps_html_blocks()
                 || is_tex(format) && self.on("raw_tex"))
         {
@@ -1379,19 +1438,33 @@ impl Renderer<'_> {
             _ if self.variant == Variant::CommonMark => blankline(),
             0 => cr(),
             // They are text, so line ends that code starts with add to them.
-            count => line_ends(count + 1),
+            count => cat![Node::Lines("\n".repeat(count)), Node::NewLine],
         };
         if is_markdown(format, self.variant) {
+            let commonmark = self.variant == Variant::CommonMark;
+            // From the third line end on they are text: all but the last stay
+            // at the end of a container and of the document.
+            if newlines > 2 {
+                let last = if commonmark {
+                    blankline()
+                } else {
+                    line_ends(1)
+                };
+                return cat![Node::Lines(raw[..raw.len() - 1].to_owned()), last];
+            }
             let end = match newlines {
                 0 => end,
-                // Text that ends in a blank line needs no other one, and
-                // CommonMark drops one line end more.
-                count if self.variant == Variant::CommonMark => {
-                    blanklines(count.saturating_sub(2).max(1))
-                }
+                // Text that ends in a blank line needs no other one.
+                count if commonmark => blanklines(count.saturating_sub(2).max(1)),
                 count => line_ends(count.max(2)),
             };
-            return cat![kept(text(content)), end];
+            // A line end at its start is text, which no blank line before it absorbs.
+            let contents = if content.starts_with('\n') {
+                Node::Lines(content.to_owned()).into()
+            } else {
+                text(content)
+            };
+            return cat![kept(contents), end];
         }
         if is_html(format) && self.keeps_html_blocks() {
             // CommonMark writes a trailing blank line as a reference.
@@ -1621,12 +1694,12 @@ impl Renderer<'_> {
                     2
                 };
                 let mark = format!("{mark}{}", " ".repeat(width - 1));
-                out.push(label);
+                out.push(on_one_line(&label));
                 out.push(if tight { cr() } else { blankline() });
                 for definition in definitions {
                     let contents = self.blocks(definition)?.chomp();
                     let opens_header = self.variant == Variant::Markua
-                        && matches!(definition.first(), Some(Block::Header(_, attr, _)) if is_empty_attr(attr));
+                        && matches!(opening_block(definition), Some(Block::Header(_, attr, _)) if is_empty_attr(attr));
                     let contents = if opens_header {
                         cat![cr(), contents]
                     } else {
@@ -1643,7 +1716,7 @@ impl Renderer<'_> {
                 }
                 out.push(blankline());
             } else {
-                out.push(cat![label.chomp(), "  ", Node::NewLine]);
+                out.push(cat![on_one_line(&label.chomp()), "  ", Node::NewLine]);
                 for definition in definitions.iter().filter(|blocks| !blocks.is_empty()) {
                     let contents = self.blocks(&plain_as_paragraphs(definition))?;
                     out.push(
@@ -1895,6 +1968,7 @@ impl Renderer<'_> {
         let unchomped = contents.clone();
         let contents = contents.chomp();
         if self.on("fenced_divs") {
+            let contents = without_final_line_ends(contents);
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
             let info = match (attr.classes.as_slice(), attr.identifier.is_empty()) {
                 ([class], true)

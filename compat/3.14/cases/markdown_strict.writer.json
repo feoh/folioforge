@@ -523,5 +523,20 @@
     "expected_warnings": []
   },
   {"id": "markdown-strict-writer-leading-line-ends", "reader": "json", "writer": "markdown_strict", "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "compare_as": "text", "feature_ids": ["leading-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]},
-  {"id": "markdown-strict-writer-lists-with-quotes-and-divs", "reader": "json", "writer": "markdown_strict", "input": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "compare_as": "text", "feature_ids": ["lists-with-quotes-and-divs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "markdown-strict-writer-lists-with-quotes-and-divs", "reader": "json", "writer": "markdown_strict", "input": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "compare_as": "text", "feature_ids": ["lists-with-quotes-and-divs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "markdown-strict-writer-raw-html-only-line-ends",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/raw-block-final-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "raw-html-only-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Raw HTML that is nothing but line ends, as the last block after a list whose last item is such a block: Pandoc writes two more line ends at the end of the document. Making the line ends text, as for raw Markdown, fixes this document but breaks such a block after a paragraph."
+  }
 ]
