@@ -537,12 +537,7 @@ impl<'a> Processor<'a> {
                 } else {
                     layout
                 };
-                let delimiter = output::style_text(delimiter);
-                if collapses && !numbers {
-                    output::append_across_links(&mut body, delimiter);
-                } else {
-                    append_pieces(&mut body, delimiter);
-                }
+                output::append_across_links(&mut body, output::style_text(delimiter));
             }
             joined.is_open |= joined.inlines.is_empty();
             append_pieces(&mut body, std::mem::take(&mut joined.inlines));
@@ -636,9 +631,24 @@ impl<'a> Processor<'a> {
         self.style.citation_options.collapse.is_some() || !is_separated(next)
     }
 
-    fn append_delimiter(&self, output: &mut Vec<Inline>, delimiter: &str, next: &[Inline]) {
-        if self.takes_delimiter(next) {
-            append_pieces(output, output::style_text(delimiter));
+    /// Append a delimiter between an item and the text of the next. It meets
+    /// what stands before a link without content where items collapse, and
+    /// where that is the prefix of the item.
+    fn append_delimiter(
+        &self,
+        output: &mut Vec<Inline>,
+        delimiter: &str,
+        last: &Piece<'_>,
+        next: &[Inline],
+    ) {
+        if !self.takes_delimiter(next) {
+            return;
+        }
+        let delimiter = output::style_text(delimiter);
+        if self.style.citation_options.collapse.is_some() || !last.item.prefix.is_empty() {
+            output::append_across_links(output, delimiter);
+        } else {
+            append_pieces(output, delimiter);
         }
     }
 
@@ -663,7 +673,7 @@ impl<'a> Processor<'a> {
                 let next = self.finished(&pieces[index]);
                 if index > 0 {
                     let delimiter = if collapsed { after } else { layout };
-                    self.append_delimiter(&mut output, delimiter, &next);
+                    self.append_delimiter(&mut output, delimiter, &pieces[index - 1], &next);
                 }
                 collapsed = end > index + 1;
                 append_pieces(&mut output, next);
@@ -689,6 +699,7 @@ impl<'a> Processor<'a> {
         let groups = grouped(pieces);
         let mut collapsed = false;
         let mut is_open = false;
+        let mut last: Option<Piece<'_>> = None;
         for mut group in groups {
             let between: &str = if by_year || collapsed { after } else { layout };
             let several = group.iter().filter(|piece| !piece.is_name()).count() > 1;
@@ -750,7 +761,17 @@ impl<'a> Processor<'a> {
                         }
                         _ => between_years,
                     };
-                    self.append_delimiter(&mut output, delimiter, &next);
+                    let before = match run.start {
+                        0 => last.as_ref(),
+                        start => group.get(start - 1),
+                    };
+                    match before {
+                        Some(before) => {
+                            self.append_delimiter(&mut output, delimiter, before, &next);
+                        }
+                        // What the caller put there has its own delimiter.
+                        None => append_pieces(&mut output, output::style_text(delimiter)),
+                    }
                 }
                 is_open = next.is_empty();
                 append_pieces(&mut output, next);
@@ -758,6 +779,7 @@ impl<'a> Processor<'a> {
                 self.append_suffixes(&mut group, run, &mut output);
                 is_open &= output.len() == length;
             }
+            last = group.pop();
         }
         Joined {
             inlines: output,

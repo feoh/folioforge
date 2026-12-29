@@ -1660,5 +1660,81 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-delimiters-around-empty-links",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/delimiters-around-empty-links.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/delimiters-around-empty-links.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=delimiters-around-empty-links.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-delimiters-around-empty-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-periods-and-spaces-around-citations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/periods-and-spaces-around-citations.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/periods-and-spaces-around-citations.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=periods-and-spaces-around-citations.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-periods-and-spaces-around-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-et-al-groups-by-first-item",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/et-al-groups-by-first-item.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/et-al-groups-by-first-item.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=et-al-groups-by-first-item.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-et-al-groups-by-first-item"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-editor-after-editor-and-translator",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/editor-after-editor-and-translator.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/editor-after-editor-and-translator.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=editor-after-editor-and-translator.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-editor-after-editor-and-translator"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -814,15 +814,15 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                 [author @ .., Inline::Note(_)] => author,
                 all => all,
             };
-            output::last_shown_character(text) == Some('.')
+            // A closing quotation mark hides a period before it.
+            crate::layout::blocks::stringify(text).ends_with('.')
         };
         if let Inline::Cite(_, content) = &inlines[index]
             && ends_in_period(content)
             && let Some(Inline::Str(text)) = inlines.get_mut(index + 1)
-            && text.starts_with('.')
+            && text == "."
         {
-            text.remove(0);
-            drop_empty(inlines, index + 1);
+            inlines.remove(index + 1);
         }
         if after_punctuation && has_note(&inlines[index]) {
             let stops = ['.', ',', ';', ':', '?', '!'];

@@ -525,12 +525,6 @@ pub(super) fn past_empty_links(inlines: &[Inline]) -> &[Inline] {
     &inlines[start.unwrap_or(inlines.len())..]
 }
 
-/// The last character before links without content.
-pub(super) fn last_shown_character(inlines: &[Inline]) -> Option<char> {
-    let end = inlines.iter().rposition(is_text)?;
-    last_character(&inlines[..=end])
-}
-
 /// Remove the spaces at the end, also before links without content.
 pub(super) fn remove_last_spaces(inlines: &mut Vec<Inline>) {
     let end = inlines.iter().rposition(is_text).map_or(0, |last| last + 1);

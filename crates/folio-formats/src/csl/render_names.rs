@@ -215,10 +215,6 @@ impl Evaluator<'_> {
                 });
             }
         }
-        if self.substituting {
-            self.substituted
-                .extend(lists.iter().map(|list| list.variable.clone()));
-        }
         if lists.is_empty() {
             return self.substitute(names, format);
         }
@@ -231,6 +227,11 @@ impl Evaluator<'_> {
             self.listed = people.map(|person| person.id).collect();
         }
         self.merge_editor_and_translator(&mut lists);
+        if self.substituting {
+            // Those named as one do not count as shown.
+            self.substituted
+                .extend(lists.iter().map(|list| list.variable.clone()));
+        }
         let name_format = merged(&names.name_format, format);
         if options.form == Some(NameForm::Count) {
             let count: usize = lists
