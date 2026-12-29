@@ -836,8 +836,14 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                         .iter()
                         .position(|inline| matches!(inline, Inline::Note(_)))
                         .unwrap_or(0);
-                    let before = output::last_character(&content[..at]);
-                    if !before.is_some_and(|before| stops.contains(&before)) {
+                    // One bracket or quotation mark hides no punctuation.
+                    let closing = [')', ']', '}', '”', '’', '“', '»', '"', '\''];
+                    let before = crate::layout::blocks::stringify(&content[..at]);
+                    if !before
+                        .strip_suffix(closing)
+                        .unwrap_or(&before)
+                        .ends_with(stops)
+                    {
                         // The mark goes into a quotation, but after its end.
                         match at.checked_sub(1).map(|last| &mut content[last]) {
                             Some(Inline::Span(_, quotation))
@@ -845,7 +851,11 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                                     && marks.starts_with(['.', ','])
                                     && matches!(quotation.last(), Some(Inline::Str(mark)) if mark == close) =>
                             {
-                                quotation.push(Inline::Str(marks));
+                                let rest = marks[1..].to_owned();
+                                quotation.push(Inline::Str(marks[..1].to_owned()));
+                                if !rest.is_empty() {
+                                    content.insert(at, Inline::Str(rest));
+                                }
                             }
                             _ => content.insert(at, Inline::Str(marks)),
                         }

@@ -1335,8 +1335,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "After an author that ends in \"(eds.)\" Pandoc drops the period of the sentence in front of a note."
+    "expected_warnings": []
   },
   {
     "id": "citations-default-style-without-names",
@@ -1750,6 +1749,63 @@
     "feature_ids": [
       "citeproc",
       "citations-author-without-outer-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-after-empty-link",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-after-empty-link.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-after-empty-link.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-after-empty-link.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-after-empty-link"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-marks-after-a-quotation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/marks-after-a-quotation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/marks-after-a-quotation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=marks-after-a-quotation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-marks-after-a-quotation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-marks-before-a-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/marks-before-a-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/marks-before-a-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=marks-before-a-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-marks-before-a-note"
     ],
     "expected_exit": 0,
     "expected_errors": [],

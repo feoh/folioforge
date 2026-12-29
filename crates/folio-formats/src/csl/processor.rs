@@ -897,9 +897,10 @@ impl<'a> Processor<'a> {
         let core = self.linked(piece, core);
         let mut output = piece.item.prefix.clone();
         let suffix = &piece.item.suffix;
-        // Spaces around a link without content become one.
+        // Spaces around a link without content become one, and punctuation
+        // after it meets the prefix.
         let shows_link = output::past_empty_links(&core).is_empty() && !core.is_empty();
-        let spaced = shows_link && output::first_character(suffix) == Some(' ');
+        let spaced = shows_link && matches!(output::first_character(suffix), Some(' ' | ',' | '.'));
         if !output.is_empty() && !spaced {
             append(&mut output, vec![Inline::Space]);
         }
@@ -909,6 +910,8 @@ impl<'a> Processor<'a> {
         }
         if piece.item.cite.locator.is_some() {
             append_pieces(&mut output, locator::pieces(suffix, self.budget));
+        } else if spaced {
+            output::append_across_links(&mut output, suffix.clone());
         } else {
             append(&mut output, suffix.clone());
         }

@@ -916,9 +916,17 @@ fn move_inside(inlines: &mut Vec<Inline>, close: &str) {
             && let Some(quotation) = output.last_mut()
             && let Some((children, end)) = closing_quotation(quotation, close)
         {
-            let mark = text.remove(0);
-            if !ends_with_stop(&children[..end]) {
-                children.insert(end, Inline::Str(mark.to_string()));
+            let mut end = end;
+            // Another mark behind the one that moves meets it there.
+            for _ in 0..2 {
+                if !text.starts_with(['.', ',']) {
+                    break;
+                }
+                let mark = text.remove(0);
+                if !ends_with_stop(&children[..end]) {
+                    children.insert(end, Inline::Str(mark.to_string()));
+                    end += 1;
+                }
             }
             if text.is_empty() {
                 continue;
