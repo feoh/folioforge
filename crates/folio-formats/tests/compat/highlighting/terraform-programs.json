@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "terraform"
+     ],
+     []
+    ],
+    "# The tide server.\nterraform {\n  required_version = \">= 1.5\"\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 5.0\"\n    }\n  }\n}\n\nvariable \"ports\" {\n  type        = list(string)\n  description = \"The harbors.\"\n  default     = [\"oban\", \"leith\"]\n}\n\nlocals {\n  name  = \"tides-${var.stage}\"\n  count = length(var.ports) * 2\n}\n\ndata \"aws_ami\" \"debian\" {\n  most_recent = true\n  filter {\n    name   = \"name\"\n    values = [\"debian-12-*\"]\n  }\n}\n\nresource \"aws_instance\" \"tides\" {\n  count         = var.enabled ? local.count : 0\n  ami           = data.aws_ami.debian.id\n  instance_type = \"t3.micro\"\n  tags = {\n    Name = \"${local.name}-${count.index}\"\n  }\n  lifecycle {\n    prevent_destroy = false\n  }\n}\n\noutput \"address\" {\n  value     = aws_instance.tides[0].public_ip\n  sensitive = true\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "terraform"
+     ],
+     []
+    ],
+    "provider \"aws\" {\n  region = \"eu-west-1\"\n  // Another comment.\n}\n\nmodule \"network\" {\n  source = \"./modules/network\"\n  cidr   = \"10.0.0.0/16\"\n  zones  = [for z in var.zones : upper(z) if z != \"\"]\n  depends_on = [aws_vpc.main]\n}\n\n/* A block\n   comment. */\nresource \"aws_s3_bucket_policy\" \"p\" {\n  for_each = toset([\"a\", \"b\"])\n  bucket   = each.key\n  policy   = jsonencode({ Version = \"2012-10-17\", Size = 10.5 })\n  script   = <<-EOF\n    #!/bin/bash\n    echo \"${var.name}\"\n  EOF\n  dynamic \"rule\" {\n    for_each = var.rules\n    content { from = rule.value.from }\n  }\n  value = null\n  x = !var.a && var.b || 1 >= 2\n  y = lookup(var.map, \"key\", \"none\\n\")\n}"
+   ]
+  }
+ ]
+}

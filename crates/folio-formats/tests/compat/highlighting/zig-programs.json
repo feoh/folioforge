@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "zig"
+     ],
+     []
+    ],
+    "const std = @import(\"std\");\nconst Allocator = std.mem.Allocator;\n\n/// One reading of the gauge.\npub const Reading = struct {\n    height: f64,\n    note: ?[]const u8 = null,\n};\n\nconst Level = enum { low, high };\n\npub const GaugeError = error{ Full, Closed };\n\nconst limit: usize = 100;\n\npub const Gauge = struct {\n    readings: std.ArrayList(Reading),\n\n    pub fn init(allocator: Allocator) Gauge {\n        return .{ .readings = std.ArrayList(Reading).init(allocator) };\n    }\n\n    // Keeps only the newest readings.\n    pub fn add(self: *Gauge, height: f64, force: bool) !void {\n        if (self.readings.items.len >= limit and !force) {\n            return GaugeError.Full;\n        }\n        try self.readings.append(.{ .height = height * 1.5e3 });\n    }\n};\n\npub fn main() !void {\n    var gpa = std.heap.GeneralPurposeAllocator(.{}){};\n    defer _ = gpa.deinit();\n    var gauge = Gauge.init(gpa.allocator());\n    try gauge.add(3.5, false);\n    for (gauge.readings.items) |reading| {\n        std.debug.print(\"at {d}\\t{s}\\n\", .{ reading.height, \"x\" });\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "zig"
+     ],
+     []
+    ],
+    "const c = @cImport({ @cInclude(\"stdio.h\"); });\nextern fn puts(s: [*:0]const u8) c_int;\nexport var counter: u32 = 0x1F;\n\nfn max(comptime T: type, a: T, b: T) T {\n    return if (a > b) a else b;\n}\n\ntest \"max\" {\n    try std.testing.expect(max(i32, 1, 2) == 2);\n    const mark = 'x';\n    var i: usize = 0b11;\n    while (i < 10) : (i += 1) {\n        if (i == 5) continue;\n        if (i == 7) break;\n    }\n    const text =\n        \\\\several\n        \\\\lines\n    ;\n    const n = switch (mark) {\n        'a'...'z' => 1,\n        else => unreachable,\n    };\n    const v = maybe() catch |err| return err;\n    const w = opt orelse undefined;\n    errdefer cleanup();\n    const u = union(enum) { a: i64, b: void };\n    _ = @intCast(u8, 1_000);\n    inline for (.{ 1, 2 }) |x| { _ = x; }\n    var p: *volatile u8 = @ptrFromInt(0x10);\n    p.* = n | 1 ^ ~@as(u8, 2);\n    const z = true or false;\n    threadlocal var t: anyerror!bool = null;\n}"
+   ]
+  }
+ ]
+}

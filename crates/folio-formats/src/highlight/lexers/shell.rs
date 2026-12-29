@@ -1,7 +1,8 @@
-//! Command languages: PowerShell.
+//! Command languages: awk and PowerShell.
 use super::TokenKind::{
-    Alert, Character, Comment, ControlFlow, Documentation, Function, Keyword, Normal, Number,
-    Operator, Preprocessor, SpecialString, String, Type, Variable, VerbatimString,
+    Alert, BuiltIn, Character, Comment, ControlFlow, Documentation, Error, Float, Function,
+    Keyword, Normal, Number, Operator, Preprocessor, SpecialChar, SpecialString, String, Tag, Type,
+    Variable, VerbatimString,
 };
 use super::table::{Go, Grammar, context, first, include, line_comment, look, rule, words};
 
@@ -213,3 +214,87 @@ pub(super) static POWERSHELL: Grammar = Grammar::new(&[
 ])
 .separators("!%&()*+,./:;<=>?[\\]^{|}~")
 .ignores_case();
+
+pub(super) static AWK: Grammar = Grammar::new(&[
+    context(
+        "code",
+        Normal,
+        &[
+            rule("#", Comment).enter("line comment"),
+            words(
+                ControlFlow,
+                "BEGIN BEGINFILE END ENDFILE break case continue default do else exit for if \
+                 return switch while",
+            ),
+            words(
+                Keyword,
+                "delete function getline in next nextfile print printf",
+            ),
+            words(
+                BuiltIn,
+                "ARGC ARGIND ARGV BINMODE CONVFMT ENVIRON ERRNO FIELDWIDTHS FILENAME FNR FPAT FS \
+                 IGNORECASE LINT NF NR OFMT OFS ORS PROCINFO RLENGTH RS RSTART RT SUBSEP \
+                 TEXTDOMAIN",
+            ),
+            words(
+                Function,
+                "and asort asorti atan2 bindtextdomain close compl cos dcgettext exp fflush \
+                 gensub gsub index int isarray length log lshift match mktime or patsplit rand \
+                 rshift sin split sprintf sqrt srand strftime strtonum sub substr system systime \
+                 tolower toupper typeof xor",
+            ),
+            first("/", Tag).enter("pattern"),
+            rule(r"([~=(,])\s*/", Operator).enter("before a pattern"),
+            rule("\"", String).enter("string"),
+            rule(r"\$\w+", Type),
+            rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?", Float),
+            rule(r"\.\d+(?:[eE][-+]?\d+)?", Float),
+            rule(r"\b\d+", Number),
+            rule(r"[-+*/%^!&|=<>?:~,;(){}@]", Operator),
+        ],
+    ),
+    context(
+        "before a pattern",
+        Normal,
+        &[rule(r"\s+", Normal), rule("/", Tag).swap("pattern")],
+    ),
+    context(
+        "pattern",
+        SpecialString,
+        &[
+            rule("/", Tag).leave(),
+            rule(r"\\", Tag).enter("escape in a pattern"),
+            rule(r"\[\^?", Tag).enter("set in a pattern"),
+            rule(r"[.^$|*+?()\[\]]", Tag),
+        ],
+    )
+    .line_end(Go::Leave(1)),
+    context(
+        "escape in a pattern",
+        SpecialChar,
+        &[rule(".", SpecialChar).leave()],
+    )
+    .line_end(Go::Leave(1)),
+    context(
+        "set in a pattern",
+        SpecialString,
+        &[
+            rule(r"\]", Tag).leave(),
+            rule(r"\\", Tag).enter("escape in a pattern"),
+        ],
+    ),
+    context(
+        "string",
+        String,
+        &[
+            rule(
+                r"\\(?:[abfnrtv\\]|x[0-9a-fA-F]{1,2}|[0-7]{1,3})",
+                SpecialChar,
+            ),
+            rule(r"\\", SpecialChar).enter("bad escape"),
+            rule("\"", String).leave(),
+        ],
+    ),
+    context("bad escape", Error, &[rule(".", Error).leave()]).line_end(Go::Leave(1)),
+    line_comment("line comment"),
+]);
