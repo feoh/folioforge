@@ -1277,5 +1277,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "djot-writer-nested-wrappers",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-writer-nested-wrappers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

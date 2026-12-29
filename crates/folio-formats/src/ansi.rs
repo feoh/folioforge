@@ -43,7 +43,7 @@ fn leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
         }
         Block::Plain(..) | Block::Para(..) => None,
         Block::CodeBlock(_, text) if text.is_empty() => None,
-        Block::RawBlock(format, text) if format != "ansi" || text.is_empty() => None,
+        Block::RawBlock(..) => None,
         Block::BlockQuote(children) | Block::Div(_, children) if children.is_empty() => None,
         Block::LineBlock(lines) if lines.is_empty() => None,
         _ => Some(None),
@@ -631,9 +631,7 @@ impl Renderer<'_> {
             })),
             Block::Header(level, attr, title) => self.heading(*level, attr, title),
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
-            Block::RawBlock(format, text) if format == "ansi" => {
-                Doc::text(&sanitize_terminal_text(text))
-            }
+            // The reference drops raw content of every format, `ansi` included.
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => Doc::blank().then("─".repeat(RULE_WIDTH)).then(Doc::blank()),
             Block::BlockQuote(children) => {
@@ -1052,7 +1050,6 @@ impl Renderer<'_> {
                     Doc::text(&self.text(&format!("{mark}{source}{mark}")))
                 }
             },
-            Inline::RawInline(format, text) if format == "ansi" => Doc::text(&self.text(text)),
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(_, children, target) => {
                 if self.in_link {

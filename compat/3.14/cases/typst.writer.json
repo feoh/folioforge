@@ -1264,5 +1264,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-bracket-under-sum",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/typst/writer/bracket-under-sum.json",
+    "json_document": "crates/folio-formats/tests/compat/typst/writer/bracket-under-sum.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "typst-writer-bracket-under-sum"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes `a + b_bracket.b_c`, where Typst attaches the bracket and its label to `b` alone, so the formula means something else. Folioforge keeps the group: `(a + b)_bracket.b_c`."
   }
 ]

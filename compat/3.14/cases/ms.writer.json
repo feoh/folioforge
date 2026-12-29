@@ -1352,5 +1352,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-math-cell-beyond-columns",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/ms/writer/math-cell-beyond-columns.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/math-cell-beyond-columns.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-math-cell-beyond-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes a column only for each letter of the array's column argument, here `rcol{ a }` and `lcol{ b }`, so the third cell `c` is lost from the formula. Folioforge writes it as `ccol{ c }`."
   }
 ]

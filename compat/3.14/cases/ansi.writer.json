@@ -1248,5 +1248,19 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "ansi-writer-raw-ansi",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/plain/writer/raw-ansi.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/raw-ansi.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer-raw-ansi"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
