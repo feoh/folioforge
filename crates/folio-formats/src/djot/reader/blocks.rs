@@ -932,8 +932,8 @@ impl BlockParser {
         }
     }
 
-    /// A block starts directly inside a list item: after a blank line it
-    /// makes the list loose, unless it is a list itself or the first
+    /// A block starts directly inside a list item: after a blank line, a
+    /// quotation or a table it makes the list loose, unless it is a list itself or the first
     /// definition after a definition term.
     fn note_block_start(&mut self, is_list: bool) {
         let depth = self.stack.len();
@@ -950,7 +950,13 @@ impl BlockParser {
             Kind::List(runs) => runs.last_mut(),
             _ => None,
         } {
-            if list.pending_blank {
+            let after_container = item.children.last().is_some_and(|block| {
+                matches!(
+                    block.kind,
+                    BlockKind::BlockQuote(_) | BlockKind::Table { .. }
+                )
+            });
+            if list.pending_blank || after_container && item.sections.is_empty() {
                 let first_definition = matches!(list.marker, Marker::Definition)
                     && matches!(item.children.as_slice(), [term] if term.attr.is_empty());
                 if !is_list && !first_definition && !first {
@@ -1006,10 +1012,30 @@ impl BlockParser {
         std::mem::take(&mut self.pending_attr)
     }
 
+    /// Take the attributes for a new block of the tip. Those of a list item go
+    /// to each block directly in it, so not to blocks of a section that a
+    /// heading of the level `heading` leaves open.
+    fn take_child_attr(&mut self, heading: Option<usize>) -> Attr {
+        let mut attr = self.take_attr();
+        let tip = self.tip();
+        let in_section = tip
+            .sections
+            .iter()
+            .any(|section| heading.is_none_or(|level| section.level < level));
+        if matches!(tip.kind, Kind::ListItem { .. }) && !in_section {
+            attr.merge(&tip.attr);
+        }
+        attr
+    }
+
     /// Open a container or leaf as a child of the tip.
     fn push_open(&mut self, kind: Kind, start: SourcePoint) {
         self.note_block_start(matches!(kind, Kind::List(_)));
-        let attr = self.take_attr();
+        let attr = match kind {
+            Kind::Reference { .. } => self.take_attr(),
+            Kind::Heading { level, .. } => self.take_child_attr(Some(level)),
+            _ => self.take_child_attr(None),
+        };
         self.stack.push(Open::new(kind, attr, start));
     }
 
@@ -1024,7 +1050,7 @@ impl BlockParser {
     /// Add a finished leaf block to the tip.
     fn add_leaf(&mut self, kind: BlockKind, start: SourcePoint) {
         self.note_block_start(false);
-        let attr = self.take_attr();
+        let attr = self.take_child_attr(None);
         self.push_child(Block {
             attr,
             source_pos: self.range_from(start),
@@ -1103,7 +1129,7 @@ impl BlockParser {
                     attr.insert("class", class);
                 }
                 self.note_block_start(false);
-                attr.merge(&self.take_attr());
+                attr.merge(&self.take_child_attr(None));
                 self.stack.push(Open::new(Kind::Div { fence }, attr, start));
                 return index + 1;
             }
@@ -1194,8 +1220,6 @@ impl BlockParser {
             },
         };
         if let Kind::List(runs) = &mut self.stack.last_mut().expect("open").kind {
-            // A new item in an open list container keeps any pending
-            // attributes for its first block.
             match runs.last_mut() {
                 Some(list) if marker.continues(list) => {
                     if let Marker::Ordered { styles, .. } = &marker {
@@ -1229,13 +1253,15 @@ impl BlockParser {
             self.push_open(Kind::List(vec![new_run(&marker)]), start);
         }
         let checked = matches!(marker, Marker::Task(_, true));
+        // Attributes at the end of the previous item become those of this one.
+        let attr = self.take_attr();
         self.stack.push(Open::new(
             Kind::ListItem {
                 column,
                 checked,
                 empty: true,
             },
-            Attr::default(),
+            attr,
             start,
         ));
     }
@@ -1435,7 +1461,7 @@ impl BlockParser {
             }
             Kind::Para(lines) => BlockKind::Para(self.inlines(&trim_lines(lines))),
             Kind::Attributes { lines, .. } => {
-                let attr = self.take_attr();
+                let attr = self.take_child_attr(None);
                 let kind = BlockKind::Para(self.inlines(&trim_lines(lines)));
                 self.push_child(Block {
                     attr,

@@ -1,6 +1,6 @@
 //! Plain text and ANSI terminal output.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Document, QuoteType};
+use folio_core::model::{Document, Inline, QuoteType};
 use folio_core::resource::ConversionContext;
 
 pub struct PlainWriter {
@@ -25,7 +25,7 @@ impl Writer for PlainWriter {
         }
         let format = if self.ansi { "ansi" } else { "plain" };
         let output = if self.ansi {
-            crate::ansi::render(document, options)?
+            crate::ansi::render(document, options, context)?
         } else {
             crate::md::writer::plain::render(document, options, context)?
         };
@@ -39,6 +39,26 @@ pub(crate) fn quotation_marks(kind: QuoteType) -> (&'static str, &'static str) {
         QuoteType::SingleQuote => ("\u{2018}", "\u{2019}"),
         QuoteType::DoubleQuote => ("\u{201c}", "\u{201d}"),
     }
+}
+
+/// Script contents with every character raised or lowered, if they are only
+/// text and spaces that all have such a form.
+pub(crate) fn shifted(inlines: &[Inline], shift: fn(char) -> Option<char>) -> Option<Vec<Inline>> {
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Str(text) => text
+                .chars()
+                .map(shift)
+                .collect::<Option<_>>()
+                .map(Inline::Str),
+            Inline::Span(attr, children) => {
+                shifted(children, shift).map(|children| Inline::Span(attr.clone(), children))
+            }
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => Some(inline.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 pub(crate) fn superscript(ch: char) -> Option<char> {
@@ -74,7 +94,7 @@ pub(crate) fn subscript(ch: char) -> Option<char> {
 mod tests {
     use super::*;
     use crate::registry::SyntaxHighlighting;
-    use folio_core::model::{Block, Inline, MathType, MetaValue};
+    use folio_core::model::{Block, MathType, MetaValue};
 
     const CODE: &str = "\x1b[22m\x1b[23m\x1b[31m\x1b[49m\x1b[24m\x1b[29m";
     use crate::registry::BufferedOutput;

@@ -73,11 +73,13 @@ impl Writer for RstWriter {
         let extra_trailing_newlines = if variables.is_none() && !has_trailing_definitions {
             trailing_block_source(&document.blocks)
                 .map(|code| {
-                    code.chars()
-                        .rev()
-                        .take_while(|character| *character == '\n')
-                        .count()
-                        .saturating_sub(2)
+                    let count = code.len() - code.trim_end_matches('\n').len();
+                    // Without text, all of them stay below the directive.
+                    if count == code.len() {
+                        count
+                    } else {
+                        count.saturating_sub(2)
+                    }
                 })
                 .unwrap_or_default()
         } else {

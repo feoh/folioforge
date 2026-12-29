@@ -281,14 +281,14 @@ fn delimited(open: &str, close: &str, content: &[Expr]) -> String {
                 .collect::<Vec<_>>()
                 .join(separator)
         };
-        // The shape of the `cases` environment, whose first row sets the columns.
+        // The shape of the `cases` environment, with any delimiter before it.
         let is_cases = matches!(
             columns.as_slice(),
             [ColumnAlignment::Left, ColumnAlignment::Left]
-        ) && rows.first().is_some_and(|row| row.len() == 2);
-        if open == "{" && close.is_empty() && is_cases {
+        );
+        if close.is_empty() && is_cases {
             let rows: Vec<_> = rows.iter().map(|row| cells(" & ", row, false)).collect();
-            return format!("cases(delim: \"{{\", {})", rows.join(", "));
+            return format!("cases(delim: \"{open}\", {})", rows.join(", "));
         }
         if open == "(" && close == ")" && rows.iter().all(|row| row.len() == 1) {
             let rows: Vec<_> = rows.iter().map(|row| cells(", ", row, true)).collect();
@@ -315,10 +315,25 @@ fn delimited(open: &str, close: &str, content: &[Expr]) -> String {
     if is_pair {
         return format!("{open}{inner}{close}");
     }
-    if open.is_empty() || close.is_empty() {
-        let escaped = |delimiter: &str| delimiter.chars().map(word).collect::<String>();
+    // Only these grow within `lr`; others are written as they are.
+    let is_growing =
+        |delimiter: &str| matches!(delimiter, "(" | ")" | "[" | "]" | "{" | "}" | "|" | "‖");
+    if !(is_growing(open) && is_growing(close)) {
+        let escaped = |delimiter: &str| {
+            if delimiter.is_ascii() {
+                delimiter.chars().map(word).collect()
+            } else {
+                delimiter.to_owned()
+            }
+        };
         return format!("{}{inner}{}", escaped(open), escaped(close));
     }
+    let open = if open == "‖" { "bar.v.double " } else { open };
+    let close = if close == "‖" {
+        " bar.v.double"
+    } else {
+        close
+    };
     format!("lr({open}{inner}{close})")
 }
 
@@ -355,7 +370,7 @@ fn word(ch: char) -> String {
         '′' => "'".into(),
         '″' => "''".into(),
         '‴' => "'''".into(),
-        '#' | '$' | '(' | ')' | ',' | '/' | ';' | '[' | ']' | '\\' | '_' | '|' | '"' => {
+        '#' | '$' | '(' | ')' | ',' | '/' | ';' | '[' | ']' | '\\' | '^' | '_' | '|' | '"' => {
             format!("\\{ch}")
         }
         _ if ch.is_ascii() => ch.to_string(),

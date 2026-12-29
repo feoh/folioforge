@@ -287,7 +287,6 @@
       "djot-reader",
       "list-looseness"
     ],
-    "known_gap": "An unclosed empty div after a block quote in a list item makes the list loose in Pandoc; the reader keeps it tight. The same div as the first block of an item does not.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -303,7 +302,34 @@
       "djot-reader",
       "block-attributes"
     ],
-    "known_gap": "Attributes that end a list item apply to the first block of the next item in both programs, but Pandoc puts the attributes of that item before them (.j .k); the reader puts them after.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-attributes-of-list-items",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/attributes-of-list-items.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/attributes-of-list-items.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader-attributes-of-list-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-loose-after-quote-or-table",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/loose-after-quote-or-table.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/loose-after-quote-or-table.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "djot-reader-loose-after-quote-or-table"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

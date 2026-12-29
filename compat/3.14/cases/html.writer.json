@@ -1453,5 +1453,22 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc writes an attribute name that contains a space as it is (`data-a b=\"1\"`, in HTML 4 `a b=\"1\"`), which reads as two attributes and is not well-formed in XHTML. Folioforge leaves such an attribute out."
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "html-writer-math-text-accents"
+    ],
+    "id": "html-writer-math-text-accents",
+    "input": "crates/folio-formats/tests/compat/roff/writer/math-text-accents.json",
+    "json_document": "crates/folio-formats/tests/compat/roff/writer/math-text-accents.json",
+    "reader": "json",
+    "writer": "html",
+    "writer_options": [
+      "--mathml"
+    ]
   }
 ]

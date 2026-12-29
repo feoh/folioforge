@@ -1343,5 +1343,35 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "markdown-writer-divs-without-markup"
+    ],
+    "id": "markdown-writer-divs-without-markup",
+    "input": "crates/folio-formats/tests/compat/md/writer/divs-without-markup.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/divs-without-markup.json",
+    "reader": "json",
+    "writer": "markdown-native_divs-raw_html-fenced_divs"
+  },
+  {
+    "compare_as": "text",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "markdown-writer-code-line-ends"
+    ],
+    "id": "markdown-writer-code-line-ends",
+    "input": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
+    "known_gap": "Code that ends with three or more line ends: Pandoc writes all but two of them as empty lines, Folioforge writes none. Writing them all but one was right before other blocks, but not at the end of the document.",
+    "reader": "json",
+    "writer": "markdown"
   }
 ]

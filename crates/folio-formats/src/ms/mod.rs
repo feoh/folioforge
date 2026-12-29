@@ -3,6 +3,7 @@
 //! It emits fragment requests directly from the typed document tree. Pandoc is
 //! used only by the conformance tests; no roff or PDF program is invoked here.
 use crate::layout::blocks::stringify;
+use crate::layout::{Doc, Node, cat};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{Dialect, Features, Roff};
 use crate::template::{self, FragmentWriter};
@@ -51,7 +52,13 @@ impl Writer for MsWriter {
                 variables.define("highlighting-macros", macros);
             }
         }
-        let output = template::finish_text("ms", options, variables, &body, Default::default())?;
+        let ending = if features.ends_in_space_line {
+            // The space keeps the line end before it apart from the template's.
+            cat![Node::NewLine, Node::Space]
+        } else {
+            Doc::default()
+        };
+        let output = template::finish_text("ms", options, variables, &body, ending)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("ms", format!("failed writing output: {error}")))
     }

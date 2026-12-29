@@ -26,7 +26,7 @@ impl Writer for OpmlWriter {
         };
         let mut outlines = Outlines {
             output: String::new(),
-            heading_shift: 1_i64.saturating_sub(shallowest_heading(document)),
+            heading_shift: 1_i64.saturating_sub(shallowest_heading(&document.blocks)),
             options: &inner,
             context,
         };

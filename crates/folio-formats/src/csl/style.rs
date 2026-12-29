@@ -863,6 +863,7 @@ fn names(source: &Xml) -> Result<Names, String> {
         label: source.child("label").map(label),
         label_first: match (position("label"), position("name")) {
             (Some(label), Some(name)) => label < name,
+            (Some(_), None) => true,
             _ => false,
         },
         substitute: match source.child("substitute") {

@@ -1,0 +1,19 @@
+#+title: a^b
+a^b {{{m(1)}}}[fn:1]
+
+[fn:1] c^d
+
+
+#+macro: m M$1
+#+options: ^:nil
+#+subtitle: a^b
+
+a^b {{{m(1)}}}
+
+* WAIT a
+#+todo: WAIT | GONE
+* WAIT b
+#+todo: NEXT | OVER
+* WAIT c
+* OVER d
+* TODO e
