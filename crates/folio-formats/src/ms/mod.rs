@@ -7,7 +7,7 @@ use crate::layout::{Doc, Node, cat};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::{Dialect, Features, Roff};
 use crate::template::{self, FragmentWriter};
-use folio_core::model::Document;
+use folio_core::model::{Document, MathType};
 use folio_core::resource::ConversionContext;
 
 pub struct MsWriter;
@@ -21,6 +21,9 @@ impl Writer for MsWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, "ms")?;
+        crate::math::warn_about_tex(document, context, |source, kind| {
+            crate::texmath::tex_to_eqn(source, kind == MathType::DisplayMath).map(|_| ())
+        });
         let mut writer = Roff::new(options, Dialect::Ms).with_outline(context);
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {

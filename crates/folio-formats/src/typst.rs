@@ -27,10 +27,13 @@ impl Writer for TypstWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, "typst")?;
+        crate::math::warn_about_tex(document, context, |source, _| {
+            crate::texmath::typst::from_tex(source).map(|_| ())
+        });
         let extensions = Extensions::of_writer("typst", options);
         let mut writer = Renderer {
             wrap: options.wrap,
