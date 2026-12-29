@@ -5,6 +5,7 @@ use crate::common::named_entity;
 use base64::Engine as _;
 use folio_core::model::{DiagnosticCode, Document};
 use folio_core::resource::{ConversionContext, ResolvedResource};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 /// Stylesheets that can be open at once through imports.
@@ -34,6 +35,7 @@ pub fn embed_resources(
         context,
         budget,
         open: Vec::new(),
+        unavailable: BTreeSet::new(),
     };
     embedder.page(page)
 }
@@ -45,6 +47,8 @@ struct Embedder<'a> {
     budget: u64,
     /// Stylesheets being processed, outermost first.
     open: Vec<String>,
+    /// Files that a warning has named.
+    unavailable: BTreeSet<String>,
 }
 
 struct Resource {
@@ -82,6 +86,13 @@ fn is_data(url: &str) -> bool {
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
 }
 
+fn is_absolute(url: &str) -> bool {
+    url.starts_with('/')
+        || url
+            .get(..5)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
+}
+
 fn contains_ignoring_case(text: &[u8], pattern: &[u8]) -> bool {
     text.windows(pattern.len())
         .any(|window| window.eq_ignore_ascii_case(pattern))
@@ -108,11 +119,13 @@ fn from_directory(directory: &str, url: &str) -> String {
 
 impl Embedder<'_> {
     fn unavailable(&mut self, url: &str, cause: Option<&str>) {
-        self.context.warn(
-            DiagnosticCode::ResourceNotFound,
-            format!("Could not fetch resource {url}"),
-            cause.map(str::to_owned),
-        );
+        if self.unavailable.insert(url.to_owned()) {
+            self.context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!("Could not fetch resource {url}"),
+                cause.map(str::to_owned),
+            );
+        }
     }
 
     fn charge(&mut self, bytes: usize) -> Result<(), String> {
@@ -141,6 +154,14 @@ impl Embedder<'_> {
                 Ok(ResolvedResource::Embedded { asset, .. }) => Some(asset),
                 Ok(ResolvedResource::Remote(_)) => None,
                 Err(error) if error.code.is_limit() => return Err(error.to_string()),
+                // Pandoc stops only for a missing file with an absolute path.
+                Err(error)
+                    if error.code == DiagnosticCode::ResourceNotFound
+                        && !self.context.is_sandboxed()
+                        && is_absolute(url) =>
+                {
+                    return Err(format!("cannot embed {url}: there is no such file"));
+                }
                 Err(_) => None,
             }
         };
