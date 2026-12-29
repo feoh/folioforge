@@ -2068,5 +2068,25 @@
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ]
+  },
+  {
+    "id": "docx-writer-heading-custom-style",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/heading-custom-style.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/heading-custom-style.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-heading-custom-style"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
   }
 ]
