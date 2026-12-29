@@ -1,0 +1,58 @@
+#+title: Tide tables
+
+#+author: Ada Moor
+#+date: 2024-05-01
+
+* Harbor
+:PROPERTIES:
+:CUSTOM_ID: harbor
+:END:
+The harbor master wrote “slack water” in the log[fn:1] and kept
+[[https://example.org/chart][a chart]] of every berth along the northern
+quay, café included.
+
+** Ferries
+:PROPERTIES:
+:CUSTOM_ID: ferries
+:END:
+Mail [[mailto:port@example.org][port@example.org]] about \(x^2 + y\) and
+see [[https://example.org/log][the log]].
+
+#+begin_src python
+def tide(hour):
+    return hour % 12
+#+end_src
+
+#+caption: Low tide
+[[file:tide.png]]
+
+| Berth | Depth |
+|-------+-------|
+| North | 4     |
+| South | 6     |
+#+caption: Depths
+
+*** Night
+:PROPERTIES:
+:CUSTOM_ID: night
+:END:
+- one
+- two
+
+* Weather
+:PROPERTIES:
+:CUSTOM_ID: weather
+:END:
+Fog.
+
+#+begin_export html
+  <!-- hidden -->
+#+end_export
+
+text Mr. Bell and [[file:pic]]
+
+#+begin_example
+indented code
+#+end_example
+
+[fn:1] The log is /old/.
