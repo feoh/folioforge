@@ -1,0 +1,62 @@
+h1(#harbor). Harbor
+
+The harbor master wrote "slack water" in the log[1] and kept "a chart":https://example.org/chart of every berth along the northern quay, café included.
+
+h2(#ferries). Ferries
+
+Mail "(email)port&#64;example.org":mailto:port@example.org about <span class="math">x^2 + y</span> and see "the log":https://example.org/log.
+
+bc(python). def tide(hour):
+    return hour % 12
+
+
+<figure>
+
+<figcaption>
+
+Low tide
+
+</figcaption>
+
+!tide.png(Low tide)!
+
+</figure>
+
+<table>
+<caption>Depths</caption>
+<thead>
+<tr>
+<th align="left">Berth</th>
+<th align="left">Depth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">North</td>
+<td align="left">4</td>
+</tr>
+<tr>
+<td align="left">South</td>
+<td align="left">6</td>
+</tr>
+</tbody>
+</table>
+
+h3(#night). Night
+
+* one
+* two
+
+h1(#weather). Weather
+
+Fog.
+
+<!-- hidden -->
+text <!-- in --> Mr. Bell and !pic(x)!
+
+bc. indented code
+
+
+
+fn1. The log is _old_.
+
