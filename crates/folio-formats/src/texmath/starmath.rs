@@ -1231,3 +1231,58 @@ fn is_one_script(script: &Expr) -> bool {
             .all(|child| is_letter(child) || is_number(child)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::tex;
+
+    fn starmath(source: &str) -> String {
+        super::render(&tex::parse(source).unwrap(), false)
+    }
+
+    #[test]
+    fn names_stay_apart_where_the_joined_text_is_another_name() {
+        for (source, text) in [
+            (r"p\lor\neg q", "p or neg q"),
+            (r"\sum_i\int x", "sum_i int x"),
+            (r"G\frac{a}{b}", "G size*0.7 {a over b}"),
+            (r"\infty x", "infinity x"),
+            (r"\mathrm{a\cdot b}", "a cdot b"),
+        ] {
+            assert_eq!(starmath(source), text, "{source}");
+        }
+    }
+
+    #[test]
+    fn text_that_reads_alike_is_joined_as_in_pandoc() {
+        for (source, text) in [
+            (r"\frac12\sin x", "size*0.7 {1 over 2}sin x"),
+            (r"\int_0^1\sum x", "int_0^1sum x"),
+            (r"x_1\frac12", "x_1size*0.7 {1 over 2}"),
+            (r"(x-\mu)^2", "(x - %imu )^2"),
+            (r"(x-\mu)", "(x - %imu)"),
+            (r"-\infty", "-infinity"),
+            (r"\sqrt{n!}", "sqrt {n ! }"),
+        ] {
+            assert_eq!(starmath(source), text, "{source}");
+        }
+    }
+
+    #[test]
+    fn upright_scripts_have_braces_only_where_they_would_be_cut() {
+        for (source, text) in [
+            (r"\mathrm{m/s}", "\"m/s\""),
+            (r"\mathrm{ms^{-2}}", "nitalic{ms^- 2}"),
+            (r"\mathrm{x_{n-1}}", "nitalic{x_{n-1}}"),
+            (r"\mathrm{SO_4^{2-}}", "nitalic{SO_4^{2-}}"),
+            (r"\mathrm{\sin x}", "sin x"),
+        ] {
+            assert_eq!(starmath(source), text, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_formula_with_a_part_that_starmath_lacks_stays_tex() {
+        assert_eq!(starmath(r"\boxed{x}+\mu"), r"\boxed{x} + \mu");
+    }
+}
