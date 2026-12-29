@@ -419,12 +419,6 @@ impl Doc {
         dropped.into_iter()
     }
 
-    /// Whether the last thing written is a line end within text.
-    pub fn ends_in_newline(&self) -> bool {
-        let last = self.tokens.iter().rev().find(|token| **token != Token::Pop);
-        last == Some(&Token::NewLine)
-    }
-
     /// Whether the last line has nothing but breakable spaces.
     pub fn ends_in_space_line(&self) -> bool {
         let mut tokens = self

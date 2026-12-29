@@ -557,5 +557,21 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "epub2-writer-wrapper-repeats-attribute",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/html/writer/wrapper-repeats-attribute.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/wrapper-repeats-attribute.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub2-writer-wrapper-repeats-attribute"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<span data-pos=\"f@1:3-1:7\" data-pos=\"f@1:1-2:1\">item</span>`. XML forbids a repeated attribute, so the page of the book is not well-formed and readers refuse it. Folioforge keeps the first value."
   }
 ]

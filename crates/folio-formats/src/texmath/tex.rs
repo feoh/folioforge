@@ -450,17 +450,16 @@ impl Parser {
             return Ok(nucleus.expression);
         }
         let base = Box::new(nucleus.expression);
-        // A brace over or under its content carries its script as a label.
-        if let Expr::Accent { above, mark, .. } = base.as_ref() {
-            let labelled = if *above { mark == "⏞" } else { mark == "⏟" };
-            if labelled && (if *above { &sub } else { &sup }).is_none() {
-                return Ok(Expr::Stacked {
-                    limits: Limits::Fixed,
-                    base,
-                    under: sub,
-                    over: sup,
-                });
-            }
+        // Scripts stand over and under a brace or bracket.
+        if let Expr::Accent { mark, .. } = base.as_ref()
+            && matches!(mark.as_str(), "⏞" | "⏟" | "⎴" | "⎵")
+        {
+            return Ok(Expr::Stacked {
+                limits: Limits::Fixed,
+                base,
+                under: sub,
+                over: sup,
+            });
         }
         Ok(match limits {
             Some(limits) => Expr::Stacked {
@@ -751,7 +750,7 @@ impl Parser {
                             .collect()
                     })
                     .collect();
-                array(rows, Vec::new(), false)
+                array(rows, Vec::new())
             }
             "overset" | "stackrel" => {
                 let over = Some(self.boxed_argument()?);
@@ -1161,10 +1160,6 @@ impl Parser {
         let mut columns = Vec::new();
         match base {
             "array" => {
-                self.skip_space();
-                if self.peek() == Some('[') {
-                    self.optional_argument()?;
-                }
                 columns = self
                     .raw_argument()?
                     .into_iter()
@@ -1189,16 +1184,12 @@ impl Parser {
         let rows = self.rows()?;
         self.finish_environment(&name)?;
         let fenced = |open: &str, close: &str, rows| {
-            Expr::Delimited(
-                open.into(),
-                vec![array(rows, Vec::new(), false)],
-                close.into(),
-            )
+            Expr::Delimited(open.into(), vec![array(rows, Vec::new())], close.into())
         };
         Ok(match base {
-            "array" => array(rows, columns, false),
+            "array" => array(rows, columns),
             "matrix" | "smallmatrix" | "gather" | "gathered" | "multline" => {
-                array(rows, Vec::new(), false)
+                array(rows, Vec::new())
             }
             "pmatrix" => fenced("(", ")", rows),
             "bmatrix" => fenced("[", "]", rows),
@@ -1210,18 +1201,19 @@ impl Parser {
                 let width = rows.first().map_or(0, Vec::len);
                 Expr::Delimited(
                     "{".into(),
-                    vec![array(rows, vec![ColumnAlignment::Left; width], false)],
+                    vec![array(rows, vec![ColumnAlignment::Left; width])],
                     String::new(),
                 )
             }
             "align" | "aligned" | "split" | "alignat" | "alignedat" | "flalign" => {
                 let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-                let columns = [ColumnAlignment::Right, ColumnAlignment::Left]
-                    .into_iter()
-                    .cycle()
-                    .take(width)
-                    .collect();
-                array(rows, columns, width > 1)
+                let pair = if base == "flalign" {
+                    [ColumnAlignment::Left, ColumnAlignment::Right]
+                } else {
+                    [ColumnAlignment::Right, ColumnAlignment::Left]
+                };
+                let columns = pair.into_iter().cycle().take(width).collect();
+                array(rows, columns)
             }
             "eqnarray" => array(
                 rows,
@@ -1230,7 +1222,6 @@ impl Parser {
                     ColumnAlignment::Center,
                     ColumnAlignment::Left,
                 ],
-                false,
             ),
             _ => return Err(format!("unsupported TeX environment {name}")),
         })
@@ -1365,10 +1356,13 @@ fn after_space(source: &[char], index: usize) -> usize {
     index + spaces
 }
 
-fn array(rows: Vec<Vec<Vec<Expr>>>, columns: Vec<ColumnAlignment>, aligned: bool) -> Expr {
+/// Columns that are pairs of right and left stand close to each other.
+fn array(rows: Vec<Vec<Vec<Expr>>>, columns: Vec<ColumnAlignment>) -> Expr {
+    let is_pair =
+        |pair: &[ColumnAlignment]| matches!(pair, [ColumnAlignment::Right, ColumnAlignment::Left]);
     Expr::Array(Array {
+        aligned: !columns.is_empty() && columns.chunks(2).all(is_pair),
         columns,
-        aligned,
         rows,
     })
 }

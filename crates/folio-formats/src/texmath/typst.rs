@@ -163,7 +163,7 @@ fn stacked(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
     } = base
     {
         let note = match (mark.as_str(), below, above) {
-            ("⏞" | "⎴", None, Some(note)) | ("⏟" | "⎵", Some(note), None) => Some(note),
+            ("⏞" | "⎴", None, Some(note)) | ("⏟", Some(note), None) => Some(note),
             _ => None,
         };
         if let Some(note) = note
@@ -230,7 +230,6 @@ fn accent_function(mark: &str) -> Option<&'static str> {
         "⏞" => "overbrace",
         "⏟" => "underbrace",
         "⎴" => "overbracket",
-        "⎵" => "underbracket",
         "_" => "underline",
         _ => return None,
     })

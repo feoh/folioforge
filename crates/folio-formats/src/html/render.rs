@@ -686,14 +686,9 @@ impl<'a> Renderer<'a> {
             borrow_pairs(attr).filter(|(name, _)| *name != "wrapper"),
             self.html5,
         ));
-        let is_element = !matches!(child.block(), Some(Block::Plain(_) | Block::RawBlock(..)));
-        let mut element = if is_element {
-            Markup::with_first_element(own)
-        } else {
-            Markup::default()
-        };
-        render(self, child, &mut element);
-        out.append(element);
+        let mut part = out.part_with_attributes(own, self.epub_notes().is_some());
+        render(self, child, &mut part);
+        out.append(part);
     }
 
     fn div(

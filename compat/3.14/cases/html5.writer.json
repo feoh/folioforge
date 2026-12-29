@@ -212,5 +212,33 @@
     "expected_warnings": []
   },
   {"id": "html5-writer-attribute-name-with-space", "reader": "json", "writer": "html5", "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json", "compare_as": "text", "feature_ids": ["attribute-name-with-space"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes an attribute name that contains a space as it is (`data-a b=\"1\"`, in HTML 4 `a b=\"1\"`), which reads as two attributes and is not well-formed in XHTML. Folioforge leaves such an attribute out."},
-  {"id": "html5-writer-repeated-section-identifier", "reader": "json", "writer": "html5", "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "compare_as": "text", "feature_ids": ["repeated-section-identifier"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes the identifier twice (`<h1 id=\"d\" id=\"d\">`) when a section and its heading in a list share it. A repeated attribute is a parse error in HTML and not well-formed in XHTML, so Folioforge writes it once."}
+  {"id": "html5-writer-repeated-section-identifier", "reader": "json", "writer": "html5", "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "compare_as": "text", "feature_ids": ["repeated-section-identifier"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes the identifier twice (`<h1 id=\"d\" id=\"d\">`) when a section and its heading in a list share it. A repeated attribute is a parse error in HTML and not well-formed in XHTML, so Folioforge writes it once."},
+  {
+    "id": "html5-writer-wrapper-attributes-on-inlines",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/html/writer/wrapper-attributes-on-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/wrapper-attributes-on-inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer-wrapper-attributes-on-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html5-writer-wrapper-repeats-attribute",
+    "reader": "json",
+    "writer": "html5",
+    "input": "crates/folio-formats/tests/compat/html/writer/wrapper-repeats-attribute.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/wrapper-repeats-attribute.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html5-writer-wrapper-repeats-attribute"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

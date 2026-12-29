@@ -824,7 +824,7 @@ fn math(kind: MathType, source: &str, unconverted_math: &UnconvertedMath) -> Doc
             } else {
                 format!("${formula}$")
             };
-            Doc::text(&formula)
+            Doc::text(&formula).then(label(tex_label(source).unwrap_or_default()))
         }
         Err(reason) => {
             unconverted_math.record(source, reason);
@@ -837,6 +837,12 @@ fn math(kind: MathType, source: &str, unconverted_math: &UnconvertedMath) -> Doc
             ))
         }
     }
+}
+
+/// The first label in a formula, wherever it is.
+fn tex_label(source: &str) -> Option<&str> {
+    let (_, rest) = source.split_once("\\label{")?;
+    Some(rest.split_once('}')?.0)
 }
 
 /// Whether list items of this shape need no blank lines between them.

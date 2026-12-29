@@ -497,5 +497,19 @@
       "Could not convert TeX math \\footnoted{n}, rendering as TeX",
       "Could not convert TeX math \\displayed{d}, rendering as TeX"
     ]
+  },
+  {
+    "id": "jats-writer-math-columns-and-braces",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "jats-writer-math-columns-and-braces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

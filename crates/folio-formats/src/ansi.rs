@@ -124,18 +124,20 @@ pub(crate) fn render(
         crate::math::warn_unconverted(context, &source, error);
     }
     if let Some(variables) = variables {
-        // The line end of code is part of its text.
-        let ends_in_text = body.ends_in_newline();
-        let mut marked = body.render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
-        let text_end = marked.trim_end_matches('\n').len();
-        marked.truncate(text_end);
+        let mut marked =
+            body.merge_final_breaks()
+                .render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
         // Styles without any text at the end do not start a line.
         let last_line = marked.rfind('\n').map_or(0, |end| end + 1);
-        if !ends_in_text && last_line < marked.len() && is_only_styles(&marked[last_line..]) {
+        if is_only_styles(&marked[last_line..]) {
             marked.truncate(last_line);
-            if last_line > 0 {
-                // The template merges one line end with its own.
-                marked.push('\n');
+        }
+        // The template ends the last line, and drops the line ends of lines
+        // that hold nothing.
+        if marked.ends_with('\n') {
+            marked.pop();
+            if marked.is_empty() || marked.ends_with('\n') {
+                marked.push_str(EMPTY_ITEM);
             }
         }
         marked = template::fill("ansi", options, variables, crate::layout::text(&marked))?;

@@ -1236,5 +1236,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-math-columns-and-braces",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "typst-writer-math-columns-and-braces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-writer-math-labels",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/typst/writer/math-labels.json",
+    "json_document": "crates/folio-formats/tests/compat/typst/writer/math-labels.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "typst-writer-math-labels"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

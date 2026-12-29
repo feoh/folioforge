@@ -442,16 +442,12 @@ impl Writer {
         for row in &array.rows {
             out.push_str("<mtr>");
             for (index, cell) in row.iter().enumerate() {
-                let (side, name) = match array.columns.get(index) {
-                    Some(ColumnAlignment::Left) => ("left", "left"),
-                    Some(ColumnAlignment::Right) => ("right", "right"),
-                    _ => ("center", "center"),
+                let (name, padding) = match array.columns.get(index) {
+                    Some(ColumnAlignment::Left) => ("left", "; padding-left: 0"),
+                    Some(ColumnAlignment::Right) => ("right", "; padding-right: 0"),
+                    _ => ("center", ""),
                 };
-                let padding = if array.aligned {
-                    format!("; padding-{side}: 0")
-                } else {
-                    String::new()
-                };
+                let padding = if array.aligned { padding } else { "" };
                 out.push_str(&format!(
                     "<mtd columnalign=\"{name}\" style=\"text-align: {name}{padding}\">"
                 ));

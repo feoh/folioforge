@@ -2,6 +2,7 @@
 
 use crate::layout::{self, Doc, Node};
 use crate::writer::WrapMode;
+use std::collections::HashSet;
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,19 +26,27 @@ pub(crate) struct Markup {
     /// too many for a string each.
     text: String,
     pieces: Vec<Piece>,
-    /// Attributes still to be added to the first element.
-    first_element: Attributes,
+    /// Attributes that every element outside of others gets after its own.
+    outer_attributes: Attributes,
+    /// Whether an element keeps its own value of an attribute that
+    /// [`Self::outer_attributes`] repeats. XML allows each name once.
+    is_xml: bool,
+    /// The number of elements that are open.
+    depth: usize,
 }
 
 pub(crate) type Attributes = Vec<(String, String)>;
 
 impl Markup {
-    /// Start markup whose first element gets additional attributes.
-    pub fn with_first_element(attributes: Attributes) -> Self {
+    /// Start a part of this markup whose outer elements get more attributes.
+    pub fn part_with_attributes(&self, mut attributes: Attributes, is_xml: bool) -> Self {
+        if self.depth == 0 {
+            attributes.extend_from_slice(&self.outer_attributes);
+        }
         Self {
-            text: String::new(),
-            pieces: Vec::new(),
-            first_element: attributes,
+            outer_attributes: attributes,
+            is_xml,
+            ..Self::default()
         }
     }
 
@@ -117,6 +126,7 @@ impl Markup {
 
     pub fn open(&mut self, name: &str, attributes: &[(String, String)]) {
         self.tag(name, attributes, ">");
+        self.depth += 1;
     }
 
     pub fn void(&mut self, name: &str, attributes: &[(String, String)]) {
@@ -127,17 +137,29 @@ impl Markup {
         self.raw("</");
         self.raw(name);
         self.raw(">");
+        self.depth = self.depth.saturating_sub(1);
     }
 
     fn tag(&mut self, name: &str, attributes: &[(String, String)], end: &str) {
         self.raw("<");
         self.raw(name);
-        let additional = std::mem::take(&mut self.first_element);
+        let additional = if self.depth == 0 {
+            std::mem::take(&mut self.outer_attributes)
+        } else {
+            Attributes::new()
+        };
+        let mut written = HashSet::new();
         for (key, value) in attributes.iter().chain(&additional) {
+            if self.is_xml && !written.insert(key) {
+                continue;
+            }
             self.space();
             self.raw(&format!("{key}=\"{}\"", escape_attribute(value)));
         }
         self.raw(end);
+        if !additional.is_empty() {
+            self.outer_attributes = additional;
+        }
     }
 
     /// The same markup as a layout document, to be placed in others.
