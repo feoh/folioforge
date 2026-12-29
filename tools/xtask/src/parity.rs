@@ -23,6 +23,12 @@ const TASK_CROSS_FORMAT_OPTIONS: &str =
 
 const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
 const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
+const TASK_LEFT_OUT_DEFINITIONS: &str =
+    "tk-highlight-the-12-programming-languages-whose-pan-fd4be1";
+
+/// The feature of cases that need a syntax definition that Folioforge cannot
+/// bundle, because of its license (LICENSES.md).
+const LEFT_OUT_DEFINITION: &str = "left-out-syntax-definition";
 
 /// Every task that may own a ledger row.
 const OWNERS: &[&str] = &[
@@ -36,6 +42,7 @@ const OWNERS: &[&str] = &[
     TASK_CROSS_FORMAT_OPTIONS,
     TASK_PACKAGE_WRITERS,
     TASK_PDF,
+    TASK_LEFT_OUT_DEFINITIONS,
 ];
 
 pub(super) fn is_owner(task: &str) -> bool {
@@ -49,6 +56,7 @@ fn feature_task(feature: &str) -> Option<&'static str> {
         return Some(TASK_CROSS_FORMAT_OPTIONS);
     }
     match feature {
+        LEFT_OUT_DEFINITION => Some(TASK_LEFT_OUT_DEFINITIONS),
         "embedded-media" => Some(TASK_CROSS_FORMAT_OPTIONS),
         "citations" | "citeproc" | "repeated-and-missing-citations" | "nocite-wildcard" => {
             Some(TASK_CITATIONS)
@@ -183,6 +191,10 @@ fn case_task(case: &Case, reader: &str, writer: &str) -> Result<&'static str, St
             .iter()
             .any(|name| option.starts_with(name))
     };
+    // Such a case is about highlighting too, but only a definition closes it.
+    if case.features.iter().any(|id| id == LEFT_OUT_DEFINITION) {
+        return Ok(TASK_LEFT_OUT_DEFINITIONS);
+    }
     case.features
         .iter()
         .find_map(|feature| feature_task(feature))
@@ -1114,10 +1126,11 @@ pub(super) fn run(
 mod tests {
     use super::{
         Completeness, EXIT_STATUS_CAUSE, Finding, REQUIRED_CASE_IDS, Results, Status,
-        TASK_BIB_FAMILY, TASK_CITATIONS, TASK_CROSS_FORMAT_OPTIONS, TASK_PACKAGE_WRITERS, TASK_PDF,
-        TASK_WIKI_FAMILY, TASK_XML_FAMILY, direction_owner, feature_task, name_task,
-        option_evidence, option_spellings, option_status, option_task, outstanding_summary,
-        owner_for_cause, require_case_references, route_task,
+        TASK_BIB_FAMILY, TASK_CITATIONS, TASK_CROSS_FORMAT_OPTIONS, TASK_LEFT_OUT_DEFINITIONS,
+        TASK_PACKAGE_WRITERS, TASK_PDF, TASK_WIKI_FAMILY, TASK_XML_FAMILY, direction_owner,
+        feature_task, is_owner, name_task, option_evidence, option_spellings, option_status,
+        option_task, outstanding_summary, owner_for_cause, owner_of, require_case_references,
+        route_task,
     };
     use crate::parse_cases;
     use serde_json::Value;
@@ -1167,6 +1180,30 @@ mod tests {
         assert_eq!(feature_task("citations"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("citeproc"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("unmapped-feature"), None);
+    }
+
+    #[test]
+    fn cases_that_need_a_left_out_definition_belong_to_its_task() {
+        let owned: Vec<_> = parse_cases()
+            .expect("cases parse")
+            .into_iter()
+            .filter(|case| owner_of(case) == Ok(TASK_LEFT_OUT_DEFINITIONS))
+            .map(|case| case.id)
+            .collect();
+        for id in [
+            "options-html-syntax-definition-built-in-rules",
+            "options-latex-syntax-definition-built-in-rules",
+            "html-writer-highlighted-left-out-definitions",
+            "docx-writer-highlighted-left-out-definitions",
+        ] {
+            assert!(owned.iter().any(|owned| owned == id), "{id}");
+        }
+        assert!(
+            !owned
+                .iter()
+                .any(|id| id == "options-html-syntax-definition-borrowed-rules")
+        );
+        assert!(is_owner(TASK_LEFT_OUT_DEFINITIONS));
     }
 
     #[test]

@@ -197,6 +197,9 @@ impl Parser<'_> {
 
     /// Whether the line feed at `at` continues the current paragraph.
     pub(super) fn line_continues(&self, at: usize) -> bool {
+        if self.in_heading {
+            return false;
+        }
         let next = at + 1;
         if next >= self.source.text.len() {
             return true;
@@ -590,26 +593,36 @@ impl Parser<'_> {
         {
             return false;
         }
-        let line_end = self.line_end(after);
-        let Some((mut attr, inlines, raw)) = self.heading_text(&text[after..line_end], true) else {
+        let Some((mut attr, inlines, raw)) = self.heading_text(after, true) else {
             return false;
         };
-        self.source.pos = self.skip_blank_lines((line_end + 1).min(text.len()));
+        self.source.pos = self.skip_blank_lines(self.next_line(self.source.pos));
         self.finish_heading(level as i64, &mut attr, inlines, &raw, out);
         true
     }
 
-    /// Attributes, content and raw content of a heading's text line.
-    fn heading_text(&mut self, line: &str, atx: bool) -> Option<(Attr, Vec<Inline>, String)> {
-        self.nested(format!("{}\n", line.trim_start_matches(' ')), |parser| {
-            let mut inlines = Vec::new();
-            let mut closing = parser.heading_end(atx);
-            while closing.is_none() && parser.inline(&mut inlines) {
-                closing = parser.heading_end(atx);
-            }
-            let raw = parser.source.text[..parser.source.pos].to_owned();
-            closing.map(|attr| (attr, inlines, raw))
-        })
+    /// Attributes, content and raw content of the heading text at `at`. It ends
+    /// at the first line feed that is not inside code, math, a tag or raw TeX.
+    fn heading_text(&mut self, at: usize, atx: bool) -> Option<(Attr, Vec<Inline>, String)> {
+        let saved = self.checkpoint();
+        let start = at + scan::spaces(&self.source.text[at..]);
+        self.source.pos = start;
+        // What does not close in a heading can close in a paragraph.
+        let failed = std::mem::take(&mut self.source.failed);
+        self.in_heading = true;
+        let mut inlines = Vec::new();
+        let mut closing = self.heading_end(atx);
+        while closing.is_none() && self.inline(&mut inlines) {
+            closing = self.heading_end(atx);
+        }
+        self.in_heading = false;
+        self.source.failed = failed;
+        let Some(attr) = closing else {
+            self.restore(saved);
+            return None;
+        };
+        let raw = self.source.text[start..self.source.pos].to_owned();
+        Some((attr, inlines, raw))
     }
 
     /// Closing marks and attributes that end a heading at the current position.
@@ -681,12 +694,15 @@ impl Parser<'_> {
         let Some((level, underline)) = self.setext_underline(start) else {
             return false;
         };
-        let Some((mut attr, inlines, raw)) = self
-            .heading_text(&text[content..self.line_end(start)], false)
-            .filter(|(_, inlines, _)| !inlines.is_empty())
-        else {
+        let saved = self.checkpoint();
+        let Some((mut attr, inlines, raw)) = self.heading_text(content, false) else {
             return false;
         };
+        // Code or raw TeX can hold the line that looks like an underline.
+        if inlines.is_empty() || self.line_end(self.source.pos) != self.line_end(start) {
+            self.restore(saved);
+            return false;
+        }
         self.source.pos = self.next_line(underline);
         self.finish_heading(level, &mut attr, inlines, &raw, out);
         true
@@ -917,16 +933,13 @@ impl Parser<'_> {
 
     fn tex_block(&mut self, out: &mut Vec<Block>) -> bool {
         let start = self.source.pos + scan::spaces(self.rest());
-        if self.source.is_unclosed_environment(start) {
-            return false;
-        }
-        let Some(length) = tex::blocks(&self.source.text[start..]) else {
+        let Some(end) = self.source.tex_blocks(start) else {
             return false;
         };
-        let raw = self.source.text[start..start + length]
+        let raw = self.source.text[start..end]
             .trim_matches(scan::BLANK)
             .to_owned();
-        self.source.pos = start + length + scan::spaces(&self.source.text[start + length..]);
+        self.source.pos = end + scan::spaces(&self.source.text[end..]);
         let raw = if self.ext.latex_macros {
             tex::collect_macros(&raw, &mut self.macros);
             tex::expand_uses(&raw, &self.macros)
