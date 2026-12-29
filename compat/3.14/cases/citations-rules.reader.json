@@ -305,7 +305,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "In a CSL year-suffix collapse, a suffix-only item inherits date-level text-case in Folioforge (B) while Pandoc leaves it lowercase (b). Rebuilding suffix-only items from raw letters fixes this but loses outer group-level text-case; skipping suffix case globally also changes the first full citation. Defer until formatting scope survives collapse."
+    "known_gap": "In a collapsed citation, a year suffix without its year takes no text-case from the date element in Pandoc, but takes that of groups around the date. Folioforge changes the case of the date and its suffix together before it collapses, so the suffix keeps the case of the date."
   },
   {
     "id": "citations-year-suffix-suppressed-author-mode",
@@ -1198,8 +1198,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Year suffixes also look at one later citation of each reference, in notes that are numbered on from the last one. Here, with nocite, Folioforge takes such a note as no longer near and adds suffixes; Pandoc adds none."
+    "expected_warnings": []
   },
   {
     "id": "citations-range-of-numbers-before-suffix",
@@ -1237,8 +1236,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Two lists of names of which only the later citation shortens one do not group in Pandoc."
+    "expected_warnings": []
   },
   {
     "id": "citations-partly-repeated-authors-removed",
@@ -1296,7 +1294,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "When added names only split the references into groups that stay ambiguous, Pandoc goes back to \"et al.\", but Folioforge keeps the names."
+    "known_gap": "When added names only split the references into groups that each stay ambiguous, Pandoc goes back to \"et al.\"; Folioforge keeps the added names. Here a particle of the last name splits them; other names do the same."
   },
   {
     "id": "citations-given-name-with-suppressed-peer",
@@ -1316,7 +1314,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Pandoc shows no given name for a name that only the later names of another reference already set apart; Folioforge does."
+    "known_gap": "Pandoc shows no given name for a name when the added names of the other reference, which is longer, already set the two apart; Folioforge shows it."
   },
   {
     "id": "citations-author-with-label-before-note",
@@ -1335,8 +1333,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "After an author that ends in \"(eds.)\" Pandoc drops the period of the sentence in front of a note."
+    "expected_warnings": []
   },
   {
     "id": "citations-default-style-without-names",
@@ -1582,8 +1579,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Where the style repeats the same names element, Pandoc takes all of them out of an author-in-text or suppressed citation. Elements with other options or variables stay. Folioforge takes out the first only."
+    "expected_warnings": []
   },
   {
     "id": "citations-empty-names-in-nested-macros",
@@ -1660,5 +1656,504 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-delimiters-around-empty-links",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/delimiters-around-empty-links.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/delimiters-around-empty-links.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=delimiters-around-empty-links.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-delimiters-around-empty-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-periods-and-spaces-around-citations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/periods-and-spaces-around-citations.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/periods-and-spaces-around-citations.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=periods-and-spaces-around-citations.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-periods-and-spaces-around-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-et-al-groups-by-first-item",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/et-al-groups-by-first-item.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/et-al-groups-by-first-item.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=et-al-groups-by-first-item.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-et-al-groups-by-first-item"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-editor-after-editor-and-translator",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/editor-after-editor-and-translator.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/editor-after-editor-and-translator.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=editor-after-editor-and-translator.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-editor-after-editor-and-translator"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-author-without-outer-formatting",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-without-outer-formatting.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-without-outer-formatting.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-without-outer-formatting.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-without-outer-formatting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-after-empty-link",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-after-empty-link.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-after-empty-link.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-after-empty-link.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-after-empty-link"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-marks-after-a-quotation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/marks-after-a-quotation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/marks-after-a-quotation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=marks-after-a-quotation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-marks-after-a-quotation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-marks-before-a-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/marks-before-a-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/marks-before-a-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=marks-before-a-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-marks-before-a-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffixes-in-shown-order",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffixes-in-shown-order.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffixes-in-shown-order.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffixes-in-shown-order.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffixes-in-shown-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-of-ibid-after-locator",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-of-ibid-after-locator.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-of-ibid-after-locator.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-of-ibid-after-locator.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-of-ibid-after-locator"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-of-near-notes-with-nocite",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-of-near-notes-with-nocite.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-of-near-notes-with-nocite.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-of-near-notes-with-nocite.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-of-near-notes-with-nocite"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-groups-by-first-list-of-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/groups-by-first-list-of-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/groups-by-first-list-of-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=groups-by-first-list-of-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-groups-by-first-list-of-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-id-and-type-as-variables",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/id-and-type-as-variables.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/id-and-type-as-variables.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=id-and-type-as-variables.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-id-and-type-as-variables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-delimiter-after-items-without-text",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/delimiter-after-items-without-text.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/delimiter-after-items-without-text.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=delimiter-after-items-without-text.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-delimiter-after-items-without-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-bibliography-shows-names-that-differ",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/bibliography-shows-names-that-differ.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/bibliography-shows-names-that-differ.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=bibliography-shows-names-that-differ.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-bibliography-shows-names-that-differ"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-with-uncited-namesake",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-with-uncited-namesake.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-with-uncited-namesake.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-with-uncited-namesake.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-with-uncited-namesake"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-settle-later-citations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-settle-later-citations.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-settle-later-citations.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-settle-later-citations.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-settle-later-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-group-with-earliest-equal-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/group-with-earliest-equal-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/group-with-earliest-equal-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=group-with-earliest-equal-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-group-with-earliest-equal-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-with-shared-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-with-shared-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-with-shared-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-with-shared-given-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-with-shared-given-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffixes-of-shortened-citations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffixes-of-shortened-citations.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffixes-of-shortened-citations.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffixes-of-shortened-citations.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffixes-of-shortened-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-groups-of-names-start-anew",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/groups-of-names-start-anew.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/groups-of-names-start-anew.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=groups-of-names-start-anew.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-groups-of-names-start-anew"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-of-two-overlapping-groups",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-of-two-overlapping-groups.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-of-two-overlapping-groups.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-of-two-overlapping-groups.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-of-two-overlapping-groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Where the first citations of two references and the later ones of three look alike, Pandoc shows all names of the longest list; Folioforge gives it \"et al.\" after two names. The groups of names overlap, and which of their results counts is not known for this combination."
+  },
+  {
+    "id": "citations-author-in-text-before-text-case",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-in-text-before-text-case.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-in-text-before-text-case.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-in-text-before-text-case.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-in-text-before-text-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc's author-in-text leaves out the text-case of a names element around what substitutes it, as it does with other formatting; Folioforge has already changed the case of the text."
+  },
+  {
+    "id": "citations-empty-type-in-a-group",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-type-in-a-group.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-type-in-a-group.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-type-in-a-group.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-type-in-a-group"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "For a reference without a type, Pandoc keeps a group that calls only the variable \"type\", as if it had an empty value; Folioforge drops the group."
+  },
+  {
+    "id": "citations-year-suffix-after-accessed-date",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-after-accessed-date.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-after-accessed-date.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-after-accessed-date.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-after-accessed-date"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc puts the year suffix after the first date that is shown, also where that is the date of access; Folioforge always puts it after the date of issue."
+  },
+  {
+    "id": "citations-example-list-label-used-again",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/example-list-label-used-again.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/example-list-label-used-again.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=example-list-label-used-again.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-example-list-label-used-again"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "An example list item whose label an earlier item has takes the number of that item in Pandoc; Folioforge counts on. This is the Markdown reader, not citeproc."
   }
 ]

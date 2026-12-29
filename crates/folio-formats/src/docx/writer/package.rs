@@ -569,33 +569,11 @@ pub(crate) fn keywords(value: &MetaValue, text: impl Fn(&MetaValue) -> String) -
     values.iter().map(text).collect::<Vec<_>>().join(", ")
 }
 
-/// The names of the authors in the order of Pandoc, which goes by the kind of
-/// value first. Only a value that is a single line of text is a name, and a
-/// block counts only inside a list.
 pub(crate) fn author_names(value: &MetaValue) -> Vec<Vec<Inline>> {
-    let values = match value {
-        MetaValue::List(values) => values.as_slice(),
-        MetaValue::Blocks(_) => &[],
-        other => std::slice::from_ref(other),
-    };
-    let mut names: Vec<_> = values
-        .iter()
-        .filter_map(|value| {
-            let kind = match value {
-                MetaValue::Inlines(_) => 0,
-                MetaValue::Blocks(blocks) => match blocks.as_slice() {
-                    [Block::Plain(_)] => 1,
-                    [Block::Para(_)] => 2,
-                    _ => return None,
-                },
-                MetaValue::String(_) => 3,
-                MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => return None,
-            };
-            Some((kind, metadata_inlines(value)))
-        })
-        .collect();
-    names.sort_by_key(|(kind, _)| *kind);
-    names.into_iter().map(|(_, name)| name).collect()
+    template::author_values(value)
+        .into_iter()
+        .map(metadata_inlines)
+        .collect()
 }
 
 /// Authors for the document properties.

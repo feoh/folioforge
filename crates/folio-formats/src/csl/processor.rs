@@ -79,10 +79,9 @@ pub(super) struct Named {
     pub(super) people: Vec<Rc<Identity>>,
     /// Where in `people` each list of names starts.
     pub(super) lists: Vec<usize>,
-    /// Everyone in the first list of names, shown or not.
-    listed: Vec<usize>,
-    /// The variable that holds that list.
-    listed_as: String,
+    /// The variable of each list that is shown and everyone in it, shown or
+    /// not. References are compared without these.
+    shown_lists: Vec<(String, Vec<usize>)>,
     truncated: bool,
     says_ibid: bool,
     warnings: Vec<String>,
@@ -103,6 +102,9 @@ struct Look {
 enum GroupKey {
     /// The variable that is named first and all people in it, shown or not.
     People(String, Vec<usize>),
+    /// Several lists that substitute one, with all people in them, and what
+    /// is shown of them.
+    Lists(Vec<(String, Vec<usize>)>, String),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
     /// Text that stands in for names, before any change of case, and the dates
@@ -202,7 +204,8 @@ impl<'a> Processor<'a> {
             entries: items
                 .into_iter()
                 .enumerate()
-                .map(|(index, (source, item))| Entry {
+                .map(|(index, (source, item))| (index, source, item.with_own_variables()))
+                .map(|(index, source, item)| Entry {
                     identities: identities.of(&item, style.initialize_with_hyphen),
                     english: is_english(&item).unwrap_or_else(|| locales.is_english()),
                     item,
@@ -286,8 +289,7 @@ impl<'a> Processor<'a> {
                 Named {
                     people: evaluator.people,
                     lists: evaluator.lists,
-                    listed: evaluator.listed,
-                    listed_as: evaluator.listed_as,
+                    shown_lists: evaluator.shown_lists,
                     truncated: evaluator.truncated,
                     says_ibid: evaluator.says_ibid,
                     warnings: evaluator.warnings,
@@ -309,7 +311,9 @@ impl<'a> Processor<'a> {
                 Position::NearNote => Position::Subsequent,
                 position => position,
             },
-            near_note: position == Position::NearNote,
+            // "Ibid." always follows a note that is near.
+            near_note: self.style.is_note
+                && !matches!(position, Position::First | Position::Subsequent),
             first_note: self.first_notes[entry],
             ..Cite::default()
         };
@@ -366,19 +370,25 @@ impl<'a> Processor<'a> {
                     let has_names = node.find(Tag::Names).is_some();
                     self.warnings.extend(named.warnings);
                     if let Some(names) = node.find(Tag::Names) {
-                        let count = count_names(names);
-                        let people = named.people.iter().take(count);
-                        let ids = people.map(|person| person.id).collect();
-                        if count > 0 {
-                            let variable = named.listed_as.clone();
-                            groups.push(GroupKey::People(variable, named.listed));
-                            let item = &self.entries[entry].item;
-                            let look = Look {
-                                truncated: named.truncated,
-                                language: named.truncated.then(|| item.language()).flatten(),
-                                variable: named.listed_as,
-                            };
-                            groups.push(GroupKey::Shown(plain(names), ids, look));
+                        let (unit, lists) = names.first_listed().unwrap_or((names, 0));
+                        let count = count_names(unit);
+                        let lists = named.shown_lists.get(..lists).unwrap_or_default();
+                        if let Some((variable, listed)) = lists.first().filter(|_| count > 0) {
+                            let text = plain(unit);
+                            if lists.len() > 1 {
+                                groups.push(GroupKey::Lists(lists.to_vec(), text));
+                            } else {
+                                groups.push(GroupKey::People(variable.clone(), listed.clone()));
+                                let people = named.people.iter().take(count);
+                                let ids = people.map(|person| person.id).collect();
+                                let item = &self.entries[entry].item;
+                                let look = Look {
+                                    truncated: named.truncated,
+                                    language: named.truncated.then(|| item.language()).flatten(),
+                                    variable: variable.clone(),
+                                };
+                                groups.push(GroupKey::Shown(text, ids, look));
+                            }
                         } else {
                             let compared = Some(Compared::Text);
                             let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;
@@ -421,11 +431,11 @@ impl<'a> Processor<'a> {
             match piece.item.mode {
                 CitationMode::NormalCitation => {}
                 CitationMode::SuppressAuthor => {
-                    piece.node.take(Tag::Names);
+                    piece.node.take_author(budget);
                 }
                 CitationMode::AuthorInText => {
                     let whole = piece.node.clone();
-                    let names = piece.node.take(Tag::Names);
+                    let names = piece.node.take_author(budget);
                     let names = match piece.item.entry {
                         // "Ibid." names nobody, but the text still does.
                         Some(entry)
@@ -437,7 +447,7 @@ impl<'a> Processor<'a> {
                                 ..piece.item.cite.clone()
                             };
                             let mut later = self.evaluate_citation(entry, &later, None)?.0;
-                            let names = later.take(Tag::Names);
+                            let names = later.take_author(budget);
                             only_author = names.is_some() && whole.is_empty();
                             names
                         }
@@ -537,12 +547,7 @@ impl<'a> Processor<'a> {
                 } else {
                     layout
                 };
-                let delimiter = output::style_text(delimiter);
-                if collapses && !numbers {
-                    output::append_across_links(&mut body, delimiter);
-                } else {
-                    append_pieces(&mut body, delimiter);
-                }
+                output::append_across_links(&mut body, output::style_text(delimiter));
             }
             joined.is_open |= joined.inlines.is_empty();
             append_pieces(&mut body, std::mem::take(&mut joined.inlines));
@@ -636,9 +641,24 @@ impl<'a> Processor<'a> {
         self.style.citation_options.collapse.is_some() || !is_separated(next)
     }
 
-    fn append_delimiter(&self, output: &mut Vec<Inline>, delimiter: &str, next: &[Inline]) {
-        if self.takes_delimiter(next) {
-            append_pieces(output, output::style_text(delimiter));
+    /// Append a delimiter between an item and the text of the next. It meets
+    /// what stands before a link without content where items collapse, and
+    /// where that is the prefix of the item.
+    fn append_delimiter(
+        &self,
+        output: &mut Vec<Inline>,
+        delimiter: &str,
+        last: &Piece<'_>,
+        next: &[Inline],
+    ) {
+        if !self.takes_delimiter(next) {
+            return;
+        }
+        let delimiter = output::style_text(delimiter);
+        if self.style.citation_options.collapse.is_some() || !last.item.prefix.is_empty() {
+            output::append_across_links(output, delimiter);
+        } else {
+            append_pieces(output, delimiter);
         }
     }
 
@@ -663,7 +683,7 @@ impl<'a> Processor<'a> {
                 let next = self.finished(&pieces[index]);
                 if index > 0 {
                     let delimiter = if collapsed { after } else { layout };
-                    self.append_delimiter(&mut output, delimiter, &next);
+                    self.append_delimiter(&mut output, delimiter, &pieces[index - 1], &next);
                 }
                 collapsed = end > index + 1;
                 append_pieces(&mut output, next);
@@ -689,6 +709,7 @@ impl<'a> Processor<'a> {
         let groups = grouped(pieces);
         let mut collapsed = false;
         let mut is_open = false;
+        let mut last: Option<Piece<'_>> = None;
         for mut group in groups {
             let between: &str = if by_year || collapsed { after } else { layout };
             let several = group.iter().filter(|piece| !piece.is_name()).count() > 1;
@@ -734,7 +755,11 @@ impl<'a> Processor<'a> {
             let between_years = if apart { after } else { within };
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
-                if !output.is_empty() && !is_open {
+                // Between groups, the delimiter also follows another one, after
+                // a date without text but not after nothing.
+                let after_blank =
+                    position == 0 && last.as_ref().is_some_and(|last| !last.node.is_empty());
+                if !output.is_empty() && (!is_open || after_blank) {
                     let delimiter = match position {
                         0 => between,
                         _ if group[run.start - 1].is_name() => {
@@ -750,7 +775,17 @@ impl<'a> Processor<'a> {
                         }
                         _ => between_years,
                     };
-                    self.append_delimiter(&mut output, delimiter, &next);
+                    let before = match run.start {
+                        0 => last.as_ref(),
+                        start => group.get(start - 1),
+                    };
+                    match before {
+                        Some(before) => {
+                            self.append_delimiter(&mut output, delimiter, before, &next);
+                        }
+                        // What the caller put there has its own delimiter.
+                        None => append_pieces(&mut output, output::style_text(delimiter)),
+                    }
                 }
                 is_open = next.is_empty();
                 append_pieces(&mut output, next);
@@ -758,6 +793,7 @@ impl<'a> Processor<'a> {
                 self.append_suffixes(&mut group, run, &mut output);
                 is_open &= output.len() == length;
             }
+            last = group.pop();
         }
         Joined {
             inlines: output,
@@ -875,9 +911,10 @@ impl<'a> Processor<'a> {
         let core = self.linked(piece, core);
         let mut output = piece.item.prefix.clone();
         let suffix = &piece.item.suffix;
-        // Spaces around a link without content become one.
+        // Spaces around a link without content become one, and punctuation
+        // after it meets the prefix.
         let shows_link = output::past_empty_links(&core).is_empty() && !core.is_empty();
-        let spaced = shows_link && output::first_character(suffix) == Some(' ');
+        let spaced = shows_link && matches!(output::first_character(suffix), Some(' ' | ',' | '.'));
         if !output.is_empty() && !spaced {
             append(&mut output, vec![Inline::Space]);
         }
@@ -887,6 +924,8 @@ impl<'a> Processor<'a> {
         }
         if piece.item.cite.locator.is_some() {
             append_pieces(&mut output, locator::pieces(suffix, self.budget));
+        } else if spaced {
+            output::append_across_links(&mut output, suffix.clone());
         } else {
             append(&mut output, suffix.clone());
         }
@@ -1158,7 +1197,11 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
     for piece in pieces {
-        let found = piece.groups.iter().find_map(|key| known.get(key).copied());
+        let found = piece
+            .groups
+            .iter()
+            .filter_map(|key| known.get(key).copied());
+        let found = found.min();
         // An author on its own does not join citations before it.
         let found = found.filter(|_| !piece.is_name());
         if let Some(group) = found {

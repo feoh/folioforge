@@ -5,8 +5,8 @@ use super::initials::initials;
 use super::item::{Item, Name, Variable};
 use super::output::{Node, Tag};
 use super::style::{
-    And, DemoteParticle, Element, Format, Kind, NameForm, NameOptions, Names, Position, Precedes,
-    SortOrder, TermForm,
+    And, DemoteParticle, Element, EtAl, Format, Kind, Label, NameForm, NameOptions, Names,
+    Position, Precedes, SortOrder, TermForm,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -31,6 +31,8 @@ pub(super) struct Identity {
     pub(super) id: usize,
     /// The same for all names with the same short form.
     pub(super) short: usize,
+    /// The same for all names that only differ in the given name.
+    pub(super) without_given: usize,
     pub(super) given: Option<String>,
     pub(super) initials: String,
     /// Bytes in all parts of the name.
@@ -42,6 +44,7 @@ pub(super) struct Identity {
 pub(super) struct Identities {
     known: HashMap<String, Rc<Identity>>,
     short: HashMap<String, usize>,
+    without_given: HashMap<String, usize>,
 }
 
 impl Identities {
@@ -64,9 +67,14 @@ impl Identities {
             return Rc::clone(known);
         }
         let count = self.short.len();
+        let others = self.without_given.len();
+        let mut without_given = name.clone();
+        without_given.given = None;
+        let without_given = name_key(&without_given);
         let identity = Rc::new(Identity {
             id: self.known.len(),
             short: *self.short.entry(short_key(name)).or_insert(count),
+            without_given: *self.without_given.entry(without_given).or_insert(others),
             given: name.given.clone(),
             initials: initials(text(&name.given), ".", hyphen, true),
             text: key.len(),
@@ -146,6 +154,22 @@ struct List<'a> {
     people: &'a [Rc<Identity>],
 }
 
+/// What decides how names look, apart from affixes. Names of the same people
+/// with the same settings repeat each other.
+#[derive(PartialEq)]
+pub(super) struct NameSettings {
+    /// The variable, unless this is about all that substitutes names.
+    variable: Option<String>,
+    options: NameOptions,
+    has_name: bool,
+    name_format: Format,
+    family: Option<Format>,
+    given: Option<Format>,
+    et_al: Option<EtAl>,
+    label: Option<Label>,
+    label_first: bool,
+}
+
 fn merged(own: &Format, outer: &Format) -> Format {
     Format {
         italic: own.italic.or(outer.italic),
@@ -215,10 +239,6 @@ impl Evaluator<'_> {
                 });
             }
         }
-        if self.substituting {
-            self.substituted
-                .extend(lists.iter().map(|list| list.variable.clone()));
-        }
         if lists.is_empty() {
             return self.substitute(names, format);
         }
@@ -226,20 +246,23 @@ impl Evaluator<'_> {
             return Node::Empty;
         }
         if self.listed.is_empty() {
-            self.listed_as.clone_from(&lists[0].variable);
             let people = lists.iter().flat_map(|list| list.people);
             self.listed = people.map(|person| person.id).collect();
         }
         self.merge_editor_and_translator(&mut lists);
+        if self.substituting {
+            // Those named as one do not count as shown.
+            self.substituted
+                .extend(lists.iter().map(|list| list.variable.clone()));
+        }
         let name_format = merged(&names.name_format, format);
         if options.form == Some(NameForm::Count) {
             let count: usize = lists
                 .iter()
                 .map(|list| self.visible(list.names.len(), &options).0)
                 .sum();
-            return self
-                .styled(self.text(&count.to_string()), format)
-                .tagged(Tag::Names);
+            // A count takes neither formatting nor affixes.
+            return self.text(&count.to_string()).tagged(Tag::Names);
         }
         let mut nodes = Vec::new();
         for list in lists {
@@ -258,7 +281,13 @@ impl Evaluator<'_> {
             if lowercase && self.mode != Mode::Sort {
                 node = Node::NoCase(Box::new(node));
             }
-            nodes.push(node);
+            if self.mode == Mode::Citation && self.comparing.is_none() {
+                let people = list.people.iter().map(|person| person.id);
+                self.shown_lists
+                    .push((list.variable.clone(), people.collect()));
+            }
+            let variable = Some(list.variable);
+            nodes.push(self.listed_as_shown(node, names, &options, &name_format, variable));
         }
         let outer = Format {
             prefix: format.prefix.clone(),
@@ -269,6 +298,44 @@ impl Evaluator<'_> {
         };
         let delimiter = options.names_delimiter.unwrap_or_default();
         self.styled(Node::Join(delimiter, nodes).tagged(Tag::Names), &outer)
+    }
+
+    /// Mark names with the number of their settings.
+    fn listed_as_shown(
+        &mut self,
+        node: Node,
+        names: &Names,
+        options: &NameOptions,
+        name_format: &Format,
+        variable: Option<String>,
+    ) -> Node {
+        if self.mode != Mode::Citation || self.comparing.is_some() {
+            return node;
+        }
+        let known = self.name_settings.len();
+        if !self.budget.spend_each(1 + known, LISTED) || !self.budget.copy(names.text) {
+            return node;
+        }
+        let settings = NameSettings {
+            variable,
+            options: NameOptions {
+                names_delimiter: None,
+                ..options.clone()
+            },
+            has_name: names.has_name,
+            name_format: name_format.clone(),
+            family: names.family.clone(),
+            given: names.given.clone(),
+            et_al: names.et_al.clone(),
+            label: names.label.clone(),
+            label_first: names.label_first,
+        };
+        let found = self.name_settings.iter().position(|own| *own == settings);
+        let number = found.unwrap_or_else(|| {
+            self.name_settings.push(settings);
+            known
+        });
+        Node::Tagged(Tag::Listed(number), Box::new(node))
     }
 
     /// The same people as editors and translators are named once.
@@ -301,21 +368,24 @@ impl Evaluator<'_> {
         let node = self.first_filled(&names.substitute);
         self.substituting = was;
         self.inherited_names = outer_names;
-        match node {
-            tagged @ Node::Tagged(Tag::Names, _) => tagged,
-            node => {
-                let outer = Format {
-                    delimiter: String::new(),
-                    ..format.clone()
-                };
-                let node = self.styled(node, &outer);
-                if node.is_empty() && !names.substitute.is_empty() {
-                    Node::Tagged(Tag::Names, Box::new(node))
-                } else {
-                    node.tagged(Tag::Names)
-                }
-            }
+        if !node.is_output() && names.substitute.is_empty() {
+            return Node::Empty;
         }
+        // Without the formatting of this element, that is the author.
+        let name_format = merged(&names.name_format, format);
+        let options = names.options.or(&self.names);
+        let node = self.listed_as_shown(node, names, &options, &name_format, None);
+        let outer = Format {
+            delimiter: String::new(),
+            ..format.clone()
+        };
+        // Names that nothing substitutes still have their place.
+        let node = if node.is_empty() {
+            node
+        } else {
+            self.styled(node, &outer)
+        };
+        Node::Tagged(Tag::Names, Box::new(node))
     }
 
     /// The first element with output, looking into choices.

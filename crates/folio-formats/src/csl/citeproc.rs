@@ -70,11 +70,13 @@ fn process_within(
     let words = locales.locator_words();
     let order = |items: &[(Option<usize>, bool, bool)]| processor.citation_order(items);
     // Pandoc also looks at how each reference would be cited after the last
-    // citation, one at a time.
+    // citation, one at a time. It counts these notes from one that is earlier
+    // by the number of citations in `nocite`.
     let count = collected.groups.len();
     let mut ids = by_id.keys().collect::<Vec<_>>();
     ids.sort_unstable();
     let mut note = collected.groups.last().map_or(0, |group| group.note);
+    note -= i64::try_from(collected.nocite.len()).unwrap_or(i64::MAX);
     let later = ids.into_iter().map(|id| {
         note += 1;
         Group {
@@ -90,8 +92,16 @@ fn process_within(
         }
     });
     collected.groups.extend(later);
-    let mut groups = positioned(&collected.groups, &by_id, &words, style.is_note, order);
-    let later = groups.split_off(count);
+    let cited = &collected.groups[..count];
+    let groups = positioned(cited, false, &by_id, &words, style.is_note, order);
+    let compared = positioned(
+        &collected.groups,
+        true,
+        &by_id,
+        &words,
+        style.is_note,
+        order,
+    );
     for (group, items) in collected.groups.iter().zip(&groups) {
         for entry in items
             .iter()
@@ -102,7 +112,16 @@ fn process_within(
     }
     // Citations that leave out the author do not count.
     let shows_author = |item: &&CitationItem| item.mode != CitationMode::SuppressAuthor;
-    let cited = groups.iter().chain(&later).flatten().filter(shows_author);
+    // Year suffixes follow the order in which citations show their items.
+    let shown = compared.iter().flat_map(|group| {
+        let places = group.iter().map(|item| {
+            let ends = !item.suffix.is_empty();
+            (item.entry, ends || !item.prefix.is_empty(), ends)
+        });
+        let order = processor.citation_order(&places.collect::<Vec<_>>());
+        order.into_iter().map(|index| &group[index])
+    });
+    let cited = shown.filter(shows_author);
     let cited = cited.filter_map(|item| {
         let position = match item.cite.position {
             // All citations look the same then.
@@ -112,7 +131,8 @@ fn process_within(
         };
         Some((item.entry?, position))
     });
-    processor.disambiguate(&cited.collect::<Vec<_>>())?;
+    let cited = cited.collect::<Vec<_>>();
+    processor.disambiguate(&cited)?;
     let mut rendered = Vec::with_capacity(groups.len());
     for group in &groups {
         rendered.push(processor.citation(group)?);
@@ -470,9 +490,11 @@ fn written_ids(value: &MetaValue, ids: &mut Vec<String>) {
 const NEAR_NOTES: i64 = 5;
 
 /// Resolve every citation to its reference, locator and position. Positions
-/// follow the order that the style sorts the items of a citation in.
+/// follow the order that the style sorts the items of a citation in. Locators
+/// do not count where citations are only compared.
 fn positioned(
     groups: &[Group],
+    ignores_locators: bool,
     by_id: &HashMap<String, usize>,
     words: &[(String, &'static str)],
     is_note: bool,
@@ -510,11 +532,12 @@ fn positioned(
         });
         let order = order(&places.collect::<Vec<_>>());
         let mut items: Vec<(usize, CitationItem)> = Vec::with_capacity(group.citations.len());
-        for index in order {
-            let citation = &group.citations[index];
-            let (found, suffix) = split[index].clone();
+        for place in order {
+            let citation = &group.citations[place];
+            let (found, suffix) = split[place].clone();
             let position = match (&previous, last_note.contains_key(&citation.id)) {
                 (_, false) => Position::First,
+                (Some((id, _)), true) if *id == citation.id && ignores_locators => Position::Ibid,
                 (Some((id, before)), true) if *id == citation.id => match (before, &found) {
                     (None, None) => Position::Ibid,
                     (None, Some(_)) => Position::IbidWithLocator,
@@ -544,7 +567,7 @@ fn positioned(
                 suffix,
                 cite,
             };
-            items.push((index, item));
+            items.push((place, item));
         }
         if items.len() > 1 {
             previous = None;
@@ -814,15 +837,15 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                 [author @ .., Inline::Note(_)] => author,
                 all => all,
             };
-            output::last_shown_character(text) == Some('.')
+            // A closing quotation mark hides a period before it.
+            crate::layout::blocks::stringify(text).ends_with('.')
         };
         if let Inline::Cite(_, content) = &inlines[index]
             && ends_in_period(content)
             && let Some(Inline::Str(text)) = inlines.get_mut(index + 1)
-            && text.starts_with('.')
+            && text == "."
         {
-            text.remove(0);
-            drop_empty(inlines, index + 1);
+            inlines.remove(index + 1);
         }
         if after_punctuation && has_note(&inlines[index]) {
             let stops = ['.', ',', ';', ':', '?', '!'];
@@ -836,8 +859,14 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                         .iter()
                         .position(|inline| matches!(inline, Inline::Note(_)))
                         .unwrap_or(0);
-                    let before = output::last_character(&content[..at]);
-                    if !before.is_some_and(|before| stops.contains(&before)) {
+                    // One bracket or quotation mark hides no punctuation.
+                    let closing = [')', ']', '}', '”', '’', '“', '»', '"', '\''];
+                    let before = crate::layout::blocks::stringify(&content[..at]);
+                    if !before
+                        .strip_suffix(closing)
+                        .unwrap_or(&before)
+                        .ends_with(stops)
+                    {
                         // The mark goes into a quotation, but after its end.
                         match at.checked_sub(1).map(|last| &mut content[last]) {
                             Some(Inline::Span(_, quotation))
@@ -845,7 +874,11 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                                     && marks.starts_with(['.', ','])
                                     && matches!(quotation.last(), Some(Inline::Str(mark)) if mark == close) =>
                             {
-                                quotation.push(Inline::Str(marks));
+                                let rest = marks[1..].to_owned();
+                                quotation.push(Inline::Str(marks[..1].to_owned()));
+                                if !rest.is_empty() {
+                                    content.insert(at, Inline::Str(rest));
+                                }
                             }
                             _ => content.insert(at, Inline::Str(marks)),
                         }

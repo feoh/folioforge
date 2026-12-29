@@ -458,14 +458,42 @@ pub fn line_field(document: &Document, name: &str) -> Vec<Inline> {
 /// The authors that are text. A lone author given as blocks is none, though
 /// a list may have authors of a single paragraph.
 pub fn authors(document: &Document) -> Vec<Vec<Inline>> {
-    match document.metadata.get("author") {
-        Some(MetaValue::List(values)) => values.iter().filter_map(value_line).collect(),
-        Some(MetaValue::Blocks(_)) | None => Vec::new(),
-        Some(value) => value_line(value)
-            .into_iter()
-            .filter(|author| !author.is_empty() || matches!(value, MetaValue::String(_)))
-            .collect(),
-    }
+    let Some(value) = document.metadata.get("author") else {
+        return Vec::new();
+    };
+    let is_listed = matches!(value, MetaValue::List(_));
+    author_values(value)
+        .into_iter()
+        .filter_map(value_line)
+        .filter(|author| is_listed || !author.is_empty() || matches!(value, MetaValue::String(_)))
+        .collect()
+}
+
+/// The values that are names of authors, in the order of Pandoc, which goes by
+/// the kind of value first. A name is a single line of text, and a block counts
+/// only inside a list.
+pub(crate) fn author_values(value: &MetaValue) -> Vec<&MetaValue> {
+    let values = match value {
+        MetaValue::List(values) => values.as_slice(),
+        MetaValue::Blocks(_) => &[],
+        other => std::slice::from_ref(other),
+    };
+    let kind = |value: &MetaValue| match value {
+        MetaValue::Inlines(_) => Some(0),
+        MetaValue::Blocks(blocks) => match blocks.as_slice() {
+            [Block::Plain(_)] => Some(1),
+            [Block::Para(_)] => Some(2),
+            _ => None,
+        },
+        MetaValue::String(_) => Some(3),
+        MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => None,
+    };
+    let mut names: Vec<_> = values
+        .iter()
+        .filter(|value| kind(value).is_some())
+        .collect();
+    names.sort_by_key(|value| kind(value));
+    names
 }
 
 fn value_line(value: &MetaValue) -> Option<Vec<Inline>> {

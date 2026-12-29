@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>group-with-earliest-equal-names</title>
+    <id>group-with-earliest-equal-names</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation cite-group-delimiter=" + " et-al-min="3" et-al-use-first="1">
+    <layout delimiter="; ">
+      <names variable="author" />
+      <text variable="title" prefix=" " />
+    </layout>
+  </citation>
+</style>

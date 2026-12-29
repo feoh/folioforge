@@ -1443,18 +1443,19 @@ fn is_display_environment(text: &str) -> bool {
         .strip_prefix("\\begin{")
         .and_then(|rest| rest.split_once('}'))
         .is_some_and(|(name, _)| {
-            matches!(
-                name.strip_suffix('*').unwrap_or(name),
-                "align"
-                    | "alignat"
-                    | "displaymath"
-                    | "eqnarray"
-                    | "equation"
-                    | "flalign"
-                    | "gather"
-                    | "math"
-                    | "multline"
-            )
+            matches!(name, "displaymath" | "eqnarray" | "subequations")
+                || matches!(
+                    name.strip_suffix('*').unwrap_or(name),
+                    "align"
+                        | "alignat"
+                        | "darray"
+                        | "dgroup"
+                        | "dmath"
+                        | "equation"
+                        | "flalign"
+                        | "gather"
+                        | "multline"
+                )
         })
 }
 

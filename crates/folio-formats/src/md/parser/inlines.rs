@@ -630,7 +630,7 @@ impl Parser<'_> {
         let text = self.source.text[start + 1..close].to_owned();
         self.source.pos = close + 1;
         let outer = std::mem::replace(&mut self.in_inline_note, true);
-        let mut inlines = sequence::trim(self.nested_inlines(text));
+        let mut inlines = self.nested_inlines(text);
         self.in_inline_note = outer;
         renumber_citations(&mut inlines, number);
         sequence::push(out, Inline::Note(vec![Block::Para(inlines)]));

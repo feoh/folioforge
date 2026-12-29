@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>marks-after-a-quotation</title>
+    <id>marks-after-a-quotation</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <text value="C" />
+    </layout>
+  </citation>
+  <bibliography>
+    <layout suffix=".">
+      <text variable="title" quotes="true" suffix="," />
+    </layout>
+  </bibliography>
+</style>
