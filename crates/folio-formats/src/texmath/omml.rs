@@ -58,6 +58,12 @@ fn style_properties(style: Style, is_letter: bool) -> String {
     }
 }
 
+/// Whether this is a capital Greek letter, which stands upright.
+fn is_capital_greek(text: &str) -> bool {
+    let mut characters = text.chars();
+    matches!(characters.next(), Some('Α'..='Ω')) && characters.next().is_none()
+}
+
 /// Pandoc rounds math widths to fixed glyphs, then repeats em-spaces in wide buckets.
 fn space(thousandths: i32) -> String {
     match thousandths {
@@ -115,34 +121,51 @@ impl Writer {
     fn sequence(&self, sequence: &[Expr], style: Option<Style>, output: &mut String) {
         let mut rest = sequence;
         while let Some((first, after)) = rest.split_first() {
-            rest = after;
-            let Some(operator) = large_operator(first) else {
-                self.expression(first, style, output);
-                continue;
+            rest = match large_operator(first) {
+                Some(operator) => self.large_operator(&operator, after, style, output),
+                None => {
+                    self.expression(first, style, output);
+                    after
+                }
             };
-            let hidden = |script: Option<&Expr>| if script.is_none() { "on" } else { "off" };
-            output.push_str(&format!(
-                "<m:nary><m:naryPr>{}{}{}{}</m:naryPr>",
-                property("chr", operator.symbol),
-                property("limLoc", operator.limits),
-                property("subHide", hidden(operator.sub)),
-                property("supHide", hidden(operator.sup)),
-            ));
-            self.slot("sub", operator.sub, style, output);
-            self.slot("sup", operator.sup, style, output);
-            // The operand may be an operator itself and take what follows it.
-            output.push_str("<m:e>");
-            if rest.is_empty() {
-                run("", EMPTY, output);
-            } else if large_operator(&rest[0]).is_some() {
-                self.sequence(rest, style, output);
-                rest = &[];
-            } else {
-                self.sequence(rest[0].sequence(), style, output);
-                rest = &rest[1..];
-            }
-            output.push_str("</m:e></m:nary>");
         }
+    }
+
+    /// An operator with its operand, the first of the `rest`. An operand that is
+    /// an operator itself has its own operand. Returns what comes after it.
+    fn large_operator<'a>(
+        &self,
+        operator: &Operator<'_>,
+        rest: &'a [Expr],
+        style: Option<Style>,
+        output: &mut String,
+    ) -> &'a [Expr] {
+        let hidden = |script: Option<&Expr>| if script.is_none() { "on" } else { "off" };
+        output.push_str(&format!(
+            "<m:nary><m:naryPr>{}{}{}{}</m:naryPr>",
+            property("chr", operator.symbol),
+            property("limLoc", operator.limits),
+            property("subHide", hidden(operator.sub)),
+            property("supHide", hidden(operator.sup)),
+        ));
+        self.slot("sub", operator.sub, style, output);
+        self.slot("sup", operator.sup, style, output);
+        output.push_str("<m:e>");
+        let after = match rest.split_first() {
+            None => {
+                run("", EMPTY, output);
+                rest
+            }
+            Some((operand, after)) => match large_operator(operand) {
+                Some(inner) => self.large_operator(&inner, after, style, output),
+                None => {
+                    self.sequence(operand.sequence(), style, output);
+                    after
+                }
+            },
+        };
+        output.push_str("</m:e></m:nary>");
+        after
     }
 
     /// One argument of a structure; Word marks an empty one as missing.
@@ -234,7 +257,9 @@ impl Writer {
         let upright = || style_properties(style.unwrap_or(Style::Normal), false);
         match expression {
             Expr::Number(text) => run(&properties(false), text, output),
-            Expr::Identifier(text) if text.starts_with(['′', '″', '‴', '⁗']) => {
+            Expr::Identifier(text)
+                if text.starts_with(['′', '″', '‴', '⁗']) || is_capital_greek(text) =>
+            {
                 run(&upright(), text, output);
             }
             Expr::Identifier(text) => run(&properties(true), text, output),
