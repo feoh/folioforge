@@ -6,6 +6,6 @@ pub(crate) mod reader;
 pub mod writer;
 pub(crate) mod yaml;
 
-pub use yaml::normalize_plain_numbers;
+pub use yaml::{WholeNumbers, normalize_plain_numbers};
 
 pub use reader::MarkdownReader;

@@ -3519,8 +3519,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The pipe `reverse` on the whole body: Pandoc reverses the body as it is before lines are filled, and for latex with its last line end. The man and latex writers of Folioforge hand a finished text to the template, so the lines are filled already and the line end is gone."
+    "expected_warnings": []
   },
   {
     "id": "options-revealjs-pauses-and-headings",
@@ -3838,7 +3837,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A variable in a defaults file that is a whole number of 1e19 or more: Pandoc writes all digits (10000000000000000000), Folioforge an exponent (1.0e19), which is right for metadata. The text of numbers is settled before the file is parsed, where variables and metadata look alike."
+    "expected_warnings": []
   }
 ]

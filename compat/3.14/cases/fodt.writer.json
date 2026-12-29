@@ -982,7 +982,53 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "deliberate: Pandoc joins a word and the size command after it, as in \"sinsize*0.7 {1 over 2}\", which is one unknown name in StarMath, so the formula breaks when it is edited in LibreOffice. Folioforge keeps the space."
+    "known_gap": "deliberate: Pandoc leaves out the space between two words of StarMath, which LibreOffice then reads as one unknown name, so the formula is lost when it is edited. LibreOffice 26.8 reads \"Gsize*0.7 {a over b}\" as Gsize * 0.7 a/b, \"aprod from j x\", \"xsum_a\" and \"xint_0\" as the names aprod, xsum and xint, \"infinityx\" as infinityx, \"{a + c}_by\" as the subscript \"by\", \"%iupsilonℏ\" as a lone %, \"p orneg q\" as p orneg q, \"mlinexmline\" as one name, \"nitalic 𝒩infinity\" as one name, \"underline xy\" as a line under both letters and \"acdotb\" as one name. Folioforge keeps the space. Where the joined text is still read correctly, as in \"{1 over 2}sin x\" or \"x_1size*0.7\", both write it alike. The MathML of these formulas matches Pandoc's."
+  },
+  {
+    "id": "fodt-writer-formula-lost-braces",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formula-lost-braces.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formula-lost-braces.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer",
+      "math"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes \"{x}_1\" for \\{x\\}_1. Braces only group in StarMath, so LibreOffice 26.8 reads it as x with a subscript, and the braces of the set are lost when the formula is edited. Folioforge writes \"{left lbrace x right rbrace}_1\", as Pandoc does for \\left\\{x\\right\\}_1. The MathML matches Pandoc's."
+  },
+  {
+    "id": "fodt-writer-formula-upright-scripts",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formula-upright-scripts.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formula-upright-scripts.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer",
+      "math"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: inside \\mathrm Pandoc writes scripts without braces: \"x_n-1\" for x_{n-1}, which LibreOffice 26.8 reads as (x_n) - 1, \"SO_4^2-\" as a dangling minus, \"x_a b\" as b beside x_a, \"x_a_1\" as an empty subscript and \"sum_i=1^n\" as sum_i = 1^n. Folioforge writes the braces where the script would be cut. The MathML matches Pandoc's."
   },
   {
     "compare_as": "xml",
@@ -1009,8 +1055,8 @@
     "id": "fodt-writer-starmath-limits-and-spaces",
     "reader": "json",
     "writer": "fodt",
-    "input": "crates/folio-formats/tests/compat/math/writer/starmath-limits-and-spaces.json",
-    "json_document": "crates/folio-formats/tests/compat/math/writer/starmath-limits-and-spaces.json",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formula-limits-and-spaces.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formula-limits-and-spaces.json",
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ],
@@ -1035,9 +1081,8 @@
       "fodt-writer-sweep-cfd458be"
     ],
     "id": "fodt-writer-sweep-cfd458be",
-    "input": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
-    "json_document": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
-    "known_gap": "StarMath text of formulas: Pandoc leaves out the space where a word follows a script, a closing delimiter or a font (`sum_iint`, `nitalic{m s^- 2}`), braces the lone fence in a limit, and drops `nitalic` around a function name. Folioforge separates the words, so that the editor reads them as Pandoc's MathML of the same formula shows them.",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formula-operands.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formula-operands.json",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ],
@@ -1052,8 +1097,8 @@
     "id": "fodt-writer-formula-corpus",
     "reader": "json",
     "writer": "fodt",
-    "input": "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json",
-    "json_document": "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formula-corpus.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formula-corpus.json",
     "compare_as": "xml",
     "normalization_exceptions": [
       "fodt-meta-timestamps"
@@ -1066,8 +1111,7 @@
     "expected_warnings": [],
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
-    ],
-    "known_gap": "StarMath spacing after special parts: a script or fraction before a function or a sized fraction, a capital Greek letter in \\boldsymbol, an upright function name, \\hbar after a letter and \\ldots before a comma. In some of these Pandoc joins two words into one (\"p orneg q\", \"sum_iint\", \"lim_xsize*0.7\"), which StarMath reads as another name; Folioforge keeps the space."
+    ]
   },
   {"id": "fodt-writer-formulas-without-starmath", "reader": "json", "writer": "fodt", "input": "crates/folio-formats/tests/compat/math/writer/formulas-without-starmath.json", "json_document": "crates/folio-formats/tests/compat/math/writer/formulas-without-starmath.json", "compare_as": "xml", "feature_ids": ["formulas-without-starmath"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "normalization_exceptions": ["fodt-meta-timestamps"], "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"]},
   {"id": "fodt-writer-array-columns-and-positions", "reader": "json", "writer": "fodt", "input": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "json_document": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "compare_as": "xml", "feature_ids": ["array-columns-and-positions"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "normalization_exceptions": ["fodt-meta-timestamps"], "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"]}

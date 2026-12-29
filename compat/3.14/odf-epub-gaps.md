@@ -12,11 +12,13 @@ Observed with pinned Pandoc 3.14.
   compare everything but the look, and require every named style of Pandoc's.
 - **Highlighted code.** Token boundaries come from the shared highlighter. Every
   other part of the output matches: compare with `--syntax-highlighting=none`.
-- **StarMath annotations** keep a space where Pandoc joins two words, as in
-  `$\sin \frac12$` or `$\bar x\hat y$`: deliberate, since the joined word means
-  nothing in StarMath. The cases `*-writer-formula-joined-words` show it. After a
-  leading minus, `$-|a|$` also has a space that Pandoc leaves out; it means the
-  same.
+- **StarMath annotations** keep a space where Pandoc joins two words that
+  LibreOffice then reads as one name, as in `$\sin \frac12$`, `$G\frac{a}{b}$`
+  or `$\infty x$`: deliberate, since the formula is lost when it is edited. The
+  cases `*-writer-formula-joined-words` show it. Two more deliberate cases keep
+  the braces of `$\{x\}_1$` (`*-writer-formula-lost-braces`) and of scripts in
+  `\mathrm` (`*-writer-formula-upright-scripts`). All other spacing follows
+  Pandoc, and the MathML of these formulas matches.
 - A reference document's empty directory entries are not copied: deliberate,
   they hold nothing.
 - **Members of unknown type** in a reference document are declared in the
