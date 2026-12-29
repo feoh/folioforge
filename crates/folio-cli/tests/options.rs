@@ -484,3 +484,99 @@ fn a_defaults_file_names_the_output_only_as_output_file() {
     assert_eq!(output.status.code(), Some(64));
     assert!(!files.path("b.txt").exists());
 }
+
+/// Files beside and outside the directory that commands run in.
+fn nested_workspace(label: &str) -> Workspace {
+    let files = Workspace::new(
+        label,
+        &[
+            ("doc/gone.md", "![Swatch](gone.png)\n"),
+            ("doc/outside.md", "![Swatch](../shared/x.png)\n"),
+            ("doc/plain.md", "text\n"),
+            ("doc/math.md", "$x$\n"),
+            (
+                "doc/style.md",
+                "---\ncss: ../shared/s.css\n---\n\n![x](../shared/x.png)\n",
+            ),
+            ("doc/type.md", "![Swatch](noext)\n"),
+            ("doc/noext", "x"),
+            ("shared/s.css", "p { color: teal }\n@import \"t.css\";\n"),
+            ("shared/t.css", "q { color: plum }\n"),
+            ("shared/k.js", "var gauge = 1;\n"),
+        ],
+    );
+    fs::write(files.path("shared/x.png"), base64_png()).unwrap();
+    files
+}
+
+fn run_in(directory: &Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let output = isolated_command(directory)
+        .current_dir(directory)
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn images_that_are_missing_or_refused_draw_warnings() {
+    let files = nested_workspace("unavailable-images");
+    let directory = files.path("doc");
+    for (input, format, status, reason) in [
+        ("gone.md", "fb2", 0, "gone.png: resource was not found"),
+        ("gone.md", "icml", 0, "gone.png: resource was not found"),
+        ("outside.md", "fb2", 0, "resource resolves outside"),
+        ("outside.md", "icml", 0, "resource resolves outside"),
+        ("outside.md", "ipynb", 0, "resource resolves outside"),
+        ("outside.md", "pptx", 0, "outside the directories"),
+        ("type.md", "fb2", 0, "Could not determine mime type"),
+        ("type.md", "icml", 0, "Could not determine image size"),
+        // Pandoc stops here too.
+        ("gone.md", "ipynb", 99, "not found in resource path"),
+        ("gone.md", "pptx", 99, "not found in resource path"),
+    ] {
+        let args = [input, "-t", format, "-o", "out.bin"];
+        let (found, _, messages) = run_in(&directory, &args);
+        assert_eq!(found, Some(status), "{input} {format}: {messages}");
+        assert_eq!(messages.lines().count(), 1, "{input} {format}: {messages}");
+        assert!(messages.contains(reason), "{input} {format}: {messages}");
+        if status == 0 {
+            let (found, ..) = run_in(&directory, &[&args[..], &["--fail-if-warnings"]].concat());
+            assert_eq!(found, Some(3), "{input} {format}");
+        }
+    }
+    let (_, notebook, _) = run_in(&directory, &["outside.md", "-t", "ipynb"]);
+    assert!(notebook.contains("../shared/x.png"), "{notebook}");
+    assert!(!notebook.contains("attachment"), "{notebook}");
+}
+
+/// The user may name any file. A document may not, nor may the stylesheet.
+#[test]
+fn pages_embed_files_outside_the_roots_only_if_the_user_names_them() {
+    let files = nested_workspace("user-files");
+    let directory = files.path("doc");
+    let page = |args: &[&str]| run_in(&directory, &[&["-s", "--embed-resources"], args].concat());
+    for args in [
+        ["plain.md", "-c", "../shared/s.css"],
+        ["plain.md", "-V", "css=../shared/s.css"],
+        ["plain.md", "-M", "css=../shared/s.css"],
+    ] {
+        let (status, page, messages) = page(&args);
+        assert_eq!(status, Some(0), "{args:?}");
+        assert!(page.contains("color: teal"), "{args:?}: {messages}");
+        assert!(!page.contains("color: plum"), "{args:?}");
+        assert!(messages.contains("../shared/t.css"), "{args:?}: {messages}");
+    }
+    let (_, script, _) = page(&["math.md", "--math-method=mathjax:../shared/k.js"]);
+    assert!(script.contains("var gauge = 1;"), "{script}");
+    let (status, page, messages) = page(&["style.md"]);
+    assert_eq!(status, Some(0));
+    assert!(page.contains("href=\"../shared/s.css\""));
+    assert!(page.contains("src=\"../shared/x.png\""));
+    assert!(!page.contains("color: teal"));
+    assert_eq!(messages.lines().count(), 2, "{messages}");
+}

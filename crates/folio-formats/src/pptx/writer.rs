@@ -25,7 +25,7 @@ use crate::{
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
 };
 use folio_core::{
-    model::{Document, MetaValue},
+    model::{DiagnosticCode, Document, MetaValue},
     resource::ConversionContext,
 };
 use std::{
@@ -110,7 +110,7 @@ fn encode(
     let reference = Reference::open(options.reference_doc.as_deref(), context)?;
     for name in &reference.missing_layouts {
         context.warn(
-            folio_core::model::DiagnosticCode::ResourceNotFound,
+            DiagnosticCode::ResourceNotFound,
             format!(
                 "Couldn't find layout named \"{name}\" in provided reference doc. Falling back to the default included with folioforge."
             ),
@@ -202,10 +202,11 @@ impl Output<'_> {
         self.parts.insert(name.into(), content.into_bytes());
     }
 
-    /// Number of an image in the package.
-    fn image(&mut self, source: &str) -> Result<usize, String> {
+    /// Number of an image in the package. An image that the document may not
+    /// use is left out with a warning; one that is missing is an error.
+    fn image(&mut self, source: &str) -> Result<Option<usize>, String> {
         if let Some(index) = self.media.iter().position(|media| media.source == source) {
-            return Ok(index);
+            return Ok(Some(index));
         }
         let number = self
             .reference
@@ -213,8 +214,20 @@ impl Output<'_> {
             .checked_add(self.media.len())
             .and_then(|last| last.checked_add(1))
             .ok_or("reference image numbering exceeds the supported range")?;
-        let asset = load_picture(self.document, self.context, source)
-            .ok_or_else(|| format!("file '{source}{NOT_FOUND}"))?;
+        let asset = match load_picture(self.document, self.context, source) {
+            Ok(asset) => asset,
+            Err(Some(DiagnosticCode::ResourceDenied)) => {
+                self.context.warn(
+                    DiagnosticCode::ResourceDenied,
+                    format!(
+                        "could not fetch resource {source}: it is outside the directories that the document may read; replacing image with description"
+                    ),
+                    None,
+                );
+                return Ok(None);
+            }
+            Err(_) => return Err(format!("file '{source}{NOT_FOUND}")),
+        };
         let media_type = media_type(&asset, source);
         self.media.push(Media {
             source: source.to_owned(),
@@ -222,7 +235,7 @@ impl Output<'_> {
             media_type,
             bytes: asset.bytes,
         });
-        Ok(self.media.len() - 1)
+        Ok(Some(self.media.len() - 1))
     }
 
     fn link(&self, link: &Link, relationships: &mut SlideRelationships) -> Option<String> {
@@ -259,8 +272,11 @@ impl Output<'_> {
             relationships.add("notesSlide", &target);
         }
         let background = match &slide.background {
-            Some(source) => {
-                let index = self.image(source)?;
+            Some(source) => self.image(source)?,
+            None => None,
+        };
+        let background = match background {
+            Some(index) => {
                 let id = relationships.add_image(&self.media[index].file);
                 format!(
                     "<p:bg><p:bgPr><a:blipFill dpi=\"0\" rotWithShape=\"1\"><a:blip r:embed=\"rId{id}\"><a:lum /></a:blip><a:srcRect /><a:stretch><a:fillRect{} /></a:stretch></a:blipFill><a:effectsLst /></p:bgPr></p:bg>",

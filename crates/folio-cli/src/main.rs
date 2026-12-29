@@ -11,10 +11,10 @@ use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
 use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
-    FormatRegistry, MarkupOptions, OutputKind, ReadingOptions,
+    FormatRegistry, MarkupOptions, MathMethod, OutputKind, ReadingOptions,
 };
 use folio_formats::template::{TemplateContext, TemplateOptions, TemplateValue};
-use folio_formats::{ConversionContext, ResourceOptions};
+use folio_formats::{ConversionContext, MetaValue, ResourceOptions};
 use options::{LineEnding, Verbosity};
 use std::collections::BTreeMap;
 use std::env;
@@ -484,6 +484,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     for path in &cli.metadata_files {
         metadata.extend(defaults::load_metadata_file(&cli, path)?);
     }
+    let user_addresses = user_addresses(&cli);
     let mut variables = TemplateContext::new();
     for (name, value) in std::mem::take(&mut cli.variables) {
         variables.insert(name, template_value(value));
@@ -641,6 +642,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     if cli.sandbox {
         context.deny_local_files();
     }
+    for address in &user_addresses {
+        context.grant_address(address);
+    }
     let mut document = input::read(
         &registry,
         &from.0,
@@ -762,6 +766,50 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .map_err(|error| format!("cannot extract media: {error}"))?;
     }
     Ok(())
+}
+
+/// What the user gave as a stylesheet, a script or the value of a variable or
+/// a metadata field. If it names a file, a page may include it.
+fn user_addresses(cli: &options::Cli) -> Vec<String> {
+    fn add_variable(value: &serde_json::Value, found: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(text) => found.push(text.clone()),
+            serde_json::Value::Array(values) => {
+                values.iter().for_each(|value| add_variable(value, found));
+            }
+            serde_json::Value::Object(fields) => {
+                fields.values().for_each(|value| add_variable(value, found));
+            }
+            _ => {}
+        }
+    }
+    fn add_metadata(value: &MetaValue, found: &mut Vec<String>) {
+        match value {
+            MetaValue::String(text) => found.push(text.clone()),
+            MetaValue::List(values) => values.iter().for_each(|value| add_metadata(value, found)),
+            MetaValue::Map(fields) => fields.values().for_each(|value| add_metadata(value, found)),
+            _ => {}
+        }
+    }
+    let mut found = cli
+        .book
+        .stylesheets
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    if let Some(
+        MathMethod::Katex { url } | MathMethod::MathJax { url } | MathMethod::GladTeX { url },
+    ) = &cli.math_method
+    {
+        found.push(url.clone());
+    }
+    cli.variables
+        .values()
+        .for_each(|value| add_variable(value, &mut found));
+    cli.metadata
+        .values()
+        .for_each(|value| add_metadata(value, &mut found));
+    found
 }
 
 /// Readers of formats that contain their images.
