@@ -151,6 +151,36 @@ struct RouteResult {
     reader: String,
     writer: String,
     finding: Finding,
+    /// The case that pins the failure of both programs on this input.
+    pinned_failure: Option<String>,
+}
+
+/// The case that runs the input of a crossed fixture in the same way and
+/// expects the exit status and the message with which both programs failed.
+fn pinned_failure(row: &Value, reader: &str, writer: &str, cases: &[Case]) -> Option<String> {
+    if row["source"] != matrix_fixtures::SOURCE || row["status"] != "observed_both_failed" {
+        return None;
+    }
+    let input = Path::new(row["input"].as_str()?);
+    let exit = row["reference_exit"].as_i64().filter(|exit| *exit != 0)?;
+    cases
+        .iter()
+        .find(|case| {
+            case.reader == reader
+                && case.writer_spec() == writer
+                && case.input.ends_with(input)
+                && case.passage.is_none()
+                && case.reader_options.is_empty()
+                && case.writer_options.is_empty()
+                && case.pandoc_data_dirs.is_empty()
+                && case.known_gap.is_none()
+                && i64::from(case.expected_exit) == exit
+                && case
+                    .candidate_exit
+                    .is_none_or(|own| own == case.expected_exit)
+                && !case.expected_errors.is_empty()
+        })
+        .map(|case| case.id.clone())
 }
 
 #[derive(Default)]
@@ -158,6 +188,8 @@ pub(super) struct Results {
     cases: BTreeMap<String, Finding>,
     extension_evidence: BTreeMap<String, Evidence>,
     routes: Vec<RouteResult>,
+    /// Cases on which both programs succeed, so that output was compared.
+    comparing: BTreeSet<String>,
     accepted: Vec<Value>,
     rejected: Vec<Value>,
     off_route: usize,
@@ -338,7 +370,8 @@ impl Results {
             let writer = text(row, "writer", path)?;
             pairs_with_rows.insert((reader, writer));
             let Some(case) = cases.iter().find(|case| case.id == id) else {
-                self.add_route(reader, writer, row_finding(row, path)?);
+                let pinned = pinned_failure(row, reader, writer, cases);
+                self.add_route(reader, writer, row_finding(row, path)?, pinned);
                 continue;
             };
             if base_format(&case.reader) != reader || base_format(&case.writer) != writer {
@@ -368,6 +401,9 @@ impl Results {
                     .and_modify(|known| *known = (*known).max(evidence))
                     .or_insert(evidence);
             }
+            if case.expected_exit == 0 {
+                self.comparing.insert(id.to_owned());
+            }
             match self.cases.get(id) {
                 Some(known) if known.status >= finding.status => {}
                 _ => {
@@ -379,7 +415,7 @@ impl Results {
             let reader = text(pair, "reader", path)?;
             let writer = text(pair, "writer", path)?;
             if !pairs_with_rows.contains(&(reader, writer)) {
-                self.add_route(reader, writer, row_finding(pair, path)?);
+                self.add_route(reader, writer, row_finding(pair, path)?, None);
             }
         }
         self.accepted.push(json!({
@@ -389,12 +425,19 @@ impl Results {
         Ok(())
     }
 
-    fn add_route(&mut self, reader: &str, writer: &str, finding: Option<Finding>) {
+    fn add_route(
+        &mut self,
+        reader: &str,
+        writer: &str,
+        finding: Option<Finding>,
+        pinned_failure: Option<String>,
+    ) {
         if let Some(finding) = finding {
             self.routes.push(RouteResult {
                 reader: reader.to_owned(),
                 writer: writer.to_owned(),
                 finding,
+                pinned_failure,
             });
         }
     }
@@ -451,11 +494,25 @@ impl Results {
         )
     }
 
+    /// A route's own cases and its crossed fixture. If both programs fail on
+    /// the fixture, that settles nothing, unless a passing case pins this very
+    /// failure and another case compared the output of the route.
     pub(super) fn route(&self, reader: &str, writer: &str, ids: &[&str]) -> Finding {
+        let matched = |id: &str| self.case(id).status == Status::Matched;
+        let is_compared = ids
+            .iter()
+            .any(|id| self.comparing.contains(*id) && matched(id));
         let generated = self
             .routes
             .iter()
-            .filter(|route| route.reader == reader && route.writer == writer);
+            .filter(|route| route.reader == reader && route.writer == writer)
+            .filter(|route| {
+                let is_pinned = route
+                    .pinned_failure
+                    .as_deref()
+                    .is_some_and(|id| ids.contains(&id) && matched(id));
+                !(is_compared && is_pinned)
+            });
         combine(
             &self
                 .case_findings(ids)
@@ -750,6 +807,69 @@ mod tests {
         assert_eq!(
             results.direction("writer", "man", &[]).status,
             Status::Untested
+        );
+    }
+
+    #[test]
+    fn a_failure_of_both_programs_counts_only_when_pinned_beside_a_comparison() {
+        const FAILING: &str = "pdf-writer-gfm-emoji-pdflatex-cannot-set";
+        const COMPARED: &str = "pdf-writer-gfm-math-html-and-references";
+        let cases = parse_cases().unwrap();
+        let fixture = |input: &str, exit: i64| {
+            json!({
+                "case_id": "matrix-fixture-gfm-pdf", "source": "matrix_fixture",
+                "reader": "gfm", "writer": "pdf", "input": input,
+                "status": "observed_both_failed", "detail": "both exited",
+                "reference_exit": exit, "folioforge_exit": exit,
+            })
+        };
+        let pinned = fixture("tests/compat/matrix/gfm.md", 43);
+        let ids = [FAILING, COMPARED];
+        let status = |cases: &[Case], fixture: &Value, failing: &str, compared: &str| {
+            let rows = vec![
+                row(cases, FAILING, failing),
+                row(cases, COMPARED, compared),
+                fixture.clone(),
+            ];
+            load(cases, &[report(rows)])
+                .route("gfm", "pdf", &ids)
+                .status
+        };
+        assert_eq!(status(&cases, &pinned, "passed", "passed"), Status::Matched);
+        // Another failure, or one on another input, is not the pinned one.
+        for other in [
+            fixture("tests/compat/matrix/gfm.md", 47),
+            fixture("tests/compat/matrix/commonmark_x.md", 43),
+        ] {
+            assert_eq!(
+                status(&cases, &other, "passed", "passed"),
+                Status::ObservedBothFailed
+            );
+        }
+        // Neither the pin nor the comparison may be missing or fail.
+        assert_eq!(
+            status(&cases, &pinned, "failed", "passed"),
+            Status::CandidateGap
+        );
+        assert_eq!(
+            status(&cases, &pinned, "passed", "failed"),
+            Status::CandidateGap
+        );
+        let results = load(
+            &cases,
+            &[report(vec![row(&cases, FAILING, "passed"), pinned.clone()])],
+        );
+        assert_eq!(
+            results.route("gfm", "pdf", &[FAILING]).status,
+            Status::ObservedBothFailed
+        );
+        // The case has to say with which message the programs fail.
+        let mut vague = parse_cases().unwrap();
+        let case = vague.iter_mut().find(|case| case.id == FAILING).unwrap();
+        case.expected_errors.clear();
+        assert_eq!(
+            status(&vague, &pinned, "passed", "passed"),
+            Status::ObservedBothFailed
         );
     }
 

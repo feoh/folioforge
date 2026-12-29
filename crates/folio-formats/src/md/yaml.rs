@@ -48,10 +48,17 @@ pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, S
     }
 }
 
-/// Parse a whole YAML file, of which only the first document counts. A tag asks
-/// for code or a type, so a file from the user may not have one.
+/// Parse a whole YAML file, of which only the first document counts, though the
+/// others must be valid too. A tag asks for code or a type, so a file from the
+/// user may not have one.
 pub(crate) fn file(source: &str) -> Result<Value, String> {
     let value = parsed(source)?;
+    // After `...` the parser wants another `---`, unlike Pandoc's.
+    let checked = source.split("\n...").next().unwrap_or(source);
+    for document in serde_yaml::Deserializer::from_str(checked).skip(1) {
+        <serde::de::IgnoredAny as serde::Deserialize>::deserialize(document)
+            .map_err(|error| describe(&error.to_string()))?;
+    }
     refuse_tags(&value, 0)?;
     convert(value)
 }
@@ -73,7 +80,7 @@ fn refuse_tags(value: &serde_yaml::Value, depth: usize) -> Result<(), String> {
 }
 
 fn parsed(source: &str) -> Result<serde_yaml::Value, String> {
-    let normalized = normalize_plain_numbers(source)?;
+    let normalized = normalize_plain_numbers(source, WholeNumbers::Short)?;
     // The parser limits how many nodes aliases repeat, not how much text. What
     // it cannot read here, it reports below.
     if source.contains('*')
@@ -92,6 +99,15 @@ fn first_document<T: serde::de::DeserializeOwned>(source: &str) -> Result<T, ser
     }
 }
 
+/// How Pandoc writes a whole number that does not fit into 64 bits.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WholeNumbers {
+    /// With an exponent, in metadata.
+    Short,
+    /// With all digits, in the variables of a defaults file.
+    AllDigits,
+}
+
 /// Normalize only complete plain YAML numeric values before YAML 1.2 parses
 /// them. Quotes, tags, keys, comments, block scalars, and continued scalars
 /// keep their source spelling.
@@ -99,9 +115,12 @@ fn first_document<T: serde::de::DeserializeOwned>(source: &str) -> Result<T, ser
 /// # Errors
 ///
 /// If a number has an exponent that Pandoc refuses.
-pub fn normalize_plain_numbers(source: &str) -> Result<String, String> {
+pub fn normalize_plain_numbers(
+    source: &str,
+    whole_numbers: WholeNumbers,
+) -> Result<String, String> {
     let mut out_of_range = None;
-    let normalized = normalize_numbers(source, &mut out_of_range);
+    let normalized = normalize_numbers(source, whole_numbers, &mut out_of_range);
     match out_of_range {
         None => Ok(normalized),
         Some(number) => Err(format!(
@@ -111,7 +130,11 @@ pub fn normalize_plain_numbers(source: &str) -> Result<String, String> {
 }
 
 /// The first number that Pandoc refuses goes to `out_of_range`.
-fn normalize_numbers(source: &str, out_of_range: &mut Option<String>) -> String {
+fn normalize_numbers(
+    source: &str,
+    whole_numbers: WholeNumbers,
+    out_of_range: &mut Option<String>,
+) -> String {
     let mut output = String::with_capacity(source.len());
     let mut at = 0;
     let mut flow = Vec::new();
@@ -213,7 +236,10 @@ fn normalize_numbers(source: &str, out_of_range: &mut Option<String>) -> String 
                 index += 1;
                 continue;
             }
-            if byte == b':' && colon_delimits(line, index) {
+            // In a flow mapping no space is needed after a quoted key.
+            let follows_quote =
+                !flow.is_empty() && index > 0 && matches!(line.as_bytes()[index - 1], b'"' | b'\'');
+            if byte == b':' && (follows_quote || colon_delimits(line, index)) {
                 explicit_key = false;
                 value_expected = true;
                 output.push(':');
@@ -312,7 +338,13 @@ fn normalize_numbers(source: &str, out_of_range: &mut Option<String>) -> String 
                         if exponent_is_out_of_range(&number) {
                             out_of_range.get_or_insert_with(|| token.to_owned());
                         }
-                        if number.contains('e') {
+                        let number = match whole_numbers {
+                            WholeNumbers::AllDigits if out_of_range.is_none() => {
+                                variable_number(&number)
+                            }
+                            _ => number,
+                        };
+                        if number.contains('e') || number == "0.0" || number.len() > 18 {
                             output.push('\'');
                             output.push_str(&number);
                             output.push('\'');
@@ -487,17 +519,15 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
         .strip_prefix("0x")
         .or_else(|| unsigned.strip_prefix("0X"))
     {
-        return u128::from_str_radix(digits, 16)
-            .ok()
-            .map(|number| sign(number.to_string()));
+        let number = u128::from_str_radix(digits, 16).ok()?.to_string();
+        return normalize_yaml_number(&sign(number));
     }
     if let Some(digits) = unsigned
         .strip_prefix("0o")
         .or_else(|| unsigned.strip_prefix("0O"))
     {
-        return u128::from_str_radix(digits, 8)
-            .ok()
-            .map(|number| sign(number.to_string()));
+        let number = u128::from_str_radix(digits, 8).ok()?.to_string();
+        return normalize_yaml_number(&sign(number));
     }
     let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
         Some((mantissa, power)) => (mantissa, Some(exponent(power)?)),
@@ -528,7 +558,11 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
         digits.pop();
     }
     let whole_number = point >= digits.len() as i64;
-    if !(whole_number && point <= 19 || !whole_number && (0..=7).contains(&point)) {
+    // A whole number of 64 bits is written out.
+    let is_short = |digits: &str| {
+        point < 19 || point == 19 && sign(format!("{digits:0<19}")).parse::<i64>().is_ok()
+    };
+    if !(whole_number && is_short(&digits) || !whole_number && (0..=7).contains(&point)) {
         let fraction = if digits.len() > 1 { &digits[1..] } else { "0" };
         return Some(sign(format!("{}.{fraction}e{}", &digits[..1], point - 1)));
     }
@@ -544,6 +578,36 @@ fn normalize_yaml_number(token: &str) -> Option<String> {
         )
     };
     Some(sign(plain))
+}
+
+/// A number as the variables of a defaults file show it: a whole one with all
+/// digits, a fraction with those that a 64-bit float keeps.
+fn variable_number(number: &str) -> String {
+    let float = number.parse::<f64>().ok();
+    let Some((mantissa, exponent)) = number.split_once('e') else {
+        return match float {
+            Some(value) if number.contains('.') => value.to_string(),
+            _ => number.to_owned(),
+        };
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let fraction = fraction.trim_end_matches('0');
+    if let Ok(exponent) = exponent.parse::<usize>()
+        && fraction.len() <= exponent
+    {
+        return format!("{whole}{fraction:0<exponent$}");
+    }
+    let Some(value) = float else {
+        return number.to_owned();
+    };
+    if value == 0.0 {
+        return "0.0".into();
+    }
+    let text = format!("{value:e}");
+    match text.split_once('e') {
+        Some((digits, exponent)) if !digits.contains('.') => format!("{digits}.0e{exponent}"),
+        _ => text,
+    }
 }
 
 /// The bytes of text in a YAML document with its aliases followed. Reading it

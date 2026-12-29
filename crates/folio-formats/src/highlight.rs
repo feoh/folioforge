@@ -151,7 +151,7 @@ pub(crate) fn definition_fault(
 }
 
 /// Report code that stays plain in `writer` because of a mistake in a syntax
-/// definition or a limit.
+/// definition, a limit or a style that the writer does not have.
 pub fn warn_about_definitions(
     document: &Document,
     options: &FormatOptions,
@@ -194,7 +194,9 @@ pub fn warn_about_definitions(
     let highlights = reports
         || matches!(writer, "ansi" | "pptx")
         || (writer == "typst" && options.syntax_highlighting != SyntaxHighlighting::Default);
-    if !is_highlighted || !highlights {
+    let is_refused =
+        writer == "ansi" && options.syntax_highlighting == SyntaxHighlighting::Idiomatic;
+    if !is_refused && (!is_highlighted || !highlights) {
         return;
     }
     let code = RefCell::new(Vec::new());
@@ -214,6 +216,16 @@ pub fn warn_about_definitions(
         },
     );
     for (attr, source) in code.into_inner() {
+        if is_refused {
+            if !attr.classes.is_empty() {
+                context.warn(
+                    DiagnosticCode::HighlightingFallback,
+                    "Could not highlight code block:\n  no idiomatic highlighting in ANSI",
+                    None,
+                );
+            }
+            continue;
+        }
         let fault = match highlighting_error(definitions, &attr.classes, source) {
             Some(CustomSyntaxError::Definition(fault)) if reports => Some(fault),
             Some(CustomSyntaxError::Limit(limit)) => Some(limit),

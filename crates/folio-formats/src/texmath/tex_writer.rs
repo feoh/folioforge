@@ -58,6 +58,8 @@ fn escape_text(text: &str) -> String {
             '~' => escaped.push_str("\\textasciitilde"),
             '\u{a0}' => escaped.push('~'),
             '\u{2003}' => escaped.push_str("\\quad"),
+            '\u{2005}' => escaped.push_str("\\:"),
+            '\u{2006}' => escaped.push_str("\\,"),
             '^' => escaped.push_str("\\textasciicircum"),
             _ => escaped.push(character),
         }
@@ -317,9 +319,17 @@ impl TexWriter {
                 self.push(&format!("\\operatorname{{{}}}", symbol_text(text)));
             }
             // Spaces of a fixed width, which need no gap after them.
-            Expr::Symbol(_, text) if text == "\u{2004}" || text == "\u{200a}" => {
-                self.out
-                    .push_str(if text == "\u{2004}" { "\\;" } else { "\\," });
+            Expr::Symbol(_, text)
+                if matches!(
+                    text.as_str(),
+                    "\u{2004}" | "\u{2005}" | "\u{2006}" | "\u{200a}"
+                ) =>
+            {
+                self.out.push_str(match text.as_str() {
+                    "\u{2004}" => "\\;",
+                    "\u{2005}" => "\\:",
+                    _ => "\\,",
+                });
                 self.after_command = false;
             }
             Expr::Symbol(Class::Relation | Class::Binary, text) => {
@@ -412,7 +422,15 @@ impl TexWriter {
                     Some("\\hat") if mark == "\u{302}" && is_wide(base) => "\\widehat",
                     Some("\\tilde") if is_wide(base) => "\\widetilde",
                     Some(command) => command,
-                    None => return,
+                    None => {
+                        self.push(&format!(
+                            "\\{}{{{}}}{{{}}}",
+                            if *above { "overset" } else { "underset" },
+                            symbol_text(mark),
+                            render(base.sequence())
+                        ));
+                        return;
+                    }
                 };
                 self.braced(command, base);
             }

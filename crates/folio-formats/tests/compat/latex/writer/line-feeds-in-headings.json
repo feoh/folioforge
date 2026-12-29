@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[1,["tide",[],[]],[{"t":"Str","c":"Tide"},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"a\n+ b"]},{"t":"SoftBreak"},{"t":"Str","c":"north"}]]},{"t":"Header","c":[2,["code",[],[]],[{"t":"Emph","c":[{"t":"Code","c":[["",[],[]],"low\nhigh"]}]},{"t":"LineBreak"},{"t":"Str","c":"water"}]]}]}

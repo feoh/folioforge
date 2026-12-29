@@ -19,7 +19,7 @@ use crate::{
     },
 };
 use folio_core::{
-    model::{Attr, Block, DiagnosticCode, Document, Inline, MathType, Table},
+    model::{Attr, Block, Document, Inline, MathType, Table},
     resource::ConversionContext,
 };
 use numbering::{Marker, NumberedLists};
@@ -341,6 +341,12 @@ impl DocumentWriter<'_> {
         self.reference.styles.id(StyleKind::Character, name)
     }
 
+    fn set_custom_style(&mut self, style: &str, format: &mut BlockFormat) {
+        self.custom_paragraph_styles
+            .insert(folded(style), style.to_owned());
+        format.style = Some(self.paragraph_style(style));
+    }
+
     fn run_format_with_attr(&mut self, attr: &Attr, run: &RunFormat) -> RunFormat {
         let mut format = run.clone();
         if let Some(style) = attribute(attr, "custom-style") {
@@ -436,7 +442,7 @@ impl DocumentWriter<'_> {
     fn blocks(&mut self, blocks: &[Block], format: &BlockFormat, run: &RunFormat) -> Vec<String> {
         let mut output = Vec::new();
         let mut follows_table = false;
-        // Heading attributes can scope language, direction and CSL hanging indentation through a section.
+        // Heading attributes can scope style, language, direction and CSL hanging indentation through a section.
         let mut section_contexts: Vec<SectionContext> = Vec::new();
         let mut current_format = (*format).clone();
         let mut current_run = (*run).clone();
@@ -462,6 +468,9 @@ impl DocumentWriter<'_> {
                     current_format.set_bibliography(attr);
                 }
                 if self.containers == 0 {
+                    if let Some(style) = attribute(attr, "custom-style") {
+                        self.set_custom_style(style, &mut current_format);
+                    }
                     if let Some(language) = attribute(attr, "lang") {
                         current_run.language = Some(language.to_owned());
                     }
@@ -593,8 +602,6 @@ impl DocumentWriter<'_> {
             Block::RawBlock(raw_format, content) => {
                 if raw_format == "openxml" {
                     output.push(content.clone());
-                } else {
-                    self.warn_not_rendered("block", raw_format);
                 }
             }
             Block::BulletList(items) => {
@@ -690,14 +697,6 @@ impl DocumentWriter<'_> {
         if is_split {
             self.first_paragraph = outer_first || has_display;
         }
-    }
-
-    fn warn_not_rendered(&mut self, what: &str, format: &str) {
-        self.context.warn(
-            DiagnosticCode::InvalidResourceUri,
-            format!("raw {what} in format {format} is not rendered in DOCX output"),
-            None,
-        );
     }
 
     fn heading(
@@ -852,9 +851,7 @@ impl DocumentWriter<'_> {
         let mut inner = format.clone();
         let mut inner_run = run.clone();
         if let Some(style) = attribute(attr, "custom-style") {
-            self.custom_paragraph_styles
-                .insert(folded(style), style.to_owned());
-            inner.style = Some(self.paragraph_style(style));
+            self.set_custom_style(style, &mut inner);
         }
         if let Some(right_to_left) = is_right_to_left(attr) {
             inner.right_to_left = right_to_left;

@@ -2048,5 +2048,68 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-math-columns-and-braces",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-math-columns-and-braces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-heading-custom-style",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/heading-custom-style.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/heading-custom-style.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-heading-custom-style"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "docx-writer",
+      "notes"
+    ],
+    "id": "docx-writer-note-inside-note",
+    "input": "crates/folio-formats/tests/compat/sweep/docx-writer-note-inside-note.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/docx-writer-note-inside-note.json",
+    "known_gap": "deliberate: Pandoc writes a reference to a note inside a note (w:footnoteReference w:id=\"10\" in footnote 9) but no footnote 10, so the reference dangles and the text of the inner note is lost. Folioforge writes footnote 10 with its text. The same cause as docx-writer-sweep-3278d75c.",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]

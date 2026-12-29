@@ -1279,5 +1279,49 @@
     "expected_warnings": []
   },
   {"id": "djot-writer-wrapper-divs-in-fences", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/djot/writer/wrapper-divs-in-fences.json", "json_document": "crates/folio-formats/tests/compat/djot/writer/wrapper-divs-in-fences.json", "compare_as": "text", "feature_ids": ["wrapper-divs-in-fences"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "djot-writer-plain-metadata-blocks", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/muse/writer/plain-metadata-blocks.json", "json_document": "crates/folio-formats/tests/compat/muse/writer/plain-metadata-blocks.json", "compare_as": "text", "feature_ids": ["plain-metadata-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]}
+  {"id": "djot-writer-plain-metadata-blocks", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/muse/writer/plain-metadata-blocks.json", "json_document": "crates/folio-formats/tests/compat/muse/writer/plain-metadata-blocks.json", "compare_as": "text", "feature_ids": ["plain-metadata-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]},
+  {
+    "id": "djot-writer-nested-wrappers",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-writer-nested-wrappers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-writer-backticks-in-code",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/djot/writer/backticks-in-code.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/backticks-in-code.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-writer-backticks-in-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-writer-indented-backticks-in-code",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/djot/writer/indented-backticks-in-code.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/indented-backticks-in-code.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "djot-writer-indented-backticks-in-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc puts three backticks around code with a line ` ```  ` of its own that is indented. That line ends the block, so `b` is read as text and the last fence opens an empty block. Folioforge puts four around it."
+  }
 ]

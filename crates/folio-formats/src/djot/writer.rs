@@ -229,7 +229,7 @@ impl State<'_> {
                 if format == "djot" {
                     return cat![text(source), blankline()];
                 }
-                let fence = "`".repeat(longest_run(source).max(2) + 1);
+                let fence = fence_for(source);
                 cat![
                     format!("{fence}={format}"),
                     cr(),
@@ -280,7 +280,7 @@ impl State<'_> {
                 cat![block_attributes(&attr), heading, blankline()]
             }
             Block::CodeBlock(attr, code) => {
-                let fence = "`".repeat(longest_run(code).max(2) + 1);
+                let fence = fence_for(code);
                 let language = attr
                     .key_values
                     .iter()
@@ -394,26 +394,7 @@ impl State<'_> {
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
         if let Some(attr) = without_wrapper_marker(attr) {
-            // The div only carries attributes for the blocks inside it.
-            // Where headings open sections, a section takes the attributes on
-            // its heading alone.
-            let mut section = None;
-            return vsep(blocks.iter().map(|block| {
-                let inside = match block {
-                    Block::Header(level, ..) if section.is_none_or(|open| *level <= open) => {
-                        section = self.outermost.then_some(*level);
-                        false
-                    }
-                    _ => section.is_some(),
-                };
-                let contents = if inside {
-                    self.block(block)
-                } else {
-                    self.wrapped(block, &attr)
-                };
-                self.plus_bullet = matches!(block, Block::BulletList(_)) && !self.plus_bullet;
-                contents
-            }));
+            return self.wrapper(blocks, &[attr]);
         }
         if let [Block::Header(level, header, title), rest @ ..] = blocks {
             if self.outermost
@@ -451,7 +432,7 @@ impl State<'_> {
                 own.classes.retain(|class| !classes.contains(class));
                 let mut blocks = vec![Block::Header(*level, Attr::empty(), title.clone())];
                 blocks.extend(rest.iter().cloned());
-                return cat![merged_attributes(&section, &own), self.blocks(&blocks)];
+                return cat![merged_attributes(&section, &[own]), self.blocks(&blocks)];
             }
         }
         let contents = self.blocks(blocks);
@@ -462,8 +443,38 @@ impl State<'_> {
         )
     }
 
-    /// A block with the attributes of a wrapper div added to its own.
-    fn wrapped(&mut self, block: &Block, added: &Attr) -> Doc {
+    /// The blocks of a div that only carries attributes for them. The first
+    /// attributes are those of the innermost div.
+    fn wrapper(&mut self, blocks: &[Block], added: &[Attr]) -> Doc {
+        // Where headings open sections, a section takes the attributes on its
+        // heading alone.
+        let mut section = None;
+        vsep(blocks.iter().map(|block| {
+            let inside = match block {
+                Block::Header(level, ..) if section.is_none_or(|open| *level <= open) => {
+                    section = self.outermost.then_some(*level);
+                    false
+                }
+                _ => section.is_some(),
+            };
+            let contents = if inside {
+                self.block(block)
+            } else {
+                self.wrapped(block, added)
+            };
+            self.plus_bullet = matches!(block, Block::BulletList(_)) && !self.plus_bullet;
+            contents
+        }))
+    }
+
+    /// A block with the attributes of the wrappers around it added to its own.
+    fn wrapped(&mut self, block: &Block, added: &[Attr]) -> Doc {
+        if let Block::Div(attr, blocks) = block
+            && let Some(attr) = without_wrapper_marker(attr)
+        {
+            let added = std::iter::once(attr).chain(added.iter().cloned());
+            return self.wrapper(blocks, &added.collect::<Vec<_>>());
+        }
         let mut block = block.clone();
         if let Block::Header(_, attr, title) = &mut block {
             let mut own = attr.clone();
@@ -474,21 +485,21 @@ impl State<'_> {
                 own.identifier.clear();
                 attr.identifier = generated;
             }
-            let merged = heading_attributes(
-                &own,
-                &added.identifier,
-                added.classes.iter(),
-                &added.key_values,
-            );
+            let merged = added.iter().fold(own, |own, added| {
+                heading_attributes(
+                    &own,
+                    &added.identifier,
+                    added.classes.iter(),
+                    &added.key_values,
+                )
+            });
             return cat![block_attributes(&merged), self.block(&block)];
         }
         let own = match &mut block {
             Block::CodeBlock(attr, _) | Block::Figure(attr, ..) => {
                 std::mem::replace(attr, Attr::empty())
             }
-            Block::Div(attr, _) if without_wrapper_marker(attr).is_none() => {
-                std::mem::replace(attr, Attr::empty())
-            }
+            Block::Div(attr, _) => std::mem::replace(attr, Attr::empty()),
             Block::Table(table) => std::mem::replace(&mut table.attr, Attr::empty()),
             _ => Attr::empty(),
         };
@@ -1012,6 +1023,17 @@ fn is_section(blocks: &[Block]) -> bool {
     matches!(blocks, [Block::Header(level, ..), rest @ ..] if stays_in_section(*level, rest))
 }
 
+/// Backticks that no line of the source can end. The reference overlooks lines
+/// with an indent, which end its fence too.
+fn fence_for(source: &str) -> String {
+    let marks = |line: &str| {
+        let line = line.trim_start();
+        line.len() - line.trim_start_matches('`').len()
+    };
+    let longest = source.lines().map(marks).max().unwrap_or(0);
+    "`".repeat(longest.max(2) + 1)
+}
+
 fn longest_run(source: &str) -> usize {
     source
         .split(|ch| ch != '`')
@@ -1105,11 +1127,11 @@ fn attribute_entries(attr: &Attr) -> Vec<(&str, Vec<String>)> {
     id.into_iter().chain(classes).chain(pairs).collect()
 }
 
-/// The attribute line of another block inside a wrapper. What the wrapper adds
+/// The attribute line of another block inside wrappers. What a wrapper adds
 /// goes to the end, except classes, which join those already there.
-fn merged_attributes(own: &Attr, added: &Attr) -> Doc {
+fn merged_attributes(own: &Attr, added: &[Attr]) -> Doc {
     let mut all = attribute_entries(own);
-    for (key, printed) in attribute_entries(added) {
+    for (key, printed) in added.iter().flat_map(attribute_entries) {
         match all.iter().position(|(other, _)| *other == key) {
             Some(at) if key == "." => all[at].1.extend(printed),
             found => {

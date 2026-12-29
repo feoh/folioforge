@@ -2058,6 +2058,7 @@
     ],
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-definition"
     ],
     "expected_exit": 0,
@@ -2093,6 +2094,7 @@
     ],
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-definition"
     ],
     "expected_exit": 0,
@@ -3519,8 +3521,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The pipe `reverse` on the whole body: Pandoc reverses the body as it is before lines are filled, and for latex with its last line end. The man and latex writers of Folioforge hand a finished text to the template, so the lines are filled already and the line end is gone."
+    "expected_warnings": []
   },
   {
     "id": "options-revealjs-pauses-and-headings",
@@ -3838,7 +3839,1118 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-nowrap-body",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-docbook-nowrap-body",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-jats-nowrap-body",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-nowrap-body",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-nowrap-body",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-nowrap-body",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-man-nowrap-body",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ms-nowrap-body",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-nowrap-body",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-nowrap-body",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=nowrap-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-uppercase-body",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=uppercase-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-uppercase-body",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=uppercase-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-uppercase-body",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=uppercase-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-haddock-uppercase-body",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=uppercase-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-reversed-body",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=reversed-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rtf-reversed-body",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=reversed-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-typst-reversed-body",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=reversed-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-byte-order-mark",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--template=byte-order-mark.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-not-utf-8",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--template=latin-1.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "malformed"
+    ],
+    "expected_exit": 92,
+    "expected_errors": [
+      "UTF-8 decoding error in 'latin-1.template' at byte offset 3 (e9)"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-template-byte-order-mark",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--template=byte-order-mark.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-template-not-utf-8",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--template=latin-1.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "malformed"
+    ],
+    "expected_exit": 92,
+    "expected_errors": [
+      "UTF-8 decoding error in 'latin-1.template' at byte offset 3 (e9)"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-contents-below-unlisted",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--standalone",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-contents-below-unlisted",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--standalone",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rtf-contents-below-unlisted",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--standalone",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-contents-below-unlisted",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--standalone",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-contents-below-unlisted",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--standalone",
+      "--toc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-long-numbered-heading",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "table-of-contents",
+      "number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-long-numbered-heading",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "table-of-contents",
+      "number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-theme-emphasis",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--standalone",
+      "--syntax-highlighting=emphasis.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "syntax-highlighting-theme-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-context-theme-emphasis",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--standalone",
+      "--syntax-highlighting=emphasis.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "syntax-highlighting-theme-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-typst-theme-emphasis",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--standalone",
+      "--syntax-highlighting=emphasis.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "syntax-highlighting-theme-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-theme-emphasis",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--standalone",
+      "--syntax-highlighting=emphasis.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "syntax-highlighting-theme-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-listing-at-end",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--standalone",
+      "--syntax-highlighting=idiomatic"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-idiomatic-warning",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--syntax-highlighting=idiomatic"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "diagnostics"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "no idiomatic highlighting in ANSI"
+    ]
+  },
+  {
+    "id": "options-mediawiki-include-after-blank-lines",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--include-after-body=after-blank-lines.txt"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "include-after-body"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-dokuwiki-include-after-blank-lines",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--include-after-body=after-blank-lines.txt"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "include-after-body"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-after-blank-lines",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--include-after-body=after-blank-lines.txt"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "include-after-body"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-variable-json-replaces",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--variable-json=j=1.50",
+      "--variable-json=j:[2,1e3,-0.0,0.001]",
+      "--template=numbers.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "variables",
+      "numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-variable-json-replaces",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--variable-json=j=1.50",
+      "--variable-json=j:[2,1e3,-0.0,0.001]",
+      "--template=numbers.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "variables",
+      "numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-extract-media-absent-image",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/absent-badge.json",
+    "json_document": "crates/folio-formats/tests/compat/options/absent-badge.json",
+    "writer_options": [
+      "--extract-media=unused"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "extract-media",
+      "missing-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not fetch resource badge.png: replacing image with description"
+    ]
+  },
+  {
+    "id": "options-latex-extract-media-absent-image",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/absent-badge.json",
+    "json_document": "crates/folio-formats/tests/compat/options/absent-badge.json",
+    "writer_options": [
+      "--extract-media=unused"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "extract-media",
+      "missing-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not fetch resource badge.png: replacing image with description"
+    ]
+  },
+  {
+    "id": "options-native-extract-media-absent-image",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/options/absent-badge.json",
+    "json_document": "crates/folio-formats/tests/compat/options/absent-badge.json",
+    "writer_options": [
+      "--extract-media=unused"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "extract-media",
+      "missing-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not fetch resource badge.png: replacing image with description"
+    ]
+  },
+  {
+    "id": "options-html-embed-absent-absolute-image",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/absent-absolute.json",
+    "json_document": "crates/folio-formats/tests/compat/options/absent-absolute.json",
+    "writer_options": [
+      "--embed-resources"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "embed-resources",
+      "missing-image"
+    ],
+    "expected_exit": 1,
+    "expected_errors": [
+      "/no-such-directory/chart.png"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-revealjs-embed-absent-absolute-image",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/absent-absolute.json",
+    "json_document": "crates/folio-formats/tests/compat/options/absent-absolute.json",
+    "writer_options": [
+      "--embed-resources"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "embed-resources",
+      "missing-image"
+    ],
+    "expected_exit": 1,
+    "expected_errors": [
+      "/no-such-directory/chart.png"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-embed-absent-image",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/absent-twice.json",
+    "json_document": "crates/folio-formats/tests/compat/options/absent-twice.json",
+    "writer_options": [
+      "--embed-resources"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "embed-resources",
+      "missing-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not fetch resource no-chart.png"
+    ]
+  },
+  {
+    "id": "options-html-defaults-nested-data-directory",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--defaults=defaults-nested-data-directory.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-defaults-unused-engine",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--defaults=defaults-unused-engine.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-defaults-nested-data-directory",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--defaults=defaults-nested-data-directory.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-defaults-unused-engine",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--defaults=defaults-unused-engine.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-defaults-nested-data-directory",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unlisted-parent.json",
+    "writer_options": [
+      "--defaults=defaults-nested-data-directory.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-defaults-unused-engine",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--defaults=defaults-unused-engine.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-defaults-flow-mapping",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--defaults=defaults-flow-mapping.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file",
+      "malformed"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "Error parsing defaults-flow-mapping.yaml"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-native-metadata-file-compact-json",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--standalone",
+      "--metadata-file=compact-numbers.json"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata-file",
+      "numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-native-metadata-file-second-document-broken",
+    "reader": "json",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--standalone",
+      "--metadata-file=second-document-broken.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata-file",
+      "malformed"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "Error parsing YAML metadata at \"second-document-broken.yaml\""
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-metadata-file-compact-json",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--standalone",
+      "--metadata-file=compact-numbers.json"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata-file",
+      "numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-metadata-file-second-document-broken",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--standalone",
+      "--metadata-file=second-document-broken.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata-file",
+      "malformed"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "Error parsing YAML metadata at \"second-document-broken.yaml\""
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-docx-include-before-inline-metadata",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--metadata-file=include-before-inline.yaml",
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "metadata-file",
+      "include-before-body"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A variable in a defaults file that is a whole number of 1e19 or more: Pandoc writes all digits (10000000000000000000), Folioforge an exponent (1.0e19), which is right for metadata. The text of numbers is settled before the file is parsed, where variables and metadata look alike."
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "known_gap": "deliberate: Pandoc puts text of the metadata field include-before that is no paragraph straight into the body of word/document.xml: <w:body> then has <w:r> children, which the schema does not allow there and Word reports as damage. Folioforge puts the text into a paragraph."
+  },
+  {
+    "id": "options-markdown-chomped-body",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/long-lines.json",
+    "writer_options": [
+      "--template=chomped-body.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The pipe `chomp` on a body that ends with notes: Pandoc also takes the line end of the last note away, so that the text after the body follows it. The Markdown writer keeps that line end apart from those of the template, because it stays with `$body$`; rst has the same kind of line end after its last substitution, and there Pandoc keeps it under `chomp`."
+  },
+  {
+    "id": "options-mediawiki-boxed-title",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--metadata-file=long-title.yaml",
+      "--template=boxed-title.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A block pipe (left, right, center) on a field whose line is too long: Pandoc breaks it at a space. The mediawiki and ansi writers hand over the text with fixed spaces or with style marks that count as characters, so the line is cut where the block ends."
+  },
+  {
+    "id": "options-ansi-boxed-title",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--metadata-file=long-title.yaml",
+      "--template=boxed-title.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A block pipe (left, right, center) on a field whose line is too long: Pandoc breaks it at a space. The mediawiki and ansi writers hand over the text with fixed spaces or with style marks that count as characters, so the line is cut where the block ends."
   }
 ]

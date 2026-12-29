@@ -393,12 +393,16 @@ fn a_pdf_file_is_made_from_the_requested_format_or_refused() {
         format!("--pdf-engine={}", path.display())
     };
     let tex = engine("pdflatex");
+    let tex_dev = engine("pdflatex-dev");
+    let lua_dev = engine("lualatex-dev");
     let html = engine("weasyprint");
     let typst = engine("typst");
     for (engine, format, expected) in [
         (&tex, "latex", "\\section{Head}"),
         (&tex, "latex-smart", "\\section{Head}"),
         (&tex, "beamer", "\\begin{frame}{Head}"),
+        (&tex_dev, "latex", "\\section{Head}"),
+        (&lua_dev, "beamer", "\\begin{frame}{Head}"),
         (&html, "html", "<h1 id=\"head\">Head</h1>"),
         (&typst, "typst", "= Head"),
     ] {
@@ -481,6 +485,28 @@ fn numbers_of_defaults_files_have_the_text_of_the_reference() {
         ("9999999.5", "9999999.5", "9999999.5"),
         ("12345678.9", "1.23456789e7", "1.23456789e7"),
         ("1e18", "1000000000000000000", "1000000000000000000"),
+        ("1.5e20", "150000000000000000000", "1.5e20"),
+        ("-1e19", "-10000000000000000000", "-1.0e19"),
+        (
+            "9223372036854775807",
+            "9223372036854775807",
+            "9223372036854775807",
+        ),
+        (
+            "9223372036854775808",
+            "9223372036854775808",
+            "9.223372036854775808e18",
+        ),
+        (
+            "0x10000000000000000",
+            "18446744073709551616",
+            "1.8446744073709551616e19",
+        ),
+        (
+            "0.1234567890123456789",
+            "0.12345678901234568",
+            "0.1234567890123456789",
+        ),
         ("!!float 5", "5", "5"),
         (".inf", "+inf", "+inf"),
         (".nan", "", ""),

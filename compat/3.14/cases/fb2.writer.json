@@ -340,5 +340,19 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/data-uri-trailing-junk.json",
     "reader": "json",
     "writer": "fb2"
+  },
+  {
+    "id": "fb2-writer-carriage-returns-in-code",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/odf/writer/carriage-returns.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/carriage-returns.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "fb2-writer-carriage-returns-in-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

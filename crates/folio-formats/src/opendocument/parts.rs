@@ -650,10 +650,12 @@ impl Parts {
 
     /// One XML document holding all parts.
     pub(crate) fn flatten(self) -> Result<String, FormatError> {
-        let content = StyleSheet::parse(self.content.as_bytes(), None)?;
+        // The flat form is without carriage returns.
+        let without_returns = |part: String| part.replace('\r', "");
+        let content = StyleSheet::parse(without_returns(self.content).as_bytes(), None)?;
         let styles = embed_pictures(&self.styles, &self.reference.members)?;
         let styles = StyleSheet::parse(styles.as_bytes(), None)?;
-        let meta = StyleSheet::parse(self.meta.as_bytes(), None)?;
+        let meta = StyleSheet::parse(without_returns(self.meta).as_bytes(), None)?;
         let settings = match self.reference.members.get("settings.xml") {
             Some(bytes) => Some(StyleSheet::parse(bytes, None).map_err(|error| {
                 fail(format!(

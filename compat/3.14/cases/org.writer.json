@@ -906,5 +906,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-writer-combining-marks-in-table-cells",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "org-writer-combining-marks-in-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -433,7 +433,7 @@ fn apply(value: TemplateValue, pipe: &Pipe) -> TemplateValue {
             Text(layout::text(&reversed))
         }
         (Pipe::Chomp, value) => each_text(value, &Doc::chomp),
-        (Pipe::Nowrap, value) => each_text(value, &Doc::nowrap),
+        (Pipe::Nowrap, value) => each_text(value, &Doc::nowrap_nested),
         (Pipe::Alpha, value) => each_text(value, &|doc| numeral(doc, alphabetic)),
         (Pipe::Roman, value) => each_text(value, &|doc| numeral(doc, roman)),
         (Pipe::Block(justify, width, left, right), Text(doc)) => {
@@ -481,6 +481,7 @@ fn map_text(mut doc: Doc, edit: &dyn Fn(&str) -> String) -> Doc {
     for node in doc.nodes_mut() {
         match node {
             Node::Text(text) | Node::Lines(text) | Node::Sized(_, text) => *text = edit(text),
+            Node::Rect(_, lines) => lines.iter_mut().for_each(|line| *line = edit(line)),
             Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) => {
                 *inner = map_text(std::mem::take(inner), edit);
             }

@@ -1,6 +1,6 @@
 //! Only these generated filenames, never the original image references, reach TeX.
 
-use super::MAX_ENGINE_OUTPUT;
+use super::{EngineRoute, MAX_ENGINE_OUTPUT};
 use crate::latex::engine::is_svg;
 use crate::registry::FormatError;
 use crate::walk::{self, Part};
@@ -15,7 +15,7 @@ pub(super) struct StagedImage {
 }
 
 pub(super) fn check_references(
-    engine: &str,
+    route: EngineRoute,
     count: u64,
     context: &ConversionContext,
 ) -> Result<(), FormatError> {
@@ -24,10 +24,10 @@ pub(super) fn check_references(
     }
     // In particular, don't even resolve document paths on Windows: filesystem
     // canonicalization can contact a UNC share before the resource root check.
-    if !cfg!(unix) || !matches!(engine, "pdflatex" | "xelatex") {
+    if !cfg!(unix) || !route.accepts_math_and_images() {
         return Err(FormatError::new(
             "pdf",
-            "images are not supported on this PDF engine route or platform (requires pdflatex or xelatex on Unix)",
+            "images are not supported on this PDF engine route or platform (requires pdflatex, pdflatex-dev or xelatex on Unix)",
         ));
     }
     // Allow at most this many bytes of generated references before cloning the

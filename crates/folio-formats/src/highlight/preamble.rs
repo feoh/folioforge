@@ -103,9 +103,9 @@ pub(crate) fn latex(style: &Palette<'_>) -> String {
             );
         }
         for (applies, command) in [
-            (look.underlined, "underline"),
             (look.italic, "textit"),
             (look.bold, "textbf"),
+            (look.underlined, "underline"),
         ] {
             if applies {
                 body = format!("\\{command}{{{body}}}");
@@ -131,14 +131,14 @@ pub(crate) fn context(style: &Palette<'_>) -> String {
     output.push_str(CONTEXT);
     for (token, look) in sorted_looks(style) {
         let mut body = "#1".to_owned();
-        if look.underlined {
-            body = format!("\\underbar{{{body}}}");
-        }
         if look.italic {
             body.insert_str(0, "\\em ");
         }
         if look.bold {
             body.insert_str(0, "\\bf ");
+        }
+        if look.underlined {
+            body = format!("\\underbar{{{body}}}");
         }
         if let Some(color) = look.color {
             let [red, green, blue] = fractions(color);

@@ -1738,5 +1738,48 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-nested-section-divs",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/nested-section-divs.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/nested-section-divs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-nested-section-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-display-environment-inline",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/display-environment-inline.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/display-environment-inline.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-display-environment-inline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-line-feeds-in-headings",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/line-feeds-in-headings.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/line-feeds-in-headings.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "line-feeds-in-headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

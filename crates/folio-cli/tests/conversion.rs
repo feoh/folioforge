@@ -2710,6 +2710,8 @@ fn unsupported_conversion_options_fail_explicitly() {
             "-t",
             "html",
             "--pdf-engine-opt=-synctex=1",
+            "--pdf-engine-opt=-shell-escape",
+            "--pdf-engine=lualatex-dev",
         ],
         b"text\n",
         &home,

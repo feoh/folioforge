@@ -1,11 +1,11 @@
 //! Defaults files and metadata files.
 
 use crate::failure::{self, Failure};
-use crate::options::{Cli, Verbosity};
+use crate::options::{Cli, Verbosity, default_data_directory};
 use crate::read_local_file;
 use folio_formats::MetaValue;
 use folio_formats::markdown::parse_metadata_file;
-use folio_formats::md::normalize_plain_numbers;
+use folio_formats::md::{WholeNumbers, normalize_plain_numbers};
 use folio_formats::registry::CiteMethod;
 use folio_formats::registry::{FormatOptions, MathMethod};
 use serde_yaml::Value;
@@ -30,20 +30,19 @@ fn read_bounded(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
 /// Apply a defaults file: the settings it makes replace earlier ones, and
 /// lists it gives are added to.
 pub(crate) fn apply(cli: &mut Cli, name: &str) -> Result<(), Failure> {
-    apply_file(cli, name, &mut Vec::new(), &mut 0)
+    let data_directory = cli.data_directory();
+    apply_file(cli, name, data_directory, &mut Vec::new(), &mut 0)
 }
 
 /// The file named, else the same name in the `defaults` data directory; both
 /// also with the extension `.yaml` when the name has none.
-fn find(cli: &Cli, name: &str) -> PathBuf {
+fn find(name: &str, data_directory: Option<PathBuf>) -> PathBuf {
     let mut named = PathBuf::from(name);
     if named.extension().is_none() {
         named.set_extension("yaml");
     }
     let original = PathBuf::from(name);
-    let in_data_directory = cli
-        .data_directory()
-        .map(|directory| directory.join("defaults").join(&named));
+    let in_data_directory = data_directory.map(|directory| directory.join("defaults").join(&named));
     [Some(named), in_data_directory]
         .into_iter()
         .flatten()
@@ -54,16 +53,21 @@ fn find(cli: &Cli, name: &str) -> PathBuf {
 fn apply_file(
     cli: &mut Cli,
     name: &str,
-    parents: &mut Vec<PathBuf>,
+    data_directory: Option<PathBuf>,
+    // Where each file really is, and its name as given.
+    parents: &mut Vec<(PathBuf, PathBuf)>,
     files: &mut usize,
 ) -> Result<(), Failure> {
-    let path = find(cli, name);
+    let path = find(name, data_directory);
     let bytes = read_bounded(&path, "defaults file")?;
     let identity = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-    if parents.contains(&identity) {
+    if parents.iter().any(|(parent, _)| *parent == identity) {
         return Err(Failure::new(
             63,
-            format!("Error: Circular defaults file reference in '{name}'"),
+            format!(
+                "Error: Circular defaults file reference in '{}'",
+                parents.last().map_or(&path, |(_, name)| name).display()
+            ),
         ));
     }
     *files += 1;
@@ -73,23 +77,44 @@ fn apply_file(
     let invalid =
         |message: String| Failure::new(64, format!("Error parsing {}:\n{message}", path.display()));
     let text = String::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
-    let text = normalize_plain_numbers(&text).map_err(invalid)?;
-    let value: Value = serde_yaml::from_str(&text).map_err(|error| invalid(error.to_string()))?;
-    let Value::Mapping(mapping) = value else {
+    // Pandoc reads what starts like JSON as JSON, not as a YAML flow mapping.
+    if text.trim_start().starts_with('{') {
+        serde_json::from_str::<serde::de::IgnoredAny>(&text)
+            .map_err(|error| invalid(error.to_string()))?;
+    }
+    let parse = |whole_numbers| {
+        let text = normalize_plain_numbers(&text, whole_numbers)?;
+        serde_yaml::from_str::<Value>(&text).map_err(|error| error.to_string())
+    };
+    let Value::Mapping(mut mapping) = parse(WholeNumbers::Short).map_err(invalid)? else {
         return Err(invalid("Expected a mapping".into()));
     };
-    parents.push(identity);
+    // Variables keep all digits of large numbers, metadata does not.
+    if let Some(variables) = mapping.get_mut("variables")
+        && let Some(values) = parse(WholeNumbers::AllDigits)
+            .map_err(invalid)?
+            .get_mut("variables")
+    {
+        *variables = std::mem::take(values);
+    }
+    parents.push((identity, path.clone()));
     let directory = path
         .parent()
         .map(|parent| parent.to_string_lossy().into_owned())
         .filter(|parent| !parent.is_empty())
         .unwrap_or_else(|| ".".to_owned());
+    // Pandoc looks for files that this one names in the data directory that this
+    // one sets, whatever the command line says.
+    let own_data_directory = match mapping.get("data-dir").and_then(Value::as_str) {
+        Some(name) => Some(PathBuf::from(expand(cli, &directory, name))),
+        None => default_data_directory(),
+    };
     // Files named by this one come first, so that its own settings win.
     for (key, value) in &mapping {
         if key.as_str() == Some("defaults") {
             for name in strings(value).ok_or_else(|| invalid(expected("defaults", "a string")))? {
                 let name = expand(cli, &directory, &name);
-                apply_file(cli, &name, parents, files)?;
+                apply_file(cli, &name, own_data_directory.clone(), parents, files)?;
             }
         }
     }
@@ -100,7 +125,9 @@ fn apply_file(
         // Deprecated names draw a warning only on the command line.
         let warnings = cli.warnings.len();
         let applied = set(cli, key, value, &directory);
-        cli.warnings.truncate(warnings);
+        let mut added = cli.warnings.split_off(warnings);
+        added.retain(|warning| warning.starts_with(UNDEFINED));
+        cli.warnings.append(&mut added);
         applied.map_err(|failure| {
             // A style is only looked up once the file is read.
             let is_style = matches!(key, "highlight-style" | "syntax-highlighting")
@@ -136,8 +163,10 @@ fn strings(value: &Value) -> Option<Vec<String>> {
     }
 }
 
+const UNDEFINED: &str = "Undefined environment variable ";
+
 /// Replace `${.}`, `${USERDATA}` and environment variables in a file name.
-fn expand(cli: &Cli, directory: &str, name: &str) -> String {
+fn expand(cli: &mut Cli, directory: &str, name: &str) -> String {
     let mut expanded = String::new();
     let mut rest = name;
     while let Some(start) = rest.find("${") {
@@ -154,7 +183,11 @@ fn expand(cli: &Cli, directory: &str, name: &str) -> String {
             }
             variable => match std::env::var(variable) {
                 Ok(value) => expanded.push_str(&value),
-                Err(_) => expanded.push_str(&rest[start..=start + length]),
+                Err(_) => {
+                    expanded.push_str(&rest[start..=start + length]);
+                    cli.warnings
+                        .push(format!("{UNDEFINED}{variable} in defaults file."));
+                }
             },
         }
         rest = &rest[start + length + 1..];
@@ -210,7 +243,6 @@ const STRINGS: &[&str] = &[
     "highlight-style",
     "id-prefix",
     "markdown-headings",
-    "pdf-engine",
     "reference-location",
     "syntax-highlighting",
     "table-caption-position",
@@ -346,6 +378,11 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
         let style = if text()? == "setext" { "setext" } else { "atx" };
         return cli.set_value(key, style);
     }
+    if key == "pdf-engine" {
+        // Only a conversion to PDF looks at the name.
+        cli.pdf_engine = Some(text()?.to_owned());
+        return Ok(());
+    }
     if STRINGS.contains(&key) {
         let value = text()?;
         return cli.set_value(key, option_value(key, value));
@@ -367,10 +404,11 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
             if given == "input-files" && !value.is_sequence() {
                 return Err(mismatch(given, "a list"));
             }
-            cli.inputs = list()?
-                .iter()
-                .map(|name| expand(cli, directory, name).into())
-                .collect();
+            let mut inputs = Vec::new();
+            for name in list()? {
+                inputs.push(expand(cli, directory, &name).into());
+            }
+            cli.inputs = inputs;
         }
         "title-prefix" => cli.set_value(key, text()?)?,
         // Nothing is fetched, so these are only checked.
@@ -403,21 +441,18 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
                 return Ok(());
             }
             let values = list()?;
-            let expand_all = || {
-                values
-                    .iter()
-                    .map(|name| expand(cli, directory, name).into())
-            };
+            let mut paths = Vec::<PathBuf>::new();
+            if matches!(key, "resource-path" | "epub-fonts") {
+                for name in &values {
+                    paths.push(expand(cli, directory, name).into());
+                }
+            }
             match key {
                 "resource-path" => {
-                    let mut paths = expand_all().collect::<Vec<PathBuf>>();
                     paths.extend(cli.resource_paths.take().unwrap_or_default());
                     cli.resource_paths = Some(paths);
                 }
-                "epub-fonts" => {
-                    let fonts = expand_all().collect::<Vec<PathBuf>>();
-                    cli.book.fonts.extend(fonts);
-                }
+                "epub-fonts" => cli.book.fonts.extend(paths),
                 "indented-code-classes" => cli.indented_code_classes = values,
                 "pdf-engine-opt" => {
                     for option in values {
@@ -617,7 +652,7 @@ pub(crate) fn load_metadata_file(
             cli.data_directory()
                 .map(|directory| directory.join("metadata").join(path)),
         )
-        .find(|path| path.is_file())
+        .find(|path| path.exists() && !path.is_dir())
         .ok_or_else(|| {
             Failure::new(
                 98,
@@ -628,9 +663,11 @@ pub(crate) fn load_metadata_file(
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let stays_inside = std::fs::canonicalize(&found)
-        .and_then(|target| Ok(target.starts_with(std::fs::canonicalize(directory)?)))
-        .map_err(|error| format!("metadata file {}: {error}", path.display()))?;
+    // A pipe, as in `--metadata-file <(COMMAND)`, is in no directory.
+    let stays_inside = !found.is_file()
+        || std::fs::canonicalize(&found)
+            .and_then(|target| Ok(target.starts_with(std::fs::canonicalize(directory)?)))
+            .map_err(|error| format!("metadata file {}: {error}", path.display()))?;
     if !stays_inside {
         return Err(format!(
             "metadata file {} resolves outside explicitly allowed roots",

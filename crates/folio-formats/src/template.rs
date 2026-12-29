@@ -27,6 +27,8 @@ pub enum TemplateFault {
     Syntax,
     /// It would have to be fetched, which is never done.
     Remote,
+    /// The file is not UTF-8.
+    Encoding,
     Other,
 }
 
@@ -174,6 +176,8 @@ fn template_format(format: &str) -> &str {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TemplateOptions {
     pub template: Option<PathBuf>,
+    /// The text of `template` if that is a pipe, which can be read only once.
+    pub piped_template: Option<String>,
     pub data_dir: Option<PathBuf>,
     /// Metadata that replaces the document's.
     pub metadata: Vec<(String, MetaValue)>,
@@ -192,6 +196,21 @@ impl TemplateOptions {
             || standalone && self.read(&self.requested(format)?, false)?.is_some();
         if has_template {
             self.load(format)?;
+        }
+        let included = self.in_header.iter();
+        let included = included.chain(&self.before_body).chain(&self.after_body);
+        for path in included.filter(|path| path.is_file()) {
+            read_text(path)?;
+        }
+        Ok(())
+    }
+
+    /// Read the template now if it is a pipe, as in `--template <(COMMAND)`.
+    pub fn read_piped_template(&mut self) -> Result<(), TemplateError> {
+        if let Some(path) = &self.template
+            && fs::metadata(path).is_ok_and(|file| !file.is_file() && !file.is_dir())
+        {
+            self.piped_template = Some(read_text(path)?);
         }
         Ok(())
     }
@@ -268,6 +287,17 @@ impl TemplateOptions {
         })
     }
 
+    /// The width for a body that is laid out before the template takes it: none
+    /// if the template prints the body only with the pipes `nowrap` or `reverse`.
+    pub(crate) fn body_columns(&self, format: &str, columns: Option<usize>) -> Option<usize> {
+        columns.filter(|_| {
+            self.template.is_none()
+                || !self
+                    .load(format)
+                    .is_ok_and(|template| parser::is_unwrapped(&template.parts, "body"))
+        })
+    }
+
     /// A partial for a template that is not a file.
     pub fn partial(&self, name: &str) -> Result<String, TemplateError> {
         self.read(Path::new(name), false)?
@@ -277,6 +307,12 @@ impl TemplateOptions {
     /// Look for a template at its own path if `local`, then by its file name
     /// in the data directories and among Pandoc's templates.
     fn read(&self, path: &Path, local: bool) -> Result<Option<String>, TemplateError> {
+        if local
+            && let Some(text) = &self.piped_template
+            && self.template.as_deref() == Some(path)
+        {
+            return Ok(Some(text.clone()));
+        }
         if local && path.is_file() {
             return read_text(path).map(Some);
         }
@@ -335,16 +371,29 @@ fn read_text(path: &Path) -> Result<String, TemplateError> {
     let failure = |error: std::io::Error| {
         TemplateError::new(format!("cannot read {}: {error}", path.display()))
     };
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     fs::File::open(path)
-        .and_then(|file| file.take(MAX_TEMPLATE_BYTES + 1).read_to_string(&mut text))
+        .and_then(|file| file.take(MAX_TEMPLATE_BYTES + 1).read_to_end(&mut bytes))
         .map_err(failure)?;
-    if text.len() as u64 > MAX_TEMPLATE_BYTES {
+    if bytes.len() as u64 > MAX_TEMPLATE_BYTES {
         return Err(TemplateError::new(format!(
             "{} is too large",
             path.display()
         )));
     }
+    let text = String::from_utf8(bytes).map_err(|error| {
+        let offset = error.utf8_error().valid_up_to();
+        TemplateError::with_fault(
+            TemplateFault::Encoding,
+            format!(
+                "UTF-8 decoding error in '{}' at byte offset {offset} ({:x}).\n\
+                 The input must be a UTF-8 encoded text.",
+                path.display(),
+                error.as_bytes()[offset]
+            ),
+        )
+    })?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     Ok(text.replace("\r\n", "\n"))
 }
 
@@ -416,15 +465,13 @@ pub fn finish(
     Ok(output)
 }
 
-/// Like [`finish`], for a body that is laid out already. In a template it is
-/// followed by `ending`, which can merge with the breaks there, as can a line
-/// end at the start of the body.
+/// Like [`finish`], for a body that is laid out already. In a template, a line
+/// end at the start of the body can merge with the breaks there.
 pub fn finish_text(
     format: &str,
     options: &FormatOptions,
     variables: Option<TemplateContext>,
     body: &str,
-    ending: Doc,
 ) -> Result<String, FormatError> {
     let body = body.trim_end_matches('\n');
     let (body, after_blank) = match body.strip_prefix('\n') {
@@ -438,7 +485,6 @@ pub fn finish_text(
                 content.push(crate::layout::blankline());
             }
             content.push(crate::layout::text(body));
-            content.push(ending);
             fill(format, options, variables, content)
         }
         None if after_blank => Ok(format!("\n{body}\n")),
@@ -509,17 +555,21 @@ fn value_line(value: &MetaValue) -> Option<Vec<Inline>> {
 }
 
 /// Links to the headings of the document, as nested lists. Headings of the
-/// class `unlisted` and those deeper than `--toc-depth` are left out.
+/// class `unlisted`, what is below them and those deeper than `--toc-depth` are left out.
 pub fn table_of_contents(document: &Document, options: &FormatOptions) -> Block {
     // Pandoc numbers these contents without the offset of `--number-offset`.
-    let entries = crate::passes::build_section_outline(document, options.number_sections)
-        .into_iter()
-        .filter(|entry| {
-            // A number brings an unlisted heading back.
-            !(entry.unlisted && entry.number.is_none())
-                && usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
-        })
-        .collect::<Vec<_>>();
+    let mut entries = crate::passes::build_section_outline(document, options.number_sections);
+    let mut hidden = i64::MAX;
+    entries.retain(|entry| {
+        // An unlisted heading takes those below it along. A number brings it
+        // back.
+        if entry.level > hidden {
+            return false;
+        }
+        let is_hidden = entry.unlisted && entry.number.is_none();
+        hidden = if is_hidden { entry.level } else { i64::MAX };
+        !is_hidden && usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
+    });
     Block::BulletList(contents_items(&entries))
 }
 
@@ -624,7 +674,7 @@ fn wraps(format: &str) -> bool {
     !format.starts_with("bbcode")
         && !matches!(
             format,
-            "dokuwiki" | "jira" | "mediawiki" | "rtf" | "t2t" | "xwiki" | "zimwiki"
+            "dokuwiki" | "jira" | "mediawiki" | "rtf" | "t2t" | "textile" | "xwiki" | "zimwiki"
         )
 }
 
@@ -638,15 +688,20 @@ pub fn fill(
     if HAVE_CONTENTS.contains(&format) {
         context.define("toc", options.table_of_contents);
     }
+    let template = options
+        .template
+        .load(format)
+        .map_err(|error| FormatError::new(format, error.to_string()))?;
     let mut body = body.into();
-    if body.nodes().last() == Some(&crate::layout::Node::Cr) {
+    // The last line end does not count, unless it becomes the first.
+    if body.nodes().last() == Some(&crate::layout::Node::Cr)
+        && !parser::is_reversed(&template.parts, "body")
+    {
         body.nodes_mut().pop();
     }
     context.define("body", body);
-    options
-        .template
-        .load(format)
-        .and_then(|template| template.render(context))
+    template
+        .render(context)
         .map(|doc| {
             let columns = crate::layout::blocks::wrap_columns(options);
             doc.render(columns.filter(|_| wraps(format)))

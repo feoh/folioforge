@@ -263,11 +263,22 @@ const MAX_GROUP_DEPTH: usize = 256;
 /// Length of a balanced `open`...`close` group without a blank line at the start
 /// of `text`.
 fn group(text: &str, open: char, close: char) -> Option<usize> {
-    balanced(text, open, close, false)
+    balanced(text, open, close, GroupText::Lines)
 }
 
-fn balanced(text: &str, open: char, close: char, holds_blank_lines: bool) -> Option<usize> {
-    if !text.starts_with(open) || !text.contains(close) {
+/// What the text of a group can hold.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum GroupText {
+    /// Anything: Pandoc does not read the argument of an unknown command.
+    Any,
+    /// Anything but a blank line.
+    Lines,
+    /// Text that Pandoc reads as inlines: no blank line and no environment.
+    Prose,
+}
+
+fn balanced(text: &str, open: char, close: char, holds: GroupText) -> Option<usize> {
+    if !text.starts_with(open) {
         return None;
     }
     let mut depth = 0usize;
@@ -276,9 +287,15 @@ fn balanced(text: &str, open: char, close: char, holds_blank_lines: bool) -> Opt
     while let Some((index, ch)) = chars.next() {
         match ch {
             '\\' => {
+                if holds == GroupText::Prose
+                    && depth == 1
+                    && matches!(command(&text[index..]), Some(("begin" | "end", _)))
+                {
+                    return None;
+                }
                 chars.next();
             }
-            '\n' if blank && !holds_blank_lines => return None,
+            '\n' if blank && holds != GroupText::Any => return None,
             '\n' => blank = true,
             _ if ch == open && depth == MAX_GROUP_DEPTH => return None,
             _ if ch == open => depth += 1,
@@ -308,24 +325,21 @@ fn command(text: &str) -> Option<(&str, usize)> {
 
 /// The end of the arguments from `at` on. Once a command has the `expected`
 /// groups, only more groups can follow, with no space before them.
-fn arguments(
-    text: &str,
-    mut at: usize,
-    expected: usize,
-    hold_blank_lines: bool,
-) -> (usize, usize, bool) {
+fn arguments(text: &str, mut at: usize, expected: usize, holds: GroupText) -> (usize, usize, bool) {
     let start = at;
     let mut groups = 0;
     let mut has_options = false;
+    let options = match holds {
+        GroupText::Any => GroupText::Any,
+        GroupText::Lines | GroupText::Prose => GroupText::Lines,
+    };
     loop {
         let is_open = groups < expected.max(1);
         let next = if is_open { skip_spaces(text, at) } else { at };
-        let length = if let Some(length) = balanced(&text[next..], '{', '}', hold_blank_lines) {
+        let length = if let Some(length) = balanced(&text[next..], '{', '}', holds) {
             groups += 1;
             length
-        } else if let Some(length) =
-            balanced(&text[next..], '[', ']', hold_blank_lines).filter(|_| is_open)
-        {
+        } else if is_open && let Some(length) = balanced(&text[next..], '[', ']', options) {
             has_options = true;
             length
         } else if groups == 0 && at > start {
@@ -336,6 +350,54 @@ fn arguments(
         };
         at = next + length;
     }
+}
+
+/// How an environment ends.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum EnvironmentEnd {
+    /// At the `\end` that `environment` finds.
+    Balanced,
+    /// Too few follow for the environments of this name inside it. Then it ends
+    /// after the first one, which is before this place.
+    First(usize),
+    Missing,
+}
+
+/// Where environments begin, and how each of them ends.
+pub(super) fn environments(text: &str) -> HashMap<usize, EnvironmentEnd> {
+    let mut found = HashMap::new();
+    let mut open: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut ends: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut at = 0;
+    while let Some(offset) = text[at..].find('\\') {
+        at += offset;
+        let rest = &text[at..];
+        let name = |mark: &str| {
+            let argument = rest.strip_prefix(mark)?;
+            group(argument, '{', '}').map(|length| &argument[..length])
+        };
+        if let Some(name) = name("\\begin") {
+            open.entry(name).or_default().push(at);
+        } else if let Some(name) = name("\\end") {
+            let end = at + "\\end".len() + name.len();
+            ends.entry(name).or_default().push(end);
+            if let Some(begin) = open.get_mut(name).and_then(Vec::pop) {
+                found.insert(begin, EnvironmentEnd::Balanced);
+            }
+        }
+        at += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
+    }
+    for (name, begins) in open {
+        let ends = ends.get(name).map_or(&[][..], Vec::as_slice);
+        for begin in begins {
+            let first = ends.get(ends.partition_point(|end| *end <= begin));
+            found.insert(
+                begin,
+                first.map_or(EnvironmentEnd::Missing, |end| EnvironmentEnd::First(*end)),
+            );
+        }
+    }
+    found
 }
 
 /// `\begin{name}...\end{name}` with nested environments of the same name.
@@ -363,7 +425,7 @@ pub(super) fn environment(text: &str) -> Option<usize> {
 }
 
 /// Display-math environments are part of the paragraph around them.
-fn is_math_environment(text: &str) -> bool {
+pub(super) fn is_math_environment(text: &str) -> bool {
     text.strip_prefix("\\begin{")
         .and_then(|rest| rest.split_once('}'))
         .is_some_and(|(name, _)| {
@@ -403,8 +465,12 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<Invocation> {
         "newenvironment" | "renewenvironment" => 3,
         _ => required,
     };
-    let (end, groups, has_options) =
-        arguments(text, starred, expected, !PROSE_COMMANDS.contains(&name));
+    let holds = if PROSE_COMMANDS.contains(&name) {
+        GroupText::Prose
+    } else {
+        GroupText::Any
+    };
+    let (end, groups, has_options) = arguments(text, starred, expected, holds);
     let unclosed = if groups == 0 {
         text[skip_spaces(text, end)..].starts_with('{')
     } else {
@@ -540,22 +606,17 @@ pub(crate) fn block(text: &str) -> Option<usize> {
         .map(|length| next + length)
 }
 
-/// Consecutive raw TeX blocks at the start of `text`.
-pub(super) fn blocks(text: &str) -> Option<usize> {
-    let mut end = markdown_block(text)?;
-    loop {
-        let mut next = skip_spaces(text, end);
-        if text[next..].starts_with('\n') {
-            next = skip_spaces(text, next + 1);
-        }
-        match markdown_block(&text[next..]) {
-            Some(length) => end = next + length,
-            None => return Some(end),
-        }
+/// Where a raw TeX block can start after one that ends at `end`.
+pub(super) fn after_block(text: &str, end: usize) -> usize {
+    let next = skip_spaces(text, end);
+    if text[next..].starts_with('\n') {
+        skip_spaces(text, next + 1)
+    } else {
+        next
     }
 }
 
-fn markdown_block(text: &str) -> Option<usize> {
+pub(super) fn markdown_block(text: &str) -> Option<usize> {
     let end = block(text)?;
     if option_continuation(text, end).is_some()
         && command(text).is_some_and(|(name, _)| !LEADING_COMMANDS.contains(&name))
@@ -777,11 +838,27 @@ mod tests {
     #[test]
     fn open_groups_take_linear_time() {
         let start = std::time::Instant::now();
-        for unit in ["\\foo{", "\\foo{a\n\n", "a \\foo{b\n\n", "\\foo["] {
-            let source = format!("{}}}]\n", unit.repeat(20_000));
+        for unit in [
+            "\\foo{",
+            "\\foo{a\n\n",
+            "a \\foo{b\n\n",
+            "\\foo[",
+            "# a \\foo{b\n\n",
+            "# a \\begin{b}\n",
+            "a \\begin{equation} ",
+        ] {
+            let source = format!("{}}}] \\end{{b}}\n", unit.repeat(20_000));
             assert!(crate::md::parser::parse(&source, &Default::default()).is_ok());
         }
         assert!(start.elapsed().as_secs() < 20);
+        // An environment does not end where it begins.
+        let ends = environments(r"\end{q}\begin{q}\begin{q}\end{q}");
+        assert_eq!(ends[&7], EnvironmentEnd::First(32));
+        assert_eq!(ends[&16], EnvironmentEnd::Balanced);
+        assert_eq!(
+            environments(r"\end{q}\begin{q}")[&7],
+            EnvironmentEnd::Missing
+        );
         assert_eq!(group("{a\n\nb}c", '{', '}'), None);
         assert_eq!(inline_command("\\foo{a\n\nb}c"), Some(10));
         assert_eq!(inline_command("\\textbf{a\n\nb}c"), None);

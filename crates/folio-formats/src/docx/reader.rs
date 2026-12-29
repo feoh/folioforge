@@ -948,7 +948,11 @@ impl<'a> Converter<'a> {
         let relationships = self.note_relationships.unwrap_or(&self.parts.relationships);
         let drawing = picture.name == "w:drawing";
         let id = if drawing {
-            picture.descendant("a:blip")?.attr("r:embed")?
+            // An SVG picture has a PNG copy for programs that cannot show it.
+            picture
+                .descendant("asvg:svgBlip")
+                .and_then(|picture| picture.attr("r:embed"))
+                .or_else(|| picture.descendant("a:blip")?.attr("r:embed"))?
         } else {
             picture.descendant("v:imagedata")?.attr("r:id")?
         };

@@ -424,5 +424,53 @@
   {"id": "html4-writer-sourcepos-blocks-in-commonmark-x", "reader": "json", "writer": "html4", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.commonmark_x.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.commonmark_x.expected.json", "compare_as": "html", "feature_ids": ["sourcepos-blocks-in-commonmark-x"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
   {"id": "html4-writer-sourcepos-of-blocks", "reader": "json", "writer": "html4", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.expected.json", "compare_as": "html", "feature_ids": ["sourcepos-of-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
   {"id": "html4-writer-sourcepos-extensions", "reader": "json", "writer": "html4", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-extensions.commonmark_x.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-extensions.commonmark_x.expected.json", "compare_as": "html", "feature_ids": ["sourcepos-extensions"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
-  {"id": "html4-writer-sourcepos-two-inputs", "reader": "json", "writer": "html4", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "compare_as": "html", "feature_ids": ["sourcepos-two-inputs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."}
+  {"id": "html4-writer-sourcepos-two-inputs", "reader": "json", "writer": "html4", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "compare_as": "html", "feature_ids": ["sourcepos-two-inputs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
+  {
+    "id": "html4-writer-wrapper-attributes-on-inlines",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/html/writer/wrapper-attributes-on-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/wrapper-attributes-on-inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer-wrapper-attributes-on-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html4-writer-math-columns-and-braces",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/columns-and-braces.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer-math-columns-and-braces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--math-method=mathml"
+    ]
+  },
+  {
+    "id": "html4-writer-math-eqnarray-columns",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/odf/writer/starmath-limits-in-tex.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/starmath-limits-in-tex.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "html4-writer-math-eqnarray-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--math-method=mathml"
+    ]
+  }
 ]

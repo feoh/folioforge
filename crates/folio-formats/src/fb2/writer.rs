@@ -29,6 +29,7 @@ impl Writer for Fb2Writer {
             context,
             image_targets: Vec::new(),
             assets: HashMap::new(),
+            image_problems: Vec::new(),
             notes: Vec::new(),
             list_marker: String::new(),
             caption: String::new(),
@@ -129,6 +130,8 @@ struct Fb2<'a> {
     /// The images, or why they are unavailable.
     assets: HashMap<String, Result<MediaAsset, String>>,
     notes: Vec<Vec<Node>>,
+    /// Warnings about images, in the order of the document.
+    image_problems: Vec<String>,
     /// Markers of the enclosing list items, repeated before each inner item.
     list_marker: String,
     /// Caption of the outermost enclosing figure.
@@ -168,6 +171,11 @@ impl Fb2<'_> {
             children.push(Node::Element(
                 Element::new("body", notes).with("name", "notes"),
             ));
+        }
+        // Pandoc gets the images last to first.
+        for problem in std::mem::take(&mut self.image_problems).into_iter().rev() {
+            self.context
+                .warn(DiagnosticCode::ResourceNotFound, problem, None);
         }
         for (index, target) in self.image_targets.iter().enumerate().rev() {
             if let Some(Ok(asset)) = self.assets.get(target)
@@ -288,7 +296,7 @@ impl Fb2<'_> {
             Block::CodeBlock(_, code) => {
                 let mut lines = vec![empty_line()];
                 lines.extend(
-                    code.lines()
+                    code.split_terminator('\n')
                         .map(|line| element("p", vec![element("code", vec![text(line)])])),
                 );
                 lines.push(empty_line());
@@ -526,10 +534,7 @@ impl Fb2<'_> {
             }
             Ok(_) => None,
         };
-        if let Some(problem) = problem {
-            self.context
-                .warn(DiagnosticCode::ResourceNotFound, problem, None);
-        }
+        self.image_problems.extend(problem);
         let alternate = alternate_text(alternate, &self.caption);
         let embedded = matches!(
             self.assets.get(&target.url),
@@ -575,7 +580,7 @@ fn indent(block: &mut Block, prefix: &str) {
         }
         Block::CodeBlock(_, code) => {
             *code = code
-                .lines()
+                .split_terminator('\n')
                 .map(|line| format!("{prefix}{line}\n"))
                 .collect();
         }

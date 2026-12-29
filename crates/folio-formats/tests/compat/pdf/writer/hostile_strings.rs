@@ -432,6 +432,34 @@ fn no_string_of_a_document_reaches_latex_as_a_command() {
     );
 }
 
+/// What the attacks on one engine show then holds for the other as well.
+#[test]
+fn a_dev_engine_gets_the_same_source_as_the_engine_it_is_named_after() {
+    let hostile = sample()
+        .to_string()
+        .replace("\"wind\"", "\"}\\\\hostile{\"");
+    let samples = [sample().to_string(), hostile];
+    assert_ne!(samples[0], samples[1]);
+    for (engine, dev) in [("pdflatex", "pdflatex-dev"), ("lualatex", "lualatex-dev")] {
+        for format in ["latex", "beamer"] {
+            let intermediate = resolve_route(Some(dev), Some(format)).unwrap().intermediate;
+            for (name, options) in variants(intermediate) {
+                let options = FormatOptions {
+                    pdf_intermediate: Some(format.to_owned()),
+                    ..options
+                };
+                for sample in &samples {
+                    let document = json::decode(sample.as_bytes()).unwrap();
+                    let source = |engine| {
+                        source_for(&document, &options, engine).map_err(|error| error.to_string())
+                    };
+                    assert_eq!(source(dev), source(engine), "{dev} {format} {name}");
+                }
+            }
+        }
+    }
+}
+
 /// The content of a slide is an argument, even where it has verbatim text.
 #[test]
 fn no_string_of_a_document_reaches_a_slide_as_a_command() {
@@ -1213,7 +1241,7 @@ fn code_in_notes_is_never_read_as_commands() {
         let text = json!({"pandoc-api-version": [1, 23, 1], "meta": meta, "blocks": blocks});
         json::decode(text.to_string().as_bytes()).unwrap()
     };
-    for engine in ["pdflatex", "xelatex"] {
+    for engine in ["pdflatex", "pdflatex-dev", "xelatex", "lualatex-dev"] {
         for value in [json!(false), json!(true)] {
             let meta = json!({field: {"t": "MetaBool", "c": value}});
             let source = source_for(&document(meta), &FormatOptions::default(), engine).unwrap();

@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Plain","c":[{"t":"Math","c":[{"t":"InlineMath"},"{a\\,b}\\:c{arg\\,max}x\\text{u\\,v \\:w}\\,d\\,1\\text{“\\:”}"]}]}]}
