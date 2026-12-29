@@ -31,7 +31,12 @@ impl Reader for T2tReader {
             infile: context.source().unwrap_or("-").to_owned(),
             outfile: String::new(),
         };
-        let mut document = read_text(text, options.standalone, &macros)?;
+        let mut document = read_text(
+            text,
+            options.standalone,
+            &macros,
+            options.tab_stop.unwrap_or(4).max(1),
+        )?;
         if east_asian_line_breaks {
             for value in document.metadata.values_mut() {
                 crate::vimwiki::east_asian_meta(value);
@@ -47,9 +52,10 @@ pub(super) fn read_text(
     text: &str,
     standalone: bool,
     macros: &Macros,
+    tab_stop: usize,
 ) -> Result<Document, FormatError> {
     let text = normalize_source(text);
-    let mut parser = Parser::new(&text, macros);
+    let mut parser = Parser::new(&text, macros, tab_stop);
     let (metadata, blocks) = match parser.document(standalone) {
         Ok(parsed) => parsed,
         Err(Fail::TooDeep) => {

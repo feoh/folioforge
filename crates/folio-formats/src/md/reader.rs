@@ -66,75 +66,28 @@ pub(crate) fn normalize_source(
     Ok(Cow::Owned(normalized))
 }
 
-fn normalize_preserved_tabs<'a>(
-    source: &'a str,
+/// The parser gives blocks their indentation and turns the rest of a tab that it
+/// goes into to spaces; no more of them than counted here can come out.
+fn normalize_preserved_tabs(
+    source: &str,
     has_bom: bool,
     tab_stop: usize,
-) -> Result<Cow<'a, str>, String> {
-    let mut normalized = String::with_capacity(source.len() + usize::from(has_bom) * 3);
-    if has_bom {
-        normalized.push('\u{feff}');
+) -> Result<Cow<'_, str>, String> {
+    let indentation = source
+        .lines()
+        .map(|line| {
+            line.bytes()
+                .take_while(|byte| matches!(byte, b' ' | b'\t'))
+                .filter(|byte| *byte == b'\t')
+                .count()
+        })
+        .sum::<usize>()
+        .saturating_mul(tab_stop);
+    if source.len().saturating_add(indentation) > MAX_NORMALIZED_SOURCE_BYTES {
+        return Err("expanded markdown input exceeds the 128 MiB source limit".into());
     }
-    let mut fence: Option<(char, usize)> = None;
-    for raw_line in source.split_inclusive('\n') {
-        let line = raw_line.trim_end_matches('\n').replace('\r', "");
-        let newline = raw_line.ends_with('\n');
-        if let Some((marker, minimum)) = fence {
-            normalized.push_str(&line);
-            if let Some((close_marker, count)) = fence_marker(&line)
-                && close_marker == marker
-                && count >= minimum
-            {
-                fence = None;
-            }
-        } else {
-            let mut chars = line.chars().peekable();
-            let mut spaces = 0usize;
-            while chars.peek() == Some(&' ') {
-                chars.next();
-                spaces += 1;
-            }
-            let mut expanded = " ".repeat(spaces);
-            if spaces == 0 && chars.peek() == Some(&'\t') {
-                if normalized.len().saturating_add(tab_stop) > MAX_NORMALIZED_SOURCE_BYTES {
-                    return Err("expanded markdown input exceeds the 128 MiB source limit".into());
-                }
-                chars.next();
-                expanded.push_str(&" ".repeat(tab_stop));
-            }
-            expanded.extend(chars);
-            if normalized.len().saturating_add(expanded.len()) > MAX_NORMALIZED_SOURCE_BYTES {
-                return Err("normalized markdown input exceeds the 128 MiB source limit".into());
-            }
-            if normalized.len().saturating_add(expanded.len()) > MAX_NORMALIZED_SOURCE_BYTES {
-                return Err("normalized markdown input exceeds the 128 MiB source limit".into());
-            }
-            normalized.push_str(&expanded);
-            if let Some((marker, count)) = fence_marker(&expanded) {
-                fence = Some((marker, count));
-            }
-        }
-        if newline {
-            normalized.push('\n');
-        }
-        if normalized.len() > MAX_NORMALIZED_SOURCE_BYTES {
-            return Err("normalized markdown input exceeds the 128 MiB source limit".into());
-        }
-    }
-    Ok(Cow::Owned(normalized))
-}
-
-fn fence_marker(line: &str) -> Option<(char, usize)> {
-    let trimmed = line.trim_start_matches(' ');
-    if line.len().saturating_sub(trimmed.len()) > 3 {
-        return None;
-    }
-    let marker = trimmed.chars().next()?;
-    if marker != '`' && marker != '~' {
-        return None;
-    }
-    let count = trimmed.chars().take_while(|ch| *ch == marker).count();
-    (count >= 3).then_some((marker, count))
+    let mark = if has_bom { "\u{feff}" } else { "" };
+    Ok(Cow::Owned(format!("{mark}{}", source.replace('\r', ""))))
 }
 
 impl Reader for MarkdownReader {

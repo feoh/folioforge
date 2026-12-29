@@ -57,7 +57,7 @@ impl Parser<'_> {
         if self.ext.literate_haskell && indent == 0 && self.literate_code(out) {
             return;
         }
-        let nonindent = indent < self.options.tab_stop;
+        let nonindent = self.after_indent(self.source.pos).is_none();
         if nonindent && matches!(first, Some('`' | '~')) && self.code_block(out) {
             return;
         }
@@ -344,8 +344,18 @@ impl Parser<'_> {
         true
     }
 
-    fn indented_code(&mut self, out: &mut Vec<Block>) -> bool {
+    /// The text after the indentation of code or of a note at `at`: one tab, or
+    /// as many spaces.
+    fn after_indent(&self, at: usize) -> Option<usize> {
+        let text = &self.source.text[at..];
+        if text.starts_with('\t') {
+            return Some(at + 1);
+        }
         let tab = self.options.tab_stop;
+        (scan::spaces(text) >= tab).then_some(at + tab)
+    }
+
+    fn indented_code(&mut self, out: &mut Vec<Block>) -> bool {
         let text = self.text();
         let mut code = String::new();
         let mut at = self.source.pos;
@@ -354,8 +364,8 @@ impl Parser<'_> {
             let next = self.next_line(at);
             if self.blank_at(at) {
                 code.push('\n');
-            } else if scan::spaces(&text[at..]) >= tab {
-                code.push_str(&text[at + tab..next]);
+            } else if let Some(start) = self.after_indent(at) {
+                code.push_str(&text[start..next]);
                 end = next;
             } else {
                 break;
@@ -964,11 +974,13 @@ impl Parser<'_> {
         }
         let label = label.to_owned();
         at += 1;
-        at += scan::spaces(&text[at..]);
-        if self.blank_at(at) && !self.blank_at(self.next_line(at)) {
-            at = self.next_line(at);
+        // The spaces before the text indent it, as on the lines that follow.
+        if self.blank_at(at) {
+            at += scan::spaces(&text[at..]);
+            if !self.blank_at(self.next_line(at)) {
+                at = self.next_line(at);
+            }
         }
-        let tab = self.options.tab_stop;
         let mut raw = String::new();
         let mut first = true;
         loop {
@@ -979,16 +991,14 @@ impl Parser<'_> {
                 {
                     break;
                 }
-                let indent = scan::spaces(&text[at..]);
-                let skip = if indent >= tab { tab } else { 0 };
                 let end = self.line_end(at);
-                raw.push_str(&text[at + skip..end]);
+                raw.push_str(&text[self.after_indent(at).unwrap_or(at)..end]);
                 raw.push('\n');
                 at = (end + 1).min(text.len());
                 first = false;
             }
             let next = self.skip_blank_lines(at);
-            if next == at || next >= text.len() || scan::spaces(&text[next..]) < tab {
+            if next == at || next >= text.len() || self.after_indent(next).is_none() {
                 break;
             }
             for _ in 0..text[at..next].matches('\n').count() {

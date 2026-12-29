@@ -22,6 +22,8 @@ pub(super) struct Marker {
     pub kind: MarkerKind,
     /// Where the item's content starts.
     content: usize,
+    /// Width of the line up to the content.
+    width: usize,
 }
 
 fn roman_value(text: &str) -> Option<i64> {
@@ -92,29 +94,62 @@ impl Parser<'_> {
         self.bullet_marker(at)
             .or_else(|| self.ordered_marker(at, None))
             .or_else(|| {
-                self.definition_marker(at).map(|width| Marker {
+                self.definition_marker(at).map(|(content, width)| Marker {
                     kind: MarkerKind::Definition,
-                    content: at + width,
+                    content,
+                    width,
                 })
             })
     }
 
-    /// Position after the blanks that separate a marker from its content.
-    fn marker_gap(&self, at: usize) -> Option<usize> {
+    /// Position after the blanks that separate the marker of the line at `line`
+    /// from its content, and the width of the line up to there. `at` is the end
+    /// of the marker.
+    fn marker_gap(&self, line: usize, at: usize) -> Option<(usize, usize)> {
+        let marker = at - line;
         let text = &self.source.text[at..];
-        let spaces = scan::spaces(text);
-        if text[spaces..].starts_with('\t') {
-            let after_tab = spaces + 1;
-            return Some(at + after_tab + scan::spaces(&text[after_tab..]));
+        let gap = text.len() - text.trim_start_matches([' ', '\t']).len();
+        if text[gap..].starts_with('\n') || text[gap..].is_empty() {
+            return Some((at + gap, marker + gap));
         }
-        if text[spaces..].starts_with('\n') || text[spaces..].is_empty() {
-            return Some(at + spaces);
-        }
-        match spaces {
+        let tab = self.options.tab_stop;
+        let width = text[..gap].bytes().fold(marker, |column, blank| {
+            if blank == b'\t' {
+                (column / tab + 1).saturating_mul(tab)
+            } else {
+                column + 1
+            }
+        });
+        match width - marker {
             0 => None,
-            1..=4 => Some(at + spaces),
-            _ => Some(at + 1),
+            1..=4 => Some((at + gap, width)),
+            // One blank belongs to the marker; the rest of a tab is no code.
+            _ if text.starts_with('\t') => Some((at + gap, marker + 1)),
+            _ => Some((at + 1, marker + 1)),
         }
+    }
+
+    /// The position after the first `columns` of the line at `at` if they are
+    /// blank, and how many columns of a tab that they end in remain.
+    fn dedented(&self, mut at: usize, columns: usize) -> Option<(usize, usize)> {
+        let mut left = columns;
+        while left > 0 {
+            match self.source.text.as_bytes().get(at)? {
+                b' ' => left -= 1,
+                b'\t' if self.options.tab_stop >= left => {
+                    return Some((at + 1, self.options.tab_stop - left));
+                }
+                b'\t' => left -= self.options.tab_stop,
+                _ => return None,
+            }
+            at += 1;
+        }
+        Some((at, 0))
+    }
+
+    fn after_blanks(&self, at: usize) -> usize {
+        let text = &self.source.text[at..];
+        at + text.len() - text.trim_start_matches([' ', '\t']).len()
     }
 
     fn bullet_marker(&self, at: usize) -> Option<Marker> {
@@ -127,9 +162,11 @@ impl Parser<'_> {
         {
             return None;
         }
+        let (content, width) = self.marker_gap(at, mark + 1)?;
         Some(Marker {
             kind: MarkerKind::Bullet,
-            content: self.marker_gap(mark + 1)?,
+            content,
+            width,
         })
     }
 
@@ -213,6 +250,10 @@ impl Parser<'_> {
         if initial && scan::spaces(&text[pos..]) == 1 && !self.blank_at(pos) {
             return None;
         }
+        let (content, mut width) = self.marker_gap(at, pos)?;
+        if example.is_some() && text[pos..content].contains('\t') {
+            width = pos + 1 - at;
+        }
         Some(Marker {
             kind: MarkerKind::Ordered {
                 number,
@@ -220,7 +261,8 @@ impl Parser<'_> {
                 delimiter,
                 example,
             },
-            content: self.marker_gap(pos)?,
+            content,
+            width,
         })
     }
 
@@ -327,11 +369,10 @@ impl Parser<'_> {
     }
 
     fn list_item(&mut self, marker: &Marker) -> Vec<Block> {
-        let line = self.source.pos;
         let indent = if self.ext.four_space_rule {
             4
         } else {
-            marker.content - line
+            marker.width
         };
         let raw = self.item_text(marker.content, indent);
         let outer = std::mem::replace(&mut self.in_list_item, true);
@@ -355,40 +396,37 @@ impl Parser<'_> {
             && !self.opens_code_fence(at)
             && !self.closes_container(at)
         {
-            let dedented = scan::spaces(&text[at..]) >= indent;
-            let start = if dedented { at + indent } else { at };
+            let dedented = self.dedented(at, indent);
             if dedented
-                && self
-                    .list_start(start + scan::spaces(&text[start..]))
-                    .is_some()
+                .is_some_and(|(start, _)| self.list_start(self.after_blanks(start)).is_some())
             {
                 break;
             }
-            at = self.copy_line(start, &mut raw);
+            at = self.copy_dedented(dedented.unwrap_or((at, 0)), &mut raw);
         }
         loop {
             let next = self.skip_blank_lines(at);
             for _ in 0..text[at..next].matches('\n').count() {
                 raw.push('\n');
             }
-            let continues = next < text.len()
-                && scan::spaces(&text[next..]) >= indent
-                && !self.closes_container(next)
-                && (next > at
-                    || self.is_ended(at)
-                    || self.list_start(at + scan::spaces(&text[at..])).is_some());
+            let continued = self.dedented(next, indent).filter(|_| {
+                next < text.len()
+                    && !self.closes_container(next)
+                    && (next > at
+                        || self.is_ended(at)
+                        || self.list_start(self.after_blanks(at)).is_some())
+            });
             at = next;
-            if !continues {
+            let Some(start) = continued else {
                 break;
-            }
-            at = self.copy_line(at + indent, &mut raw);
+            };
+            at = self.copy_dedented(start, &mut raw);
             while at < text.len() && !self.blank_at(at) && !self.closes_container(at) {
-                if scan::spaces(&text[at..]) >= indent {
-                    at += indent;
-                } else if self.list_start(at).is_some() {
+                let dedented = self.dedented(at, indent);
+                if dedented.is_none() && self.list_start(at).is_some() {
                     break;
                 }
-                at = self.copy_line(at, &mut raw);
+                at = self.copy_dedented(dedented.unwrap_or((at, 0)), &mut raw);
             }
         }
         self.source.pos = at;
@@ -403,6 +441,11 @@ impl Parser<'_> {
             && self.code_fence(at).is_some()
     }
 
+    fn copy_dedented(&self, (start, blanks): (usize, usize), raw: &mut String) -> usize {
+        raw.extend(std::iter::repeat_n(' ', blanks));
+        self.copy_line(start, raw)
+    }
+
     fn copy_line(&self, start: usize, raw: &mut String) -> usize {
         let end = self.next_line(start);
         raw.push_str(&self.source.text[start..end]);
@@ -411,22 +454,20 @@ impl Parser<'_> {
 
     // Definition lists
 
-    /// Width of a `:` or `~` definition marker at `at`, including its gap.
-    fn definition_marker(&self, at: usize) -> Option<usize> {
+    /// Where the text after a `:` or `~` definition marker at `at` starts, and
+    /// the width of the line up to there.
+    fn definition_marker(&self, at: usize) -> Option<(usize, usize)> {
         let text = &self.source.text[at..];
         let indent = scan::spaces(text);
         if indent >= self.options.tab_stop || !text[indent..].starts_with([':', '~']) {
             return None;
         }
-        let after_marker = indent + 1;
-        let rest = &text[after_marker..];
-        let spaces = scan::spaces(rest);
-        let gap = if rest[spaces..].starts_with('\t') {
-            spaces + 1 + scan::spaces(&rest[spaces + 1..])
-        } else {
-            spaces
-        };
-        (gap > 0 || self.blank_at(at + after_marker)).then_some(after_marker + gap)
+        let after_marker = at + indent + 1;
+        let content = self.after_blanks(after_marker);
+        if self.source.text[after_marker..content].contains('\t') {
+            return self.marker_gap(at, after_marker);
+        }
+        (content > after_marker || self.blank_at(after_marker)).then_some((content, content - at))
     }
 
     /// Where the first definition of a term on the line at `at` starts.
@@ -463,11 +504,11 @@ impl Parser<'_> {
                 if !self.is_ended(start) {
                     break;
                 }
-                let Some(width) = self.definition_marker(start) else {
+                let Some((content, width)) = self.definition_marker(start) else {
                     break;
                 };
                 let indent = if self.ext.four_space_rule { 4 } else { width };
-                let (mut raw, end) = self.definition_text(start + width, indent);
+                let (mut raw, end) = self.definition_text(content, indent);
                 end_line(&mut raw);
                 raws.push(raw);
                 at = end;
@@ -511,24 +552,24 @@ impl Parser<'_> {
         let mut at = self.copy_line(start, &mut raw);
         loop {
             while at < text.len() && !self.blank_at(at) && !self.closes_container(at) {
-                if scan::spaces(&text[at..]) >= indent {
-                    at += indent;
-                } else if self.definition_marker(at).is_some()
-                    || self.list_start(at).is_some()
-                    || self.code_fence(at).is_some()
+                let dedented = self.dedented(at, indent);
+                if dedented.is_none()
+                    && (self.definition_marker(at).is_some()
+                        || self.list_start(at).is_some()
+                        || self.code_fence(at).is_some())
                 {
                     break;
                 }
-                at = self.copy_line(at, &mut raw);
+                at = self.copy_dedented(dedented.unwrap_or((at, 0)), &mut raw);
             }
             let next = self.skip_blank_lines(at);
             if next > at {
                 raw.push_str(&"\n".repeat(text[at..next].matches('\n').count()));
             }
-            if next >= text.len() || scan::spaces(&text[next..]) < indent {
+            let Some(start) = self.dedented(next, indent).filter(|_| next < text.len()) else {
                 return (raw, at);
-            }
-            at = self.copy_line(next + indent, &mut raw);
+            };
+            at = self.copy_dedented(start, &mut raw);
         }
     }
 }

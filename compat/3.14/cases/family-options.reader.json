@@ -1,0 +1,187 @@
+[
+  {
+    "id": "markdown-reader-tabs-in-indentation-preserve-tabs",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_github-reader-tabs-in-indentation-preserve-tabs",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_github-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_mmd-reader-tabs-in-indentation-preserve-tabs",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_mmd-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_phpextra-reader-tabs-in-indentation-preserve-tabs",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_phpextra-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-reader-tabs-in-indentation-preserve-tabs",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_strict-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-tabs-in-indentation-preserve-tabs-tab-stop-2",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-tabs-in-indentation-preserve-tabs-tab-stop-2.expected.json",
+    "reader_options": [
+      "--preserve-tabs",
+      "--tab-stop=2"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-tabs-in-indentation-preserve-tabs",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.rst",
+    "json_document": "crates/folio-formats/tests/compat/options/rst-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-tabs-in-indentation-preserve-tabs",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.djot",
+    "json_document": "crates/folio-formats/tests/compat/options/djot-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "reader_options": [
+      "--preserve-tabs"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-reader-tabs-in-indentation-tab-stop-1",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.t2t",
+    "json_document": "crates/folio-formats/tests/compat/options/t2t-reader-tabs-in-indentation-tab-stop-1.expected.json",
+    "reader_options": [
+      "--tab-stop=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-reader-tabs-in-indentation-tab-stop-2",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs-in-indentation.t2t",
+    "json_document": "crates/folio-formats/tests/compat/options/t2t-reader-tabs-in-indentation-tab-stop-2.expected.json",
+    "reader_options": [
+      "--tab-stop=2"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "tabs-in-indentation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-indented-first-note-line",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/indented-first-note-line.md",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-indented-first-note-line.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "indented-first-note-line"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

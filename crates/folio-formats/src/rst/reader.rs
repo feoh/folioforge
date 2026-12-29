@@ -366,6 +366,28 @@ impl<'s, 'c> Parser<'s, 'c> {
         true
     }
 
+    /// The text from `start` to `end` as written, with the tabs that indent
+    /// its lines.
+    pub(super) fn source_text(&self, start: usize, end: usize) -> String {
+        let mut text = String::new();
+        let mut at = start;
+        while at < end {
+            if let Some(width) = self.indenting_tabs.get(&at) {
+                text.push('\t');
+                at += width;
+            } else {
+                text.push(self.c[at]);
+                at += 1;
+            }
+        }
+        text
+    }
+
+    /// The width of the tab that indents a line at the current position.
+    pub(super) fn indenting_tab(&self) -> Option<usize> {
+        self.indenting_tabs.get(&self.pos).copied()
+    }
+
     /// Like [`Self::any_line`], with the tabs that indent what is left.
     pub(super) fn any_line_with_tabs(&mut self) -> Option<String> {
         let mut line = String::new();

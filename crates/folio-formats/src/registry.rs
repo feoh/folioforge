@@ -79,6 +79,8 @@ pub struct WriterOptions {
     pub wrap: crate::writer::WrapMode,
     /// Output text width.
     pub columns: usize,
+    /// Width of the indentation of lists and code in Markdown and Haddock.
+    pub tab_stop: Option<usize>,
     /// Engine-specific output behavior for adapters that support it.
     pub pdf_engine: Option<String>,
     /// Syntax-highlighting policy shared by code-rendering writers.
@@ -177,7 +179,7 @@ pub struct FormatOptions {
     pub standalone: bool,
     /// Preserve literal input tabs in readers that support it.
     pub preserve_tabs: bool,
-    /// Tab expansion/indentation width where the reader exposes this setting.
+    /// Tab expansion/indentation width where the format exposes this setting.
     pub tab_stop: Option<usize>,
     /// Wrap HTML headings and following blocks in nested section elements.
     pub section_divs: bool,
@@ -459,6 +461,7 @@ impl FormatOptions {
             standalone: self.standalone,
             wrap: self.wrap,
             columns: self.columns,
+            tab_stop: self.tab_stop,
             pdf_engine: self.pdf_engine.clone(),
             math_method: self.math_method.clone(),
             syntax_highlighting: self.syntax_highlighting.clone(),
@@ -498,6 +501,7 @@ impl From<WriterOptions> for FormatOptions {
             standalone: options.standalone,
             wrap: options.wrap,
             columns: options.columns,
+            tab_stop: options.tab_stop,
             pdf_engine: options.pdf_engine,
             math_method: options.math_method,
             syntax_highlighting: options.syntax_highlighting,

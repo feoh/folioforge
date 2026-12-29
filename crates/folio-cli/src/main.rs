@@ -481,6 +481,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     from.1.preserve_tabs = cli.preserve_tabs;
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
+    to.1.tab_stop = cli.tab_stop;
     to.1.slide_level = cli.slide_level;
     to.1.math_method = cli.math_method.clone();
     if let Some(highlighting) = cli.syntax_highlighting.take() {
