@@ -139,9 +139,7 @@ impl<'b> Section<'b> {
         let is_section = !has_class(attr, "cell")
             && !has_class(attr, "column")
             && !has_class(attr, "columns")
-            && content
-                .iter()
-                .all(|block| !matches!(block, Block::Header(inner, _, _) if inner <= level));
+            && content.iter().all(|block| !starts_section(block, *level));
         is_section.then_some(Self {
             level: *level,
             heading,
@@ -149,6 +147,25 @@ impl<'b> Section<'b> {
             content,
         })
     }
+}
+
+/// Whether a formula starts with an environment that sets a display itself and
+/// that TeX does not allow in inline math.
+fn starts_display(source: &str) -> bool {
+    source
+        .trim_start()
+        .strip_prefix("\\begin{")
+        .and_then(|rest| rest.split_once('}'))
+        .is_some_and(|(name, _)| {
+            !matches!(name, "math" | "math*") && crate::texmath::is_math_environment(name)
+        })
+}
+
+/// Whether the block is a heading at `level` or above, or a `Div` that starts
+/// with one. Either ends the section before it.
+fn starts_section(block: &Block, level: i64) -> bool {
+    matches!(block, Block::Header(inner, _, _) if *inner <= level)
+        || crate::beamer::wraps_slide(block, level)
 }
 
 /// Whether the attributes set a language or a text direction for the content.
@@ -1139,6 +1156,9 @@ impl<'a> Engine<'a> {
             }
             Inline::Math(MathType::DisplayMath, text) => {
                 Doc::text(&format!("\\[{}\\]", math_source(text)))
+            }
+            Inline::Math(MathType::InlineMath, text) if starts_display(text) => {
+                Doc::text(&math_source(text))
             }
             Inline::Math(MathType::InlineMath, text) if self.in_soul => {
                 Doc::text(&format!("${}$", math_source(text)))

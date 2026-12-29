@@ -1460,5 +1460,19 @@
     "expected_errors": [],
     "expected_warnings": []
   },
+  {
+    "id": "markdown-writer-surplus-table-cells",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/surplus-table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/surplus-table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-surplus-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {"id": "markdown-writer-raw-blocks-of-line-ends", "reader": "json", "writer": "markdown", "input": "crates/folio-formats/tests/compat/markdown/writer/raw-blocks-of-line-ends.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/raw-blocks-of-line-ends.json", "compare_as": "text", "feature_ids": ["raw-blocks-of-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

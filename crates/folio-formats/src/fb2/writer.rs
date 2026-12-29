@@ -288,7 +288,7 @@ impl Fb2<'_> {
             Block::CodeBlock(_, code) => {
                 let mut lines = vec![empty_line()];
                 lines.extend(
-                    code.lines()
+                    code.split_terminator('\n')
                         .map(|line| element("p", vec![element("code", vec![text(line)])])),
                 );
                 lines.push(empty_line());
@@ -575,7 +575,7 @@ fn indent(block: &mut Block, prefix: &str) {
         }
         Block::CodeBlock(_, code) => {
             *code = code
-                .lines()
+                .split_terminator('\n')
                 .map(|line| format!("{prefix}{line}\n"))
                 .collect();
         }

@@ -82,7 +82,7 @@ fn book_options_select_styles_levels_and_directories() {
 }
 
 #[test]
-fn chunked_html_becomes_a_directory_unless_a_zip_is_named() {
+fn chunked_html_becomes_a_directory_unless_its_name_has_an_extension() {
     let directory = temp_path("chunked-html");
     fs::create_dir_all(&directory).unwrap();
     let output = run(&["-t", "chunkedhtml", "-o", "site"], &directory);
@@ -100,5 +100,14 @@ fn chunked_html_becomes_a_directory_unless_a_zip_is_named() {
     );
     let archive = fs::read(directory.join("site.zip")).unwrap();
     assert_eq!(member(&archive, "index.html"), index);
+    for name in ["site.x", ".site"] {
+        assert!(
+            run(&["-t", "chunkedhtml", "-o", name], &directory)
+                .status
+                .success()
+        );
+        let archive = fs::read(directory.join(name)).unwrap();
+        assert_eq!(member(&archive, "index.html"), index, "{name}");
+    }
     fs::remove_dir_all(directory).unwrap();
 }

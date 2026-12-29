@@ -17,7 +17,7 @@ use crate::walk::{self, Part};
 use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
 use folio_core::model::{Document, Inline, MathType, MetaValue};
 use folio_core::resource::ConversionContext;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -105,6 +105,21 @@ struct EngineRoute {
 }
 
 impl EngineRoute {
+    /// Whether Folioforge itself runs TeX, with the same arguments for each of
+    /// these engines. The `-dev` engines are the same programs with the next
+    /// release of LaTeX.
+    fn runs_tex(&self) -> bool {
+        matches!(
+            self.engine,
+            "pdflatex" | "pdflatex-dev" | "xelatex" | "lualatex" | "lualatex-dev"
+        )
+    }
+
+    /// Whether formulas and images may go to the engine.
+    fn accepts_math_and_images(&self) -> bool {
+        matches!(self.engine, "pdflatex" | "pdflatex-dev" | "xelatex")
+    }
+
     fn can_read(&self, format: Intermediate) -> bool {
         self.intermediate == format || self.intermediate.is_latex() && format.is_latex()
     }
@@ -117,12 +132,22 @@ const ROUTES: &[EngineRoute] = &[
         extension: "tex",
     },
     EngineRoute {
+        engine: "pdflatex-dev",
+        intermediate: Intermediate::Latex,
+        extension: "tex",
+    },
+    EngineRoute {
         engine: "xelatex",
         intermediate: Intermediate::Latex,
         extension: "tex",
     },
     EngineRoute {
         engine: "lualatex",
+        intermediate: Intermediate::Latex,
+        extension: "tex",
+    },
+    EngineRoute {
+        engine: "lualatex-dev",
         intermediate: Intermediate::Latex,
         extension: "tex",
     },
@@ -189,136 +214,136 @@ impl Writer for PdfWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        if !options.extensions.is_empty() && options.pdf_intermediate.is_none() {
-            return Err(FormatError::new(
-                "pdf",
-                "PDF writer extensions are not supported",
-            ));
-        }
-        let mut image_count = 0;
-        let route = resolve_route(
-            options.pdf_engine.as_deref(),
-            options.pdf_intermediate.as_deref(),
-        )?;
-        walk_document_inlines(document, &mut |event| {
-            if matches!(event, InlineEvent::Start(InlineStart::Image(..))) {
-                image_count += 1;
-            }
-            Ok::<(), FormatError>(())
-        })?;
-        if !options.pdf_engine_options.is_empty()
-            && !matches!(route.engine, "pdflatex" | "xelatex" | "lualatex")
-        {
-            return Err(FormatError::new(
-                "pdf",
-                "--pdf-engine-opt is supported only for pdflatex, xelatex, and lualatex routes",
-            ));
-        }
-        images::check_references(route.engine, image_count, context)?;
-        let mut engine_document = untrusted::without_outside_references(
-            document,
-            &options.template.metadata,
-            route.intermediate,
-            context,
-        );
-        let images = if image_count == 0 {
-            Vec::new()
-        } else {
-            images::stage(&mut engine_document, document, context)?
-        };
-        if accepts_tex_math(route) {
-            serialize_math(&mut engine_document);
-        }
-        let intermediate = render_intermediate(&engine_document, options, route, context)?;
-        check_engine_source(engine_document, &intermediate, options, route, context)?;
-        if !images.is_empty() {
-            let image_bytes: u64 = images.iter().map(|image| image.bytes.len() as u64).sum();
-            if (intermediate.len() as u64).saturating_add(image_bytes) > MAX_ENGINE_OUTPUT {
-                return Err(FormatError::new(
-                    "pdf",
-                    "PDF engine input byte limit exceeded",
-                ));
-            }
-        }
-        let temp = TempDir::create().map_err(|error| {
-            FormatError::new(
-                "pdf",
-                format!("cannot create isolated engine directory: {error}"),
-            )
-        })?;
-        let input_name = format!("document.{}", route.extension);
-        let input_path = temp.path.join(&input_name);
-        let output_path = temp.path.join("document.pdf");
-        fs::write(&input_path, &intermediate).map_err(|error| {
-            FormatError::new(
-                "pdf",
-                format!("cannot write intermediate document: {error}"),
-            )
-        })?;
-
-        for image in images {
-            fs::write(temp.path.join(&image.name), &image.bytes).map_err(|error| {
-                FormatError::new("pdf", format!("cannot stage PDF image: {error}"))
-            })?;
-        }
-
-        let executable = options.pdf_engine.as_deref().unwrap_or(route.engine);
-        let deadline = Instant::now() + ENGINE_TIMEOUT;
-        for runs in 1.. {
-            run_engine_with_timeout_options(
-                executable,
-                route.engine,
-                &input_name,
-                temp.path.as_path(),
-                &options.pdf_engine_options,
-                deadline.saturating_duration_since(Instant::now()),
-            )?;
-            if runs >= tex_runs(route, &temp.path) {
-                break;
-            }
-        }
-        // For a document without pages, pdfTeX leaves an empty file, which
-        // Pandoc passes on. XeTeX leaves none, and Pandoc fails.
-        if route.intermediate.is_latex()
-            && fs::metadata(&output_path).is_ok_and(|metadata| metadata.len() == 0)
-            && tex_log(&temp.path)
-                .lines()
-                .any(|line| line == "No pages of output.")
-        {
-            return sink.write_main(&[]).map_err(|error| {
-                FormatError::new("pdf", format!("failed writing PDF output: {error}"))
-            });
-        }
-        let metadata = fs::metadata(&output_path).map_err(|error| FormatError {
-            engine_status: Some(43),
-            ..FormatError::new(
-                "pdf",
-                format!("{} did not produce document.pdf: {error}", route.engine),
-            )
-        })?;
-        if metadata.len() == 0 || metadata.len() > MAX_ENGINE_OUTPUT {
-            return Err(FormatError::new(
-                "pdf",
-                format!("{} produced an empty or oversized PDF", route.engine),
-            ));
-        }
-        let mut pdf = Vec::with_capacity(metadata.len() as usize);
-        File::open(&output_path)
-            .and_then(|file| file.take(MAX_ENGINE_OUTPUT + 1).read_to_end(&mut pdf))
-            .map_err(|error| FormatError::new("pdf", format!("cannot read engine PDF: {error}")))?;
-        if pdf.len() as u64 > MAX_ENGINE_OUTPUT || !pdf.starts_with(b"%PDF-") {
-            return Err(FormatError::new(
-                "pdf",
-                format!("{} produced invalid or oversized PDF output", route.engine),
-            ));
-        }
-        sink.write_main(&pdf)
-            .map_err(|error| FormatError::new("pdf", format!("failed writing PDF output: {error}")))
+        write_within(document, options, context, sink, MAX_ENGINE_OUTPUT)
     }
 
     fn output_kind(&self) -> OutputKind {
         OutputKind::Binary
     }
+}
+
+/// Write a PDF. The engine gets at most `max_input` bytes, images included.
+fn write_within(
+    document: &Document,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+    sink: &mut dyn ArtifactSink,
+    max_input: u64,
+) -> Result<(), FormatError> {
+    if !options.extensions.is_empty() && options.pdf_intermediate.is_none() {
+        return Err(FormatError::new(
+            "pdf",
+            "PDF writer extensions are not supported",
+        ));
+    }
+    let mut image_count = 0;
+    let route = resolve_route(
+        options.pdf_engine.as_deref(),
+        options.pdf_intermediate.as_deref(),
+    )?;
+    walk_document_inlines(document, &mut |event| {
+        if matches!(event, InlineEvent::Start(InlineStart::Image(..))) {
+            image_count += 1;
+        }
+        Ok::<(), FormatError>(())
+    })?;
+    if !options.pdf_engine_options.is_empty() && !route.runs_tex() {
+        return Err(FormatError::new(
+            "pdf",
+            "--pdf-engine-opt is supported only for pdflatex, xelatex, and lualatex routes and their -dev variants",
+        ));
+    }
+    images::check_references(route, image_count, context)?;
+    let mut engine_document = untrusted::without_outside_references(
+        document,
+        &options.template.metadata,
+        route.intermediate,
+        context,
+    );
+    let images = if image_count == 0 {
+        Vec::new()
+    } else {
+        images::stage(&mut engine_document, document, context)?
+    };
+    if route.accepts_math_and_images() {
+        serialize_math(&mut engine_document);
+    }
+    let intermediate = render_intermediate(&engine_document, options, route, context)?;
+    check_input_size(&intermediate, &images, max_input)?;
+    check_engine_source(engine_document, &intermediate, options, route, context)?;
+    let temp = TempDir::create().map_err(|error| {
+        FormatError::new(
+            "pdf",
+            format!("cannot create isolated engine directory: {error}"),
+        )
+    })?;
+    let input_name = format!("document.{}", route.extension);
+    let input_path = temp.path.join(&input_name);
+    let output_path = temp.path.join("document.pdf");
+    fs::write(&input_path, &intermediate).map_err(|error| {
+        FormatError::new(
+            "pdf",
+            format!("cannot write intermediate document: {error}"),
+        )
+    })?;
+
+    for image in images {
+        fs::write(temp.path.join(&image.name), &image.bytes)
+            .map_err(|error| FormatError::new("pdf", format!("cannot stage PDF image: {error}")))?;
+    }
+
+    let executable = options.pdf_engine.as_deref().unwrap_or(route.engine);
+    let deadline = Instant::now() + ENGINE_TIMEOUT;
+    for runs in 1.. {
+        run_engine_with_timeout_options(
+            executable,
+            route.engine,
+            &input_name,
+            temp.path.as_path(),
+            &options.pdf_engine_options,
+            deadline.saturating_duration_since(Instant::now()),
+        )?;
+        if runs >= tex_runs(route, &temp.path) {
+            break;
+        }
+    }
+    // For a document without pages, pdfTeX leaves an empty file, which
+    // Pandoc passes on. XeTeX leaves none, and Pandoc fails.
+    if route.intermediate.is_latex()
+        && fs::metadata(&output_path).is_ok_and(|metadata| metadata.len() == 0)
+        && tex_log(&temp.path)
+            .lines()
+            .any(|line| line == "No pages of output.")
+    {
+        return sink.write_main(&[]).map_err(|error| {
+            FormatError::new("pdf", format!("failed writing PDF output: {error}"))
+        });
+    }
+    let metadata = fs::metadata(&output_path).map_err(|error| FormatError {
+        engine_status: Some(43),
+        ..FormatError::new(
+            "pdf",
+            format!("{} did not produce document.pdf: {error}", route.engine),
+        )
+    })?;
+    if metadata.len() == 0 || metadata.len() > MAX_ENGINE_OUTPUT {
+        return Err(FormatError::new(
+            "pdf",
+            format!("{} produced an empty or oversized PDF", route.engine),
+        ));
+    }
+    let mut pdf = Vec::with_capacity(metadata.len() as usize);
+    File::open(&output_path)
+        .and_then(|file| file.take(MAX_ENGINE_OUTPUT + 1).read_to_end(&mut pdf))
+        .map_err(|error| FormatError::new("pdf", format!("cannot read engine PDF: {error}")))?;
+    if pdf.len() as u64 > MAX_ENGINE_OUTPUT || !pdf.starts_with(b"%PDF-") {
+        return Err(FormatError::new(
+            "pdf",
+            format!("{} produced invalid or oversized PDF output", route.engine),
+        ));
+    }
+    sink.write_main(&pdf)
+        .map_err(|error| FormatError::new("pdf", format!("failed writing PDF output: {error}")))
 }
 
 fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRoute, FormatError> {
@@ -366,10 +391,6 @@ fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRou
     Ok(route)
 }
 
-fn accepts_tex_math(route: EngineRoute) -> bool {
-    matches!(route.engine, "pdflatex" | "xelatex")
-}
-
 /// Replace every supported formula by what `tex_math` makes of it, also one
 /// that is raw TeX, such as `align` in Markdown. The others stay, and
 /// `check_raw_and_math` refuses those that the engine would get.
@@ -408,7 +429,7 @@ fn validate_engine_math(
     if !route.intermediate.is_latex() && route.intermediate != Intermediate::Context {
         return Ok(());
     }
-    if !accepts_tex_math(route) {
+    if !route.accepts_math_and_images() {
         return Err(FormatError::new(
             "pdf",
             format!("math is unsupported with the {} PDF engine", route.engine),
@@ -466,6 +487,26 @@ fn render_intermediate(
         ));
     }
     Ok(output.main)
+}
+
+/// Refuse input for the engine that is too large. Escaping can make the text
+/// of a small document many times longer.
+fn check_input_size(
+    intermediate: &[u8],
+    images: &[images::StagedImage],
+    limit: u64,
+) -> Result<(), FormatError> {
+    let bytes = images
+        .iter()
+        .map(|image| image.bytes.len() as u64)
+        .fold(intermediate.len() as u64, u64::saturating_add);
+    if bytes > limit {
+        return Err(FormatError::new(
+            "pdf",
+            "PDF engine input byte limit exceeded",
+        ));
+    }
+    Ok(())
 }
 
 /// Refuse a document whose own source the engine would execute.
@@ -615,7 +656,7 @@ fn check_raw_and_math(document: &Document, route: EngineRoute) -> Result<(), For
 
 /// Whether raw TeX is a formula that `serialize_math` wrote.
 fn is_serialized_environment(route: EngineRoute, format: &str, source: &str) -> bool {
-    accepts_tex_math(route)
+    route.accepts_math_and_images()
         && is_tex(format)
         && tex_math::serialized_environment(source).is_ok_and(|serialized| serialized == source)
 }
@@ -665,7 +706,7 @@ fn tex_log(directory: &Path) -> String {
 /// when TeX reads what an earlier run wrote. Latexmk and Tectonic see to that
 /// themselves.
 fn tex_runs(route: EngineRoute, directory: &Path) -> usize {
-    if !matches!(route.engine, "pdflatex" | "xelatex" | "lualatex") {
+    if !route.runs_tex() {
         return 1;
     }
     let log = tex_log(directory);
@@ -724,20 +765,32 @@ fn run_engine_with_timeout_options(
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     if matches!(
         engine,
-        "pdflatex" | "xelatex" | "lualatex" | "latexmk" | "tectonic" | "context"
+        "pdflatex"
+            | "pdflatex-dev"
+            | "xelatex"
+            | "lualatex"
+            | "lualatex-dev"
+            | "latexmk"
+            | "tectonic"
+            | "context"
     ) {
         // A second layer: TeX writes only below its directory, and also a TeX
         // that latexmk starts runs no commands.
         command.env("openout_any", "p").env("shell_escape", "f");
     }
     match engine {
-        "pdflatex" | "xelatex" | "lualatex" => {
+        "pdflatex" | "pdflatex-dev" | "xelatex" | "lualatex" | "lualatex-dev" => {
             command.args([
                 "-interaction=nonstopmode",
                 "-halt-on-error",
                 "-no-shell-escape",
-                "-output-directory=.",
             ]);
+            command.arg(output_directory(cwd).map_err(|error| {
+                FormatError::new(
+                    "pdf",
+                    format!("cannot resolve the PDF engine directory: {error}"),
+                )
+            })?);
             for option in options {
                 command.arg(match option {
                     PdfEngineOption::FileLineError => "-file-line-error",
@@ -850,6 +903,16 @@ fn run_engine_with_timeout_options(
         });
     }
     Ok(())
+}
+
+/// The argument that says where TeX writes. It names the directory in full, as
+/// Pandoc does: for a relative one, kpathsea finds out where it is by looking
+/// at every file in the directories above, and TeX ends with `No such file or
+/// directory` if another program removes one of those files meanwhile.
+fn output_directory(cwd: &Path) -> io::Result<OsString> {
+    let mut argument = OsString::from("-output-directory=");
+    argument.push(std::path::absolute(cwd)?);
+    Ok(argument)
 }
 
 fn directory_size(path: &Path) -> io::Result<u64> {
@@ -973,8 +1036,10 @@ mod tests {
     fn every_documented_engine_has_a_route() {
         let names = [
             "pdflatex",
+            "pdflatex-dev",
             "xelatex",
             "lualatex",
+            "lualatex-dev",
             "latexmk",
             "tectonic",
             "context",

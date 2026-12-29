@@ -5,7 +5,7 @@ use crate::options::{Cli, Verbosity};
 use crate::read_local_file;
 use folio_formats::MetaValue;
 use folio_formats::markdown::parse_metadata_file;
-use folio_formats::md::normalize_plain_numbers;
+use folio_formats::md::{WholeNumbers, normalize_plain_numbers};
 use folio_formats::registry::CiteMethod;
 use folio_formats::registry::{FormatOptions, MathMethod};
 use serde_yaml::Value;
@@ -73,11 +73,21 @@ fn apply_file(
     let invalid =
         |message: String| Failure::new(64, format!("Error parsing {}:\n{message}", path.display()));
     let text = String::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
-    let text = normalize_plain_numbers(&text).map_err(invalid)?;
-    let value: Value = serde_yaml::from_str(&text).map_err(|error| invalid(error.to_string()))?;
-    let Value::Mapping(mapping) = value else {
+    let parse = |whole_numbers| {
+        let text = normalize_plain_numbers(&text, whole_numbers)?;
+        serde_yaml::from_str::<Value>(&text).map_err(|error| error.to_string())
+    };
+    let Value::Mapping(mut mapping) = parse(WholeNumbers::Short).map_err(invalid)? else {
         return Err(invalid("Expected a mapping".into()));
     };
+    // Variables keep all digits of large numbers, metadata does not.
+    if let Some(variables) = mapping.get_mut("variables")
+        && let Some(values) = parse(WholeNumbers::AllDigits)
+            .map_err(invalid)?
+            .get_mut("variables")
+    {
+        *variables = std::mem::take(values);
+    }
     parents.push(identity);
     let directory = path
         .parent()

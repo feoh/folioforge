@@ -1356,8 +1356,10 @@ const PDF_ENGINES: &[&str] = &[
     "xelatex",
     "latexmk",
     "tectonic",
-    "pdfroff",
+    "pdflatex-dev",
+    "lualatex-dev",
     "groff",
+    "pdfroff",
     "typst",
     "context",
 ];

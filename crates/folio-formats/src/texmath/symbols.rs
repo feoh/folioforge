@@ -247,6 +247,7 @@ pub(super) const COMMANDS: &[(&str, &str, Meaning)] = &[
     ("hookleftarrow", "↩", Symbol(Relation)),
     ("hookrightarrow", "↪", Symbol(Relation)),
     ("hslash", "ℏ", Letter),
+    ("iddots", "⋰", Symbol(Relation)),
     ("iff", "⇔", Symbol(Relation)),
     ("iiiint", "⨌", Symbol(Operator)),
     ("iiint", "∭", Symbol(Operator)),

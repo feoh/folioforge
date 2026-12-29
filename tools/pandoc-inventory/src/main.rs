@@ -662,7 +662,7 @@ fn manifest(
     {{"direction":"writer","name":"markdown_github","related_format":"gfm","manual_note":"deprecated and less accurate; separately listed rather than asserted to be an alias"}}
   ],
   "pdf_engine_routes": [
-    {{"intermediate":"latex or default","default_engine":"pdflatex","alternates":["xelatex","lualatex","tectonic","latexmk"]}},
+    {{"intermediate":"latex or default","default_engine":"pdflatex","alternates":["xelatex","lualatex","tectonic","latexmk","pdflatex-dev","lualatex-dev"]}},
     {{"intermediate":"context","default_engine":"context","alternates":[]}},
     {{"intermediate":"html","default_engine":"weasyprint","alternates":["prince","wkhtmltopdf","pagedjs-cli"]}},
     {{"intermediate":"ms","default_engine":"groff","alternates":["pdfroff"]}},

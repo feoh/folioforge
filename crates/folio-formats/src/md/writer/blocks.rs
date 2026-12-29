@@ -1362,21 +1362,14 @@ impl Renderer<'_> {
         if self.on("literate_haskell") && has_class("haskell") && has_class("literate") {
             return cat![prefixed("> ", text(code)), blankline()];
         }
-        if self.variant == Variant::Plain && self.indents_code(attr) {
-            if code.is_empty() {
-                return Doc::default();
-            }
-            let code = sanitize_terminal_text(code);
-            let lines = code.trim_end_matches('\n');
-            let line_ends = code.len() - lines.len();
-            if lines.is_empty() || line_ends < 3 {
-                return cat![nest(4, text(&code)), blankline()];
-            }
-            // The last two go with the end of a container; the others are text.
-            let kept = Node::Lines("\n".repeat(line_ends - 1));
-            return cat![nest(4, text(lines)), kept, blankline()];
-        }
         if self.indents_code(attr) {
+            let sanitized;
+            let code = if self.variant == Variant::Plain {
+                sanitized = sanitize_terminal_text(code);
+                &sanitized
+            } else {
+                code
+            };
             // A blank line before the block absorbs its leading empty lines.
             let length = code.len();
             let code = code.trim_end_matches('\n');
