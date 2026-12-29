@@ -1,6 +1,6 @@
 //! TeX output.
 use super::{
-    Array, Class, ColumnAlignment, Expr, FractionKind, Strike, Style,
+    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, Strike, Style,
     mathml_reader::{accent_command, is_function},
     symbols::{COMMANDS, Meaning, TEX_NAMES},
 };
@@ -366,11 +366,23 @@ impl TexWriter {
                 }
             }
             Expr::Stacked {
-                base, under, over, ..
+                limits,
+                base,
+                under,
+                over,
             } => {
                 if takes_limits(base) {
-                    self.base(base);
-                    self.push("\\limits");
+                    match base.as_ref() {
+                        Expr::Function(name)
+                            if *limits == Limits::Movable && !is_function(name) =>
+                        {
+                            self.push(&format!("\\operatorname*{{{}}}", symbol_text(name)));
+                        }
+                        base => self.base(base),
+                    }
+                    if *limits == Limits::Fixed {
+                        self.push("\\limits");
+                    }
                     if let Some(under) = under {
                         self.script('_', under);
                     }
@@ -390,6 +402,8 @@ impl TexWriter {
             }
             Expr::Accent { above, mark, base } => {
                 let command = match accent_command(mark, *above) {
+                    None if *above && mark == "→" && is_wide(base) => "\\overrightarrow",
+                    None if *above && mark == "→" => "\\vec",
                     Some("\\hat") if mark == "\u{302}" && is_wide(base) => "\\widehat",
                     Some("\\tilde") if is_wide(base) => "\\widetilde",
                     Some(command) => command,
@@ -402,8 +416,13 @@ impl TexWriter {
                 render(upper.sequence()),
                 render(lower.sequence())
             )),
-            Expr::Fraction(_, numerator, denominator) => self.push(&format!(
-                "\\frac{{{}}}{{{}}}",
+            Expr::Fraction(kind, numerator, denominator) => self.push(&format!(
+                "{}{{{}}}{{{}}}",
+                match kind {
+                    FractionKind::Text => "\\tfrac",
+                    FractionKind::Display => "\\dfrac",
+                    _ => "\\frac",
+                },
                 render(numerator.sequence()),
                 render(denominator.sequence())
             )),
@@ -414,7 +433,15 @@ impl TexWriter {
                     radicand,
                 );
             }
-            Expr::Scaled(_, inner) => self.expression(inner),
+            Expr::Scaled(percent, inner) => {
+                self.push(match percent {
+                    120 => "\\big",
+                    180 => "\\Big",
+                    240 => "\\bigg",
+                    _ => "\\Bigg",
+                });
+                self.expression(inner);
+            }
             Expr::Array(array) => {
                 let alternating = array.columns.len() % 2 == 0
                     && array.columns.iter().enumerate().all(|(index, column)| {
@@ -456,7 +483,11 @@ impl TexWriter {
                 };
                 self.push(&format!("{command}{{{}}}", escape_text(text)));
             }
-            Expr::Styled(style, children) => self.styled(*style, children),
+            Expr::Styled(style, children) => match (style, children.as_slice()) {
+                // `\mathbf` is upright by itself.
+                (Style::Normal, [bold @ Expr::Styled(Style::Bold, _)]) => self.expression(bold),
+                _ => self.styled(*style, children),
+            },
             Expr::Boxed(inner) => self.braced("\\boxed", inner),
             Expr::Phantom(inner) => self.braced("\\phantom", inner),
             Expr::Struck(strike, inner) => {

@@ -3,11 +3,30 @@ use super::{
     Array, Class, ColumnAlignment, Expr, FractionKind, Limits, Strike, Style, mathml::restyle,
     tex_writer,
 };
+use std::cell::Cell;
 
-/// Whether movable limits are drawn above and below or beside the base.
 #[derive(Clone, Copy)]
-pub(super) struct StarMath {
-    pub display: bool,
+struct StarMath<'a> {
+    /// Whether movable limits are drawn above and below or beside the base.
+    display: bool,
+    /// Set once a part has no StarMath form.
+    needs_tex: &'a Cell<bool>,
+}
+
+/// StarMath for a formula, or TeX when a part of it has no StarMath form: a
+/// mixture of the two would be neither.
+pub(super) fn render(expression: &Expr, display: bool) -> String {
+    let needs_tex = Cell::new(false);
+    let writer = StarMath {
+        display,
+        needs_tex: &needs_tex,
+    };
+    let text = writer.group(expression).trim_start().to_owned();
+    if needs_tex.get() {
+        tex_writer::render(expression.sequence())
+    } else {
+        text
+    }
 }
 
 /// Names for symbols, and whether the name is set apart from what precedes it.
@@ -208,11 +227,7 @@ fn fence(text: &str, left: bool) -> &str {
     }
 }
 
-impl StarMath {
-    pub(super) fn render(self, expression: &Expr) -> String {
-        self.group(expression).trim_start().to_owned()
-    }
-
+impl StarMath<'_> {
     fn group(self, expression: &Expr) -> String {
         self.sequence(expression.sequence())
     }
@@ -604,7 +619,10 @@ impl StarMath {
     }
 
     fn piece(self, expression: &Expr) -> Piece {
-        let tex = || Piece::tight(tex_writer::render(std::slice::from_ref(expression)));
+        let tex = || {
+            self.needs_tex.set(true);
+            Piece::tight("")
+        };
         match expression {
             Expr::Number(text) => Piece::tight(text),
             Expr::Identifier(text) | Expr::Symbol(_, text) => symbol(text),
@@ -717,11 +735,11 @@ impl StarMath {
                     "⏟" | "⎵" => return self.brace(base, "underbrace", None),
                     _ => {
                         let command = tex_writer::render(std::slice::from_ref(expression));
-                        return Piece::tight(if command.is_empty() || mark == "\u{20ee}" {
-                            format!("\\overset{{{mark}}}{{{}}}", self.group(base))
+                        return if command.is_empty() || mark == "\u{20ee}" {
+                            Piece::tight(format!("\\overset{{{mark}}}{{{}}}", self.group(base)))
                         } else {
-                            command
-                        });
+                            tex()
+                        };
                     }
                 };
                 let base = self
