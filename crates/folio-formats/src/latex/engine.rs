@@ -154,6 +154,27 @@ impl<'b> Section<'b> {
     }
 }
 
+/// Whether the attributes set a language or a text direction for the content.
+pub(crate) fn sets_language(attr: &Attr) -> bool {
+    babel_language(attr).is_some() || matches!(attribute(attr, "dir"), Some("rtl" | "ltr"))
+}
+
+/// `content` in environments for the language and the direction of its Div or
+/// heading, if it has them.
+pub(crate) fn in_language(attr: &Attr, content: Doc) -> Doc {
+    let content = match babel_language(attr) {
+        Some(language) => Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
+            .above_blank(content)
+            .above_blank("\\end{otherlanguage}"),
+        None => content,
+    };
+    match attribute(attr, "dir") {
+        Some("rtl") => environment("RTL", content),
+        Some("ltr") => environment("LTR", content),
+        _ => content,
+    }
+}
+
 /// Whether a slide-level heading has any non-heading block after it in a Div.
 fn has_slide_body_after_heading(blocks: &[Block], slide_level: i64) -> bool {
     let mut seen_heading = false;
@@ -330,17 +351,17 @@ impl<'a> Engine<'a> {
             };
             if !consumed_section
                 && let Block::Header(level, attr, _) = block
-                && let Some(language) = escape::babel_language(attr)
+                && sets_language(attr)
             {
                 let end = blocks[index..]
                     .iter()
-                    .position(|next| matches!(next, Block::Header(next, ..) if next <= level))
+                    .position(|next| {
+                        matches!(next, Block::Header(next, ..) if next <= level)
+                            || crate::beamer::wraps_slide(next, *level)
+                    })
                     .map_or(blocks.len(), |length| index + length);
                 let content = self.sections(&blocks[index..end]);
-                rendered = Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
-                    .above_blank(rendered)
-                    .above_blank(content)
-                    .above_blank("\\end{otherlanguage}");
+                rendered = in_language(attr, rendered.above_blank(content));
                 index = end;
             }
             let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
@@ -568,16 +589,7 @@ impl<'a> Engine<'a> {
                     .above("\\end{column}");
             }
         }
-        if let Some(language) = babel_language(attr) {
-            content = Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
-                .above_blank(content)
-                .above_blank("\\end{otherlanguage}");
-        }
-        content = match attribute(attr, "dir") {
-            Some("rtl") => environment("RTL", content),
-            Some("ltr") => environment("LTR", content),
-            _ => content,
-        };
+        content = in_language(attr, content);
         phantom_label(&attr.identifier).above(content)
     }
 

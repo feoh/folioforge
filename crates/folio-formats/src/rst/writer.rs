@@ -68,23 +68,6 @@ impl Writer for RstWriter {
         } else {
             state.blocks(&document.blocks, true)
         };
-        let has_trailing_definitions =
-            !state.notes.is_empty() || !state.links.is_empty() || !state.images.is_empty();
-        let extra_trailing_newlines = if variables.is_none() && !has_trailing_definitions {
-            trailing_block_source(&document.blocks)
-                .map(|code| {
-                    let count = code.len() - code.trim_end_matches('\n').len();
-                    // Without text, all of them stay below the directive.
-                    if count == code.len() {
-                        count
-                    } else {
-                        count.saturating_sub(2)
-                    }
-                })
-                .unwrap_or_default()
-        } else {
-            0
-        };
         let mut parts = vec![body];
         parts.push(state.note_definitions());
         parts.push(state.link_definitions());
@@ -103,8 +86,7 @@ impl Writer for RstWriter {
             // This line end does not merge with those of the template.
             body.push(Node::Lines("\n".into()));
         }
-        let mut output = template::finish("rst", options, variables, body)?;
-        output.push_str(&"\n".repeat(extra_trailing_newlines));
+        let output = template::finish("rst", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
     }
@@ -150,20 +132,6 @@ fn close_level_gaps(blocks: &mut [Block]) {
             open.push(*level);
             *level = i64::try_from(open.len()).unwrap_or(i64::MAX);
         }
-    }
-}
-
-/// The final code or raw block whose trailing newlines can be lost by the template.
-fn trailing_block_source(blocks: &[Block]) -> Option<&str> {
-    let block = blocks
-        .iter()
-        .rev()
-        .find(|block| !matches!(block, Block::Para(inlines) if inlines.is_empty()))?;
-    match block {
-        Block::CodeBlock(_, source) | Block::RawBlock(_, source) => Some(source),
-        Block::BlockQuote(inner) | Block::Div(_, inner) => trailing_block_source(inner),
-        Block::BulletList(items) => items.last().and_then(|item| trailing_block_source(item)),
-        _ => None,
     }
 }
 

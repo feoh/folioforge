@@ -105,7 +105,7 @@ impl Renderer<'_> {
         result
     }
 
-    /// A wrapper around one section lends it its identifier.
+    /// A wrapper around one section lends it its identifier and classes.
     fn section_div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         // A nested section of the same or a higher level ends this one early.
         if let Some(section) = Section::of_div(attr, children)
@@ -118,6 +118,7 @@ impl Renderer<'_> {
             if !attr.identifier.is_empty() {
                 heading.identifier.clone_from(&attr.identifier);
             }
+            heading.classes.extend(attr.classes.iter().cloned());
             return self.section(section.level, &heading, section.title, section.content);
         }
         let content = self.sections(children);

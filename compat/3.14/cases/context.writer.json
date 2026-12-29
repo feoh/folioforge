@@ -954,5 +954,19 @@
     "known_gap": "deliberate: Pandoc writes `\\reference[a%20b.xhtml_li]{}x` without escaping, so the `%` starts a comment that swallows the rest of the line, and its own links use another name (`aux5cletterpercent...`) that no target has. Folioforge gives target and link the same name.",
     "reader": "json",
     "writer": "context"
+  },
+  {
+    "id": "context-writer-directions-of-sections",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/directions-of-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/directions-of-sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer-directions-of-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1249,5 +1249,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "djot-writer-ansi-writer-quote-empty-paragraph",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-quote-empty-paragraph.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-quote-empty-paragraph.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-writer-ansi-writer-quote-empty-paragraph"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-writer-ansi-writer-definition-only-space",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-definition-only-space.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-definition-only-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-writer-ansi-writer-definition-only-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

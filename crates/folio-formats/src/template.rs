@@ -410,8 +410,9 @@ pub fn finish(
         return fill(format, options, variables, body);
     }
     let mut output = body.render(crate::layout::blocks::wrap_columns(options));
-    output.truncate(output.trim_end_matches('\n').len());
-    output.push('\n');
+    if !output.ends_with('\n') {
+        output.push('\n');
+    }
     Ok(output)
 }
 

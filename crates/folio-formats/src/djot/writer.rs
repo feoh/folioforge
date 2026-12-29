@@ -299,9 +299,12 @@ impl State<'_> {
                 ]
             }
             Block::BlockQuote(blocks) => {
-                let contents = self.inner_blocks(blocks).chomp();
-                if contents.is_empty() {
+                if blocks.is_empty() {
                     return cat![">", blankline()];
+                }
+                let mut contents = self.inner_blocks(blocks).chomp();
+                if contents.is_empty() {
+                    contents.push(blankline());
                 }
                 cat![prefixed("> ", contents), blankline()]
             }
@@ -341,6 +344,7 @@ impl State<'_> {
                     for definition in definitions {
                         parts.push(self.inner_blocks(definition));
                     }
+                    parts.retain(|part| !part.is_empty());
                     let mut whole = Doc::default();
                     for (index, part) in parts.into_iter().enumerate() {
                         if index > 0 {

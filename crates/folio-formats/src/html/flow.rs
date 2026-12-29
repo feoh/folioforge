@@ -39,6 +39,13 @@ impl<'a> Section<'a> {
             _ => self.heading.identifier,
         }
     }
+
+    /// The number that contents and file names show, which an unnumbered
+    /// heading can have as an attribute.
+    pub fn shown_number(&self) -> Option<&str> {
+        let given = || super::render::attribute(self.heading.attr, "number");
+        self.heading.number.as_deref().or_else(given)
+    }
 }
 
 #[derive(Debug)]
@@ -182,7 +189,11 @@ impl FlowBuilder {
                     counters,
                 )
             })
-            .map(|number| crate::passes::number_text(&number));
+            // A number that the heading has already takes the place of its own.
+            .map(|number| {
+                super::render::attribute(attr, "number")
+                    .map_or_else(|| crate::passes::number_text(&number), str::to_owned)
+            });
         Heading {
             level,
             attr,

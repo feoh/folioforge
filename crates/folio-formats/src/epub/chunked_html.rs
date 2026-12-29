@@ -221,7 +221,7 @@ fn pages(
                 file: chunk_file(
                     template,
                     position,
-                    section.heading.number.as_deref().unwrap_or_default(),
+                    section.shown_number().unwrap_or_default(),
                     &text_of(section.heading.title),
                     section.identifier(),
                 ),

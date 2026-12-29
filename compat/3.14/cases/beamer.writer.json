@@ -943,5 +943,23 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-directions-of-sections",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/directions-of-sections.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/directions-of-sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-directions-of-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "features": [
+      "beamer-writer",
+      "lists"
+    ]
   }
 ]

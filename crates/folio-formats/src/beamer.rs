@@ -1,6 +1,8 @@
 //! Native Beamer slide writer built on the LaTeX engine.
-use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
-use crate::latex::escape::{babel_language, decompose_text, label};
+use crate::latex::engine::{
+    Engine, Section, Slides, attribute, has_class, in_language, sets_language,
+};
+use crate::latex::escape::{decompose_text, label};
 use crate::passes::effective_slide_level;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -151,9 +153,7 @@ impl Engine<'_> {
             is_framed = true;
             is_open = true;
             match boundary {
-                Block::Header(found, attr, heading)
-                    if *found < level && babel_language(attr).is_some() =>
-                {
+                Block::Header(found, attr, heading) if *found < level && sets_language(attr) => {
                     let count = rest
                         .iter()
                         .position(|next| {
@@ -293,9 +293,10 @@ impl Engine<'_> {
                 Block::Header(level, attr, title) if !marked_only => {
                     let count = rest
                         .iter()
-                        .position(
-                            |next| matches!(next, Block::Header(inner, _, _) if inner <= level),
-                        )
+                        .position(|next| {
+                            matches!(next, Block::Header(inner, _, _) if inner <= level)
+                                || wraps_slide(next, *level)
+                        })
                         .unwrap_or(rest.len());
                     let (content, following) = rest.split_at(count);
                     rest = following;
@@ -354,16 +355,6 @@ impl Engine<'_> {
     }
 }
 
-/// `content` in an environment for the language of its heading, if it has one.
-fn in_language(attr: &Attr, content: Doc) -> Doc {
-    match babel_language(attr) {
-        Some(language) => Doc::from(format!("\\begin{{otherlanguage}}{{{language}}}"))
-            .above_blank(content)
-            .above_blank("\\end{otherlanguage}"),
-        None => content,
-    }
-}
-
 /// Whether a Div says that it is a section.
 pub(crate) fn is_marked(attr: &Attr) -> bool {
     attr.classes.first().is_some_and(|class| class == "section")
@@ -396,8 +387,9 @@ fn starts_slide(block: &Block, slide_level: i64) -> bool {
     }
 }
 
-/// Whether the block is a `Div` that starts with a slide heading.
-fn wraps_slide(block: &Block, slide_level: i64) -> bool {
+/// Whether the block is a `Div` that starts with a heading at `slide_level` or
+/// above, which ends the section before it.
+pub(crate) fn wraps_slide(block: &Block, slide_level: i64) -> bool {
     let mut block = block;
     while let Block::Div(_, children) = block {
         match children.first() {

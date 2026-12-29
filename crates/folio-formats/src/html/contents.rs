@@ -42,11 +42,7 @@ pub(crate) fn outline(flows: &[Flow<'_>]) -> Vec<Entry> {
             } else {
                 section.heading.title.to_vec()
             },
-            number: section.heading.number.clone().or_else(|| {
-                let numbers = &section.heading.attr.key_values;
-                let given = numbers.iter().find(|(name, _)| name == "number");
-                given.map(|(_, number)| number.clone())
-            }),
+            number: section.shown_number().map(str::to_owned),
             level: section.heading.level,
             children: outline(&section.children),
         });

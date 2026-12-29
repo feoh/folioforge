@@ -5,7 +5,7 @@
 //! dropped.
 
 use crate::layout::Justify;
-use crate::layout::blocks::{escape_uri, stringify, wrap_columns};
+use crate::layout::blocks::{escape_uri, stringify};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat, join, stack};
@@ -61,25 +61,7 @@ impl Writer for VimdocWriter {
                 }
                 template::fill("vimdoc", &wrapped, variables, body)?
             }
-            None => {
-                let trailing_empty_table = document.blocks.len() > 1
-                    && matches!(document.blocks.last(), Some(Block::Table(table))
-                        if table.columns.is_empty()
-                            && table.caption.short.is_none()
-                            && table.caption.long.is_empty()
-                            && table.head.rows.is_empty()
-                            && table.bodies.iter().all(|body| {
-                                body.intermediate_head.is_empty() && body.body_rows.is_empty()
-                            })
-                            && table.foot.rows.is_empty());
-                let body = crate::layout::Doc::from(body).render(wrap_columns(&wrapped));
-                let mut output =
-                    template::finish_text("vimdoc", options, None, &body, Default::default())?;
-                if trailing_empty_table {
-                    output.push('\n');
-                }
-                output
-            }
+            None => template::finish("vimdoc", &wrapped, None, body.into())?,
         };
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("vimdoc", format!("failed writing output: {error}")))
@@ -275,11 +257,7 @@ impl Renderer {
             Block::RawBlock(format, text) if format == "vimdoc" => Doc::text(text),
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => rule(self.columns),
-            Block::BlockQuote(children) => self
-                .blocks(children)
-                .chomp_blank()
-                .nest(2)
-                .then(Doc::blank()),
+            Block::BlockQuote(children) => self.blocks(children).nest(2).then(Doc::blank()),
             Block::Div(_, children) | Block::Figure(_, _, children) => self.blocks(children),
             Block::BulletList(items) => {
                 let markers = vec!["- ".to_owned(); items.len()];
@@ -395,7 +373,7 @@ impl Renderer {
                     }
                     previous_tight = Some(definition_tight);
                 }
-                term.above(content.chomp().nest(4))
+                term.above(content.nest(4))
             })
             .collect();
         join(items, &separator).then(Doc::blank())

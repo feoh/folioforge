@@ -18,49 +18,6 @@ fn extensions(options: &FormatOptions) -> Result<MarkdownOptions, FormatError> {
         .map_err(|failure| FormatError::new(WRITER.format, failure.to_string()))
 }
 
-fn empty_uncolumned_table(table: &folio_core::model::Table) -> bool {
-    table.columns.is_empty()
-        && table.caption.short.as_ref().is_none_or(Vec::is_empty)
-        && table.caption.long.is_empty()
-        && crate::layout::blocks::all_rows(table).next().is_none()
-}
-
-/// Line ends that the document keeps from the code at its end. Those of code
-/// without text belong to the gap before it, if there `is_text`.
-fn trailing_code_line_breaks(blocks: &[Block], is_text: &dyn Fn() -> bool) -> usize {
-    let trailing_code = match blocks.last() {
-        Some(Block::CodeBlock(_, code)) => Some(code),
-        // The marks of the quotation come between its lines and the gap.
-        Some(Block::BlockQuote(inner)) => return trailing_code_line_breaks(inner, &|| false),
-        Some(Block::Div(_, inner)) => {
-            return trailing_code_line_breaks(inner, is_text);
-        }
-        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
-            return items
-                .last()
-                .map_or(0, |item| trailing_code_line_breaks(item, is_text));
-        }
-        Some(Block::DefinitionList(items)) => {
-            return items
-                .last()
-                .and_then(|(_, definitions)| definitions.last())
-                .map_or(0, |definition| {
-                    trailing_code_line_breaks(definition, is_text)
-                });
-        }
-        _ => None,
-    };
-    trailing_code.map_or(0, |code| {
-        let text = code.trim_end_matches('\n');
-        let line_ends = (code.len() - text.len()).saturating_sub(2);
-        if line_ends > 0 && text.is_empty() && is_text() {
-            0
-        } else {
-            line_ends
-        }
-    })
-}
-
 fn begins_with_leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
     let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.first() else {
         return false;
@@ -132,21 +89,7 @@ pub(crate) fn render(
             _ => body.trim_start_blanks(),
         };
     }
-    let has_text = |body: &Doc| !body.render(None).trim().is_empty();
-    let keep_final_table_gap = variables.is_none()
-        && matches!(blocks.last(), Some(Block::Table(table)) if empty_uncolumned_table(table))
-        && has_text(&body);
-    let trailing_code_lines = if variables.is_none() {
-        trailing_code_line_breaks(blocks, &|| has_text(&body))
-    } else {
-        0
-    };
-    let mut output = template::finish(WRITER.format, options, variables, body)?;
-    if keep_final_table_gap {
-        output.push('\n');
-    }
-    output.push_str(&"\n".repeat(trailing_code_lines));
-    Ok(output)
+    template::finish(WRITER.format, options, variables, body)
 }
 
 /// The title, the authors and the date on lines of their own.
