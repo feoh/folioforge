@@ -5,11 +5,11 @@
 //!
 //! No token may end the surrounding math, start a comment, define, expand or
 //! read anything, or scan arguments beyond its own. Every name is defined by
-//! the packages that the default LaTeX template always loads. The executable,
+//! the packages that the default LaTeX template loads. The executable,
 //! command-line options, templates and includes remain trusted.
 
-use crate::registry::FormatOptions;
-use folio_core::model::{Attr, Block, Document, Inline, MetaValue};
+use crate::latex::{escape::babel_name, variables::is_loaded_on_demand};
+use folio_core::model::{Inline, MathType, MetaValue};
 
 const MAX_GROUP_DEPTH: u8 = 32;
 const MAX_SOURCE_BYTES: usize = 64 * 1024;
@@ -530,10 +530,12 @@ const DELIMITER_SIZES: &[&str] = &[
 const COMMANDS: &[(&str, u8, u32)] = &[
     ("acute", 1, 1),
     ("bar", 1, 1),
+    ("bcancel", 1, 4),
     ("binom", 2, 1),
     ("boldsymbol", 1, 9),
     ("boxed", 1, 1),
     ("breve", 1, 1),
+    ("cancel", 1, 4),
     ("cfrac", 2, 2),
     ("check", 1, 1),
     ("dbinom", 2, 1),
@@ -547,11 +549,15 @@ const COMMANDS: &[(&str, u8, u32)] = &[
     ("hat", 1, 1),
     ("hphantom", 1, 4),
     ("mathbb", 1, 1),
+    ("mathbin", 1, 1),
     ("mathbf", 1, 1),
     ("mathcal", 1, 1),
     ("mathfrak", 1, 1),
     ("mathit", 1, 1),
     ("mathnormal", 1, 1),
+    ("mathop", 1, 1),
+    ("mathord", 1, 1),
+    ("mathrel", 1, 1),
     ("mathring", 1, 1),
     ("mathrm", 1, 1),
     ("mathsf", 1, 1),
@@ -579,13 +585,14 @@ const COMMANDS: &[(&str, u8, u32)] = &[
     ("underset", 2, 3),
     ("vec", 1, 1),
     ("vphantom", 1, 4),
-    ("widehat", 1, 1),
-    ("widetilde", 1, 1),
+    ("widehat", 1, 4),
+    ("widetilde", 1, 4),
+    ("xcancel", 1, 4),
     ("xleftarrow", 1, 3),
     ("xrightarrow", 1, 3),
 ];
 
-/// Commands whose argument is plain text.
+/// Commands whose argument is plain text, perhaps with formulas in it.
 const TEXT_COMMANDS: &[&str] = &[
     "mbox",
     "text",
@@ -597,129 +604,258 @@ const TEXT_COMMANDS: &[&str] = &[
     "texttt",
 ];
 
-/// Only here are `&` and `\\` allowed. `array` also has a column argument.
+/// How often TeX typesets the text of the commands above: `\text` prepares it
+/// for all four sizes.
+const TEXT_REPETITIONS: u32 = 4;
+
+/// Parts of a formula. `&` and `\\` are allowed only in these and in
+/// `DISPLAY_ENVIRONMENTS`. `array` and `alignedat` also have an argument.
 const ENVIRONMENTS: &[&str] = &[
-    "aligned", "array", "bmatrix", "cases", "matrix", "pmatrix", "vmatrix",
+    "Bmatrix",
+    "Vmatrix",
+    "aligned",
+    "alignedat",
+    "array",
+    "bmatrix",
+    "cases",
+    "gathered",
+    "matrix",
+    "pmatrix",
+    "smallmatrix",
+    "split",
+    "vmatrix",
 ];
 
-/// Only use formulas with the reviewed bundled preamble. In particular, do
-/// not interpret a document-supplied class, font/package name, language or
-/// backend setting as template configuration. Prose fields may not contain
-/// executable intermediates or even otherwise accepted formulas.
-pub(super) fn reviewed_configuration(document: &Document, options: &FormatOptions) -> bool {
-    let template = &options.template;
-    if template.template.is_some()
-        || template.data_dir.is_some()
-        || std::env::var_os("PANDOC_DATA_DIRS").is_some_and(|dirs| !dirs.is_empty())
-        || !template.in_header.is_empty()
-        || !template.before_body.is_empty()
-        || !template.after_body.is_empty()
-        || template.language.is_some()
-        || options.cite_method.is_some()
-        || !template.variables.fields().keys().all(|name| {
-            matches!(
-                name.as_str(),
-                "sourcefile" | "outputfile" | "curdir" | "pandoc-version" | "title-prefix"
-            )
-        })
-        || !document
-            .metadata
-            .iter()
-            .chain(template.metadata.iter().map(|(key, value)| (key, value)))
-            .all(|(name, value)| prose_field(name, value))
-    {
-        return false;
-    }
-    // A lang attribute in the body can load Babel just like a template
-    // variable. Keep local language switches out of this first subset.
-    let changed_language = std::cell::Cell::new(false);
-    let check_language = |attr: &Attr| {
-        if attr.key_values.iter().any(|(name, _)| name == "lang") {
-            changed_language.set(true);
-        }
-    };
-    crate::xml_doc::walk_blocks(
-        &document.blocks,
-        &mut |block| {
-            if let Block::Div(attr, _) | Block::Header(_, attr, _) = block {
-                check_language(attr);
+/// Environments that are a formula of their own. The LaTeX writer copies a
+/// displayed formula that starts with one, without delimiters around it.
+const DISPLAY_ENVIRONMENTS: &[&str] = &[
+    "align",
+    "align*",
+    "alignat",
+    "alignat*",
+    "displaymath",
+    "eqnarray",
+    "eqnarray*",
+    "equation",
+    "equation*",
+    "flalign",
+    "flalign*",
+    "gather",
+    "gather*",
+    "multline",
+    "multline*",
+];
+
+/// Classes and packages of fonts that leave the characters and commands of the
+/// tables above their meaning. A document may name any installed one, and some
+/// change it: `ltxdoc` makes `|` start verbatim text, for example.
+const DOCUMENT_CLASSES: &[&str] = &[
+    "IEEEtran",
+    "acmart",
+    "amsart",
+    "amsbook",
+    "amsproc",
+    "article",
+    "book",
+    "ctexart",
+    "ctexbook",
+    "ctexrep",
+    "elsarticle",
+    "extarticle",
+    "extbook",
+    "extreport",
+    "letter",
+    "llncs",
+    "memoir",
+    "report",
+    "revtex4-1",
+    "revtex4-2",
+    "scrartcl",
+    "scrbook",
+    "scrreprt",
+    "tufte-book",
+    "tufte-handout",
+];
+/// Options of classes. `babel` reads them too and would load a language that
+/// is among them.
+const CLASS_OPTIONS: &[&str] = &[
+    "c",
+    "draft",
+    "final",
+    "fleqn",
+    "handout",
+    "landscape",
+    "leqno",
+    "notitlepage",
+    "onecolumn",
+    "oneside",
+    "openany",
+    "openbib",
+    "openright",
+    "portrait",
+    "t",
+    "titlepage",
+    "twocolumn",
+    "twoside",
+];
+/// Settings of the KOMA classes and of beamer.
+const CLASS_KEYS: &[&str] = &[
+    "BCOR",
+    "DIV",
+    "aspectratio",
+    "bibliography",
+    "captions",
+    "chapterprefix",
+    "fontsize",
+    "footnotes",
+    "headings",
+    "headsepline",
+    "listof",
+    "numbers",
+    "open",
+    "paper",
+    "parskip",
+    "titlepage",
+    "toc",
+    "twocolumn",
+    "twoside",
+];
+/// The definitions of these in `babel` declare no shorthands and change no
+/// character.
+const ENGLISH: &[&str] = &[
+    "american",
+    "australian",
+    "british",
+    "canadian",
+    "english",
+    "newzealand",
+];
+const FONT_PACKAGES: &[&str] = &[
+    "arev",
+    "avant",
+    "bookman",
+    "charter",
+    "cmbright",
+    "concmath",
+    "courier",
+    "ebgaramond",
+    "euler",
+    "eulervm",
+    "fourier",
+    "gentium",
+    "helvet",
+    "iwona",
+    "kpfonts",
+    "kurier",
+    "libertine",
+    "libertinus",
+    "lmodern",
+    "mathpazo",
+    "mathptmx",
+    "newcent",
+    "newpxmath",
+    "newpxtext",
+    "newtxmath",
+    "newtxtext",
+    "palatino",
+    "pxfonts",
+    "stix",
+    "stix2",
+    "tgbonum",
+    "tgheros",
+    "tgpagella",
+    "tgschola",
+    "tgtermes",
+    "times",
+    "txfonts",
+    "utopia",
+    "xcharter",
+];
+
+/// Whether a formula keeps its meaning with this field of the metadata. Its
+/// value is plain words already, see `copied_strings`. What the user sets on
+/// the command line is not judged: the engine gets the same commands and
+/// characters as from Pandoc.
+pub(super) fn is_safe_setting(name: &str, value: &MetaValue) -> bool {
+    match name {
+        "documentclass" => every_word(value, &|class| DOCUMENT_CLASSES.contains(&class)),
+        "fontfamily" => every_word(value, &|package| FONT_PACKAGES.contains(&package)),
+        // Babel can make punctuation active. The template turns that off.
+        "shorthands" => matches!(value, MetaValue::Bool(false)),
+        "babeloptions" => every_word(value, &|option| option.starts_with("provide")),
+        "classoption" => every_word(value, &|option| match option.split_once('=') {
+            Some((key, _)) => CLASS_KEYS.contains(&key),
+            None => {
+                CLASS_OPTIONS.contains(&option)
+                    || option.ends_with("paper")
+                    || option
+                        .strip_suffix("pt")
+                        .is_some_and(|size| size.parse::<f32>().is_ok())
             }
-        },
-        &mut |inline| {
-            if let Inline::Span(attr, _) = inline {
-                check_language(attr);
-            }
-        },
-    );
-    !changed_language.get()
-}
-
-/// Whether a field is one whose text the template prints, and nothing else.
-pub(super) fn prose_field(name: &str, value: &MetaValue) -> bool {
-    if name == "lang" {
-        // Babel makes no character active for these.
-        return match value {
-            MetaValue::String(language) => is_english(language),
-            MetaValue::Inlines(inlines) => {
-                matches!(inlines.as_slice(), [Inline::Str(language)] if is_english(language))
-            }
-            _ => false,
-        };
-    }
-    matches!(
-        name,
-        "title"
-            | "subtitle"
-            | "author"
-            | "date"
-            | "abstract"
-            | "keywords"
-            | "description"
-            | "subject"
-    ) && plain_prose(value)
-}
-
-fn is_english(language: &str) -> bool {
-    matches!(language, "en" | "en-GB" | "en-US")
-}
-
-fn text(inlines: &[Inline]) -> bool {
-    inlines.iter().all(|inline| match inline {
-        Inline::Str(_) | Inline::Space | Inline::SoftBreak | Inline::LineBreak => true,
-        Inline::Emph(content)
-        | Inline::Strong(content)
-        | Inline::Superscript(content)
-        | Inline::Subscript(content)
-        | Inline::SmallCaps(content)
-        | Inline::Quoted(_, content) => text(content),
-        _ => false,
-    })
-}
-
-fn plain_prose(value: &MetaValue) -> bool {
-    match value {
-        MetaValue::String(_) => true,
-        MetaValue::Inlines(inlines) => text(inlines),
-        MetaValue::List(values) => values.iter().all(plain_prose),
-        MetaValue::Blocks(blocks) => blocks.iter().all(|block| match block {
-            Block::Plain(inlines) | Block::Para(inlines) => text(inlines),
-            _ => false,
         }),
-        MetaValue::Bool(_) | MetaValue::Map(_) => false,
+        _ => true,
+    }
+}
+
+/// Whether formulas keep their meaning in a language, which is a tag or a name
+/// of `babel`. Many definitions of languages come with shorthands or change
+/// characters and operators in formulas. The English ones do not, and neither
+/// do the data files that `babel` loads for others. The one for Hebrew loads
+/// more code.
+pub(super) fn is_safe_language(language: &str) -> bool {
+    let name = babel_name(language).unwrap_or(language);
+    ENGLISH.contains(&name) || is_loaded_on_demand(name) && name != "hebrew"
+}
+
+/// The words of a setting, or nothing that is a word if it holds more than
+/// text.
+pub(super) fn words(value: &MetaValue) -> Vec<String> {
+    let words = std::cell::RefCell::new(Vec::new());
+    let is_text = every_word(value, &|word| {
+        words.borrow_mut().push(word.to_owned());
+        true
+    });
+    if is_text {
+        words.into_inner()
+    } else {
+        vec![String::new()]
+    }
+}
+
+fn every_word(value: &MetaValue, is_safe: &dyn Fn(&str) -> bool) -> bool {
+    let is_safe_text = |text: &str| {
+        text.split([',', ' '])
+            .filter(|word| !word.is_empty())
+            .all(is_safe)
+    };
+    match value {
+        MetaValue::Bool(_) => true,
+        MetaValue::String(text) => is_safe_text(text),
+        MetaValue::List(values) => values.iter().all(|value| every_word(value, is_safe)),
+        MetaValue::Inlines(content) => {
+            // An option can be split into several of these.
+            let text: Option<String> = content
+                .iter()
+                .map(|inline| match inline {
+                    Inline::Str(text) => Some(text.as_str()),
+                    Inline::Space | Inline::SoftBreak => Some(" "),
+                    _ => None,
+                })
+                .collect();
+            text.is_some_and(|text| is_safe_text(&text))
+        }
+        MetaValue::Blocks(blocks) => blocks.is_empty(),
+        MetaValue::Map(_) => false,
     }
 }
 
 /// The formula written anew, or what in it is not supported.
-pub(super) fn serialized(source: &str) -> Result<String, String> {
-    if source.len() > MAX_SOURCE_BYTES {
-        return Err("the formula is too long".to_owned());
+pub(super) fn serialized(kind: MathType, source: &str) -> Result<String, String> {
+    if kind == MathType::DisplayMath && display_environment_name(source).is_some() {
+        return serialized_environment(source);
     }
-    let mut formula = Formula {
-        rest: source,
-        output: String::with_capacity(source.len() * 2),
-        pieces: 0,
-        repetitions: 1,
-    };
+    let mut formula = Formula::new(source)?;
+    formula.numbered_depth = (kind == MathType::DisplayMath).then_some(0);
     let end = formula.contents(0)?;
     if end != End::Source {
         return Err(end.unexpected());
@@ -731,11 +867,29 @@ pub(super) fn serialized(source: &str) -> Result<String, String> {
     Ok(formula.output)
 }
 
+/// Raw TeX written anew, if it is one displayed environment and nothing else.
+pub(super) fn serialized_environment(source: &str) -> Result<String, String> {
+    let mut formula = Formula::new(source)?;
+    formula.numbered_depth = Some(1);
+    formula.display_environment()?;
+    Ok(formula.output)
+}
+
+/// The name of the environment that the LaTeX writer copies as it is.
+fn display_environment_name(source: &str) -> Option<&'static str> {
+    let (name, _) = source
+        .trim_start()
+        .strip_prefix("\\begin{")?
+        .split_once('}')?;
+    listed(DISPLAY_ENVIRONMENTS, name)
+}
+
 /// What ends a part of a formula.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum End {
     Source,
     Brace,
+    Dollar,
     Middle,
     Right,
     Cell,
@@ -748,6 +902,7 @@ impl End {
         match self {
             Self::Source => "a brace, \\left or \\begin without its end",
             Self::Brace => "a closing brace without an opening one",
+            Self::Dollar => "the character '$'",
             Self::Middle => "\\middle that is not directly between \\left and \\right",
             Self::Right => "\\right without \\left",
             Self::Cell => "& outside of an environment",
@@ -764,6 +919,9 @@ struct Formula<'a> {
     pieces: u32,
     /// How often TeX typesets the part that is being read.
     repetitions: u32,
+    /// The depth of what has an equation number, where `\tag` and `\label`
+    /// are allowed.
+    numbered_depth: Option<u8>,
 }
 
 fn unsupported_command(name: &str) -> String {
@@ -784,7 +942,39 @@ fn is_text_character(ch: char) -> bool {
     ch.is_alphanumeric() || " +-=*/(),.<>[]|:;!?'`\"@“”‘’–—…".contains(ch)
 }
 
-impl Formula<'_> {
+/// A number with a unit, such as `-1.5ex`.
+fn is_distance(text: &str) -> bool {
+    let number = ["cm", "em", "ex", "in", "mm", "pt"]
+        .iter()
+        .find_map(|unit| text.strip_suffix(unit));
+    number.is_some_and(|number| {
+        let digits = number.strip_prefix('-').unwrap_or(number);
+        digits.len() <= 8
+            && digits.starts_with(|ch: char| ch.is_ascii_digit())
+            && digits.matches('.').count() <= 1
+            && digits.bytes().all(|ch| ch.is_ascii_digit() || ch == b'.')
+    })
+}
+
+/// Letters of a label go through the auxiliary file of the engine.
+fn is_label_character(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ":-_./+ ".contains(ch)
+}
+
+impl<'a> Formula<'a> {
+    fn new(source: &'a str) -> Result<Self, String> {
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err("the formula is too long".to_owned());
+        }
+        Ok(Self {
+            rest: source,
+            output: String::with_capacity(source.len() * 2),
+            pieces: 0,
+            repetitions: 1,
+            numbered_depth: None,
+        })
+    }
+
     fn count_piece(&mut self) -> Result<(), String> {
         self.pieces = self.pieces.saturating_add(self.repetitions);
         if self.pieces > MAX_TYPESET_PIECES {
@@ -842,15 +1032,22 @@ impl Formula<'_> {
         Ok(name)
     }
 
-    /// Write a command without arguments. The space keeps it apart from a
-    /// letter that follows.
+    /// Keep the space that separates a command from a letter. Spaces are not
+    /// added elsewhere, because titles and bookmarks show the formula.
+    fn copy_spaces(&mut self) -> Result<(), String> {
+        if self.skip_spaces()? {
+            self.output.push(' ');
+        }
+        Ok(())
+    }
+
+    /// Write a command without arguments.
     fn push_command(&mut self, name: &'static str) -> Result<(), String> {
         self.output.push('\\');
         self.output.push_str(name);
         if name.ends_with(|ch: char| ch.is_ascii_alphabetic()) {
-            self.output.push(' ');
-        }
-        if name.ends_with(|ch: char| ch.is_ascii_alphabetic() || ch == ' ') {
+            self.copy_spaces()?;
+        } else if name == " " {
             self.skip_spaces()?;
         }
         Ok(())
@@ -873,6 +1070,7 @@ impl Formula<'_> {
             match ch {
                 '}' => return Ok(End::Brace),
                 '&' => return Ok(End::Cell),
+                '$' => return Ok(End::Dollar),
                 '{' => self.group(depth)?,
                 '^' | '_' => {
                     self.output.push(ch);
@@ -883,6 +1081,8 @@ impl Formula<'_> {
                         return Ok(end);
                     }
                 }
+                // A space without a line break.
+                '~' => self.output.push('~'),
                 _ if is_plain_character(ch) => self.output.push(ch),
                 _ => return Err(format!("the character {ch:?}")),
             }
@@ -906,23 +1106,26 @@ impl Formula<'_> {
         }
     }
 
-    /// An argument: a group, or one character or symbol as TeX takes it. It is
-    /// always written as a group.
+    /// An argument: a group, or one character or symbol as TeX takes it. A
+    /// symbol is written as a group, because some consist of several commands.
     fn argument(&mut self, command: &str, depth: u8) -> Result<(), String> {
-        self.skip_spaces()?;
+        self.copy_spaces()?;
         if self.take("{") {
             return self.group(depth);
         }
         let missing = || format!("{command} without an argument in braces");
         self.count_piece()?;
-        self.output.push('{');
         if self.take("\\") {
+            self.output.push('{');
             let name = self.name()?;
             let name = [RELATIONS, SYMBOLS, OPERATORS]
                 .iter()
                 .find_map(|list| listed(list, name))
                 .ok_or_else(missing)?;
-            self.push_command(name)?;
+            self.output.push('\\');
+            self.output.push_str(name);
+            self.output.push('}');
+            self.copy_spaces()?;
         } else {
             let ch = self
                 .rest
@@ -933,20 +1136,14 @@ impl Formula<'_> {
             self.rest = &self.rest[ch.len_utf8()..];
             self.output.push(ch);
         }
-        self.output.push('}');
         Ok(())
     }
 
     /// A subscript or superscript. TeX also takes `x_\text{max}`.
     fn script(&mut self, depth: u8) -> Result<(), String> {
-        self.skip_spaces()?;
+        self.copy_spaces()?;
         if let Some(rest) = self.rest.strip_prefix('\\') {
-            let mut ahead = Formula {
-                rest,
-                output: String::new(),
-                pieces: 0,
-                repetitions: 1,
-            };
+            let mut ahead = Formula::new(rest)?;
             let name = ahead.name()?;
             if listed(TEXT_COMMANDS, name).is_some()
                 || name == "operatorname"
@@ -982,11 +1179,14 @@ impl Formula<'_> {
         {
             self.output.push('\\');
             self.output.push_str(name);
+            if matches!(name, "xleftarrow" | "xrightarrow") {
+                self.option(name, depth)?;
+            }
             self.repeated(repetitions, |formula| {
                 (0..arguments).try_for_each(|_| formula.argument(&format!("\\{name}"), depth))
             })?;
         } else if let Some(name) = listed(TEXT_COMMANDS, name) {
-            self.text(name)?;
+            self.text(name, depth)?;
         } else if let Some(name) = listed(DELIMITER_SIZES, name) {
             self.output.push('\\');
             self.output.push_str(name);
@@ -1010,11 +1210,26 @@ impl Formula<'_> {
                 }
                 "sqrt" => {
                     self.output.push_str("\\sqrt");
-                    self.skip_spaces()?;
-                    if self.take("[") {
-                        self.root_index(depth)?;
+                    let repetitions = if self.option(name, depth)? { 4 } else { 1 };
+                    self.repeated(repetitions, |formula| formula.argument("\\sqrt", depth))?;
+                }
+                "substack" => self.substack(depth)?,
+                "hline" => {
+                    return Err("\\hline that does not start a row of an array".to_owned());
+                }
+                "tag" | "label" | "notag" | "nonumber" => {
+                    if self.numbered_depth != Some(depth) {
+                        return Err(format!(
+                            "\\{name} that is not directly in a displayed formula"
+                        ));
                     }
-                    self.argument("\\sqrt", depth)?;
+                    match name {
+                        "tag" if self.take("*") => self.text("tag*", depth)?,
+                        "tag" => self.text("tag", depth)?,
+                        "label" => self.label()?,
+                        "notag" => self.push_command("notag")?,
+                        _ => self.push_command("nonumber")?,
+                    }
                 }
                 "limits" | "nolimits" => {
                     return Err(format!("\\{name} without an operator before it"));
@@ -1040,25 +1255,30 @@ impl Formula<'_> {
         Ok(())
     }
 
-    /// The index of a root, whose opening bracket has been read. It is written
-    /// in braces, so that no bracket in it can end it.
-    fn root_index(&mut self, depth: u8) -> Result<(), String> {
-        let missing = || "\\sqrt with an index that is not simple".to_owned();
-        let end = self.rest.find(']').ok_or_else(missing)?;
-        let (index, rest) = self.rest.split_at(end);
-        let index = index
+    /// The index of a root or what stands under an arrow, if there is any. It
+    /// is written in braces, so that no bracket in it can end it.
+    /// Says whether there was one.
+    fn option(&mut self, command: &str, depth: u8) -> Result<bool, String> {
+        self.copy_spaces()?;
+        if !self.take("[") {
+            return Ok(false);
+        }
+        let not_simple = || format!("\\{command} with an optional argument that is not simple");
+        let end = self.rest.find(']').ok_or_else(not_simple)?;
+        let (option, rest) = self.rest.split_at(end);
+        let option = option
             .strip_prefix('{')
-            .and_then(|index| index.strip_suffix('}'))
-            .unwrap_or(index);
-        self.rest = index;
+            .and_then(|option| option.strip_suffix('}'))
+            .unwrap_or(option);
+        self.rest = option;
         self.output.push_str("[{");
         let end = self.repeated(4, |formula| formula.contents(depth + 1))?;
         if end != End::Source {
-            return Err(missing());
+            return Err(not_simple());
         }
         self.output.push_str("}]");
         self.rest = &rest[1..];
-        Ok(())
+        Ok(true)
     }
 
     fn negation(&mut self) -> Result<(), String> {
@@ -1115,7 +1335,31 @@ impl Formula<'_> {
         self.delimiter("right")
     }
 
-    fn text(&mut self, command: &'static str) -> Result<(), String> {
+    fn label(&mut self) -> Result<(), String> {
+        self.skip_spaces()?;
+        let label = self
+            .rest
+            .strip_prefix('{')
+            .and_then(|rest| rest.split_once('}'));
+        let Some((label, rest)) = label
+            .filter(|(label, _)| label.chars().all(is_label_character) && !label.trim().is_empty())
+        else {
+            return Err("\\label without a plain name in braces".to_owned());
+        };
+        self.output.push_str("\\label{");
+        self.output.push_str(label);
+        self.output.push('}');
+        self.rest = rest;
+        Ok(())
+    }
+
+    fn text(&mut self, command: &'static str, depth: u8) -> Result<(), String> {
+        self.repeated(TEXT_REPETITIONS, |formula| {
+            formula.repeated_text(command, depth)
+        })
+    }
+
+    fn repeated_text(&mut self, command: &'static str, depth: u8) -> Result<(), String> {
         self.skip_spaces()?;
         if !self.take("{") {
             return Err(format!("\\{command} without an argument in braces"));
@@ -1137,20 +1381,37 @@ impl Formula<'_> {
                     self.output.push('}');
                     return Ok(());
                 }
+                '$' => {
+                    self.output.push('$');
+                    let start = self.output.len();
+                    match self.contents(depth + 1)? {
+                        End::Dollar => {}
+                        // The brace would end the text.
+                        End::Brace | End::Source => {
+                            return Err(format!("a single '$' in the text of \\{command}"));
+                        }
+                        end => return Err(end.unexpected()),
+                    }
+                    if self.output[start..].trim().is_empty() {
+                        self.output.truncate(start);
+                        self.output.push_str("{}");
+                    }
+                    self.output.push('$');
+                }
                 '\\' => {
                     let name = self.name()?;
                     let name = listed(&["{", "}", "%", "&", "#", "_", "$", " "], name)
                         .ok_or_else(|| format!("\\{name} in the text of \\{command}"))?;
                     self.push_command(name)?;
                 }
-                _ if is_text_character(ch) => self.output.push(ch),
+                _ if ch == '~' || is_text_character(ch) => self.output.push(ch),
                 _ => return Err(format!("the character {ch:?} in the text of \\{command}")),
             }
         }
     }
 
     /// The name of an environment in braces.
-    fn environment_name(&mut self) -> Result<&'static str, String> {
+    fn environment_name(&mut self, names: &[&'static str]) -> Result<&'static str, String> {
         self.skip_spaces()?;
         let name = self
             .rest
@@ -1159,29 +1420,108 @@ impl Formula<'_> {
         let Some((name, rest)) = name else {
             return Err("\\begin or \\end without a name".to_owned());
         };
-        let environment = listed(ENVIRONMENTS, name)
-            .ok_or_else(|| format!("{name} is not a supported environment"))?;
+        let environment = listed(names, name).ok_or_else(|| {
+            if listed(DISPLAY_ENVIRONMENTS, name).is_some() {
+                format!("{name} that is not a displayed formula of its own")
+            } else {
+                format!("{name} is not a supported environment")
+            }
+        })?;
         self.rest = rest;
         Ok(environment)
     }
 
     /// An environment whose `\begin` has been read.
     fn environment(&mut self, depth: u8) -> Result<(), String> {
-        let name = self.environment_name()?;
+        self.environment_of(ENVIRONMENTS, depth)
+    }
+
+    /// A display, with nothing before or after it.
+    fn display_environment(&mut self) -> Result<(), String> {
+        self.skip_spaces()?;
+        if !self.take("\\begin") {
+            return Err("no environment".to_owned());
+        }
+        self.environment_of(DISPLAY_ENVIRONMENTS, 0)?;
+        self.skip_spaces()?;
+        if self.rest.is_empty() {
+            Ok(())
+        } else {
+            Err("a displayed environment with something after it".to_owned())
+        }
+    }
+
+    fn environment_of(&mut self, names: &[&'static str], depth: u8) -> Result<(), String> {
+        let name = self.environment_name(names)?;
         self.output.push_str("\\begin{");
         self.output.push_str(name);
         self.output.push('}');
-        if name == "array" {
-            self.array_columns()?;
+        if matches!(name, "aligned" | "alignedat" | "array" | "gathered") {
+            self.vertical_position()?;
         }
-        // TeX typesets `aligned` once to measure it.
-        let repetitions = if name == "aligned" { 2 } else { 1 };
-        self.repeated(repetitions, |formula| formula.rows(depth))?;
-        if self.environment_name()? != name {
+        match name {
+            "array" => self.array_columns()?,
+            "alignat" | "alignat*" | "alignedat" => self.column_count(name)?,
+            _ => {}
+        }
+        // TeX typesets these once to measure them.
+        let is_measured = matches!(name, "aligned" | "alignedat" | "gathered" | "split")
+            || listed(DISPLAY_ENVIRONMENTS, name).is_some();
+        let repetitions = if is_measured { 2 } else { 1 };
+        self.repeated(repetitions, |formula| formula.rows(name, depth))?;
+        if self.environment_name(names)? != name {
             return Err(format!("\\begin{{{name}}} with another \\end"));
         }
         self.output.push_str("\\end{");
         self.output.push_str(name);
+        self.output.push('}');
+        Ok(())
+    }
+
+    /// Which row of an environment stands on the line of the text.
+    fn vertical_position(&mut self) -> Result<(), String> {
+        self.skip_spaces()?;
+        for position in ["[t]", "[b]", "[c]"] {
+            if self.take(position) {
+                self.output.push_str(position);
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn column_count(&mut self, name: &str) -> Result<(), String> {
+        self.skip_spaces()?;
+        let count = self
+            .rest
+            .strip_prefix('{')
+            .and_then(|rest| rest.split_once('}'));
+        let Some((count, rest)) = count.filter(|(count, _)| {
+            matches!(count.len(), 1 | 2) && count.bytes().all(|byte| byte.is_ascii_digit())
+        }) else {
+            return Err(format!("{name} without a number of columns"));
+        };
+        self.output.push('{');
+        self.output.push_str(count);
+        self.output.push('}');
+        self.rest = rest;
+        Ok(())
+    }
+
+    /// Lines above each other, as under a sum.
+    fn substack(&mut self, depth: u8) -> Result<(), String> {
+        self.skip_spaces()?;
+        if !self.take("{") {
+            return Err("\\substack without an argument in braces".to_owned());
+        }
+        self.output.push_str("\\substack{");
+        loop {
+            match self.contents(depth + 1)? {
+                End::Row => self.row_end("substack")?,
+                End::Brace => break,
+                end => return Err(end.unexpected()),
+            }
+        }
         self.output.push('}');
         Ok(())
     }
@@ -1207,27 +1547,53 @@ impl Formula<'_> {
         Ok(())
     }
 
-    fn rows(&mut self, depth: u8) -> Result<(), String> {
-        self.row_start()?;
+    fn rows(&mut self, environment: &str, depth: u8) -> Result<(), String> {
+        self.row_start(environment)?;
         loop {
             match self.contents(depth + 1)? {
                 End::Cell => {
                     self.output.push_str("& ");
                     self.skip_spaces()?;
                 }
-                End::Row => {
-                    self.output.push_str("\\\\ ");
-                    self.row_start()?;
-                }
+                End::Row => self.row_end(environment)?,
                 End::Environment => return Ok(()),
                 end => return Err(end.unexpected()),
             }
         }
     }
 
+    /// What follows the `\\` after a row: perhaps a star, which forbids a page
+    /// break, and a distance.
+    fn row_end(&mut self, environment: &str) -> Result<(), String> {
+        self.output.push_str("\\\\");
+        if self.take("*") {
+            self.output.push('*');
+        }
+        if let Some((distance, rest)) = self
+            .rest
+            .strip_prefix('[')
+            .and_then(|rest| rest.split_once(']'))
+            && is_distance(distance)
+        {
+            self.output.push('[');
+            self.output.push_str(distance);
+            self.output.push(']');
+            self.rest = rest;
+        }
+        self.output.push(' ');
+        self.row_start(environment)
+    }
+
     /// `\\` and `\begin` would take a bracket or a star for an argument.
-    fn row_start(&mut self) -> Result<(), String> {
+    fn row_start(&mut self, environment: &str) -> Result<(), String> {
         self.skip_spaces()?;
+        while environment == "array"
+            && let Some(rest) = self.rest.strip_prefix("\\hline")
+            && !rest.starts_with(|ch: char| ch.is_ascii_alphabetic())
+        {
+            self.rest = rest;
+            self.push_command("hline")?;
+        }
         if self.rest.starts_with(['[', '*']) {
             return Err("[ or * at the start of a row".to_owned());
         }
@@ -1239,20 +1605,33 @@ impl Formula<'_> {
 mod tests {
     use super::*;
 
+    fn inline(source: &str) -> Result<String, String> {
+        serialized(MathType::InlineMath, source)
+    }
+
+    fn display(source: &str) -> Result<String, String> {
+        serialized(MathType::DisplayMath, source)
+    }
+
     #[test]
     fn formulas_are_written_anew() {
         for (source, expected) in [
             ("d = n / a", "d = n / a"),
             ("", "{}"),
             (" ", "{}"),
-            (r"\alpha \le\beta", r"\alpha \le \beta "),
-            (r"\alpha^2x", r"\alpha ^{2}x"),
-            (r"\frac12", r"\frac{1}{2}"),
-            (r"\sqrt [3] {8}", r"\sqrt[{3}]{8}"),
-            (r"\hat\theta + \mathbb R", r"\hat{\theta }+ \mathbb{R}"),
-            (r"x_\text{max}^\alpha", r"x_{\text{max}}^{\alpha }"),
-            (r"\int\limits_0^1 x\,dx", r"\int \limits _{0}^{1} x\,dx"),
-            (r"\operatorname*{argmax}_x", r"\operatorname*{argmax}_{x}"),
+            (r"\alpha \le\beta", r"\alpha \le\beta"),
+            (r"\alpha^2x", r"\alpha^2x"),
+            (r"\frac12", r"\frac12"),
+            (r"\frac ab x^ 2", r"\frac ab x^ 2"),
+            (r"\sqrt [3] {8}", r"\sqrt [{3}] {8}"),
+            (
+                r"\xrightarrow[n\to\infty]{d}",
+                r"\xrightarrow[{n\to\infty}]{d}",
+            ),
+            (r"\hat\theta + \mathbb R", r"\hat{\theta} + \mathbb R"),
+            (r"x_\text{max}^\alpha", r"x_{\text{max}}^{\alpha}"),
+            (r"\int\limits_0^1 x\,dx", r"\int\limits_0^1 x\,dx"),
+            (r"\operatorname*{argmax}_x", r"\operatorname*{argmax}_x"),
             (r"\text{ 5\%  für  } x", r"\text{ 5\% für } x"),
             (
                 r"\left( a \middle| b \right\}",
@@ -1263,9 +1642,24 @@ mod tests {
                 "\\begin{array} {c|r} a&b\\\\\n c & d \\end{array}",
                 r"\begin{array}{c|r}a& b\\ c & d \end{array}",
             ),
+            (
+                r"\begin{array}{c}\hline\hline a\\\hline\end{array}",
+                r"\begin{array}{c}\hline\hline a\\ \hline\end{array}",
+            ),
+            (
+                r"\begin{alignedat} {2}a\end{alignedat}",
+                r"\begin{alignedat}{2}a\end{alignedat}",
+            ),
+            (r"\sum_{\substack{a\\b}}", r"\sum_{\substack{a\\ b}}"),
+            (
+                r"\begin{array} [t]{c}a\\[-1.5ex]b\\*c\\*[2pt] d\end{array}",
+                r"\begin{array}[t]{c}a\\[-1.5ex] b\\* c\\*[2pt] d\end{array}",
+            ),
+            (r"a~b \text{c~d}", r"a~b \text{c~d}"),
+            (r"\text{if $x>0$ or $$}", r"\text{if $x>0$ or ${}$}"),
         ] {
-            assert_eq!(serialized(source).as_deref(), Ok(expected), "{source:?}");
-            assert_eq!(serialized(expected).as_deref(), Ok(expected));
+            assert_eq!(inline(source).as_deref(), Ok(expected), "{source:?}");
+            assert_eq!(inline(expected).as_deref(), Ok(expected));
         }
     }
 
@@ -1275,14 +1669,16 @@ mod tests {
             (r"\unknown{x}", r"\unknown is not a supported command"),
             (r"\input{private-file}", r"\input is not"),
             (r"\alphaFoo", r"\alphaFoo is not"),
-            (r"\cancel{x}", r"\cancel is not"),
             (r"x \) y", r"\) is not"),
             (r"x \] y", r"\] is not"),
             (r"\text{\input{x}}", r"\input in the text of \text"),
-            (r"\mbox{$x$}", r"the character '$' in the text of \mbox"),
+            (r"\mbox{$\input{x}$}", r"\input is not"),
+            (r"\mbox{$x}", "a single '$' in the text of"),
+            (r"\mbox{$x}$}", "a single '$' in the text of"),
+            (r"\text{\cancel{x}}", r"\cancel in the text of \text"),
             (
                 r"\begin{align}x\end{align}",
-                "align is not a supported environment",
+                "align that is not a displayed formula of its own",
             ),
             (
                 r"\begin{document}x\end{document}",
@@ -1296,20 +1692,56 @@ mod tests {
                 r"\begin{matrix} with another \end",
             ),
             (
-                r"\begin{matrix}a \\[2pt] b\end{matrix}",
+                r"\begin{matrix}a \\[\input{x}] b\end{matrix}",
                 "[ or * at the start of a row",
             ),
             (
-                r"\begin{matrix}a \\* b\end{matrix}",
+                r"\begin{matrix}a \\[2pt\input] b\end{matrix}",
                 "[ or * at the start of a row",
             ),
             (
-                r"\begin{aligned}[t]a\end{aligned}",
+                r"\begin{matrix}a \\*[0,1] b\end{matrix}",
                 "[ or * at the start of a row",
             ),
+            (
+                r"\begin{matrix}a \\ [0,1] b\end{matrix}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{matrix}a \\ * b\end{matrix}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{aligned}[x]a\end{aligned}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{matrix}[t]a\end{matrix}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{matrix}\hline x\end{matrix}",
+                r"\hline that does not",
+            ),
+            (
+                r"\begin{array}{c}x\hline\end{array}",
+                r"\hline that does not",
+            ),
+            (
+                r"\begin{array}{c}\hline[x]\end{array}",
+                "[ or * at the start",
+            ),
+            (
+                r"\begin{alignedat}{x}a\end{alignedat}",
+                "a number of columns",
+            ),
+            (r"\substack{a & b}", "& outside"),
+            (r"\substack{a \\[1] b}", "[ or * at the start of a row"),
+            (r"x \tag{1}", r"\tag that is not directly"),
+            (r"x \label{a}", r"\label that is not directly"),
             (r"\frac{1}", r"\frac without an argument"),
             (r"\hat\mathbf{x}", r"\hat without an argument"),
-            (r"\sqrt[x", r"\sqrt with an index"),
+            (r"\sqrt[x", r"\sqrt with an optional argument"),
             (r"\left x", r"\left without a supported delimiter"),
             (r"\left( x", "without its end"),
             (r"\right)", r"\right without \left"),
@@ -1329,20 +1761,126 @@ mod tests {
             ("x $ y", "the character '$'"),
             ("x % note", "the character '%'"),
             ("x # y", "the character '#'"),
-            ("x ~ y", "the character '~'"),
             ("x\n\ny", "a blank line"),
             ("café", "the character 'é'"),
             ("x\\", "a backslash at the end"),
         ] {
-            let error = serialized(source).expect_err(source);
+            let error = inline(source).expect_err(source);
             assert!(error.contains(problem), "{source:?}: {error}");
         }
     }
 
     #[test]
+    fn displays_may_be_environments_with_tags_and_labels() {
+        for (source, expected) in [
+            (r"x \tag {1} \label{eq:a}", r"x \tag{1} \label{eq:a}"),
+            (r"x \tag*{$y$}", r"x \tag*{$y$}"),
+            (
+                "\n\\begin{align}a&=b\\notag\\\\ c\\tag{1}\\end{align}\n",
+                r"\begin{align}a& =b\notag\\ c\tag{1}\end{align}",
+            ),
+            (
+                r"\begin{alignat*}{2}a&=b\end{alignat*}",
+                r"\begin{alignat*}{2}a& =b\end{alignat*}",
+            ),
+            (
+                r"\begin{equation}\begin{split}a\\b\end{split}\end{equation}",
+                r"\begin{equation}\begin{split}a\\ b\end{split}\end{equation}",
+            ),
+        ] {
+            assert_eq!(display(source).as_deref(), Ok(expected), "{source:?}");
+            assert_eq!(display(expected).as_deref(), Ok(expected));
+        }
+        for (source, problem) in [
+            (r"\begin{align}a\end{align} b", "something after it"),
+            (r"\begin{align}a\end{align*}", "with another \\end"),
+            (r"a\begin{align}a\end{align}", "of its own"),
+            (
+                r"\begin{align}\begin{gather}a\end{gather}\end{align}",
+                "of its own",
+            ),
+            (r"\begin{align}{a\tag{1}}\end{align}", "not directly in"),
+            (r"\begin{align*}[a]\end{align*}", "[ or * at the start"),
+            (r"\begin{alignat}a\end{alignat}", "a number of columns"),
+            (r"\begin{alignat}{\input}a\end{alignat}", "a number of"),
+            (r"\label{a}}b", "closing brace"),
+            (r"\label{\input{a}}", "a plain name"),
+            (r"\label{é}", "a plain name"),
+            (r"\label{}", "a plain name"),
+            (r"\tag{\input{a}}", r"\input in the text of \tag"),
+            (r"x_{a \tag{1}}", "not directly in"),
+            (r"\text{$x \tag{1}$}", "not directly in"),
+        ] {
+            let error = display(source).expect_err(source);
+            assert!(error.contains(problem), "{source:?}: {error}");
+        }
+        for source in [
+            r"x",
+            r"\begin{matrix}x\end{matrix}",
+            r"\begin{align}x\end{align}\input{a}",
+            r"\input{a}\begin{align}x\end{align}",
+            "\\begin{align}x\n\ny\\end{align}",
+        ] {
+            assert!(serialized_environment(source).is_err(), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn only_listed_classes_and_options_go_with_formulas() {
+        let value = |text: &str| MetaValue::String(text.into());
+        for (name, setting, is_safe) in [
+            ("documentclass", value("scrartcl"), true),
+            ("documentclass", value("ltxdoc"), false),
+            ("fontfamily", value("libertinus"), true),
+            ("fontfamily", value("shortvrb"), false),
+            ("classoption", value("twocolumn, 12pt"), true),
+            ("classoption", value("activeacute"), false),
+            ("babeloptions", value("activegrave"), false),
+            ("shorthands", MetaValue::Bool(true), false),
+            ("shorthands", MetaValue::Bool(false), true),
+            ("classoption", value("a5paper DIV=12"), true),
+            ("classoption", value("french"), false),
+            ("classoption", value("main=french"), false),
+            ("geometry", value("margin=1in"), true),
+            (
+                "classoption",
+                MetaValue::Inlines(vec![
+                    Inline::Str("active".into()),
+                    Inline::Str("acute".into()),
+                ]),
+                false,
+            ),
+            (
+                "documentclass",
+                MetaValue::List(vec![MetaValue::Inlines(vec![Inline::Str("ltxdoc".into())])]),
+                false,
+            ),
+        ] {
+            assert_eq!(
+                is_safe_setting(name, &setting),
+                is_safe,
+                "{name} {setting:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_languages_that_leave_formulas_alone_go_with_them() {
+        for language in ["en", "en-GB", "en_US", "ru", "zh-Hans", "ar", "british"] {
+            assert!(is_safe_language(language), "{language}");
+        }
+        for language in [
+            "fr", "de-AT", "es", "tr", "he", "french", "ngerman", "xx", "",
+        ] {
+            assert!(!is_safe_language(language), "{language}");
+        }
+        assert_eq!(words(&MetaValue::Map(Default::default())), [""]);
+    }
+
+    #[test]
     fn depth_size_and_repeated_typesetting_are_bounded() {
         let nested = |open: &str, close: &str, depth| {
-            serialized(&format!("{}x{}", open.repeat(depth), close.repeat(depth)))
+            inline(&format!("{}x{}", open.repeat(depth), close.repeat(depth)))
         };
         for (open, close) in [
             ("{", "}"),
@@ -1358,6 +1896,9 @@ mod tests {
         for (open, close) in [
             (r"\boldsymbol{", "}"),
             (r"\overset{y}{", "}"),
+            (r"\widehat{", "}"),
+            (r"\sqrt[3]{", "}"),
+            (r"\text{$", "$}"),
             (r"\begin{aligned}", r"\end{aligned}"),
         ] {
             assert!(nested(open, close, 4).is_ok(), "{open}");
@@ -1366,25 +1907,31 @@ mod tests {
                 "{open}"
             );
         }
-        assert!(serialized(&"x".repeat(MAX_SOURCE_BYTES + 1)).is_err());
+        assert!(inline(&"x".repeat(MAX_SOURCE_BYTES + 1)).is_err());
     }
 
     /// Check a formula that the serializer wrote without its own parser: every
     /// control sequence is known, nothing else is special to TeX and the
     /// braces are balanced.
-    fn check_output(output: &str) {
+    fn check_output(kind: MathType, output: &str) {
         const STRUCTURE: &[&str] = &[
             "\\",
             "begin",
             "end",
+            "hline",
+            "label",
             "left",
             "limits",
             "middle",
             "nolimits",
+            "nonumber",
             "not",
+            "notag",
             "operatorname",
             "right",
             "sqrt",
+            "substack",
+            "tag",
         ];
         let is_known = |name: &str| {
             [
@@ -1401,7 +1948,10 @@ mod tests {
             .any(|list| list.contains(&name))
                 || COMMANDS.iter().any(|(command, ..)| *command == name)
         };
+        // `None` stands for a formula in text, `Some` for the braces of a text.
         let mut braces = 0;
+        let mut modes: Vec<Option<i32>> = Vec::new();
+        let mut substacks = Vec::new();
         let mut environments = Vec::new();
         let mut rest = output;
         while let Some(ch) = rest.chars().next() {
@@ -1417,33 +1967,80 @@ mod tests {
                     rest = &rest[end..];
                     if matches!(name, "begin" | "end") {
                         let (environment, _) = rest[1..].split_once('}').unwrap();
-                        assert!(ENVIRONMENTS.contains(&environment), "{output:?}");
+                        let is_display = DISPLAY_ENVIRONMENTS.contains(&environment);
+                        assert!(
+                            is_display && (environments.is_empty() || name == "end")
+                                || ENVIRONMENTS.contains(&environment),
+                            "{output:?}"
+                        );
                         if name == "begin" {
                             environments.push(environment);
                         } else {
                             assert_eq!(environments.pop(), Some(environment), "{output:?}");
                         }
                     }
+                    if TEXT_COMMANDS.contains(&name) || name == "tag" {
+                        rest = rest.strip_prefix('*').unwrap_or(rest);
+                        assert!(rest.starts_with('{'), "{output:?}");
+                        modes.push(Some(braces));
+                    }
+                    if name == "substack" {
+                        substacks.push(braces);
+                    }
                     if name == "\\" {
-                        assert!(!rest.trim_start().starts_with(['[', '*']), "{output:?}");
+                        assert!(
+                            !environments.is_empty() || !substacks.is_empty(),
+                            "{output:?}"
+                        );
+                        rest = rest.strip_prefix('*').unwrap_or(rest);
+                        if let Some(option) = rest.strip_prefix('[') {
+                            let (distance, after) = option.split_once(']').unwrap();
+                            assert!(is_distance(distance), "{output:?}");
+                            rest = after;
+                        } else {
+                            assert!(!rest.trim_start().starts_with(['[', '*']), "{output:?}");
+                        }
                     }
                 }
                 '{' => braces += 1,
                 '}' => {
                     braces -= 1;
                     assert!(braces >= 0, "{output:?}");
+                    if modes.last() == Some(&Some(braces)) {
+                        modes.pop();
+                    }
+                    if substacks.last() == Some(&braces) {
+                        substacks.pop();
+                    }
                 }
-                '^' | '_' => assert!(rest.starts_with('{'), "{output:?}"),
+                // A formula may only start in a text and end in that formula.
+                '$' => match modes.last() {
+                    Some(Some(_)) => {
+                        assert!(!rest.starts_with('$'), "{output:?}");
+                        modes.push(None);
+                    }
+                    Some(None) => {
+                        modes.pop();
+                    }
+                    None => panic!("{output:?}"),
+                },
+                '^' | '_' => assert!(
+                    rest.trim_start_matches(' ')
+                        .starts_with(|ch: char| ch.is_ascii_alphanumeric()
+                            || "{+-*/=".contains(ch)),
+                    "{output:?}"
+                ),
                 '&' => assert!(!environments.is_empty(), "{output:?}"),
                 _ => assert!(
-                    !"$%#~\n\r\t".contains(ch) && !ch.is_control(),
+                    !"%#\n\r\t".contains(ch) && !ch.is_control(),
                     "{ch:?} in {output:?}"
                 ),
             }
         }
         assert_eq!(braces, 0, "{output:?}");
         assert!(environments.is_empty(), "{output:?}");
-        assert_eq!(serialized(output).as_deref(), Ok(output));
+        assert!(modes.is_empty(), "{output:?}");
+        assert_eq!(serialized(kind, output).as_deref(), Ok(output));
     }
 
     #[test]
@@ -1507,7 +2104,10 @@ mod tests {
                 format!(r"\begin{{matrix}}\{name}&x\end{{matrix}}"),
                 format!(r"\begin{{{name}}}x\end{{{name}}}"),
             ] {
-                assert!(serialized(&source).is_err(), "{source}");
+                assert!(inline(&source).is_err(), "{source}");
+                let is_numbering = matches!(name, "label" | "tag");
+                assert!(display(&source).is_err() || is_numbering, "{source}");
+                assert!(serialized_environment(&source).is_err(), "{source}");
             }
         }
     }
@@ -1537,7 +2137,7 @@ mod tests {
                         random.formula(depth - 1)
                     }
                 };
-                match self.below(12) {
+                match self.below(13) {
                     0 => formula += &format!("\\{} ", self.pick(SYMBOLS)),
                     1 => formula += &format!("\\{}", self.pick(CONTROL_SYMBOLS)),
                     2 => formula += &format!("\\{}\\limits", self.pick(OPERATORS)),
@@ -1555,7 +2155,11 @@ mod tests {
                     }
                     6 => {
                         let name = self.pick(ENVIRONMENTS);
-                        let columns = if name == "array" { "{l|r}" } else { "" };
+                        let columns = match name {
+                            "array" => "{l|r}\\hline ",
+                            "alignedat" => "{2}",
+                            _ => "",
+                        };
                         formula += &format!(
                             "\\begin{{{name}}}{columns}{} & {}\\\\ {}\\end{{{name}}}",
                             inner(self),
@@ -1563,9 +2167,18 @@ mod tests {
                             inner(self)
                         );
                     }
-                    7 => formula += &format!("\\{}{{a \\% ß}}", self.pick(TEXT_COMMANDS)),
+                    7 => {
+                        formula += &format!(
+                            "\\{}{{a \\% ß ${}$}}",
+                            self.pick(TEXT_COMMANDS),
+                            inner(self)
+                        );
+                    }
                     8 => formula += &format!("\\not\\{} ", self.pick(RELATIONS)),
                     9 => formula += &format!("\\sqrt[3]{{{}}}", inner(self)),
+                    11 => {
+                        formula += &format!("\\substack{{{}\\\\ {}}}", inner(self), inner(self));
+                    }
                     10 => formula += &format!("\\{}|", self.pick(DELIMITER_SIZES)),
                     _ => formula += self.pick(&["x", " ", "+", "'", "[", "*", ",", "1", "\n"]),
                 }
@@ -1619,6 +2232,19 @@ mod tests {
             "\\middle",
             "\\text{",
             "\\mbox{$",
+            "\\tag{",
+            "\\tag*{$",
+            "\\label{a}",
+            "\\label{",
+            "\\hline",
+            "\\\\[2pt]",
+            "\\\\*",
+            "[t]",
+            "\\notag",
+            "\\substack{",
+            "\\begin{align}",
+            "\\end{align}",
+            "\\xrightarrow[",
             "\\limits",
             "\\not",
             "\\sqrt[",
@@ -1631,9 +2257,23 @@ mod tests {
         ];
         let mut random = Random(0x9e37_79b9_7f4a_7c15);
         let mut accepted = [0, 0];
-        for round in 0..12_000 {
+        for round in 0..16_000 {
             let is_damaged = round % 3 != 0;
             let mut source = random.formula(3);
+            let is_display = round % 2 == 0;
+            if is_display && random.below(2) == 0 {
+                let name = random.pick(DISPLAY_ENVIRONMENTS);
+                let columns = if name.starts_with("alignat") {
+                    "{2}"
+                } else {
+                    ""
+                };
+                let tag = random.pick(&["", "\\tag{a $b$}", "\\label{a:b}", "\\notag"]);
+                source = format!(
+                    "\\begin{{{name}}}{columns}{source}&{}{tag}\\\\ x\\end{{{name}}}",
+                    random.formula(1)
+                );
+            }
             if is_damaged {
                 for _ in 0..=random.below(3) {
                     let boundaries: Vec<usize> = source
@@ -1650,9 +2290,17 @@ mod tests {
                     }
                 }
             }
-            if let Ok(output) = serialized(&source) {
+            let kind = if is_display {
+                MathType::DisplayMath
+            } else {
+                MathType::InlineMath
+            };
+            if let Ok(output) = serialized(kind, &source) {
                 accepted[usize::from(is_damaged)] += 1;
-                check_output(&output);
+                check_output(kind, &output);
+            }
+            if let Ok(output) = serialized_environment(&source) {
+                check_output(MathType::DisplayMath, &output);
             }
         }
         // The check would be empty if the grammar refused nearly all of them.
@@ -1667,9 +2315,9 @@ mod tests {
         .unwrap();
         let mut count = 0;
         crate::writer::walk_document_inlines(&corpus, &mut |event| {
-            if let crate::writer::InlineEvent::Math(_, source) = event {
+            if let crate::writer::InlineEvent::Math(kind, source) = event {
                 count += 1;
-                check_output(&serialized(source)?);
+                check_output(kind, &serialized(kind, source)?);
             }
             Ok::<(), String>(())
         })

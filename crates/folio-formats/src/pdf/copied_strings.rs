@@ -296,10 +296,17 @@ pub(super) fn guarded(
     context: &mut ConversionContext,
 ) -> Result<Document, FormatError> {
     let mut document = document.clone();
+    if route.intermediate.is_latex() {
+        // The writer sets this when a note has code, which is not verbatim
+        // without it.
+        document.metadata.remove(VERBATIM_IN_NOTE);
+    }
     let mut guard = Guard {
         options,
         route,
+        has_verbatim_notes: has_verbatim_notes(options),
         in_argument: false,
+        in_plain_note: false,
         has_inline_math: false,
         dropped: 0,
     };
@@ -351,6 +358,25 @@ pub(super) fn guarded(
     Ok(document)
 }
 
+/// The setting that keeps code in notes verbatim.
+const VERBATIM_IN_NOTE: &str = "verbatim-in-note";
+
+/// Whether the template surely lets notes have verbatim text. That of the user
+/// may lack the command, and the user can switch it off.
+fn has_verbatim_notes(options: &FormatOptions) -> bool {
+    let settings = &options.template;
+    settings.template.is_none()
+        && settings.data_dir.is_none()
+        && settings.variables.value(VERBATIM_IN_NOTE).is_none()
+        && settings
+            .metadata
+            .iter()
+            .all(|(name, _)| name != VERBATIM_IN_NOTE)
+        // The listings package does not support its environment in a note,
+        // unlike the one of fancyvrb.
+        && options.syntax_highlighting != SyntaxHighlighting::Idiomatic
+}
+
 fn refused(what: &str) -> FormatError {
     FormatError::new(
         "pdf",
@@ -363,6 +389,9 @@ struct Guard<'a> {
     route: EngineRoute,
     /// Inside the argument of a command, where verbatim text is not verbatim.
     in_argument: bool,
+    /// Inside a note that cannot have verbatim text, highlighted or not.
+    in_plain_note: bool,
+    has_verbatim_notes: bool,
     has_inline_math: bool,
     dropped: usize,
 }
@@ -606,11 +635,11 @@ impl Guard<'_> {
                     self.argument(true, |guard| guard.inlines(children))?;
                 }
                 Inline::Note(blocks) => {
-                    // The listings package does not support its environment
-                    // in a note, unlike the one of fancyvrb.
-                    let is_listing = self.is_latex()
-                        && self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic;
-                    self.argument(is_listing, |guard| guard.blocks(blocks))?;
+                    let is_argument = self.is_latex() && !self.has_verbatim_notes;
+                    let outer = self.in_plain_note;
+                    self.in_plain_note |= is_argument;
+                    self.argument(is_argument, |guard| guard.blocks(blocks))?;
+                    self.in_plain_note = outer;
                 }
                 Inline::Code(attr, text) => {
                     self.attributes(attr)?;
@@ -758,10 +787,20 @@ impl Guard<'_> {
                     || matches!(
                         highlighting,
                         SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
-                    );
-                let is_unsafe = (self.in_argument || is_literate && text.contains("\\end"))
-                    && is_verbatim
-                    && text.contains(['\\', '{', '}', '%', '#', '$', '^', '~', '&', '_']);
+                    )
+                    // Code stays plain if the syntax definition has a fault.
+                    || crate::highlight::definition_fault(
+                        &self.options.syntax_definition,
+                        &attr.classes,
+                        text,
+                    )
+                    .is_some();
+                let has_specials =
+                    text.contains(['\\', '{', '}', '%', '#', '$', '^', '~', '&', '_']);
+                let is_unsafe = self.in_plain_note
+                    || (self.in_argument || is_literate && text.contains("\\end"))
+                        && is_verbatim
+                        && has_specials;
                 Ok(is_unsafe.then(|| {
                     let lines = text.trim_end_matches('\n').split('\n').map(|line| {
                         let code = crate::latex::escape::Context::Code;

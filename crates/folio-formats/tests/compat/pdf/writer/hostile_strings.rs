@@ -1198,3 +1198,44 @@ fn attributes_for_typst_hold_one_value() {
         assert!(!super::is_typst_argument(value), "{value}");
     }
 }
+
+/// A document cannot switch off what keeps code in its notes verbatim. Where
+/// the user may have done so, the code is escaped.
+#[test]
+fn code_in_notes_is_never_read_as_commands() {
+    let field = "verbatim-in-note";
+    let code = json!({"t": "CodeBlock", "c": [["", [], []], "a \\qq{b} #1"]});
+    let marked = json!({"t": "CodeBlock", "c": [["", ["python"], []], "z ^^5cqq"]});
+    let blocks = json!([para(
+        json!([str("x"), {"t": "Note", "c": [para(json!([str("n")])), code, marked]}])
+    )]);
+    let document = |meta: Value| {
+        let text = json!({"pandoc-api-version": [1, 23, 1], "meta": meta, "blocks": blocks});
+        json::decode(text.to_string().as_bytes()).unwrap()
+    };
+    for engine in ["pdflatex", "xelatex"] {
+        for value in [json!(false), json!(true)] {
+            let meta = json!({field: {"t": "MetaBool", "c": value}});
+            let source = source_for(&document(meta), &FormatOptions::default(), engine).unwrap();
+            assert!(source.contains("\\VerbatimFootnotes"), "{source}");
+            assert!(
+                source.contains("\\begin{Verbatim}\na \\qq{b} #1"),
+                "{source}"
+            );
+        }
+        let mut by_variable = FormatOptions::default();
+        by_variable.template.variables.define(field, false);
+        let mut by_metadata = FormatOptions::default();
+        by_metadata
+            .template
+            .metadata
+            .push((field.into(), MetaValue::Bool(false)));
+        for options in [by_variable, by_metadata] {
+            let source = source_for(&document(json!({})), &options, engine).unwrap();
+            assert!(
+                !source.contains("\\qq") && !source.contains("^^"),
+                "{source}"
+            );
+        }
+    }
+}
