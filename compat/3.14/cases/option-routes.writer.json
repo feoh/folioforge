@@ -3196,6 +3196,9 @@
       "--lot"
     ],
     "compare_as": "pdf",
+    "normalization_exceptions": [
+      "pdf-temporary-source-links"
+    ],
     "feature_ids": [
       "pdf-writer",
       "number-sections"

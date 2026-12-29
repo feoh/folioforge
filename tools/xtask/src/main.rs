@@ -1142,6 +1142,31 @@ fn mask_element_text(events: &mut Value, names: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// The place in the document that a link of an HTML engine names. Such an engine
+/// writes the address of its input, a file whose name is new in each run.
+fn target_in_temporary_source(link: &str) -> Option<&str> {
+    let (path, target) = link.strip_prefix("file:///")?.split_once('#')?;
+    let is_run = |text: &str| {
+        text.split_once('-').is_some_and(|(process, count)| {
+            [process, count]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        })
+    };
+    let (directory, name) = path.rsplit_once('/')?;
+    let is_pandoc = name
+        .strip_prefix("toPdfViaTempFile")
+        .and_then(|rest| rest.strip_suffix(".html"))
+        .is_some_and(is_run);
+    let is_folioforge = name == "document.html"
+        && directory
+            .rsplit('/')
+            .next()
+            .and_then(|parent| parent.strip_prefix("folioforge-pdf-"))
+            .is_some_and(is_run);
+    (is_pandoc || is_folioforge).then_some(target)
+}
+
 fn apply_normalization_exceptions(
     kind: &str,
     exceptions: &[String],
@@ -1188,6 +1213,17 @@ fn apply_normalization_exceptions(
                 mask_element_text(meta, &["dc:date", "meta:creation-date"])?;
             }
             "epub-generated-identity" if kind == "zip" => epub_identity::mask(&mut normalized)?,
+            "pdf-temporary-source-links" if matches!(kind, "pdf" | "pdf-raster") => {
+                let links = normalized
+                    .get_mut("links")
+                    .and_then(Value::as_array_mut)
+                    .ok_or_else(|| "link normalization requires links".to_owned())?;
+                for link in links {
+                    if let Some(target) = link.as_str().and_then(target_in_temporary_source) {
+                        *link = Value::String(format!("<temporary source>#{target}"));
+                    }
+                }
+            }
             _ => {
                 return Err(format!(
                     "unsupported normalization exception {exception:?} for {kind}"
@@ -1285,7 +1321,16 @@ fn normalized_difference(
                 tools,
                 include_raster,
             )?;
-            compare_json(&left, &right)
+            let normalized = |facts: &[u8]| {
+                let facts = serde_json::from_slice(facts)
+                    .map_err(|error| format!("invalid PDF facts: {error}"))?;
+                apply_normalization_exceptions(kind, normalization_exceptions, facts)
+            };
+            Ok(json_difference(
+                &normalized(&left)?,
+                &normalized(&right)?,
+                "",
+            ))
         }
         other => Err(format!("unsupported comparison kind {other:?}")),
     }
@@ -2881,6 +2926,29 @@ mod tests {
         assert_eq!(result["docProps/core.xml"][1][1], "retained");
         assert_eq!(result["docProps/core.xml"][4][1], "<generated timestamp>");
         assert_eq!(result["docProps/core.xml"][7][1], "<generated timestamp>");
+    }
+
+    #[test]
+    fn temporary_source_exception_keeps_every_other_part_of_a_link() {
+        let links = serde_json::json!({"text": "kept", "links": [
+            "file:///work/options/toPdfViaTempFile171682-0.html#tides",
+            "file:///tmp/folioforge-pdf-171729-0/document.html#tides",
+            "file:///tmp/folioforge-pdf-171729-0/document.html#other",
+            "file:///tmp/notes/document.html#tides",
+            "file:///tmp/folioforge-pdf-171729-0/other.html#tides",
+            "file:///tmp/toPdfViaTempFile.html#tides",
+            "https://example.org/toPdfViaTempFile1-0.html#tides"
+        ]});
+        let exceptions = ["pdf-temporary-source-links".to_owned()];
+        let result = apply_normalization_exceptions("pdf", &exceptions, links.clone()).unwrap();
+        assert_eq!(result["text"], "kept");
+        assert_eq!(result["links"][0], "<temporary source>#tides");
+        assert_eq!(result["links"][1], "<temporary source>#tides");
+        assert_eq!(result["links"][2], "<temporary source>#other");
+        for index in 3..7 {
+            assert_eq!(result["links"][index], links["links"][index]);
+        }
+        assert!(apply_normalization_exceptions("zip", &exceptions, links).is_err());
     }
 
     #[test]
