@@ -2,11 +2,13 @@
 //! and quotation marks.
 
 use super::budget::Budget;
+use super::evaluate::strip_periods;
 use super::item::Date;
 use super::locale::Locales;
 use super::markup::{may_merge, push_inline};
 use super::render_names::is_spaced_script;
 use super::style::{Display, Format, Vertical};
+use super::text_case::{self, TextCase};
 use folio_core::model::{Attr, Inline};
 use std::rc::Rc;
 
@@ -27,13 +29,23 @@ pub(super) enum Tag {
     Locator,
 }
 
+/// How to change a text when it is written.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Recasing {
+    pub(super) case: Option<TextCase>,
+    pub(super) strips: bool,
+    pub(super) english: bool,
+    /// Whether the last word may be that of a title.
+    pub(super) ends: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) enum Node {
     #[default]
     Empty,
     Text(Vec<Inline>),
-    /// What a date without any of its parts leaves. It has no text, but it is
-    /// output: it takes the place of a substitute and links to its reference.
+    /// What a date without any of its parts leaves, or an empty type. It has no
+    /// text, but it is output: it takes the place of a substitute and links to its reference.
     Blank,
     /// The output of a date that is not a text.
     Date(Rc<Date>, Box<Node>),
@@ -42,6 +54,7 @@ pub(super) enum Node {
     Format(Box<Format>, Box<Node>),
     Tagged(Tag, Box<Node>),
     Link(String, Box<Node>),
+    Recased(Recasing, Box<Node>),
     /// Names that a later change of case must leave alone.
     NoCase(Box<Node>),
 }
@@ -123,6 +136,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.values(budget, values),
         }
     }
@@ -136,6 +150,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.size(),
         }
     }
@@ -184,6 +199,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.is_empty(),
         }
     }
@@ -206,6 +222,7 @@ impl Node {
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.before_date(budget, texts),
         }
     }
@@ -219,6 +236,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.shows_nothing(),
             Self::Empty | Self::Text(_) => self.is_empty(),
         }
@@ -233,6 +251,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.find(tag),
             Self::Empty | Self::Text(_) | Self::Blank => None,
         }
@@ -248,6 +267,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.find_mut(tag),
             Self::Empty | Self::Text(_) | Self::Blank => None,
         }
@@ -267,21 +287,9 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.leading_mut(tag),
             Self::Empty | Self::Text(_) | Self::Blank => None,
-        }
-    }
-
-    pub(super) fn has_listed(&self) -> bool {
-        match self {
-            Self::Tagged(Tag::Listed(_), _) => true,
-            Self::Join(_, children) => children.iter().any(Self::has_listed),
-            Self::Format(_, child)
-            | Self::Tagged(_, child)
-            | Self::Link(_, child)
-            | Self::Date(_, child)
-            | Self::NoCase(child) => child.has_listed(),
-            Self::Empty | Self::Text(_) | Self::Blank => false,
         }
     }
 
@@ -295,6 +303,7 @@ impl Node {
                 | Node::Tagged(_, child)
                 | Node::Link(_, child)
                 | Node::Date(_, child)
+                | Node::Recased(_, child)
                 | Node::NoCase(child) => lists(child),
                 Node::Empty | Node::Text(_) | Node::Blank => 0,
             }
@@ -306,6 +315,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.first_listed(),
             Self::Empty | Self::Text(_) | Self::Blank => None,
         }
@@ -324,6 +334,7 @@ impl Node {
             | Self::Tagged(_, child)
             | Self::Link(_, child)
             | Self::Date(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.listed_mut(accept),
             Self::Empty | Self::Text(_) | Self::Blank => None,
         }
@@ -358,6 +369,7 @@ impl Node {
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.keep_year_suffixes(),
             Self::Empty | Self::Text(_) | Self::Blank => {}
         }
@@ -375,15 +387,10 @@ impl Node {
             Self::Format(_, child)
             | Self::Tagged(_, child)
             | Self::Link(_, child)
+            | Self::Recased(_, child)
             | Self::NoCase(child) => child.dates(dates),
             Self::Empty | Self::Text(_) | Self::Blank => {}
         }
-    }
-
-    pub(super) fn has_date(&self) -> bool {
-        let mut dates = Vec::new();
-        self.dates(&mut dates);
-        !dates.is_empty()
     }
 
     /// Take the first part with a tag out of the output.
@@ -432,6 +439,19 @@ impl Node {
                 apply_format(format, content)
             }
             Self::Tagged(_, child) | Self::Date(_, child) => child.render(budget),
+            Self::Recased(recasing, child) => {
+                let mut inlines = child.render(budget);
+                if !budget.append(&inlines) {
+                    return Vec::new();
+                }
+                if recasing.strips {
+                    strip_periods(&mut inlines);
+                }
+                match recasing.case {
+                    Some(case) => text_case::apply(case, inlines, recasing.english, recasing.ends),
+                    None => inlines,
+                }
+            }
             Self::NoCase(child) => vec![span("nocase", child.render(budget))],
             Self::Link(url, child) => {
                 let children = child.render(budget);

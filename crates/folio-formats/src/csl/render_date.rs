@@ -62,11 +62,11 @@ impl Evaluator<'_> {
             (parts, _) if parts.iter().all(Vec::is_empty) => return Node::Empty,
             ([only], _) => {
                 let node = shown(self.single(only, date, &parts, &localized.delimiter));
-                self.with_year_suffix(node, &element.variable)
+                self.with_year_suffix(node)
             }
             ([start, end, ..], _) => {
                 let node = shown(self.range(start, end, date, &parts, &localized.delimiter));
-                self.with_year_suffix(node, &element.variable)
+                self.with_year_suffix(node)
             }
         };
         let mut outer = format.clone();
@@ -140,11 +140,13 @@ impl Evaluator<'_> {
         Node::Join(delimiter.to_owned(), nodes)
     }
 
-    fn with_year_suffix(&mut self, node: Node, variable: &str) -> Node {
-        if self.explicit_year_suffix && variable == "issued" {
+    /// The first date that is not a text takes the suffix, whatever it is the
+    /// date of.
+    fn with_year_suffix(&mut self, node: Node) -> Node {
+        if self.explicit_year_suffix {
             return node.tagged(Tag::Year);
         }
-        if self.year_suffix_done || self.mode == Mode::Sort || variable != "issued" {
+        if self.year_suffix_done || self.mode == Mode::Sort {
             return node;
         }
         let suffix = self.year_suffix();

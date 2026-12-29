@@ -483,15 +483,6 @@ impl<'a> Processor<'a> {
         }
         let mut chunks = self.sorted_chunks(pieces.into_iter().zip(keys).collect());
         let shows_nothing = |piece: &Piece<'_>| piece.unprinted && !piece.is_affixed();
-        let mut shown = chunks.iter().flatten();
-        if author.is_empty() && shown.all(shows_nothing) {
-            let ids = items
-                .iter()
-                .map(|item| item.id.as_str())
-                .collect::<Vec<_>>();
-            self.warnings
-                .push(format!("Citation with no printed form: {}", ids.join(",")));
-        }
         for chunk in &mut chunks {
             chunk.retain(|piece| !shows_nothing(piece));
         }
@@ -552,6 +543,15 @@ impl<'a> Processor<'a> {
             joined.is_open |= joined.inlines.is_empty();
             append_pieces(&mut body, std::mem::take(&mut joined.inlines));
             before = joined;
+        }
+        if body.is_empty() && author.is_empty() {
+            // The author in the text is an item of its own.
+            let named = items.first();
+            let named = named.filter(|item| item.mode == CitationMode::AuthorInText);
+            let ids = named.into_iter().chain(items);
+            let ids = ids.map(|item| item.id.as_str()).collect::<Vec<_>>();
+            self.warnings
+                .push(format!("Citation with no printed form: {}", ids.join(",")));
         }
         let format = &self.style.citation.format;
         if body.is_empty() {
@@ -978,7 +978,7 @@ impl<'a> Processor<'a> {
                 return Err(error);
             }
             self.warnings.append(&mut evaluator.warnings);
-            if nodes.iter().all(Node::is_empty) {
+            if nodes.iter().all(Node::shows_nothing) {
                 self.warnings.push(format!(
                     "Bibliography entry with no printed form: {}",
                     entry.item.id
@@ -1224,6 +1224,7 @@ fn count_names(node: &Node) -> usize {
         | Node::Tagged(_, child)
         | Node::Link(_, child)
         | Node::Date(_, child)
+        | Node::Recased(_, child)
         | Node::NoCase(child) => count_names(child),
         Node::Empty | Node::Text(_) | Node::Blank => 0,
     }
@@ -1242,6 +1243,7 @@ fn name_texts(node: &Node, budget: &Budget, texts: &mut Vec<String>) {
         | Node::Tagged(_, child)
         | Node::Link(_, child)
         | Node::Date(_, child)
+        | Node::Recased(_, child)
         | Node::NoCase(child) => name_texts(child, budget, texts),
         Node::Empty | Node::Text(_) | Node::Blank => {}
     }
@@ -1342,6 +1344,7 @@ fn replace_names(
         | Node::Tagged(_, child)
         | Node::Link(_, child)
         | Node::Date(_, child)
+        | Node::Recased(_, child)
         | Node::NoCase(child) => replace_names(child, text, names, accept),
         Node::Empty | Node::Text(_) | Node::Blank => {}
     }
@@ -1362,6 +1365,7 @@ fn replace_all_names(node: &mut Node, text: &mut Option<Node>) {
         | Node::Tagged(_, child)
         | Node::Link(_, child)
         | Node::Date(_, child)
+        | Node::Recased(_, child)
         | Node::NoCase(child) => replace_all_names(child, text),
         Node::Empty | Node::Text(_) | Node::Blank => {}
     }
