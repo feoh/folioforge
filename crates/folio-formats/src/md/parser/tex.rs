@@ -168,6 +168,47 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("url", 1),
 ];
 
+/// Commands whose arguments cannot hold a blank line. Those of any other command
+/// can, as Pandoc was seen to read them.
+const PROSE_COMMANDS: &[&str] = &[
+    "addtocounter",
+    "autocite",
+    "caption",
+    "chapter",
+    "cite",
+    "citep",
+    "citet",
+    "date",
+    "documentclass",
+    "emph",
+    "enquote",
+    "hl",
+    "hyperref",
+    "newtheorem",
+    "nocite",
+    "paragraph",
+    "parbox",
+    "parencite",
+    "part",
+    "section",
+    "sout",
+    "st",
+    "subparagraph",
+    "subsection",
+    "subsubsection",
+    "subtitle",
+    "textbf",
+    "textcite",
+    "textit",
+    "textrm",
+    "textsc",
+    "textsf",
+    "textsubscript",
+    "textsuperscript",
+    "texttt",
+    "underline",
+];
+
 /// Font-size and fill switches take no argument, so a group after one is text.
 const SWITCHES: &[&str] = &[
     "BooleanFalse",
@@ -214,8 +255,18 @@ fn skip_spaces(text: &str, at: usize) -> usize {
     at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t']).len())
 }
 
-/// Length of a balanced `open`...`close` group at the start of `text`.
+/// Groups nested deeper than this are not read as one. Every group that is not
+/// closed is searched from again, so without a limit the time for them would grow
+/// with the square of their number.
+const MAX_GROUP_DEPTH: usize = 256;
+
+/// Length of a balanced `open`...`close` group without a blank line at the start
+/// of `text`.
 fn group(text: &str, open: char, close: char) -> Option<usize> {
+    balanced(text, open, close, false)
+}
+
+fn balanced(text: &str, open: char, close: char, holds_blank_lines: bool) -> Option<usize> {
     if !text.starts_with(open) || !text.contains(close) {
         return None;
     }
@@ -227,8 +278,9 @@ fn group(text: &str, open: char, close: char) -> Option<usize> {
             '\\' => {
                 chars.next();
             }
-            '\n' if blank => return None,
+            '\n' if blank && !holds_blank_lines => return None,
             '\n' => blank = true,
+            _ if ch == open && depth == MAX_GROUP_DEPTH => return None,
             _ if ch == open => depth += 1,
             _ if ch == close => {
                 depth -= 1;
@@ -256,17 +308,24 @@ fn command(text: &str) -> Option<(&str, usize)> {
 
 /// The end of the arguments from `at` on. Once a command has the `expected`
 /// groups, only more groups can follow, with no space before them.
-fn arguments(text: &str, mut at: usize, expected: usize) -> (usize, usize, bool) {
+fn arguments(
+    text: &str,
+    mut at: usize,
+    expected: usize,
+    hold_blank_lines: bool,
+) -> (usize, usize, bool) {
     let start = at;
     let mut groups = 0;
     let mut has_options = false;
     loop {
         let is_open = groups < expected.max(1);
         let next = if is_open { skip_spaces(text, at) } else { at };
-        let length = if let Some(length) = group(&text[next..], '{', '}') {
+        let length = if let Some(length) = balanced(&text[next..], '{', '}', hold_blank_lines) {
             groups += 1;
             length
-        } else if let Some(length) = group(&text[next..], '[', ']').filter(|_| is_open) {
+        } else if let Some(length) =
+            balanced(&text[next..], '[', ']', hold_blank_lines).filter(|_| is_open)
+        {
             has_options = true;
             length
         } else if groups == 0 && at > start {
@@ -344,7 +403,8 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<Invocation> {
         "newenvironment" | "renewenvironment" => 3,
         _ => required,
     };
-    let (end, groups, has_options) = arguments(text, starred, expected);
+    let (end, groups, has_options) =
+        arguments(text, starred, expected, !PROSE_COMMANDS.contains(&name));
     let unclosed = if groups == 0 {
         text[skip_spaces(text, end)..].starts_with('{')
     } else {
@@ -713,6 +773,22 @@ fn substitution_pieces<'a>(body: &'a str, values: &'a [&str; 9]) -> impl Iterato
 mod tests {
     use super::*;
     use crate::repetition::CopyBudget;
+
+    #[test]
+    fn open_groups_take_linear_time() {
+        let start = std::time::Instant::now();
+        for unit in ["\\foo{", "\\foo{a\n\n", "a \\foo{b\n\n", "\\foo["] {
+            let source = format!("{}}}]\n", unit.repeat(20_000));
+            assert!(crate::md::parser::parse(&source, &Default::default()).is_ok());
+        }
+        assert!(start.elapsed().as_secs() < 20);
+        assert_eq!(group("{a\n\nb}c", '{', '}'), None);
+        assert_eq!(inline_command("\\foo{a\n\nb}c"), Some(10));
+        assert_eq!(inline_command("\\textbf{a\n\nb}c"), None);
+        let nested = |depth: usize| format!("{}{}", "{".repeat(depth), "}".repeat(depth));
+        assert_eq!(group(&nested(256), '{', '}'), Some(512));
+        assert_eq!(group(&nested(257), '{', '}'), None);
+    }
 
     #[test]
     fn macro_expansion_checks_substituted_bytes_and_separator_before_copying() {
