@@ -667,6 +667,9 @@ impl<'a> Evaluator<'a> {
         }
         if self.substituting && !node.is_empty() {
             self.substituted.insert(name.to_owned());
+            if short {
+                self.substituted.insert(format!("{name}-short"));
+            }
         }
         let mut node = node;
         if name == "title" && !node.is_empty() {
@@ -731,13 +734,9 @@ impl<'a> Evaluator<'a> {
             {
                 return self.literal(text);
             }
-            let found = find(&format!("{base}-short")).or_else(|| match base {
-                "container-title" => {
-                    find("journalAbbreviation").or_else(|| find("journalabbreviation"))
-                }
-                "title" => find("shortTitle").or_else(|| find("shorttitle")),
-                _ => None,
-            });
+            let short_name = format!("{base}-short");
+            let shown = self.substituted.contains(&short_name);
+            let found = find(&short_name).filter(|_| !shown);
             if let Some(found) = found {
                 return found;
             }

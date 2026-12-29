@@ -59,6 +59,7 @@ impl Evaluator<'_> {
             (_, Some(_)) if !parts.is_empty() && year.is_none() => return Node::Empty,
             (_, Some(literal)) if !literal.is_empty() => self.text(literal),
             ([], _) => return Node::Empty,
+            (parts, _) if parts.iter().all(Vec::is_empty) => return Node::Empty,
             ([only], _) => {
                 let node = shown(self.single(only, date, &parts, &localized.delimiter));
                 self.with_year_suffix(node, &element.variable)
@@ -183,7 +184,13 @@ impl Evaluator<'_> {
             if start.is_empty() {
                 return Node::Empty;
             }
-            return Node::Join(String::new(), vec![start, Node::text("–")]);
+            // An end that is there but says nothing leaves the range open.
+            let dash = if end.is_empty() {
+                Node::Empty
+            } else {
+                Node::text("–")
+            };
+            return Node::Join(String::new(), vec![start, dash]);
         }
         let shown = |value: &[i64], part: &DatePart| {
             !self.date_part(value, date, part, true, true).is_empty()
