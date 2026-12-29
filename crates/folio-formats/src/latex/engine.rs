@@ -151,10 +151,10 @@ impl<'b> Section<'b> {
         })
     }
 
-    /// Beamer keeps an empty slide-level heading with distinct wrapper and heading IDs as a section.
+    /// Beamer keeps an empty heading above the slide level with distinct wrapper and heading IDs as a section.
     pub fn for_slide_div(attr: &Attr, children: &'b [Block], slide_level: i64) -> Option<Self> {
         let section = Self::of_div(attr, children)?;
-        if section.level <= slide_level
+        if section.level < slide_level
             && section.content.is_empty()
             && !attr.identifier.is_empty()
             && !section.heading.identifier.is_empty()
@@ -634,6 +634,8 @@ impl<'a> Engine<'a> {
             TopLevelDivision::Part | TopLevelDivision::Chapter if self.slides.is_some() => {
                 if level <= 1 { -1 } else { level - 1 }
             }
+            // Chapters and parts stand above the first level.
+            TopLevelDivision::Section | TopLevelDivision::Default => level.max(-1),
             _ => division.depth(level),
         };
         let command = match depth {
@@ -1512,7 +1514,7 @@ fn children_of(inline: &Inline) -> Option<&Vec<Inline>> {
     }
 }
 
-pub(super) fn children_of_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
+pub(crate) fn children_of_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     match inline {
         Inline::Emph(children)
         | Inline::Underline(children)

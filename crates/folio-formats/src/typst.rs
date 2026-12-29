@@ -4,6 +4,7 @@ pub(crate) mod reader;
 use crate::extensions::Extensions;
 use crate::highlight::{CustomSyntaxDefinition, Token};
 use crate::latex::engine::{attribute, has_class, token_lines};
+use crate::math::UnconvertedMath;
 use crate::registry::{
     ArtifactSink, CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, Writer,
 };
@@ -31,9 +32,6 @@ impl Writer for TypstWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, "typst")?;
-        crate::math::warn_about_tex(document, context, |source, _| {
-            crate::texmath::typst::from_tex(source).map(|_| ())
-        });
         let extensions = Extensions::of_writer("typst", options);
         let mut writer = Renderer {
             wrap: options.wrap,
@@ -43,6 +41,7 @@ impl Writer for TypstWriter {
             syntax_definition: options.syntax_definition.clone(),
             error: RefCell::new(None),
             in_term: std::cell::Cell::new(false),
+            unconverted_math: UnconvertedMath::default(),
         };
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
@@ -52,6 +51,7 @@ impl Writer for TypstWriter {
         if let Some(error) = writer.error.take() {
             return Err(FormatError::new("typst", error));
         }
+        writer.unconverted_math.warn(context);
         let ending = body.trailing_blank_line();
         let mut body = crate::layout::Doc::from(body.chomp());
         body.push(ending);
@@ -187,6 +187,7 @@ struct Renderer {
     error: RefCell<Option<String>>,
     /// Inside the term of a definition, where a colon ends the term.
     in_term: std::cell::Cell<bool>,
+    unconverted_math: UnconvertedMath,
 }
 
 /// Where a string stands, which decides whether its first character could be
@@ -690,7 +691,7 @@ impl Renderer {
                 None if text.contains('`') => format!("#raw({})", string(text)),
                 None => format!("`{text}`"),
             }),
-            Inline::Math(kind, source) => math(*kind, source),
+            Inline::Math(kind, source) => math(*kind, source, &self.unconverted_math),
             Inline::RawInline(format, text) if format == "typst" => Doc::text(text),
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(attr, children, target) => {
@@ -825,7 +826,7 @@ fn trim_leading_comma(suffix: &[Inline]) -> Vec<Inline> {
     suffix
 }
 
-fn math(kind: MathType, source: &str) -> Doc {
+fn math(kind: MathType, source: &str, unconverted_math: &UnconvertedMath) -> Doc {
     let is_display = kind == MathType::DisplayMath;
     match crate::texmath::typst::from_tex(source) {
         Ok(formula) => {
@@ -836,7 +837,8 @@ fn math(kind: MathType, source: &str) -> Doc {
             };
             Doc::text(&formula)
         }
-        Err(_) => {
+        Err(reason) => {
+            unconverted_math.record(source, reason);
             let mark = if is_display { "$$" } else { "$" };
             Doc::text(&escape(
                 &format!("{mark}{source}{mark}"),

@@ -7,10 +7,12 @@
 use crate::highlight::TokenKind;
 use crate::highlight::looks::Palette;
 use crate::latex::engine::{attribute, has_class, token_lines, without_notes};
+use crate::math::UnconvertedMath;
 use crate::registry::{ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
 use crate::tex_layout::{Doc, stack};
 use crate::tiki::identifiers::ascii_residue;
+use crate::walk;
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
@@ -111,6 +113,7 @@ pub(crate) struct Roff<'a> {
     in_definition_term: bool,
     error: Option<FormatError>,
     features: Features,
+    unconverted_math: &'a UnconvertedMath,
     /// Renders titles as plain text for the outline of a PDF file.
     outline: Option<&'a mut ConversionContext>,
 }
@@ -139,7 +142,11 @@ pub(crate) struct Features {
 }
 
 impl<'a> Roff<'a> {
-    pub fn new(options: &'a FormatOptions, dialect: Dialect) -> Self {
+    pub fn new(
+        options: &'a FormatOptions,
+        dialect: Dialect,
+        unconverted_math: &'a UnconvertedMath,
+    ) -> Self {
         Self {
             options,
             dialect,
@@ -154,6 +161,7 @@ impl<'a> Roff<'a> {
             in_definition_term: false,
             error: None,
             features: Features::default(),
+            unconverted_math,
         }
     }
 
@@ -408,6 +416,7 @@ impl<'a> Roff<'a> {
             })
             .collect();
         let content = self.line(&crate::layout::blocks::one_line(&title));
+        self.record_plain_math_failures(&title);
         let mut heading = Doc::from(format!("{request} {level}")).above(content);
         if self.has_pdf_links() {
             let (outline_number, contents_number) = if is_numbered {
@@ -426,9 +435,13 @@ impl<'a> Roff<'a> {
             if self.options.table_of_contents && is_listed {
                 let indent = "\t".repeat(usize::try_from(level).unwrap_or(0));
                 let target = destination_name(&attr.identifier);
+                let target = self.escape(&attr.identifier);
+                let recorded = self.unconverted_math.len();
                 let entry = Doc::from(format!(" -- \"{indent}{contents_number}"))
                     .then(self.line(&crate::layout::blocks::one_line(&title)).nowrap())
                     .then("\"");
+                // The formulas of the heading are recorded already.
+                self.unconverted_math.truncate(recorded);
                 heading = heading
                     .above(".XS")
                     .above(format!(".pdfhref L -D \"{target}\" \\"))
@@ -439,6 +452,20 @@ impl<'a> Roff<'a> {
         self.heading_bold = false;
         self.font = outer;
         heading
+    }
+
+    /// Pandoc writes each heading as plain text too, and warns when a formula
+    /// has no plain form although `eqn` can show it.
+    fn record_plain_math_failures(&self, title: &[Inline]) {
+        let mut blocks = [Block::Plain(title.to_vec())];
+        walk::blocks(&mut blocks, &mut |part| {
+            if let walk::Part::Inline(Inline::Math(kind, source)) = part
+                && crate::texmath::tex_to_eqn(source, *kind == MathType::DisplayMath).is_ok()
+                && let Err(reason) = crate::texmath::tex_to_inlines(source)
+            {
+                self.unconverted_math.record(source, reason);
+            }
+        });
     }
 
     /// A title as plain text on one line. A backslash or a quotation mark would
@@ -457,7 +484,21 @@ impl<'a> Roff<'a> {
             }],
             ..FormatOptions::default()
         };
-        let blocks = [Block::Plain(title.to_vec())];
+        let mut blocks = [Block::Plain(title.to_vec())];
+        // Formulas without a plain form are recorded already, so they are text here.
+        walk::blocks(&mut blocks, &mut |part| {
+            if let walk::Part::Inline(inline) = part
+                && let Inline::Math(kind, source) = inline
+                && crate::texmath::tex_to_inlines(source).is_err()
+            {
+                let mark = if *kind == MathType::DisplayMath {
+                    "$$"
+                } else {
+                    "$"
+                };
+                *inline = Inline::Str(format!("{mark}{source}{mark}"));
+            }
+        });
         match crate::md::writer::fragment("plain", &blocks, &options, context) {
             Ok(text) => {
                 let line = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
@@ -1069,7 +1110,11 @@ impl<'a> Roff<'a> {
 
     fn math(&mut self, kind: MathType, source: &str) -> Doc {
         let is_display = kind == MathType::DisplayMath;
-        let fallback = |mark: &str| Doc::text(&self.escape(&format!("{mark}{source}{mark}")));
+        let unconverted_math = self.unconverted_math;
+        let fallback = |writer: &Self, mark: &str, reason| {
+            unconverted_math.record(source, reason);
+            Doc::text(&writer.escape(&format!("{mark}{source}{mark}")))
+        };
         if !self.is_man() {
             return match crate::texmath::tex_to_eqn(source, is_display) {
                 Ok(formula) if is_display => Doc::cr()
@@ -1078,13 +1123,16 @@ impl<'a> Roff<'a> {
                     .above(".EN")
                     .then(Doc::cr()),
                 Ok(formula) => Doc::text(&format!("@{formula}@")),
-                Err(_) if is_display => Doc::cr().then(".RS 3").above(fallback("$$")).above(".RE"),
-                Err(_) => fallback("$"),
+                Err(reason) if is_display => Doc::cr()
+                    .then(".RS 3")
+                    .above(fallback(self, "$$", reason))
+                    .above(".RE"),
+                Err(reason) => fallback(self, "$", reason),
             };
         }
         let content = match crate::texmath::tex_to_inlines(source) {
             Ok(inlines) => self.inlines(&inlines),
-            Err(_) => fallback(if is_display { "$$" } else { "$" }),
+            Err(reason) => fallback(self, if is_display { "$$" } else { "$" }, reason),
         };
         if is_display {
             Doc::cr().then(".RS").above(content).above(".RE")

@@ -1148,5 +1148,27 @@
     "json_document": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
     "reader": "json",
     "writer": "man"
+  },
+  {
+    "id": "man-writer-unconverted-math",
+    "reader": "json",
+    "writer": "man",
+    "writer_options": [
+      "--standalone"
+    ],
+    "input": "crates/folio-formats/tests/compat/options/unconverted-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/unconverted-math.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer-unconverted-math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert TeX math \\heading{t}, rendering as TeX",
+      "Could not convert TeX math \\known, rendering as TeX",
+      "Could not convert TeX math \\footnoted{n}, rendering as TeX",
+      "Could not convert TeX math \\displayed{d}, rendering as TeX"
+    ]
   }
 ]

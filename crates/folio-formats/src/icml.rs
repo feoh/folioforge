@@ -26,7 +26,6 @@ impl Writer for IcmlWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        crate::math::warn_about_tex_in_text(document, context);
         let mut icml = Icml {
             doc: XmlDoc::new(options),
             context,
@@ -392,7 +391,8 @@ impl Icml<'_> {
                         self.doc.append(inner);
                     }
                 }
-                Err(_) => {
+                Err(reason) => {
+                    crate::math::warn_unconverted(self.context, source, reason);
                     let delimiter = match kind {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",

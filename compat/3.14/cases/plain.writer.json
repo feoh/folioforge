@@ -1343,5 +1343,19 @@
     "json_document": "crates/folio-formats/tests/compat/plain/writer/styled-scripts.json",
     "reader": "json",
     "writer": "plain"
+  },
+  {
+    "id": "plain-writer-long-definition-terms",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-long-definition-terms"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

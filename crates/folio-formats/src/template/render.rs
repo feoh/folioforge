@@ -73,7 +73,10 @@ impl Size {
     fn add_nodes(&mut self, nodes: &[Node]) {
         for node in nodes {
             match node {
-                Node::Text(text) | Node::Fill(text) | Node::AfterBreak(text) => {
+                Node::Text(text)
+                | Node::Sized(_, text)
+                | Node::Fill(text)
+                | Node::AfterBreak(text) => {
                     self.add(text.len(), 0);
                 }
                 Node::Lines(text) => {
@@ -378,7 +381,7 @@ fn column_after(nodes: &[Node], start: usize) -> usize {
             Some((_, last)) => layout::width(last),
             None => column + layout::width(text),
         },
-        Node::Rect(size, _) => column + size,
+        Node::Rect(size, _) | Node::Sized(size, _) => column + size,
         Node::Space => column + 1,
         Node::Cr | Node::NewLine | Node::Blank(_) => 0,
         Node::Prefixed(_, inner) | Node::Flush(inner) => column_after(inner.nodes(), column),
@@ -477,7 +480,7 @@ fn each_text(value: TemplateValue, edit: &dyn Fn(Doc) -> Doc) -> TemplateValue {
 fn map_text(mut doc: Doc, edit: &dyn Fn(&str) -> String) -> Doc {
     for node in doc.nodes_mut() {
         match node {
-            Node::Text(text) | Node::Lines(text) => *text = edit(text),
+            Node::Text(text) | Node::Lines(text) | Node::Sized(_, text) => *text = edit(text),
             Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) => {
                 *inner = map_text(std::mem::take(inner), edit);
             }

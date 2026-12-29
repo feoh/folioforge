@@ -2,6 +2,7 @@
 use crate::highlight::CustomSyntaxDefinition;
 use crate::html::page::author_lines;
 use crate::layout::Doc;
+use crate::math::UnconvertedMath;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
 use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
@@ -51,13 +52,7 @@ impl Writer for DocBookWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        if uses_mathml(options) {
-            crate::math::warn_about_tex(&document, context, |source, kind| {
-                crate::texmath::tex_to_mathml(source, kind).map(|_| ())
-            });
-        } else {
-            crate::math::warn_about_tex_in_text(&document, context);
-        }
+        let unconverted_math = UnconvertedMath::default();
         let mut writer = DocBook {
             doc: XmlDoc::new(options),
             version: self.0,
@@ -68,6 +63,7 @@ impl Writer for DocBookWriter {
             mathml: uses_mathml(options),
             identifier_prefix: &options.identifier_prefix,
             definitions: &options.syntax_definition,
+            unconverted_math: &unconverted_math,
         };
         let variables = if writer.standalone {
             let mut metadata = template::metadata_context(&document, options, &mut writer)?;
@@ -75,12 +71,16 @@ impl Writer for DocBookWriter {
             metadata.insert("author", authors);
             Some(template::with_user_variables(metadata, options)?)
         } else {
+            // The reference converts the authors also for a fragment, which
+            // shows in its warnings.
+            writer.authors(&document)?;
             None
         };
         let content = numbered_sections(std::mem::take(&mut document.blocks), writer.division)
             .map_err(error)?;
         writer.blocks(&content)?;
         drop(content);
+        unconverted_math.warn(context);
         let output = if let Some(mut variables) = variables {
             variables.define("mathml", writer.mathml);
             let format = match self.0 {
@@ -114,6 +114,7 @@ struct DocBook<'a> {
     mathml: bool,
     identifier_prefix: &'a str,
     definitions: &'a [CustomSyntaxDefinition],
+    unconverted_math: &'a UnconvertedMath,
 }
 
 impl FragmentWriter for DocBook<'_> {
@@ -712,16 +713,17 @@ impl DocBook<'_> {
             MathType::InlineMath => ("inlineequation", "$"),
             MathType::DisplayMath => ("informalequation", "$$"),
         };
-        if !self.mathml {
-            match crate::texmath::tex_to_inlines(source) {
-                Ok(inlines) => self.inlines(&inlines),
-                Err(_) => self.doc.text(&format!("{delimiter}{source}{delimiter}")),
-            }
-        } else if let Some(mathml) = crate::xml_doc::prefixed_mathml(source, kind, true) {
-            self.doc.open(tag, &[]);
-            self.doc.raw(&format!("<mml:math>{mathml}</mml:math>"));
-            self.doc.close(tag);
+        let converted = if self.mathml {
+            crate::xml_doc::prefixed_mathml(source, kind, true).map(|mathml| {
+                self.doc.open(tag, &[]);
+                self.doc.raw(&format!("<mml:math>{mathml}</mml:math>"));
+                self.doc.close(tag);
+            })
         } else {
+            crate::texmath::tex_to_inlines(source).map(|inlines| self.inlines(&inlines))
+        };
+        if let Err(reason) = converted {
+            self.unconverted_math.record(source, reason);
             self.doc.text(&format!("{delimiter}{source}{delimiter}"));
         }
     }

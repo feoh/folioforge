@@ -1016,7 +1016,6 @@
     "id": "opendocument-writer-code-line-ends",
     "input": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
     "json_document": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
-    "known_gap": "A code block of nothing but one line end: Pandoc writes an empty preformatted paragraph, Folioforge leaves the block out. Not tried yet.",
     "reader": "json",
     "writer": "opendocument"
   }

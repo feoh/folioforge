@@ -523,5 +523,33 @@
     "expected_warnings": []
   },
   {"id": "markdown-strict-writer-leading-line-ends", "reader": "json", "writer": "markdown_strict", "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "compare_as": "text", "feature_ids": ["leading-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]},
-  {"id": "markdown-strict-writer-lists-with-quotes-and-divs", "reader": "json", "writer": "markdown_strict", "input": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "compare_as": "text", "feature_ids": ["lists-with-quotes-and-divs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "markdown-strict-writer-lists-with-quotes-and-divs", "reader": "json", "writer": "markdown_strict", "input": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/lists-with-quotes-and-divs.json", "compare_as": "text", "feature_ids": ["lists-with-quotes-and-divs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "markdown_strict-writer-line-ends-at-container-ends",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/line-ends-at-container-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/line-ends-at-container-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown_strict-writer-line-ends-at-container-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-writer-long-definition-terms",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown_strict-writer-long-definition-terms"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

@@ -771,9 +771,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A section Div without an identifier inside a list item (`Div(\"\", [section, q])` around a heading) gets an identifier made from the heading's text in Pandoc's book writers (`<section id=\"h\" ...>`); Folioforge gives such identifiers to sections outside of lists only. The sections with identifiers match.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "epub-writer-sections-inside-other-blocks",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/sections-inside-other-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/sections-inside-other-blocks.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer-sections-inside-other-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-writer-repeated-title-inside-quote",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/repeated-title-inside-quote.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/repeated-title-inside-quote.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer-repeated-title-inside-quote"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc counts the sections inside other blocks apart from the others, so this chapter gets `id=\"tide\"` twice. That is not valid XHTML, and a link to the second section leads to the first. Folioforge writes `tide-1` for the second one."
   }
 ]

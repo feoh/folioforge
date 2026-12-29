@@ -1,7 +1,7 @@
 //! Runs, links, notes, comments and tracked changes.
 use super::{BlockFormat, DocumentWriter, RunFormat, attribute, bookmark_name};
 use crate::docx::xml::escape;
-use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MathType, QuoteType, Target};
+use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 
 const NOTE_SPACE: &str = "<w:t xml:space=\"preserve\"> </w:t>";
 
@@ -99,11 +99,7 @@ impl DocumentWriter<'_> {
             Inline::Math(kind, source) => match crate::texmath::tex_to_omml(source, *kind) {
                 Ok(math) => output.push_str(&math),
                 Err(error) => {
-                    self.context.warn(
-                        DiagnosticCode::MathConversionFallback,
-                        format!("could not convert TeX math {source}, rendering as TeX"),
-                        Some(error),
-                    );
+                    crate::math::warn_unconverted(self.context, source, error);
                     let delimiter = match kind {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",
