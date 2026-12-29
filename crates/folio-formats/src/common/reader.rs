@@ -145,7 +145,7 @@ impl Reader for CommonMarkReader {
         document.api_version = vec![1, 23, 1, 2];
         let mut body = source.as_str();
         let mut names = SourceNames::default();
-        if extensions.sourcepos {
+        if extensions.sourcepos || context.input_lines().len() > 1 {
             names.inputs = input_names(context);
         }
         if extensions.yaml_metadata_block
@@ -317,7 +317,7 @@ fn parse_normalized_document_blocks(
     link_base: Option<&str>,
     names: &SourceNames,
 ) -> Result<Vec<Block>, String> {
-    let tree = parse_blocks(source, extensions);
+    let tree = parse_blocks(source, extensions, names);
     if tree.depth_exceeded {
         return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));
     }

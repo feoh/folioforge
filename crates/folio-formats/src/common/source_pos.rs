@@ -69,14 +69,20 @@ pub(super) struct SourceNames {
 impl SourceNames {
     /// The number of the input that holds a point, and the point in that input.
     fn locate(&self, point: Point) -> (usize, Point) {
-        let line = point.line as usize + self.skipped_lines;
+        let (input, line) = self.line(point.line as usize);
+        let line = u32::try_from(line).unwrap_or(u32::MAX);
+        (input, Point { line, ..point })
+    }
+
+    /// The number of the input that holds a line, and the line in that input.
+    pub fn line(&self, line: usize) -> (usize, usize) {
+        let line = line + self.skipped_lines;
         let input = self
             .inputs
             .partition_point(|(first_line, _)| *first_line < line)
             .saturating_sub(1);
         let first_line = self.inputs.get(input).map_or(0, |(line, _)| *line);
-        let line = u32::try_from(line - first_line).unwrap_or(u32::MAX);
-        (input, Point { line, ..point })
+        (input, line - first_line)
     }
 
     fn format(&self, ranges: &[(Point, Point)]) -> String {
