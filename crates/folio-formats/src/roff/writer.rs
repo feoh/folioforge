@@ -384,7 +384,7 @@ impl<'a> Roff<'a> {
                 .iter()
                 .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"))
         {
-            self.features.highlighting |= !text.is_empty();
+            self.features.highlighting = true;
             tokens = Some(vec![crate::highlight::Token {
                 kind: TokenKind::Normal,
                 text: text.to_owned(),
@@ -453,7 +453,7 @@ impl<'a> Roff<'a> {
             text,
         ) {
             Ok(tokens) => {
-                self.features.highlighting |= tokens.is_some() && !text.is_empty();
+                self.features.highlighting |= tokens.is_some();
                 tokens
             }
             Err(message) => {

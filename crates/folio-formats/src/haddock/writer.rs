@@ -1,6 +1,8 @@
 //! Native writer for Haddock documentation markup.
 
-use crate::layout::blocks::{all_rows, escape_uri, is_uri, list_markers, soft_break, stringify};
+use crate::layout::blocks::{
+    all_rows, escape_uri, is_uri, list_markers, soft_break, stringify, wrap_columns,
+};
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -33,7 +35,17 @@ impl Writer for HaddockWriter {
         }
         // Notes in metadata only take the next numbers.
         let variables = template::begin(document, options, &mut state)?;
-        let output = template::finish("haddock", options, variables, vsep([body, notes]))?;
+        let body = vsep([body, notes]);
+        let output = if variables.is_some() {
+            template::finish("haddock", options, variables, body)?
+        } else {
+            // Code without text can leave an empty line at the end.
+            let mut output = body.render(wrap_columns(options));
+            if !output.ends_with('\n') {
+                output.push('\n');
+            }
+            output
+        };
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("haddock", format!("failed writing output: {error}")))
     }

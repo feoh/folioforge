@@ -85,6 +85,26 @@ fn div_count(blocks: &[Block], budget: usize) -> usize {
         .sum()
 }
 
+/// Take away the line ends of code at the end of a document.
+fn drop_code_line_ends(contents: &mut Doc) {
+    if ends_with_code_line_ends(contents) {
+        if let Some(Node::Prefixed(_, inner)) = contents.nodes_mut().last_mut() {
+            drop_code_line_ends(inner);
+        } else {
+            contents.nodes_mut().pop();
+        }
+    }
+}
+
+/// Whether the last text is the line ends of code.
+fn ends_with_code_line_ends(contents: &Doc) -> bool {
+    match contents.nodes().last() {
+        Some(Node::Prefixed(_, inner)) => ends_with_code_line_ends(inner),
+        Some(Node::Lines(text)) => text.bytes().all(|byte| byte == b'\n'),
+        _ => false,
+    }
+}
+
 /// Language names that the reference highlighter knows in any case. A fence
 /// has a space before a known language only.
 const LANGUAGE_NAMES: &[&str] = &[
@@ -1266,11 +1286,11 @@ impl Renderer<'_> {
         }
         if self.indents_code(attr) {
             // A blank line before the block absorbs its leading empty lines.
-            let line_ends = code.len();
+            let length = code.len();
             let code = code.trim_end_matches('\n');
             let mut out = Doc::default();
             if code.is_empty() {
-                (0..line_ends).for_each(|_| out.push(Node::NewLine));
+                (0..length).for_each(|_| out.push(Node::NewLine));
                 return cat![out, blankline()];
             }
             for (index, line) in code.split('\n').enumerate() {
@@ -1280,6 +1300,12 @@ impl Renderer<'_> {
                 if !line.is_empty() {
                     out.push(format!("    {line}"));
                 }
+            }
+            // The line ends are text, which no container takes away. A blank line
+            // after the code replaces the last one, and one more is the same as it.
+            let text_line_ends = (length - code.len()).saturating_sub(1);
+            if text_line_ends > 1 {
+                out.push(Node::Lines("\n".repeat(text_line_ends)));
             }
             return cat![out, blankline()];
         }
@@ -1895,6 +1921,9 @@ impl Renderer<'_> {
         let unchomped = contents.clone();
         let contents = contents.chomp();
         if self.on("fenced_divs") {
+            // The closing fence follows the text, without the line ends of code.
+            let mut contents = contents;
+            drop_code_line_ends(&mut contents);
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
             let info = match (attr.classes.as_slice(), attr.identifier.is_empty()) {
                 ([class], true)

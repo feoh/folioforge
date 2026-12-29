@@ -433,7 +433,6 @@
     "id": "haddock-writer-code-only-line-end",
     "input": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-code-only-line-end.json",
     "json_document": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-code-only-line-end.json",
-    "known_gap": "A code block of nothing but a line end, last in the document: Pandoc writes one more empty line than Folioforge. Not tried yet.",
     "reader": "json",
     "writer": "haddock"
   }

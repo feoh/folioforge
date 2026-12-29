@@ -131,13 +131,12 @@ pub(crate) fn render(
     if let Some(error) = renderer.error {
         return Err(error);
     }
-    let ends_line = body.ends_line() || body.ends_in_space_line();
-    // The line end of code is part of its text.
-    let ends_in_text = body.ends_in_newline();
-    let mut marked = body.render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
-    let text_end = marked.trim_end_matches('\n').len();
-    marked.truncate(text_end);
     if let Some(variables) = variables {
+        // The line end of code is part of its text.
+        let ends_in_text = body.ends_in_newline();
+        let mut marked = body.render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
+        let text_end = marked.trim_end_matches('\n').len();
+        marked.truncate(text_end);
         // Styles without any text at the end do not start a line.
         let last_line = marked.rfind('\n').map_or(0, |end| end + 1);
         if !ends_in_text && last_line < marked.len() && is_only_styles(&marked[last_line..]) {
@@ -151,12 +150,9 @@ pub(crate) fn render(
         let output = apply(&marked, &renderer.changes);
         return Ok(format!("{output}{RESET}{LINK_END}"));
     }
-    // Line ends without any text before them are not written.
-    let last_line = marked.rsplit('\n').next().unwrap_or_default();
-    let is_ended = !ends_in_text && is_only_styles(last_line);
-    if ends_line && !marked.is_empty() && !is_ended {
-        marked.push('\n');
-    }
+    let marked =
+        body.merge_final_breaks()
+            .render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
     let mut output = apply(&marked, &renderer.changes);
     // A link at the end has reset everything already.
     if !output.ends_with(&format!("{RESET}{LINK_END}")) {
@@ -503,17 +499,6 @@ struct Renderer<'a> {
     error: Option<FormatError>,
 }
 
-/// Whether the blocks end in a list that closes its last line. A bullet list
-/// does so only through the list that ends it.
-fn closes_line(blocks: &[Block]) -> bool {
-    match blocks.last() {
-        Some(Block::OrderedList(..) | Block::DefinitionList(_)) => true,
-        Some(Block::BulletList(items)) => items.last().is_some_and(|item| closes_line(item)),
-        Some(Block::Div(_, children)) => closes_line(children),
-        _ => false,
-    }
-}
-
 /// Gaps that one cell may add to its width by spanning columns.
 const MAX_CELL_GAPS: usize = 10_000;
 
@@ -635,9 +620,6 @@ impl Renderer<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         for block in blocks {
-            if !result.is_empty() && matches!(block, Block::CodeBlock(_, text) if text.is_empty()) {
-                continue;
-            }
             let rendered = self.block(block);
             result = result.above_blank(rendered);
         }
@@ -660,28 +642,18 @@ impl Renderer<'_> {
                 Doc::text(&sanitize_terminal_text(text))
             }
             Block::RawBlock(..) => Doc::empty(),
-            Block::HorizontalRule => Doc::cr().then("─".repeat(RULE_WIDTH)).then(Doc::blank()),
+            Block::HorizontalRule => Doc::blank().then("─".repeat(RULE_WIDTH)).then(Doc::blank()),
             Block::BlockQuote(children) => {
-                let content = self.blocks(children).chomp_blank();
-                if content.is_empty() {
-                    Doc::empty()
-                } else {
-                    Doc::cr().then(content.prefixed("│ ")).then(Doc::blank())
-                }
+                let content = self.blocks(children).chomp_nested_blank();
+                Doc::cr().then(content.prefixed("│ ")).then(Doc::blank())
             }
             Block::Div(_, children) => self.blocks(children),
             Block::BulletList(items) => {
-                let ends_in_list = items.last().is_some_and(|item| closes_line(item));
                 let rendered: Vec<Doc> = items
                     .iter()
-                    .map(|item| self.blocks(item).trim_blank().chomp_blank().hang(2, "• "))
+                    .map(|item| self.blocks(item).hang(2, "• "))
                     .collect();
-                let list = join(rendered, &Doc::blank());
-                if ends_in_list {
-                    list.then(Doc::blank())
-                } else {
-                    list
-                }
+                join(rendered, &Doc::blank())
             }
             Block::OrderedList(attributes, items) => {
                 let markers = markers(*attributes, items.len());
@@ -723,7 +695,7 @@ impl Renderer<'_> {
         } else if self.active_note.is_some() {
             content.then(Doc::text("\n"))
         } else {
-            Doc::blank().then(content).then(Doc::blank())
+            content.then(Doc::blank())
         }
     }
 

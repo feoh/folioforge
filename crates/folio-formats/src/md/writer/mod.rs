@@ -135,7 +135,13 @@ impl Writer for MarkdownWriter {
                     && renderer.ends_with_notes
                     && (renderer.on("footnotes") || renderer.variant == Variant::Markua)
                 {
-                    cat![body.chomp(), Node::Lines("\n".into())]
+                    let notes = body.chomp();
+                    if matches!(notes.nodes().last(), Some(Node::Lines(text)) if text.ends_with('\n'))
+                    {
+                        notes
+                    } else {
+                        cat![notes, Node::Lines("\n".into())]
+                    }
                 } else {
                     body
                 };

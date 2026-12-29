@@ -382,6 +382,43 @@ impl Doc {
             })
     }
 
+    /// Merge the breaks at the end into one line end, as Pandoc does. Line ends
+    /// within text before them stay.
+    #[must_use]
+    pub fn merge_final_breaks(mut self) -> Self {
+        let is_break =
+            |token: &Token| matches!(token, Token::CarriageReturn | Token::BlankLines(_));
+        if self
+            .drop_last(|token| is_break(token) || *token == Token::Space)
+            .any(|token| is_break(&token))
+        {
+            self.tokens.push(Token::CarriageReturn);
+        }
+        self
+    }
+
+    /// Drop trailing blank-line requests, also those at the end of nested scopes.
+    #[must_use]
+    pub fn chomp_nested_blank(mut self) -> Self {
+        self.drop_last(|token| matches!(token, Token::BlankLines(_)));
+        self
+    }
+
+    /// Remove the matching tokens at the end, also those of nested scopes.
+    fn drop_last(&mut self, matches: impl Fn(&Token) -> bool) -> std::vec::IntoIter<Token> {
+        let kept = self
+            .tokens
+            .iter()
+            .rposition(|token| *token != Token::Pop && !matches(token))
+            .map_or(0, |last| last + 1);
+        let (scope_ends, dropped): (Vec<_>, Vec<_>) = self
+            .tokens
+            .drain(kept..)
+            .partition(|token| *token == Token::Pop);
+        self.tokens.extend(scope_ends);
+        dropped.into_iter()
+    }
+
     /// Whether the last thing written is a line end within text.
     pub fn ends_in_newline(&self) -> bool {
         let last = self.tokens.iter().rev().find(|token| **token != Token::Pop);
