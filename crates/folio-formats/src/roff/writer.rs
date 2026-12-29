@@ -435,7 +435,6 @@ impl<'a> Roff<'a> {
             if self.options.table_of_contents && is_listed {
                 let indent = "\t".repeat(usize::try_from(level).unwrap_or(0));
                 let target = destination_name(&attr.identifier);
-                let target = self.escape(&attr.identifier);
                 let recorded = self.unconverted_math.len();
                 let entry = Doc::from(format!(" -- \"{indent}{contents_number}"))
                     .then(self.line(&crate::layout::blocks::one_line(&title)).nowrap())

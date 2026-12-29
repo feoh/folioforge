@@ -73,13 +73,7 @@ fn refuse_tags(value: &serde_yaml::Value, depth: usize) -> Result<(), String> {
 }
 
 fn parsed(source: &str) -> Result<serde_yaml::Value, String> {
-    let mut out_of_range = None;
-    let normalized = normalize_numbers(source, &mut out_of_range);
-    if let Some(number) = out_of_range {
-        return Err(format!(
-            "the exponent of the number is out of the range from -{MAX_EXPONENT} to {MAX_EXPONENT}, quote the value if it is a string, e.g. '{number}'"
-        ));
-    }
+    let normalized = normalize_plain_numbers(source)?;
     // The parser limits how many nodes aliases repeat, not how much text. What
     // it cannot read here, it reports below.
     if source.contains('*')
@@ -101,11 +95,22 @@ fn first_document<T: serde::de::DeserializeOwned>(source: &str) -> Result<T, ser
 /// Normalize only complete plain YAML numeric values before YAML 1.2 parses
 /// them. Quotes, tags, keys, comments, block scalars, and continued scalars
 /// keep their source spelling.
-pub fn normalize_plain_numbers(source: &str) -> String {
-    normalize_numbers(source, &mut None)
+///
+/// # Errors
+///
+/// If a number has an exponent that Pandoc refuses.
+pub fn normalize_plain_numbers(source: &str) -> Result<String, String> {
+    let mut out_of_range = None;
+    let normalized = normalize_numbers(source, &mut out_of_range);
+    match out_of_range {
+        None => Ok(normalized),
+        Some(number) => Err(format!(
+            "the exponent of the number is out of the range from -{MAX_EXPONENT} to {MAX_EXPONENT}, quote the value if it is a string, e.g. '{number}'"
+        )),
+    }
 }
 
-/// As above. The first number that Pandoc refuses goes to `out_of_range`.
+/// The first number that Pandoc refuses goes to `out_of_range`.
 fn normalize_numbers(source: &str, out_of_range: &mut Option<String>) -> String {
     let mut output = String::with_capacity(source.len());
     let mut at = 0;

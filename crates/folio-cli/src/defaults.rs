@@ -73,8 +73,8 @@ fn apply_file(
     let invalid =
         |message: String| Failure::new(64, format!("Error parsing {}:\n{message}", path.display()));
     let text = String::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
-    let value: Value = serde_yaml::from_str(&normalize_plain_numbers(&text))
-        .map_err(|error| invalid(error.to_string()))?;
+    let text = normalize_plain_numbers(&text).map_err(invalid)?;
+    let value: Value = serde_yaml::from_str(&text).map_err(|error| invalid(error.to_string()))?;
     let Value::Mapping(mapping) = value else {
         return Err(invalid("Expected a mapping".into()));
     };
