@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scheme"
+     ],
+     []
+    ],
+    "#lang racket\n;; Keeps the readings of one gauge.\n(define limit 100)\n(define readings '())\n\n(define-record-type reading\n  (make-reading height note)\n  reading?\n  (height reading-height)\n  (note reading-note set-reading-note!))\n\n; Keeps only the newest readings.\n(define (add! height . rest)\n  (if (>= (length readings) limit)\n      (error \"The gauge is full:\" (length readings))\n      (set! readings (cons (make-reading height #f) readings))))\n\n(define (highest)\n  (let loop ((items readings) (best 0.0))\n    (cond ((null? items) best)\n          ((> (reading-height (car items)) best)\n           (loop (cdr items) (reading-height (car items))))\n          (else (loop (cdr items) best)))))\n\n(define-syntax unless-empty\n  (syntax-rules ()\n    ((_ list body ...) (if (not (null? list)) (begin body ...)))))\n\n(let* ((name \"north\") (mark #\\a))\n  (display (string-append name \"\\t\"))\n  (for-each (lambda (r) (write (* 1.5e3 (reading-height r)))) readings)\n  (newline))"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scheme"
+     ],
+     []
+    ],
+    "(define-module (harbor tides)\n  #:use-module (ice-9 match)\n  #:export (parse))\n\n(define pi 3.14159)\n(define (parse text)\n  (call-with-current-continuation\n    (lambda (k)\n      (case (string-ref text 0)\n        ((#\\a #\\space) (k #t))\n        ((#\\newline) (k 'odd))\n        (else (vector-ref #(1 2 #xFF) 0))))))\n\n#| A block\n   comment. |#\n(do ((i 0 (+ i 1)))\n    ((= i 10) i)\n  (when (and (even? i) (or #t #f)) (display i)))\n\n(letrec ((f (lambda (n) (if (zero? n) 1 (* n (f (- n 1)))))))\n  (map f (list 1 2 3)))\n(let-values (((q r) (quotient/remainder 7 2))) (list q r))\n(define h (delay (apply + `(1 ,pi ,@(list -2 3/4)))))\n(let ((x (assoc \"b\" '((\"a\" . 1))))) (if (eq? x #f) (exit 1) (cadr x)))\n(string->number \"12\")\n(hash-set! table 'key \"open \\\"quoted\\\" \\\\ text\")\n(import (scheme base))"
+   ]
+  }
+ ]
+}

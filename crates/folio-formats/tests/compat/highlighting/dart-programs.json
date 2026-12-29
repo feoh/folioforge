@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dart"
+     ],
+     []
+    ],
+    "import 'dart:async';\nimport 'package:flutter/material.dart' show Widget, Text;\n\n/// One reading of the gauge.\nclass Reading {\n  final DateTime at;\n  final double height;\n  String? note;\n\n  const Reading(this.at, this.height, {this.note});\n}\n\nenum Season { winter, summer }\n\nabstract class Station {\n  String get name;\n  Future<void> close();\n}\n\nclass Gauge extends Object implements Station {\n  static const int limit = 100;\n  final List<Reading> _readings = <Reading>[];\n\n  @override\n  final String name;\n\n  Gauge({this.name = 'north'});\n\n  // Keeps only the newest readings.\n  bool add(double height, {bool force = false}) {\n    if (_readings.length >= limit && !force) {\n      throw StateError('$name is full: ${_readings.length}');\n    }\n    _readings.add(Reading(DateTime.now(), height));\n    return true;\n  }\n\n  double get highest => _readings.map((r) => r.height).fold(0.0, (a, b) => a > b ? a : b);\n\n  @override\n  Future<void> close() async {\n    for (final reading in _readings) {\n      print(\"at ${reading.at}\\t${reading.height * 1.5e3}\");\n    }\n    await Future.delayed(const Duration(seconds: 1));\n  }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dart"
+     ],
+     []
+    ],
+    "library tides;\n\npart 'store.dart';\n\ntypedef Handler = void Function(String port);\n\nmixin Loud on Station {\n  void shout() => print(name.toUpperCase() + '!');\n}\n\nextension on int {\n  int twice() => this * 2;\n}\n\nclass TideApp extends StatelessWidget {\n  const TideApp({super.key, required this.ports});\n  final Map<String, int> ports;\n\n  @override\n  Widget build(BuildContext context) {\n    return Scaffold(\n      body: Column(\n        children: [\n          for (var port in ports.keys) Text('Port $port'),\n          if (ports.isEmpty) const Text(\"none\"),\n        ],\n      ),\n    );\n  }\n}\n\nvoid main() async {\n  var total = 0x1F;\n  late dynamic value;\n  num ratio = 2.5;\n  final raw = r'C:\\data';\n  final text = '''\nseveral $total\nlines''';\n  try {\n    value = await load(raw);\n  } on FormatException catch (e) {\n    rethrow;\n  } catch (error, stack) {\n    print('$error');\n  } finally {\n    total++;\n  }\n  switch (total) {\n    case 0:\n      break;\n    default:\n      total ~/= 2;\n  }\n  /* A block comment. */\n  while (value != null && value is String) { value = null; }\n  Stream<int> count() async* { yield 1; }\n  final list = [...?ports, 1]..sort();\n  assert(true, 'x');\n  runApp(TideApp(ports: {'oban': 3}));\n}"
+   ]
+  }
+ ]
+}

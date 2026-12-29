@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scala"
+     ],
+     []
+    ],
+    "package org.harbor.tides\n\nimport java.time.Instant\nimport scala.collection.mutable.{ListBuffer, Map => MutableMap}\nimport scala.util.Try\n\n/** One reading of the gauge.\n  * @param height in metres\n  */\ncase class Reading(at: Instant, height: Double, note: Option[String] = None)\n\nsealed trait Level\ncase object Low extends Level\ncase object High extends Level\n\nclass Gauge(val name: String) extends AutoCloseable {\n  private val readings = ListBuffer.empty[Reading]\n  final val Limit = 100\n\n  // Keeps only the newest readings.\n  def add(height: Double, force: Boolean = false): Unit = {\n    if (readings.size >= Limit && !force) {\n      throw new IllegalStateException(s\"$name is full: ${readings.size}\")\n    }\n    readings += Reading(Instant.now(), height)\n  }\n\n  def level(height: Double): Level = height match {\n    case h if h > 1.5 => High\n    case _ => Low\n  }\n\n  override def close(): Unit =\n    for (reading <- readings) println(\"at\\t\" + reading.at)\n}\n\nobject Main extends App {\n  val gauge = new Gauge(\"north\")\n  gauge.add(3.5e2)\n  val heights: List[Int] = List(1, 0x1F, 3).map(_ * 2).filter(x => x != 4)\n  println(heights.sum)\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scala"
+     ],
+     []
+    ],
+    "package tides\n\nimport cats.effect._\n\n@deprecated(\"use Store\", \"1.2\")\nabstract class Base[F[_]: Monad, +A](implicit ev: A <:< String) {\n  protected lazy val cache = Map(\"oban\" -> 3L, \"leith\" -> -1L)\n  type Port = String\n  def load(port: Port): F[A]\n}\n\nobject Base {\n  private[this] var count: Int = 0\n  implicit def toInt(s: String): Int = s.length\n  val text = \"\"\"raw \"text\"\n    over lines\"\"\"\n  val c = 'x'\n  val sym = '\\n'\n\n  def next(): Either[Throwable, Int] = {\n    try {\n      count += 1\n      Right(count)\n    } catch {\n      case e: RuntimeException => Left(e)\n    } finally {\n      println(f\"count $count%05d\")\n    }\n  }\n\n  def all = for {\n    a <- Some(1)\n    b <- Some(2.5f) if b > 1\n  } yield a + b\n\n  while (count < 10) count += 1\n  do { count -= 1 } while (count > 0)\n  /* A block\n     comment. */\n  val isDone = true || false && null == cache\n  return\n}\n\ntrait Show[-A] { def show(a: A): String }"
+   ]
+  }
+ ]
+}

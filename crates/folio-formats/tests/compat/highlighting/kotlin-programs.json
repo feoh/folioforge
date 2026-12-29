@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "kotlin"
+     ],
+     []
+    ],
+    "package org.harbor.tides\n\nimport java.time.Instant\nimport kotlin.math.max\n\n/**\n * One reading of the gauge.\n * @param height in metres\n */\ndata class Reading(val at: Instant, val height: Double, var note: String? = null)\n\nsealed interface Result<out T>\nobject Empty : Result<Nothing>\n\nprivate const val LIMIT = 100\n\nclass Gauge(private val name: String) : AutoCloseable {\n    private val readings = mutableListOf<Reading>()\n\n    val highest: Double\n        get() = readings.maxOfOrNull { it.height } ?: 0.0\n\n    // Keeps only the newest readings.\n    fun add(height: Double, force: Boolean = false) {\n        if (readings.size >= LIMIT && !force) {\n            throw IllegalStateException(\"$name is full: ${readings.size}\")\n        }\n        readings += Reading(Instant.now(), max(height, 0.0))\n    }\n\n    override fun close() {\n        for (reading in readings) {\n            println(\"at ${reading.at}\\t\" + reading.height * 1.5e3)\n        }\n        readings.clear()\n    }\n}\n\nfun main(args: Array<String>) {\n    val gauge = Gauge(args.firstOrNull() ?: \"north\")\n    gauge.use { it.add(3.5f.toDouble()) }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "kotlin"
+     ],
+     []
+    ],
+    "@file:JvmName(\"Tides\")\npackage tides\n\nimport kotlinx.coroutines.*\n\ntypealias Handler = suspend (String) -> Unit\n\nenum class Season(val months: Int) { WINTER(3), SUMMER(0x1F) }\n\ninterface Store {\n    suspend fun load(port: String): List<Int>\n}\n\n@Serializable\nopen class FileStore<T : Any> @Inject constructor(val dir: String) : Store {\n    companion object {\n        @JvmStatic\n        val DEFAULT = FileStore<String>(\"/var\")\n    }\n\n    private lateinit var cache: Map<String, Long>\n    protected var count = 1_000L\n        private set\n\n    override suspend fun load(port: String): List<Int> = withContext(Dispatchers.IO) {\n        val text = \"\"\"\n            port: $port\n            dir: ${dir.trim()}\n        \"\"\".trimIndent()\n        when (val size = text.length) {\n            0 -> emptyList()\n            in 1..9 -> listOf(size)\n            is Int -> listOf(size, -1)\n            else -> error(\"bad size\")\n        }\n    }\n\n    inline fun <reified R> cast(value: Any): R? = value as? R\n}\n\nfun String.shout() = this.uppercase() + '!'\n\n/* A block\n   comment. */\nfun run() = runBlocking {\n    val job = launch { delay(100) }\n    var i = 0\n    while (true) {\n        if (i++ > 10 || job.isCompleted) break\n        try { job.join() } catch (e: Exception) { return@runBlocking } finally { i-- }\n    }\n    val same = i === 3 && i != 4\n    do { i -= 1 } while (i > 0)\n}"
+   ]
+  }
+ ]
+}

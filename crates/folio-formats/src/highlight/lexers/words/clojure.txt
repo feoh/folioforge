@@ -1,0 +1,43 @@
+* *' + +' - -' -> ->> / < <= = == > >= accessor aclone add-classpath add-watch agent agent-errors
+aget alength alias all-ns alter alter-meta! alter-var-root amap ancestors and apply are areduce
+array-map as-> aset aset-boolean aset-byte aset-char aset-double aset-float aset-int aset-long
+aset-short assert assoc assoc! assoc-in associative? atom await await-for await1 bases bean bigdec
+bigint binding bit-and bit-and-not bit-clear bit-flip bit-not bit-or bit-set bit-shift-left
+bit-shift-right bit-test bit-xor boolean boolean-array booleans bound-fn bound-fn* butlast byte
+byte-array bytes case cast catch char char-array char-escape-string char-name-string char? chars
+chunk class class? clear-agent-errors clojure-version coll? comment commute comp comparator
+compare compare-and-set! compile complement concat cond condp conj conj! cons constantly
+construct-proxy contains? count counted? create-ns create-struct cycle dec dec' decimal? declare
+delay delay? deliver deref derive descendants disj disj! dissoc dissoc! distinct distinct? do
+doall doc dorun doseq dosync dotimes doto double double-array doubles drop drop-last drop-while e
+empty empty? ensure enumeration-seq eval even? every? extend extend-protocol extend-type extenders
+extends? false? ffirst file-seq filter filterv finally find find-doc find-ns find-var first float
+float-array float? floats flush fn fn? fnext fnil for force format frequencies function? future
+future-call future-cancel future-cancelled? future-done? future? gen-class gen-interface gensym
+get get-in get-method get-proxy-class get-thread-bindings get-validator group-by hash hash-map
+hash-set identical? identity if if-let if-not ifn? import in-ns inc inc' init-proxy inspect
+instance? int int-array integer? interleave intern interpose into into-array ints io! is isa?
+iterate iterator-seq join juxt key keys keyword keyword? last lazy-cat lazy-seq let letfn line-seq
+list list* list? load load-file load-reader load-string loaded-libs locking long long-array longs
+loop macroexpand macroexpand-1 make-array make-hierarchy map map? mapcat mapv max max-key memfn
+memoize merge merge-with meta method-sig methods min min-key mod name namespace neg? newline next
+nfirst nil? nnext not not-any? not-empty not-every? not= ns ns-aliases ns-imports ns-interns
+ns-map ns-name ns-publics ns-refers ns-resolve ns-unalias ns-unmap nth nthnext num number? odd? or
+parents partial partition pcalls peek persistent! pmap pop pop! pop-thread-bindings pos? pr pr-str
+prefer-method prefers primitives-classnames print print-ctor print-dup print-method print-simple
+print-str printf println println-str prn prn-str promise proxy proxy-mappings proxy-super
+push-thread-bindings pvalues quot rand rand-int rand-nth range ratio? rational? rationalize
+re-find re-groups re-matcher re-matches re-pattern re-seq read read-line read-string recur reduce
+ref ref-history-count ref-max-history ref-min-history ref-set refer refer-clojure reify
+release-pending-sends rem remove remove-method remove-ns remove-watch repeat repeatedly replace
+replicate report require reset! reset-meta! resolve rest resultset-seq reverse reversible? rseq
+rsubseq run-tests satisfies? second select-keys send send-off seq seq? seque sequence sequential?
+set set-validator! set? short short-array shorts shutdown-agents slurp some sort sort-by
+sorted-map sorted-map-by sorted-set sorted-set-by sorted? special-symbol? split-at split-with str
+string? struct struct-map subs subseq subvec successful? supers swap! symbol symbol? sync take
+take-last take-nth take-while test test-var testing the-ns throw time to-array to-array-2d
+trampoline transient tree-seq true? try type unchecked-add unchecked-dec unchecked-inc
+unchecked-multiply underive unquote unquote-splicing update update-in update-proxy use
+use-fixtures val vals var-get var-set var? vary-meta vec vector vector-of vector? when when-first
+when-let when-not while with-bindings with-bindings* with-in-str with-local-vars with-meta
+with-open with-out-str with-precision xml-seq zero? zipmap
