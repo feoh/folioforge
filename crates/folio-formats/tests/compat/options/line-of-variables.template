@@ -6,3 +6,4 @@ $for(author)$$author$$sep$, $endfor$ $body$
 $title$ ${styles.citations.html()}
 $if(title)$ $title$ $body$
 $endif$
+$missing/left 6 "[" "]"$ $title/right 6 "[" "]"$ $missing/right 4$.

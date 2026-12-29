@@ -235,14 +235,16 @@ impl TemplateOptions {
     /// The template the user chose, or the default one of the format.
     pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
         let requested = self.requested(format)?;
-        let source = match self.read(&requested, self.template.is_some())? {
+        let named = self.read(&requested, self.template.is_some())?;
+        let has_extension = named.is_some();
+        let source = match named {
             Some(source) => source,
             None => match self.chosen()?.map(|path| self.read(&path, true)) {
                 Some(result) => result?.ok_or_else(|| not_found(&requested))?,
                 None => return Err(not_found(&requested)),
             },
         };
-        Template::parse(&source, &|name| {
+        let template = Template::parse(&source, &|name| {
             let mut path = requested.with_file_name(name);
             if path.extension().is_none()
                 && let Some(extension) = requested.extension()
@@ -251,6 +253,18 @@ impl TemplateOptions {
             }
             self.read(&path, self.template.is_some())?
                 .ok_or_else(|| not_found(&path))
+        });
+        // Pandoc takes a file without the extension of the format for missing
+        // if it has a mistake.
+        template.map_err(|error| match error.fault {
+            TemplateFault::Syntax if !has_extension => TemplateError::with_fault(
+                TemplateFault::Missing,
+                format!(
+                    "Error compiling template {}: {error}",
+                    requested.with_extension("").display()
+                ),
+            ),
+            _ => error,
         })
     }
 
