@@ -590,13 +590,15 @@ fn word_part(lexer: &mut Lexer<'_>, plain: TokenKind, nesting: usize) {
             }
         }
         '{' => {
-            let close = lexer
-                .nearby()
-                .find(|next: char| next == '}' || SEPARATORS.contains(next));
+            // Braces with an expansion or a quotation are no list, so a search
+            // need not pass one.
+            let close = lexer.nearby().find(|next: char| {
+                matches!(next, '}' | '$' | '"' | '\'') || SEPARATORS.contains(next)
+            });
             let braces = close
                 .filter(|close| lexer.rest()[*close..].starts_with('}'))
                 .map(|close| &lexer.rest()[..=close])
-                .filter(|braces| braces.contains(',') && !braces.contains(['$', '"', '\'']));
+                .filter(|braces| braces.contains(','));
             let Some(braces) = braces else {
                 return lexer.take(plain, 1);
             };
