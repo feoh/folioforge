@@ -1784,5 +1784,69 @@
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-sweep-cfd458be-2"
+    ],
+    "id": "odt-writer-sweep-cfd458be-2",
+    "input": "crates/folio-formats/tests/compat/latex/writer/display-environments.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/display-environments.json",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "odt",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-sweep-583e844f"
+    ],
+    "id": "odt-writer-sweep-583e844f",
+    "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-583e844f.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-583e844f.json",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "odt",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
+  },
+  {
+    "id": "odt-writer-starmath-limits-in-tex",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/starmath-limits-in-tex.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/starmath-limits-in-tex.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-starmath-limits-in-tex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
   }
 ]

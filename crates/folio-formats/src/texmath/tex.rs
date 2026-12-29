@@ -1215,14 +1215,15 @@ impl Parser {
                 let columns = pair.into_iter().cycle().take(width).collect();
                 array(rows, columns)
             }
-            "eqnarray" => array(
-                rows,
-                vec![
+            "eqnarray" => {
+                let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+                let columns = [
                     ColumnAlignment::Right,
                     ColumnAlignment::Center,
                     ColumnAlignment::Left,
-                ],
-            ),
+                ];
+                array(rows, columns.into_iter().cycle().take(width).collect())
+            }
             _ => return Err(format!("unsupported TeX environment {name}")),
         })
     }

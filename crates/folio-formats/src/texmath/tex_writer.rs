@@ -1,6 +1,6 @@
 //! TeX output.
 use super::{
-    Array, Class, ColumnAlignment, Expr, FractionKind, Strike, Style,
+    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, Strike, Style,
     mathml_reader::{accent_command, is_function},
     symbols::{COMMANDS, Meaning, TEX_NAMES},
 };
@@ -25,8 +25,12 @@ fn symbol_text(text: &str) -> String {
             Some(name) => writer.push(name),
             None if character == ' ' => writer.push("\\ "),
             None if character == '\u{a0}' => writer.push("~"),
-            None if character == '\u{200b}' => {
-                writer.out.push_str("\\hspace{0pt}");
+            None if matches!(character, '\u{200b}' | '\u{2005}' | '\u{2006}') => {
+                writer.out.push_str(match character {
+                    '\u{200b}' => "\\hspace{0pt}",
+                    '\u{2005}' => "\\:",
+                    _ => "\\,",
+                });
                 writer.after_command = false;
             }
             None => writer.push(character.encode_utf8(&mut [0; 4])),
@@ -53,6 +57,8 @@ fn escape_text(text: &str) -> String {
             '~' => escaped.push_str("\\textasciitilde"),
             '\u{a0}' => escaped.push('~'),
             '\u{2003}' => escaped.push_str("\\quad"),
+            '\u{2005}' => escaped.push_str("\\:"),
+            '\u{2006}' => escaped.push_str("\\,"),
             '^' => escaped.push_str("\\textasciicircum"),
             _ => escaped.push(character),
         }
@@ -312,9 +318,17 @@ impl TexWriter {
                 self.push(&format!("\\operatorname{{{}}}", symbol_text(text)));
             }
             // Spaces of a fixed width, which need no gap after them.
-            Expr::Symbol(_, text) if text == "\u{2004}" || text == "\u{200a}" => {
-                self.out
-                    .push_str(if text == "\u{2004}" { "\\;" } else { "\\," });
+            Expr::Symbol(_, text)
+                if matches!(
+                    text.as_str(),
+                    "\u{2004}" | "\u{2005}" | "\u{2006}" | "\u{200a}"
+                ) =>
+            {
+                self.out.push_str(match text.as_str() {
+                    "\u{2004}" => "\\;",
+                    "\u{2005}" => "\\:",
+                    _ => "\\,",
+                });
                 self.after_command = false;
             }
             Expr::Symbol(Class::Relation | Class::Binary, text) => {
@@ -366,11 +380,23 @@ impl TexWriter {
                 }
             }
             Expr::Stacked {
-                base, under, over, ..
+                base,
+                under,
+                over,
+                limits,
             } => {
                 if takes_limits(base) {
-                    self.base(base);
-                    self.push("\\limits");
+                    match (limits, base.as_ref()) {
+                        // The star is what lets the limits move.
+                        (Limits::Movable, Expr::Function(name)) if !is_function(name) => {
+                            self.push(&format!("\\operatorname*{{{}}}", symbol_text(name)));
+                        }
+                        (Limits::Movable, base) => self.base(base),
+                        (Limits::Fixed, base) => {
+                            self.base(base);
+                            self.push("\\limits");
+                        }
+                    }
                     if let Some(under) = under {
                         self.script('_', under);
                     }
