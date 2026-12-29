@@ -8,7 +8,7 @@ use crate::creole::uri::is_haskell_space;
 use crate::highlight::looks::{Palette, terminal_settings};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
-use crate::layout::width as text_width;
+use crate::layout::{leading_mark_width, width as text_width};
 use crate::plain::{quotation_marks, shifted, subscript, superscript};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
@@ -43,7 +43,7 @@ fn leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
         }
         Block::Plain(..) | Block::Para(..) => None,
         Block::CodeBlock(_, text) if text.is_empty() => None,
-        Block::RawBlock(format, text) if format != "ansi" || text.is_empty() => None,
+        Block::RawBlock(..) => None,
         Block::BlockQuote(children) | Block::Div(_, children) if children.is_empty() => None,
         Block::LineBlock(lines) if lines.is_empty() => None,
         _ => Some(None),
@@ -124,19 +124,21 @@ pub(crate) fn render(
         crate::math::warn_unconverted(context, &source, error);
     }
     if let Some(variables) = variables {
-        // The line end of code is part of its text.
-        let ends_in_text = body.ends_in_newline();
         let columns = options.template.body_columns("ansi", wrap_columns(options));
-        let mut marked = body.render_with(columns, PREFIX_START, PREFIX_END);
-        let text_end = marked.trim_end_matches('\n').len();
-        marked.truncate(text_end);
+        let mut marked = body
+            .merge_final_breaks()
+            .render_with(columns, PREFIX_START, PREFIX_END);
         // Styles without any text at the end do not start a line.
         let last_line = marked.rfind('\n').map_or(0, |end| end + 1);
-        if !ends_in_text && last_line < marked.len() && is_only_styles(&marked[last_line..]) {
+        if is_only_styles(&marked[last_line..]) {
             marked.truncate(last_line);
-            if last_line > 0 {
-                // The template merges one line end with its own.
-                marked.push('\n');
+        }
+        // The template ends the last line, and drops the line ends of lines
+        // that hold nothing.
+        if marked.ends_with('\n') {
+            marked.pop();
+            if marked.is_empty() || marked.ends_with('\n') {
+                marked.push_str(EMPTY_ITEM);
             }
         }
         marked = template::fill("ansi", options, variables, crate::layout::text(&marked))?;
@@ -442,7 +444,13 @@ fn cut(line: &str, width: usize) -> Vec<String> {
             // Prefix marks stay, so that a quote bar keeps its plain style.
             POP | '\u{5}' | '\u{6}' => out.push(ch),
             _ => {
-                let size = text_width(ch.encode_utf8(&mut [0; 4]));
+                let mut buffer = [0; 4];
+                let letter: &str = ch.encode_utf8(&mut buffer);
+                let mut size = text_width(letter);
+                if used > 0 {
+                    // A combining mark adds nothing to the letter before it.
+                    size -= leading_mark_width(letter);
+                }
                 if used + size > width && used > 0 {
                     out.push('\n');
                     used = 0;
@@ -630,9 +638,7 @@ impl Renderer<'_> {
             })),
             Block::Header(level, attr, title) => self.heading(*level, attr, title),
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
-            Block::RawBlock(format, text) if format == "ansi" => {
-                Doc::text(&sanitize_terminal_text(text))
-            }
+            // The reference drops raw content of every format, `ansi` included.
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => Doc::blank().then("─".repeat(RULE_WIDTH)).then(Doc::blank()),
             Block::BlockQuote(children) => {
@@ -1052,7 +1058,6 @@ impl Renderer<'_> {
                     Doc::text(&self.text(&format!("{mark}{source}{mark}")))
                 }
             },
-            Inline::RawInline(format, text) if format == "ansi" => Doc::text(&self.text(text)),
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(_, children, target) => {
                 if self.in_link {

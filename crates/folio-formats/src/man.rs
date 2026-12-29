@@ -49,9 +49,9 @@ impl Writer for ManWriter {
             );
             variables = Some(metadata);
         }
-        let body = writer.render(&document.blocks)?;
+        let (body, _) = writer.body(&document.blocks)?;
         unconverted_math.warn(context);
-        let output = template::finish_text("man", options, variables, &body, Default::default())?;
+        let output = template::finish("man", options, variables, body.into())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("man", format!("failed writing output: {error}")))
     }

@@ -465,15 +465,13 @@ pub fn finish(
     Ok(output)
 }
 
-/// Like [`finish`], for a body that is laid out already. In a template it is
-/// followed by `ending`, which can merge with the breaks there, as can a line
-/// end at the start of the body.
+/// Like [`finish`], for a body that is laid out already. In a template, a line
+/// end at the start of the body can merge with the breaks there.
 pub fn finish_text(
     format: &str,
     options: &FormatOptions,
     variables: Option<TemplateContext>,
     body: &str,
-    ending: Doc,
 ) -> Result<String, FormatError> {
     let body = body.trim_end_matches('\n');
     let (body, after_blank) = match body.strip_prefix('\n') {
@@ -487,7 +485,6 @@ pub fn finish_text(
                 content.push(crate::layout::blankline());
             }
             content.push(crate::layout::text(body));
-            content.push(ending);
             fill(format, options, variables, content)
         }
         None if after_blank => Ok(format!("\n{body}\n")),

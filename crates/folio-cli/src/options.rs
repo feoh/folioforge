@@ -1356,8 +1356,10 @@ const PDF_ENGINES: &[&str] = &[
     "xelatex",
     "latexmk",
     "tectonic",
-    "pdfroff",
+    "pdflatex-dev",
+    "lualatex-dev",
     "groff",
+    "pdfroff",
     "typst",
     "context",
 ];
@@ -1484,7 +1486,9 @@ mod tests {
         assert_eq!(cli.metadata["b"], MetaValue::Bool(true));
         assert_eq!(cli.metadata["c"], MetaValue::String("tRUE".into()));
         let cli = parse(&["-Vx=1", "-Vx", "--variable-json=x:{\"y\":2}"]).unwrap();
-        assert_eq!(cli.variables["x"], json!(["1", "true", { "y": 2 }]));
+        assert_eq!(cli.variables["x"], json!({ "y": 2 }));
+        let cli = parse(&["--variable-json=x=1", "-Vx=2", "-Vx"]).unwrap();
+        assert_eq!(cli.variables["x"], json!([1, "2", "true"]));
     }
 
     #[test]

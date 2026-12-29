@@ -357,10 +357,11 @@ impl Drop for StagedOutputSink {
     }
 }
 
-fn is_zip(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+/// Whether chunked HTML goes into one archive: any name with a dot in its last
+/// part does, other names become directories.
+fn is_archive_name(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.as_encoded_bytes().contains(&b'.'))
 }
 
 /// Unpack an archive into a new directory that appears when it is complete.
@@ -748,7 +749,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let rewrite_text = escape_characters
         || embed_resources
         || (cli.line_ending == LineEnding::CrLf && output_kind == OutputKind::Text);
-    let unpack = destination.filter(|path| to.0 == "chunkedhtml" && !is_zip(path));
+    let unpack = destination.filter(|path| to.0 == "chunkedhtml" && !is_archive_name(path));
     if rewrite_text || unpack.is_some() || messages.fail_if_warnings {
         let mut buffer = BufferedOutput::default();
         writer

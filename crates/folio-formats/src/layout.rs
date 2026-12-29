@@ -230,9 +230,13 @@ fn chop(columns: usize, line: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
     let mut start = 0;
     let mut used = 0;
-    let mut buffer = [0; 4];
     for (index, ch) in line.char_indices() {
-        let size = width(ch.encode_utf8(&mut buffer));
+        // A combining mark adds nothing to the letter before it.
+        let size = if index > start {
+            UnicodeWidthChar::width(ch).unwrap_or(0)
+        } else {
+            width(&line[index..index + ch.len_utf8()])
+        };
         if used + size > columns && index > start {
             pieces.push(&line[start..index]);
             start = index;
