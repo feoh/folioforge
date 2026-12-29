@@ -70,7 +70,7 @@ fn carriage_returns_at_the_end_of_code_lines_are_kept() {
     for class in [None, Some("numberLines")] {
         let attr = Attr {
             classes: class.map(str::to_owned).into_iter().collect(),
-            ..Attr::default()
+            ..Attr::empty()
         };
         let mut output = write(vec![Block::CodeBlock(attr, "a\r\n\r\nb\r\n".to_owned())]);
         let document = output.part("word/document.xml");
