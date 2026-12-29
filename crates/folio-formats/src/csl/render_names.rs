@@ -626,11 +626,25 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        // A style that cannot add given names tells references apart by
-        // family names, however much of a name it shows.
-        let families_only =
-            self.comparing == Some(Compared::Names) && !self.style.citation_options.add_given_name;
-        let short = (families_only || options.form == Some(NameForm::Short)) && level.is_none();
+        if self.comparing == Some(Compared::Names) {
+            // Parts that do not show tell people apart as well. Given names do
+            // so only where the style could add them.
+            let given = if self.style.citation_options.add_given_name {
+                text(&name.given)
+            } else {
+                ""
+            };
+            let parts = [
+                text(&name.non_dropping_particle),
+                text(&name.family),
+                text(&name.dropping_particle),
+                text(&name.suffix),
+                given,
+            ];
+            let parts = parts.map(|part| self.literal(part));
+            return Node::Join("\u{2}".into(), parts.into());
+        }
+        let short = options.form == Some(NameForm::Short) && level.is_none();
         if !self.sorts_variable && text(&name.family).is_empty() {
             // Particles and suffixes only show with a family name.
             return match name.given.as_deref() {
@@ -663,15 +677,6 @@ impl Evaluator<'_> {
             } else {
                 with_particle()
             };
-            if self.comparing == Some(Compared::Names) {
-                // Parts that do not show tell people apart as well.
-                let hidden = [text(&name.dropping_particle), text(&name.suffix)];
-                let hidden = hidden.map(|part| self.literal(part)).into_iter();
-                return Node::Join(
-                    "\u{2}".into(),
-                    std::iter::once(shown).chain(hidden).collect(),
-                );
-            }
             return affixed(shown, &family_format);
         }
         let mut given = text(&name.given).to_owned();

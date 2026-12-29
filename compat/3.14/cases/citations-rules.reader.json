@@ -1292,8 +1292,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "When added names only split the references into groups that each stay ambiguous, Pandoc goes back to \"et al.\"; Folioforge keeps the added names. Here a particle of the last name splits them; other names do the same."
+    "expected_warnings": []
   },
   {
     "id": "citations-given-name-with-suppressed-peer",
@@ -1312,8 +1311,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc shows no given name for a name when the added names of the other reference, which is longer, already set the two apart; Folioforge shows it."
+    "expected_warnings": []
   },
   {
     "id": "citations-author-with-label-before-note",
