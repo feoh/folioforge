@@ -296,7 +296,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 let length = if lexer.starts_with("|&") {
                     2
                 } else {
-                    lexer.span(|next| next == character).min(2)
+                    1 + usize::from(lexer.peek_at(1) == Some(character))
                 };
                 lexer.take(TokenKind::Keyword, length);
                 if !matches!(expect, Expect::Pattern) && !(expect == Expect::Test && length == 2) {
@@ -579,7 +579,7 @@ fn word_part(lexer: &mut Lexer<'_>, plain: TokenKind, nesting: usize) {
         '*' | '?' => lexer.take_char(TokenKind::Preprocessor),
         '[' if plain == TokenKind::Normal => {
             let close =
-                lexer.rest()[1..].find(|next: char| next == ']' || SEPARATORS.contains(next));
+                lexer.nearby()[1..].find(|next: char| next == ']' || SEPARATORS.contains(next));
             match close {
                 Some(close) if close > 0 && lexer.rest()[1 + close..].starts_with(']') => {
                     lexer.take(TokenKind::Preprocessor, 1);
@@ -591,7 +591,7 @@ fn word_part(lexer: &mut Lexer<'_>, plain: TokenKind, nesting: usize) {
         }
         '{' => {
             let close = lexer
-                .rest()
+                .nearby()
                 .find(|next: char| next == '}' || SEPARATORS.contains(next));
             let braces = close
                 .filter(|close| lexer.rest()[*close..].starts_with('}'))
@@ -771,7 +771,7 @@ fn arithmetic(lexer: &mut Lexer<'_>, nesting: usize) {
             ';' => {
                 // `let` ends here, a `for` header goes on.
                 let in_header = lexer
-                    .rest()
+                    .nearby_line()
                     .find("))")
                     .is_some_and(|end| !lexer.rest()[..end].contains(['\n', '(', '$', '"']));
                 if !in_header {

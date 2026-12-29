@@ -12,6 +12,7 @@ mod config;
 mod css;
 mod curly;
 mod diff;
+mod doxygen;
 mod functional;
 mod go;
 mod haskell;
@@ -40,13 +41,18 @@ mod xml;
 mod yaml;
 mod zig;
 
+/// Whether a language has a lexer here.
+pub(super) fn is_known(language: &str) -> bool {
+    tokenize(language, "").is_some()
+}
+
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
     let mut lexer = Lexer::new(source);
     match language {
         "bash" => bash::run(&mut lexer),
         "c" => c::run(&mut lexer, false),
-        "c++" => c::run(&mut lexer, true),
+        "c++" | "iso c++" => c::run(&mut lexer, true),
         "css" => css::run(&mut lexer),
         "diff" => diff::run(&mut lexer),
         "go" => go::run(&mut lexer),
@@ -217,57 +223,6 @@ impl<'s> Lexer<'s> {
             .map_or(rest.len(), |index| open + index + close.len())
     }
 
-    /// Take a comment, with documentation tags if it is a documentation comment.
-    fn documented_comment(&mut self, length: usize, tag_marks: &[char]) {
-        let end = self.position + length;
-        while self.position < end {
-            let rest = &self.source[self.position..end];
-            let is_tag = |index: &usize| {
-                let mut after = rest[*index..].chars();
-                after.next();
-                after
-                    .next()
-                    .is_some_and(|character| character.is_ascii_alphabetic())
-                    && !rest[..*index]
-                        .chars()
-                        .next_back()
-                        .is_some_and(is_word_character)
-            };
-            let tag = rest
-                .match_indices(tag_marks)
-                .map(|(index, _)| index)
-                .find(is_tag);
-            let Some(start) = tag else {
-                return self.comment(end - self.position);
-            };
-            self.comment(start);
-            let name = 1 + rest[start + 1..]
-                .find(|character: char| !character.is_ascii_alphanumeric())
-                .unwrap_or(rest.len() - start - 1);
-            let tag = &rest[start + 1..start + name];
-            let names_file = tag == "file" && tag_marks.contains(&'\\');
-            let is_parameter = tag == "param" || names_file;
-            self.take(TokenKind::Annotation, name);
-            if is_parameter {
-                let rest = &self.source[self.position..end];
-                let spaces = rest.len() - rest.trim_start_matches(' ').len();
-                self.take(TokenKind::Comment, spaces);
-                let rest = &self.source[self.position..end];
-                let length = if rest.starts_with('{') {
-                    rest.find('}').map_or(0, |index| index + 1)
-                } else if names_file {
-                    rest.find(char::is_whitespace).unwrap_or(rest.len())
-                } else if tag_marks.contains(&'\\') {
-                    rest.find(|character| !is_word_character(character))
-                        .unwrap_or(rest.len())
-                } else {
-                    0
-                };
-                self.take(TokenKind::CommentVariable, length);
-            }
-        }
-    }
-
     fn word(&self) -> &'s str {
         let length = self.span(is_word_character);
         &self.rest()[..length]
@@ -302,13 +257,12 @@ impl<'s> Lexer<'s> {
     /// The rest of the line, cut off where no real token would still be open. A
     /// search that fails must not cost the whole of a long line every time.
     fn nearby_line(&self) -> &'s str {
-        const LIMIT: usize = 4096;
-        let line = &self.rest()[..self.line_length()];
-        let end = (0..=LIMIT.min(line.len()))
-            .rev()
-            .find(|end| line.is_char_boundary(*end))
-            .unwrap_or(0);
-        &line[..end]
+        cut(&self.rest()[..self.line_length()])
+    }
+
+    /// The rest of the source, cut off likewise.
+    fn nearby(&self) -> &'s str {
+        cut(self.rest())
     }
 
     /// Take a comment of `length` bytes, one line at a time.
@@ -335,6 +289,15 @@ impl<'s> Lexer<'s> {
             self.take(TokenKind::Comment, length);
         }
     }
+}
+
+fn cut(text: &str) -> &str {
+    const LIMIT: usize = 4096;
+    let end = (0..=LIMIT.min(text.len()))
+        .rev()
+        .find(|end| text.is_char_boundary(*end))
+        .unwrap_or(0);
+    &text[..end]
 }
 
 fn contains(words: &[&str], word: &str) -> bool {
@@ -657,11 +620,77 @@ mod tests {
             classes(language, &"\"$(".repeat(5000));
             classes(language, &"f'{".repeat(5000));
             classes(language, &"{-".repeat(5000));
-            for unit in [
-                "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${",
-            ] {
+        }
+    }
+
+    /// Text that lexers may scan again at every place, on one line each. A lexer
+    /// that does so takes minutes for it.
+    const REPEATED: &[&str] = &[
+        "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${", "|", "&", "$ENV{",
+        "é", "a-", "1.", "$$", "{", "\"\"", ";", "#", "\\", "(*",
+    ];
+
+    /// The languages are shared out between tests, which run side by side.
+    fn check_long_lines(part: usize) {
+        for language in LANGUAGES.iter().skip(part).step_by(PARTS) {
+            for unit in REPEATED {
                 let start = std::time::Instant::now();
                 classes(language, &unit.repeat(20_000));
+                assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
+            }
+        }
+        let start = std::time::Instant::now();
+        if part == 0 {
+            for unit in REPEATED {
+                classes("dockerfile", &format!("RUN {}", unit.repeat(20_000)));
+            }
+        }
+        assert!(start.elapsed().as_secs() < 60, "dockerfile: RUN");
+    }
+
+    const PARTS: usize = 8;
+
+    macro_rules! long_line_tests {
+        ($($name:ident: $part:expr),* $(,)?) => {
+            $(#[test]
+            fn $name() {
+                check_long_lines($part);
+            })*
+        };
+    }
+
+    long_line_tests! {
+        long_lines_take_linear_time_0: 0,
+        long_lines_take_linear_time_1: 1,
+        long_lines_take_linear_time_2: 2,
+        long_lines_take_linear_time_3: 3,
+        long_lines_take_linear_time_4: 4,
+        long_lines_take_linear_time_5: 5,
+        long_lines_take_linear_time_6: 6,
+        long_lines_take_linear_time_7: 7,
+    }
+
+    #[test]
+    fn long_documentation_takes_linear_time() {
+        for language in ["c", "dart", "java", "javascript", "lua", "php"] {
+            for unit in [
+                "@code ",
+                "@code\n/// ",
+                "@param ",
+                "@typedef <",
+                "<a b=",
+                "{@code ",
+                "{@link ",
+                " * ",
+                "é.\t",
+                "&a",
+                "\\",
+            ] {
+                let start = std::time::Instant::now();
+                for open in ["/** ", "/// ", "--- "] {
+                    classes(language, &format!("{open}{}", unit.repeat(20_000)));
+                    classes(language, &format!("{open}{unit}*/ {unit}"));
+                }
                 assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
             }
         }

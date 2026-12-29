@@ -593,22 +593,13 @@ impl<'a> Roff<'a> {
         ) {
             return None;
         }
-        match crate::highlight::tokenize_classes(
+        let tokens = crate::highlight::tokenize_classes(
             &self.options.syntax_definition,
             &attr.classes,
             text,
-        ) {
-            Ok(tokens) => {
-                self.features.highlighting |= tokens.is_some() && !text.is_empty();
-                tokens
-            }
-            Err(message) => {
-                let format = if self.is_man() { "man" } else { "ms" };
-                self.error
-                    .get_or_insert_with(|| FormatError::new(format, message));
-                None
-            }
-        }
+        );
+        self.features.highlighting |= tokens.is_some() && !text.is_empty();
+        tokens
     }
 
     fn indented(&mut self, columns: usize, blocks: &[Block]) -> Doc {

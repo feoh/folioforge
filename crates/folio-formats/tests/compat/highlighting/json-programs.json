@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "json"
+     ],
+     []
+    ],
+    "{\n  \"name\": \"tides\",\n  \"version\": \"2.1.0\",\n  \"private\": true,\n  \"ports\": [\"oban\", \"leith\"],\n  \"limit\": 100,\n  \"ratio\": 1.5e3,\n  \"note\": null,\n  \"path\": \"C:\\\\data\\n\",\n  \"nested\": { \"empty\": {}, \"list\": [] }\n}"
+   ]
+  }
+ ]
+}

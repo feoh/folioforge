@@ -333,11 +333,15 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
         } else if in_attribute && character == ']' {
             in_attribute = false;
             lexer.take(TokenKind::Attribute, 1);
+        } else if super::doxygen::line_length(lexer.rest()) > 0 {
+            let length = super::doxygen::line_length(lexer.rest());
+            super::doxygen::documentation(lexer, length);
         } else if lexer.starts_with("//") || character == '#' {
             let line = &lexer.rest()[..lexer.line_length()];
             lexer.comment(line.find("?>").unwrap_or(line.len()));
-        } else if lexer.starts_with("/**") && !lexer.starts_with("/**/") {
-            documentation(lexer);
+        } else if super::doxygen::block_length(lexer.rest()) > 0 {
+            let length = super::doxygen::block_length(lexer.rest());
+            super::doxygen::documentation(lexer, length);
         } else if lexer.starts_with("/*") {
             lexer.comment(lexer.length_through(2, "*/"));
         } else if lexer.starts_with("<<<") && here_document(lexer) {
@@ -561,7 +565,10 @@ fn expression_part(lexer: &mut Lexer<'_>) {
 }
 
 fn here_document(lexer: &mut Lexer<'_>) -> bool {
-    let line = &lexer.rest()[..lexer.line_length()];
+    let line = lexer.nearby_line();
+    if line.len() < lexer.line_length() {
+        return false;
+    }
     let mark = line[3..].trim();
     let name = mark.trim_matches(['\'', '"']).to_owned();
     if name.is_empty() || !name.chars().all(is_word_character) {
@@ -596,24 +603,4 @@ fn here_document(lexer: &mut Lexer<'_>) -> bool {
         }
     }
     true
-}
-
-/// A documentation comment, in which a type and a name follow `@var` and
-/// similar tags.
-fn documentation(lexer: &mut Lexer<'_>) {
-    let end = lexer.position + lexer.length_through(3, "*/");
-    while lexer.position < end {
-        let rest = &lexer.source[lexer.position..end];
-        let Some(start) = rest.find("@var ") else {
-            return lexer.documented_comment(rest.len(), &['@', '\\']);
-        };
-        lexer.documented_comment(start, &['@', '\\']);
-        lexer.take(TokenKind::Annotation, "@var".len());
-        for _ in 0..2 {
-            let follows = lexer.starts_with(" ");
-            lexer.take(TokenKind::Comment, usize::from(follows));
-            let word = lexer.span(|character| !character.is_whitespace() && character != '*');
-            lexer.take(TokenKind::Documentation, word);
-        }
-    }
 }

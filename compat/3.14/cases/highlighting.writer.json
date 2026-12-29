@@ -478,5 +478,191 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-markup-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/markup-languages.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/markup-languages.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Markup, templates and style sheets that have no lexer in highlight/lexers yet: JSX, SCSS, Markdown, reStructuredText, AsciiDoc, Vue, Django templates and Typst. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+  },
+  {
+    "id": "html-writer-highlighted-shell-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/shell-languages.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/shell-languages.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Shells and server settings that have no lexer in highlight/lexers yet: Zsh, MS-DOS batch, tcsh, nginx and Apache. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+  },
+  {
+    "id": "html-writer-highlighted-query-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/query-languages.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/query-languages.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Query languages that have no lexer in highlight/lexers yet: the PostgreSQL and MySQL dialects, SPARQL and Prolog. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+  },
+  {
+    "id": "html-writer-highlighted-science-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/science-languages.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/science-languages.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Languages for science that have no lexer in highlight/lexers yet: Fortran, Racket, Mathematica and Stata. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+  },
+  {
+    "id": "html-writer-highlighted-systems-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/systems-languages.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/systems-languages.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "More programming languages that have no lexer in highlight/lexers yet: Nim, D, Crystal, Pascal, Ada, Gleam, Elm and Objective-C++. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+  },
+  {
+    "id": "html-writer-highlighted-hardware-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/hardware-languages.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/hardware-languages.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Languages close to the hardware that have no lexer in highlight/lexers yet: Verilog, VHDL, GLSL, OpenCL and the GNU assembler. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+  },
+  {
+    "id": "html-writer-highlighted-isocpp",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/isocpp-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/isocpp-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-python",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/python-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/python-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-json",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/json-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/json-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-bash",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/bash-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/bash-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-haskell",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/haskell-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/haskell-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-documentation-comments",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/documentation-comments.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/documentation-comments.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

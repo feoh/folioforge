@@ -1131,7 +1131,10 @@ fn selector(lexer: &mut Lexer<'_>) {
         '[' => attribute(lexer),
         '>' | '+' | '~' | '*' | ',' | '&' | '|' => lexer.take(TokenKind::Operator, 1),
         '0'..='9' => {
-            let length = lexer.span(|character| character.is_ascii_digit() || character == '.');
+            let nearby = lexer.nearby();
+            let length = nearby
+                .find(|character: char| !(character.is_ascii_digit() || character == '.'))
+                .unwrap_or(nearby.len());
             let is_percentage = lexer.rest()[length..].starts_with('%');
             if is_percentage {
                 lexer.take(TokenKind::Number, length + 1);

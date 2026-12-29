@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "#!/usr/bin/env bash\nset -euo pipefail\n\n# Copies the tides.\nreadonly DIR=\"${1:-/var/lib/tides}\"\ncount=0\n\nlog() {\n  local message=\"$1\"\n  echo \"[$(date +%H:%M)] $message\" >&2\n}\n\nfor file in \"$DIR\"/*.csv; do\n  [[ -f \"$file\" ]] || continue\n  if grep -q 'oban' \"$file\"; then\n    cp \"$file\" /tmp/ && count=$((count + 1))\n  else\n    log \"skipped $file\"\n  fi\ndone\n\nwhile read -r line; do\n  printf '%s\\n' \"$line\"\ndone < ports.txt | sort -u\nexit 0"
+   ]
+  }
+ ]
+}

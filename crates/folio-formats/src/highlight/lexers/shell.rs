@@ -1,8 +1,8 @@
 //! Command languages: awk and PowerShell.
 use super::TokenKind::{
-    Alert, BuiltIn, Character, Comment, ControlFlow, Documentation, Error, Float, Function,
-    Keyword, Normal, Number, Operator, Preprocessor, SpecialChar, SpecialString, String, Tag, Type,
-    Variable, VerbatimString,
+    Alert, BuiltIn, Character, Comment, ControlFlow, Documentation, Error, Extension, Float,
+    Function, Keyword, Normal, Number, Operator, Preprocessor, SpecialChar, SpecialString, String,
+    Tag, Type, Variable, VerbatimString,
 };
 use super::table::{Go, Grammar, context, first, include, line_comment, look, rule, words};
 
@@ -187,7 +187,7 @@ pub(super) static AWK: Grammar = Grammar::new(&[
             rule("\"", String).enter("string"),
             rule(r"\$\w+", Type),
             rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?", Float),
-            rule(r"\.\d+(?:[eE][-+]?\d+)?", Float),
+            rule(r"\B\.\d+(?:[eE][-+]?\d+)?", Float),
             rule(r"\b\d+", Number),
             rule(r"[-+*/%^!&|=<>?:~,;(){}@]", Operator),
         ],
@@ -202,26 +202,62 @@ pub(super) static AWK: Grammar = Grammar::new(&[
         SpecialString,
         &[
             rule("/", Tag).leave(),
-            rule(r"\\", Tag).enter("escape in a pattern"),
-            rule(r"\[\^?", Tag).enter("set in a pattern"),
+            include("escapes in a pattern"),
+            rule(r"\[\^?", Tag).enter("start of a set"),
             rule(r"[.^$|*+?()\[\]]", Tag),
         ],
     )
     .line_end(Go::Leave(1)),
     context(
+        "escapes in a pattern",
+        SpecialString,
+        &[
+            rule(
+                r"(\\)(?:x[0-9a-fA-F]|[$'()*+./0-7<>?SW\[\\\]^`abfnrstvw{|}])",
+                Tag,
+            )
+            .enter("escape in a pattern"),
+            rule(r"\\", Tag),
+        ],
+    ),
+    context(
         "escape in a pattern",
         SpecialChar,
-        &[rule(".", SpecialChar).leave()],
+        &[rule("x[0-9a-fA-F]{1,2}|[0-7]{1,3}|.", SpecialChar).leave()],
     )
     .line_end(Go::Leave(1)),
+    context(
+        "start of a set",
+        SpecialString,
+        &[rule(r"[-\]]", SpecialString).swap("set in a pattern")],
+    )
+    .otherwise(Go::Swap("set in a pattern"))
+    .line_end(Go::Leave(2)),
     context(
         "set in a pattern",
         SpecialString,
         &[
             rule(r"\]", Tag).leave(),
-            rule(r"\\", Tag).enter("escape in a pattern"),
+            rule(r"(\\)-", Tag).swap("start of a set"),
+            include("escapes in a pattern"),
+            rule(r"\[[:.=]", Extension).enter("class in a set"),
+            rule(r"(-)(?:[^\]]|$)", Tag),
         ],
-    ),
+    )
+    .line_end(Go::Leave(2)),
+    context(
+        "class in a set",
+        Tag,
+        &[
+            rule(r"[:.=]\]", Extension).leave(),
+            rule(
+                r"\b(?:alnum|alpha|blank|cntrl|digit|graph|lower|print|punct|space|upper|xdigit)\b",
+                Extension,
+            ),
+            rule(r"\]", Error).leave(),
+        ],
+    )
+    .line_end(Go::Leave(3)),
     context(
         "string",
         String,

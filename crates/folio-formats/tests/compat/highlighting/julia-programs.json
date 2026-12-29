@@ -31,6 +31,19 @@
     ],
     "abstract type Station end\n\n#= A block\n   comment. =#\nmacro twice(ex)\n    quote\n        $(esc(ex))\n        $(esc(ex))\n    end\nend\n\nlet x = 1, y = 2im\n    global total = x + y\n    while true\n        total += 1\n        x == 10 && break\n        continue\n    end\nend\n\ntry\n    open(\"tides.txt\", \"r\") do file\n        for line in eachline(file)\n            m = match(r\"^\\d+\"i, line)\n            m === nothing || println(parse(Int, m.match))\n        end\n    end\ncatch e\n    @warn \"bad\" exception=e\n    rethrow()\nfinally\n    nothing\nend\n\na = [1 2; 3 4]\nb = a' .* 2 .+ a[end, :]\ns = :symbol => \"value\"\nc = 'x'\nf = x -> x ÷ 2\nz = 1:10 |> collect\nif a isa Matrix elseif false else end\nt = `ls -l $s`\nn = 1_000 % 7 != 3 ? true : missing\nbegin local q = α ≤ 2 ? 1e-3 : 2f0 end\nprimitive type Bits 8 end"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "julia"
+     ],
+     []
+    ],
+    "#= block\ncomment =#\nconst N = 10_000\n@inline f(x::Int64, y=2; kw...) = x^y % 3\nfunction g!(a::AbstractArray{T,N}) where {T<:Number, N}\n    @inbounds for i in eachindex(a), j = 1:2:10\n        a[i] += 2im * j; a[i] == 0 && continue\n    end\n    nothing\nend\nmacro say(ex) quote println($(esc(ex))) end end\ntry\n    error(\"bad $(1+1)\")\ncatch e\n    e isa ErrorException ? rethrow() : @error \"x\" exception=e\nfinally\n    close(io)\nend\ns = :symbol; r = r\"^a\\d+\"i; t = (a=1, b='c'); z = [x for x in 1:3 if x ≤ 2]\nwhile true break end\nlet x = 1.5e-3, m = \"\"\"many\"\"\"; x |> sin; m * \"b\" end\nd = Dict(\"a\" => 1, :b => 0x1f); A' .* B; !true || false"
+   ]
   }
  ]
 }

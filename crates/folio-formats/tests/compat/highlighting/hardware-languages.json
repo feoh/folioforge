@@ -1,0 +1,75 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "verilog"
+     ],
+     []
+    ],
+    "// Counts.\nmodule counter(input clk, output reg [3:0] q);\n  always @(posedge clk)\n    q <= q + 4'b0001;\nendmodule"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vhdl"
+     ],
+     []
+    ],
+    "-- An and gate.\nentity gate is\n  port (a, b : in std_logic; q : out std_logic);\nend gate;\narchitecture rtl of gate is\nbegin\n  q <= a and b;\nend rtl;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "glsl"
+     ],
+     []
+    ],
+    "#version 330 core\nuniform vec3 color;\n// Paints.\nvoid main() { gl_FragColor = vec4(color, 1.0); }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "opencl"
+     ],
+     []
+    ],
+    "__kernel void scale(__global float *a) {\n  int i = get_global_id(0); // one\n  a[i] *= 2.0f;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gnuassembler"
+     ],
+     []
+    ],
+    "# Leaves with 0.\n.globl _start\n_start:\n    movq $60, %rax\n    xorq %rdi, %rdi\n    syscall"
+   ]
+  }
+ ]
+}

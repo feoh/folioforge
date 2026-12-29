@@ -19,7 +19,6 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 pub use reader::TypstReader;
-use std::cell::RefCell;
 
 pub struct TypstWriter;
 
@@ -39,7 +38,6 @@ impl Writer for TypstWriter {
             smart: extensions.has("smart"),
             highlighting: options.syntax_highlighting.clone(),
             syntax_definition: options.syntax_definition.clone(),
-            error: RefCell::new(None),
             in_term: std::cell::Cell::new(false),
             unconverted_math: UnconvertedMath::default(),
         };
@@ -48,9 +46,6 @@ impl Writer for TypstWriter {
             define_variables(variables, document, options);
         }
         let body = writer.blocks(&document.blocks);
-        if let Some(error) = writer.error.take() {
-            return Err(FormatError::new("typst", error));
-        }
         writer.unconverted_math.warn(context);
         let ending = body.trailing_blank_line();
         let mut body = crate::layout::Doc::from(body.chomp());
@@ -184,7 +179,6 @@ struct Renderer {
     smart: bool,
     highlighting: SyntaxHighlighting,
     syntax_definition: Vec<CustomSyntaxDefinition>,
-    error: RefCell<Option<String>>,
     /// Inside the term of a definition, where a colon ends the term.
     in_term: std::cell::Cell<bool>,
     unconverted_math: UnconvertedMath,
@@ -231,12 +225,7 @@ impl Renderer {
 
     fn tokens(&self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
         let definitions = &self.syntax_definition;
-        crate::highlight::tokenize_classes(definitions, &attr.classes, text).unwrap_or_else(
-            |message| {
-                self.error.borrow_mut().get_or_insert(message);
-                None
-            },
-        )
+        crate::highlight::tokenize_classes(definitions, &attr.classes, text)
     }
 
     fn highlighted(&self, attr: &Attr, text: &str) -> Doc {

@@ -31,6 +31,19 @@
     ],
     "library tides;\n\npart 'store.dart';\n\ntypedef Handler = void Function(String port);\n\nmixin Loud on Station {\n  void shout() => print(name.toUpperCase() + '!');\n}\n\nextension on int {\n  int twice() => this * 2;\n}\n\nclass TideApp extends StatelessWidget {\n  const TideApp({super.key, required this.ports});\n  final Map<String, int> ports;\n\n  @override\n  Widget build(BuildContext context) {\n    return Scaffold(\n      body: Column(\n        children: [\n          for (var port in ports.keys) Text('Port $port'),\n          if (ports.isEmpty) const Text(\"none\"),\n        ],\n      ),\n    );\n  }\n}\n\nvoid main() async {\n  var total = 0x1F;\n  late dynamic value;\n  num ratio = 2.5;\n  final raw = r'C:\\data';\n  final text = '''\nseveral $total\nlines''';\n  try {\n    value = await load(raw);\n  } on FormatException catch (e) {\n    rethrow;\n  } catch (error, stack) {\n    print('$error');\n  } finally {\n    total++;\n  }\n  switch (total) {\n    case 0:\n      break;\n    default:\n      total ~/= 2;\n  }\n  /* A block comment. */\n  while (value != null && value is String) { value = null; }\n  Stream<int> count() async* { yield 1; }\n  final list = [...?ports, 1]..sort();\n  assert(true, 'x');\n  runApp(TideApp(ports: {'oban': 3}));\n}"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dart"
+     ],
+     []
+    ],
+    "library ferry;\npart 'a.dart';\nabstract class Ship<T extends num> with Named implements Comparable<Ship> {\n  static const int max = 10;\n  final T? seats;\n  Ship.named(this.seats) : assert(seats != null), super();\n  factory Ship.of(Map<String, dynamic> m) => _Ship(m['a'] as int);\n  set speed(double v) => _v = v;\n  bool operator ==(Object o) => o is Ship && identical(this, o);\n  external void go();\n}\nenum State { idle, busy }\nextension on String { String twice() => this + this; }\ntypedef Cb = void Function(int);\nStream<int> count() async* { for (var i = 0; i < 3; i++) { yield i; } yield* other(); }\n/// Doc [Ship].\nvoid run({required int n, List<int> xs = const []}) {\n  switch (n) { case 1: break; default: return; }\n  var s = r'raw\\n' + \"a $n ${n + 1}\\n\" + '''many''';\n  do { n--; } while (n > 0);\n  xs..add(1)..sort((a, b) => a.compareTo(b));\n  final x = n ?? 0x1F; assert(x is! String); /* b */ outer: for (final e in xs) { continue outer; }\n}"
+   ]
   }
  ]
 }

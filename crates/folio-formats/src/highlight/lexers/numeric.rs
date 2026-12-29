@@ -108,7 +108,7 @@ pub(super) static JULIA: Grammar = Grammar::new(&[
             rule("'", Character).enter("character"),
             rule(r"\[", Normal).enter("index"),
             rule(
-                r"\.[-+*/\\^=<>&|!%÷]|[-+*/\\^=<>&|%:~$÷∈∉≤≥≠≈≡∘√∪∩⊆⊻]",
+                r"\.{2,3}|\.[-+*/\\^=<>&|!%÷]|[-+*/\\^=<>&|%:~$÷∈∉≤≥≠≈≡∘√∪∩⊆⊻]",
                 Operator,
             ),
             rule("(!)=", Operator),

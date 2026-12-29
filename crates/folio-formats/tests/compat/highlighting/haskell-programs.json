@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "haskell"
+     ],
+     []
+    ],
+    "{-# LANGUAGE OverloadedStrings #-}\nmodule Tides (Reading (..), highest) where\n\nimport qualified Data.Map as Map\nimport Data.Maybe (fromMaybe)\n\n-- | One reading of the gauge.\ndata Reading = Reading\n  { height :: Double\n  , note :: Maybe String\n  } deriving (Show, Eq)\n\nlimit :: Int\nlimit = 100\n\n-- Finds the highest reading.\nhighest :: [Reading] -> Double\nhighest [] = 0.0\nhighest readings = maximum (map height readings) * 1.5e3\n\nmain :: IO ()\nmain = do\n  let ports = Map.fromList [(\"oban\", 3), (\"leith\", 5)]\n  case Map.lookup \"oban\" ports of\n    Just n | n > 1 -> putStrLn (\"many\\n\" ++ show n)\n    _ -> return ()"
+   ]
+  }
+ ]
+}

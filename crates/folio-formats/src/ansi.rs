@@ -97,7 +97,6 @@ pub(crate) fn render(
         capitals: false,
         in_figure: false,
         in_cell: false,
-        error: None,
     };
     let mut variables = template::begin(document, options, &mut renderer)?;
     if let Some(variables) = &mut variables {
@@ -123,9 +122,6 @@ pub(crate) fn render(
     }
     for (source, error) in renderer.math_errors {
         crate::math::warn_unconverted(context, &source, error);
-    }
-    if let Some(error) = renderer.error {
-        return Err(error);
     }
     let ends_line = body.ends_line() || body.ends_in_space_line();
     // The line end of code is part of its text.
@@ -496,7 +492,6 @@ struct Renderer<'a> {
     capitals: bool,
     in_figure: bool,
     in_cell: bool,
-    error: Option<FormatError>,
 }
 
 /// Whether the blocks end in a list that closes its last line. A bullet list
@@ -865,12 +860,7 @@ impl Renderer<'_> {
                 &self.options.syntax_definition,
                 &attr.classes,
                 text,
-            )
-            .unwrap_or_else(|message| {
-                self.error
-                    .get_or_insert_with(|| FormatError::new("ansi", message));
-                None
-            });
+            );
             if tokens.is_some() || is_numbered {
                 let palette = Palette::of(&self.options.syntax_highlighting);
                 return highlighted(attr, tokens, text, is_numbered, &palette);

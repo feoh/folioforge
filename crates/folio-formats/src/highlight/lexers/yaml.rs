@@ -83,7 +83,7 @@ fn node(lexer: &mut Lexer<'_>, flow: &mut Vec<char>) {
         '%' | '@' | '`' if flow.is_empty() && character == '%' => {
             lexer.take(TokenKind::Error, 1);
         }
-        _ => match key_length(lexer.rest(), !flow.is_empty()) {
+        _ => match key_length(lexer.nearby_line(), !flow.is_empty()) {
             Some(length) => {
                 lexer.take(TokenKind::Function, length);
                 lexer.take(TokenKind::Keyword, 1);

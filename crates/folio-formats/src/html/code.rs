@@ -4,7 +4,7 @@ use super::attributes::{attributes, borrow_pairs, key_values, push_classes, push
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
 use crate::highlight::{
-    CustomSyntaxError, Token, TokenKind, find_custom_syntax, highlighter_language, start_line,
+    Token, TokenKind, find_custom_syntax, highlighter_language, start_line,
     tokenize_custom_definitions,
 };
 use crate::registry::SyntaxHighlighting;
@@ -229,21 +229,14 @@ impl Renderer<'_> {
             let definitions = &self.options.syntax_definition;
             if let Some(definition) = find_custom_syntax(definitions, class) {
                 let tokens = tokenize_custom_definitions(definitions, class, source)
-                    .unwrap_or_else(|error| {
-                        if let CustomSyntaxError::Limit(message) = error {
-                            self.fail(message);
-                        }
-                        None
-                    });
+                    .ok()
+                    .flatten();
                 return Some((definition.short_name().to_owned(), tokens?));
             }
             let Some(language) = highlighter_language(class) else {
                 continue;
             };
-            let tokens = crate::highlight::tokenize(class, source).unwrap_or_else(|message| {
-                self.fail(message);
-                None
-            });
+            let tokens = crate::highlight::tokenize(class, source).ok()?;
             return Some((
                 short_language_name(language),
                 tokens.unwrap_or_else(|| plain_token(source)),

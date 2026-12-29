@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "isocpp"
+     ],
+     []
+    ],
+    "#include <iostream>\n#include <vector>\n\nnamespace tides {\n// Keeps the newest heights.\ntemplate <typename T>\nclass Gauge {\npublic:\n    explicit Gauge(std::size_t limit) : limit_(limit) {}\n    bool add(T height) {\n        if (readings_.size() >= limit_) return false;\n        readings_.push_back(height * 1.5);\n        return true;\n    }\nprivate:\n    std::size_t limit_ = 0x1F;\n    std::vector<T> readings_;\n};\n}\n\nint main() {\n    auto gauge = tides::Gauge<double>(100);\n    for (int i = 0; i < 3; ++i) gauge.add(i);\n    std::cout << \"done\\n\" << std::endl;\n    return 0;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "isocpp"
+     ],
+     []
+    ],
+    "#include <vector>\n#include <string>\n#define LIMIT 10\n\nnamespace harbor {\ntemplate <typename T>\nclass Fleet final {\npublic:\n    explicit Fleet(std::size_t n) : boats_(n) {}\n    virtual ~Fleet() = default;\n    [[nodiscard]] auto size() const noexcept -> std::size_t { return boats_.size(); }\nprivate:\n    std::vector<T> boats_;\n};\n}\n\nint main() {\n    auto f = std::make_unique<harbor::Fleet<int>>(3);\n    for (const auto& b : {1, 2, 3}) std::printf(\"%d\\n\", b);\n    return f->size() > 0 ? 0 : 1; // done\n}"
+   ]
+  }
+ ]
+}

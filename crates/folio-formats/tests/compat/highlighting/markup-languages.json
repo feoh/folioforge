@@ -1,0 +1,114 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javascriptreact"
+     ],
+     []
+    ],
+    "import React, { useState } from 'react';\nfunction App({ name }) {\n  const [n, setN] = useState(0);\n  return (\n    <div className=\"app\">\n      <h1>Hello {name}</h1>\n      <button onClick={() => setN(n + 1)}>{n}</button>\n    </div>\n  );\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scss"
+     ],
+     []
+    ],
+    "$color: #333;\n@mixin box($w: 10px) { width: $w; }\n.nav {\n  color: $color;\n  &:hover { color: darken($color, 10%); }\n  .item { @include box(5px); margin: 0 auto; }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "# A title\n\nSome *emphasis*, **strong** text and `code`.\n\n- a [link](https://example.org)\n- [ ] a task\n\n> A quotation\n\n```sh\nls\n```"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    "Title\n=====\n\nSome *emphasis* and ``code``.\n\n.. note:: Careful.\n\n* An item_"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "asciidoc"
+     ],
+     []
+    ],
+    "= A title\n\nSome _emphasis_, *strong* text and `code`.\n\nNOTE: Careful.\n\n* An item"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vue"
+     ],
+     []
+    ],
+    "<template>\n  <p class=\"a\" @click=\"add\">{{ n }}</p>\n</template>\n<script>\nexport default { data() { return { n: 0 }; } };\n</script>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "djangotemplate"
+     ],
+     []
+    ],
+    "<ul>\n{% for item in items %}\n  <li class=\"a\">{{ item.name|upper }}</li>\n{% endfor %}\n</ul>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typst"
+     ],
+     []
+    ],
+    "= A title\n#let port = \"Oban\"\nSome *strong* text and $x^2 + 1$.\n#figure(image(\"a.png\", width: 80%), caption: [A gauge])"
+   ]
+  }
+ ]
+}

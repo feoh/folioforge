@@ -131,9 +131,6 @@ impl HtmlWriter {
         };
         renderer.flows(&flows(section_level).map_err(fail)?, &mut out);
         renderer.append_footnotes(&mut out);
-        if let Some(error) = renderer.error.take() {
-            return Err(error);
-        }
         Ok((out, contents))
     }
 }

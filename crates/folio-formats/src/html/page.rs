@@ -16,22 +16,13 @@ impl FragmentWriter for Renderer<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let mut out = Markup::default();
         Renderer::inlines(self, inlines, &mut out);
-        self.finished(out)
+        Ok(out.into_doc(self.options.wrap))
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let mut out = Markup::default();
         Renderer::blocks(self, blocks, &mut out);
-        self.finished(out)
-    }
-}
-
-impl Renderer<'_> {
-    fn finished(&mut self, markup: Markup) -> Result<Doc, FormatError> {
-        match self.error.take() {
-            Some(error) => Err(error),
-            None => Ok(markup.into_doc(self.options.wrap)),
-        }
+        Ok(out.into_doc(self.options.wrap))
     }
 }
 

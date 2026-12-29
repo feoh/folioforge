@@ -31,6 +31,32 @@
     ],
     "(defmacro unless-empty (list &body body)\n  `(if (not (null ,list)) (progn ,@body)))\n\n(defgeneric open-gauge (gauge))\n\n#| A block\n   comment. |#\n(defun parse (text)\n  (handler-case (parse-integer text :junk-allowed t)\n    (error (condition) (declare (ignore condition)) nil)))\n\n(defun walk (n)\n  (cond ((zerop n) 1)\n        ((< n #xFF) (* n (walk (1- n))))\n        (t (values n 22/7))))\n\n(let ((table (make-hash-table :test #'equal)))\n  (setf (gethash \"oban\" table) 3)\n  (maphash (lambda (k v) (format t \"~a: ~a\" k v)) table)\n  (case (hash-table-count table)\n    (0 (return-from main nil))\n    (otherwise (mapcar #'1+ '(1 2 3)))))\n\n(do ((i 0 (1+ i))) ((= i 10)) (incf total i))\n(dotimes (i 3) (setq x (cons i x)))\n(unwind-protect (funcall f) (cleanup))\n(multiple-value-bind (q r) (floor 7 2) (list q r))\n(flet ((f (x) (+ x 1))) (labels ((g (y) (f y))) (g 2)))\n(defun split (s) (remove-if #'(lambda (c) (char= c #\\Space)) s))\n(princ \"open \\\"quoted\\\" \\\\ text\")"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "commonlisp"
+     ],
+     []
+    ],
+    "#!/usr/bin/sbcl --script\n(declaim (optimize (speed 3) (safety 0)))\n(eval-when (:compile-toplevel :load-toplevel :execute) (require :asdf))\n(defstruct (point (:constructor make-pt (x y))) x (y 0.5 :type float :read-only t))\n(defgeneric area (shape) (:documentation \"Area.\"))\n(defmethod area ((s point)) (* pi (expt (point-x s) 2)))\n#| block |#\n(let* ((l (list 1 2/3 #xFF #\\a 'b :c)) (n (length l)))\n  (declare (ignore n))\n  (mapcar #'(lambda (x) (1+ x)) (remove-if-not #'numberp l))\n  (multiple-value-bind (q r) (floor 7 2) (values q r))\n  (with-open-file (s \"a.txt\" :direction :output :if-exists :supersede) (write-line \"x\" s))\n  (case n ((1 2) t) (otherwise nil))\n  (cond ((null l) 'none) (t (progn (push 1 l) (incf n)))))"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "commonlisp"
+     ],
+     []
+    ],
+    "(defpackage :harbor\n  (:use :cl)\n  (:export #:add-boat))\n(in-package :harbor)\n\n(defvar *boats* (make-hash-table :test #'equal))\n(defparameter +limit+ 10)\n\n(defclass boat ()\n  ((name :initarg :name :accessor boat-name)\n   (length :initarg :length :initform 5)))\n\n(defun add-boat (name &key (length 4.5))\n  \"Add a boat.\"\n  (setf (gethash name *boats*) (make-instance 'boat :name name :length length)))\n\n(defmacro with-boat ((var name) &body body)\n  `(let ((,var (gethash ,name *boats*)))\n     (when ,var ,@body)))\n\n(defun report ()\n  (loop for k being the hash-keys of *boats*\n        do (format t \"~a~%\" k))\n  (dolist (x '(1 2 3)) (unless (evenp x) (print x)))\n  (handler-case (error \"bad\") (error (e) (princ e))))"
+   ]
   }
  ]
 }

@@ -31,6 +31,19 @@
     ],
     "#Region \"Startup\"\nOption Strict On\nModule Program\n    Sub Main(args As String())\n        Dim total As Integer = &H1F\n        Dim names() As String = {\"oban\", \"leith\"}\n        For i = 0 To names.Length - 1 Step 1\n            total += i\n        Next i\n        While total > 10\n            total -= 1\n        End While\n        Do Until total = 0\n            total = total \\ 2\n            If total Mod 3 = 1 Then Exit Do\n        Loop\n        Select Case total\n            Case 0, 1\n                Console.WriteLine(\"low\")\n            Case Else\n                Console.WriteLine(\"high\")\n        End Select\n        Try\n            Dim x = CInt(\"12\")\n        Catch ex As FormatException When x Is Nothing\n            MsgBox(ex.Message)\n        Finally\n            GC.Collect()\n        End Try\n        Dim q = From n In names Where n.StartsWith(\"o\") Select n\n        Dim d = 2.5R\n        Rem An old comment\n        With total\n        End With\n        Using r = New Reader() : End Using\n    End Sub\nEnd Module\n#End Region"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "monobasic"
+     ],
+     []
+    ],
+    "Option Strict On\nNamespace Ferry\n    <Serializable()>\n    Public MustInherit Class Ship\n        Inherits Base\n        Implements IDisposable\n        Protected Overridable ReadOnly Property Seats() As Integer\n            Get\n                Return _seats\n            End Get\n        End Property\n        Public Event Loaded(sender As Object, e As EventArgs)\n        Public Shared Sub Main(args() As String)\n            Dim s = $\"a {args.Length}\", d As Double = 1.5, h = &HFF\n            Try\n                Select Case d\n                    Case 1 To 2 : Exit Sub\n                    Case Else : Console.WriteLine(\"x\" & s)\n                End Select\n            Catch ex As Exception When d > 1\n                Throw\n            Finally\n                RaiseEvent Loaded(Nothing, Nothing)\n            End Try\n            While True AndAlso Not False\n                d += 1 ' comment\n            End While\n            Dim q = From x In args Where x IsNot Nothing Select x\n        End Sub\n    End Class\nEnd Namespace"
+   ]
   }
  ]
 }

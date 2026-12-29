@@ -1,18 +1,14 @@
 //! Languages with braces and objects: Dart, Groovy and Objective-C.
-use super::Lexer;
 use super::TokenKind::{
     Attribute, BaseN, BuiltIn, Character, Comment, Constant, ControlFlow, Error, Float, Function,
     Import, Keyword, Normal, Number, Operator, Preprocessor, SpecialChar, SpecialString, String,
     Type,
 };
 use super::curly::{JAVA_CLASSES, documentation_length};
+use super::doxygen;
 use super::table::{
     Go, Grammar, block_comment, context, embed, include, line_comment, rule, words,
 };
-
-fn documented(lexer: &mut Lexer<'_>) {
-    lexer.documented_comment(lexer.rest().len(), &['@', '\\']);
-}
 
 pub(super) static OBJECTIVE_C: Grammar = Grammar::new(&[
     context(
@@ -21,7 +17,8 @@ pub(super) static OBJECTIVE_C: Grammar = Grammar::new(&[
         &[
             rule("^#(?:import|include)", Preprocessor).enter("include"),
             rule("^#", Preprocessor).enter("preprocessor"),
-            embed(documentation_length, documented),
+            embed(doxygen::block_length, doxygen::whole),
+            embed(doxygen::lines_length, doxygen::lines),
             rule("//", Comment).enter("line comment"),
             rule(r"/\*", Comment).enter("comment"),
             words(
@@ -42,7 +39,7 @@ pub(super) static OBJECTIVE_C: Grammar = Grammar::new(&[
                 Character,
             ),
             rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?[fFlL]?", Float),
-            rule(r"\.\d+(?:[eE][-+]?\d+)?[fFlL]?", Float),
+            rule(r"\B\.\d+(?:[eE][-+]?\d+)?[fFlL]?", Float),
             rule(r"\b0[xX][0-9a-fA-F]+", BaseN),
             rule(r"\b0[0-7]+\b", BaseN),
             rule(r"\b\d+(?:[uU][lL]{0,2}|[lL]{1,2}[uU]?)?", Number),
@@ -137,11 +134,10 @@ pub(super) static GROOVY: Grammar = Grammar::new(&[
         Normal,
         &[
             rule(r"\s+", Normal),
-            rule("(/)[^/]", String).swap("slashes"),
+            rule("(/)(?:[^/]|$)", String).swap("slashes"),
         ],
     )
-    .otherwise(Go::Leave(1))
-    .empty_line(Go::Leave(1)),
+    .otherwise(Go::Leave(1)),
     context(
         "slashes",
         String,
@@ -212,6 +208,8 @@ pub(super) static DART: Grammar = Grammar::new(&[
         "code",
         Normal,
         &[
+            embed(doxygen::block_length, doxygen::whole),
+            embed(doxygen::lines_length, doxygen::lines),
             rule("//", Comment).enter("line comment"),
             rule(r"/\*", Comment).enter("comment"),
             words(
@@ -245,7 +243,7 @@ pub(super) static DART: Grammar = Grammar::new(&[
             rule("\"", String).enter("string"),
             rule("'", String).enter("single string"),
             rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?", Float),
-            rule(r"\.\d+(?:[eE][-+]?\d+)?", Float),
+            rule(r"\B\.\d+(?:[eE][-+]?\d+)?", Float),
             rule(r"\b\d+", Number),
             rule(r"[-!%&*+,./:<=>?^{|}~]", Operator),
         ],

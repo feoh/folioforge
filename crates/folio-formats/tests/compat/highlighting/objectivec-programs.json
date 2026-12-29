@@ -31,6 +31,32 @@
     ],
     "#define MAX_TIDES 0x1F\n#pragma mark - Startup\n#ifdef DEBUG\n#include <stdio.h>\n#endif\n\ntypedef NS_ENUM(NSInteger, Season) {\n    SeasonWinter = 1,\n    SeasonSummer\n};\n\nint main(int argc, char * argv[]) {\n    @autoreleasepool {\n        NSDictionary *ports = @{ @\"oban\": @3, @\"leith\": @YES };\n        NSArray *list = @[@\"a\", @\"b\"];\n        __block NSUInteger total = 0;\n        for (NSString *port in ports) {\n            total += [ports[port] integerValue];\n        }\n        [list enumerateObjectsUsingBlock:^(id obj, NSUInteger idx, BOOL *stop) {\n            printf(\"%s\\n\", [obj UTF8String]);\n            if (idx == 1) *stop = YES;\n        }];\n        @try {\n            [NSException raise:@\"Bad\" format:@\"code %d\", 'x'];\n        } @catch (NSException *exception) {\n            NSLog(@\"%@\", exception);\n        } @finally {\n            total--;\n        }\n        SEL action = @selector(add:error:);\n        dispatch_async(dispatch_get_main_queue(), ^{ [[Gauge shared] description]; });\n        switch (total) { case 0: break; default: return 1; }\n        /* A block comment. */\n        float ratio = 2.0f; struct Point { int x; } point;\n        while (total != nil && ratio < 3) { total++; }\n    }\n    return NULL == 0 ? EXIT_SUCCESS : 0;\n}"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivec"
+     ],
+     []
+    ],
+    "#define MAX(a, b) ((a) > (b) ? (a) : (b))\n@class Dock;\ntypedef NS_ENUM(NSInteger, ShipState) { ShipStateIdle = 0, ShipStateBusy };\n@protocol Loading <NSObject>\n@optional\n- (void)didLoad:(id)sender withError:(NSError **)error;\n@end\n@implementation Ship (Extra)\n@synthesize name = _name;\n- (void)dealloc { [super dealloc]; }\n/* block */\n- (NSString *)text {\n    @try { [self run:@selector(go:) with:nil]; }\n    @catch (NSException *e) { NSLog(@\"%@\", e.reason); }\n    @finally { count--; }\n    float r = 1.5f; unsigned int m = 0xFF; char c = 'x';\n    void (^done)(BOOL) = ^(BOOL ok) { if (!ok) return; };\n    switch (m) { case 1: break; default: goto end; }\n    __weak typeof(self) weak = self;\n    return [NSString stringWithFormat:@\"%.2f \\\"q\\\"\", r];\n}\n@end"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivec"
+     ],
+     []
+    ],
+    "#import <Foundation/Foundation.h>\n#import \"Tide.h\"\n\n@interface Store : NSObject <NSCopying>\n@property (nonatomic, strong) NSMutableArray<Tide *> *tides;\n@property (nonatomic, assign) BOOL loaded;\n- (instancetype)initWithPath:(NSString *)path;\n+ (Store *)shared;\n@end\n\n@implementation Store\n\n+ (Store *)shared {\n    static Store *store = nil;\n    static dispatch_once_t once;\n    dispatch_once(&once, ^{ store = [[self alloc] init]; });\n    return store;\n}\n\n- (instancetype)initWithPath:(NSString *)path {\n    if (self = [super init]) {\n        _tides = [NSMutableArray array];\n        NSLog(@\"path %@ has %lu items\\n\", path, (unsigned long)_tides.count);\n    }\n    return self;\n}\n\n@end\n\nint main(int argc, char *argv[]) {\n    @autoreleasepool {\n        NSDictionary *d = @{ @\"a\": @1, @\"b\": @[ @2.5, @YES ] };\n        for (NSString *key in d) { printf(\"%s\\n\", key.UTF8String); }\n    }\n    return 0;\n}"
+   ]
   }
  ]
 }

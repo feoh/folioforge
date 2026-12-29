@@ -316,7 +316,6 @@ impl Entry<'_> {
     fn latex(&self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let mut engine = Engine::new(self.options, None);
         let source = engine.inlines(inlines).render(None);
-        engine.finish()?;
         let mut content = Doc::empty();
         // Any space may end a line. No-break spaces are written as commands.
         for (index, word) in source.split_whitespace().enumerate() {

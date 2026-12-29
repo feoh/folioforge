@@ -1,0 +1,114 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nim"
+     ],
+     []
+    ],
+    "# Adds two heights.\nproc add(a, b: float): float =\n  result = a + b\nlet total = add(1.5, 2)\necho \"total \", total"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "d"
+     ],
+     []
+    ],
+    "import std.stdio;\n// Adds two heights.\ndouble add(double a, double b) { return a + b; }\nvoid main() { auto t = add(1.5, 2); writeln(\"total \", t); }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "crystal"
+     ],
+     []
+    ],
+    "# One gauge.\nclass Gauge\n  property name : String\n  def initialize(@name); end\nend\nputs Gauge.new(\"north\").name"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "pascal"
+     ],
+     []
+    ],
+    "program Tides;\n{ Adds two heights. }\nvar total: Real;\nbegin\n  total := 1.5 + 2;\n  WriteLn('total ', total);\nend."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ada"
+     ],
+     []
+    ],
+    "with Ada.Text_IO; use Ada.Text_IO;\n-- Says hello.\nprocedure Hello is\n   N : Integer := 3;\nbegin\n   Put_Line (\"Hello\" & Integer'Image (N));\nend Hello;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gleam"
+     ],
+     []
+    ],
+    "import gleam/io\n// Says hello.\npub fn main() {\n  let n = 3\n  io.println(\"hello\")\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "elm"
+     ],
+     []
+    ],
+    "module Main exposing (main)\nimport Html exposing (text)\n-- Says hello.\nmain : Html.Html msg\nmain =\n    text (\"hello\" ++ String.fromInt 3)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivecpp"
+     ],
+     []
+    ],
+    "#import <Foundation/Foundation.h>\nnamespace tides { template <typename T> class Gauge { public: T height; }; }\nauto g = new tides::Gauge<double>(); // one\nNSString *name = @\"north\";"
+   ]
+  }
+ ]
+}
