@@ -1938,5 +1938,28 @@
       "--standalone",
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "id": "odt-writer-display-environment-inline",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/latex/writer/display-environment-inline.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/display-environment-inline.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "odt-writer",
+      "math"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc leaves out the space between two words of StarMath and writes \"xmatrix { a }\" for x \\begin{gather} a \\end{gather}. LibreOffice reads xmatrix as one name, so the matrix is lost when the formula is edited. Folioforge writes \"x matrix { a }\". The same cause as odt-writer-formula-joined-words; nothing else in this document differs."
   }
 ]

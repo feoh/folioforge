@@ -1177,5 +1177,28 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc leaves out the space between two accents and writes \"hat yhat x\" for \\hat{y}\\hat{x}. LibreOffice reads yhat as one name, so the second accent is lost when the formula is edited. Folioforge writes \"hat y hat x\". The same cause as fodt-writer-formula-joined-words, here in a table cell."
+  },
+  {
+    "id": "fodt-writer-display-environment-inline",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/latex/writer/display-environment-inline.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/display-environment-inline.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer",
+      "math"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc leaves out the space between two words of StarMath and writes \"xmatrix { a }\" for x \\begin{gather} a \\end{gather}. LibreOffice reads xmatrix as one name, so the matrix is lost when the formula is edited. Folioforge writes \"x matrix { a }\". The same cause as fodt-writer-formula-joined-words; nothing else in this document differs."
   }
 ]
