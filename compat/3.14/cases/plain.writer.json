@@ -1384,7 +1384,34 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Code or raw text at the end of a list item or quotation that ends with three or more line ends: Pandoc keeps all but the last as empty lines, Folioforge drops them. The same cause as plain-writer-code-final-line-ends-in-quote: plain output lays out code on its own path."
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-surplus-table-cells",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/surplus-table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/surplus-table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-surplus-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-combining-marks-in-table-cells",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-combining-marks-in-table-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

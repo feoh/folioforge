@@ -1160,6 +1160,10 @@ impl Parser {
         let mut columns = Vec::new();
         match base {
             "array" => {
+                self.skip_space();
+                if self.peek() == Some('[') {
+                    return Err("unsupported position of a TeX array".into());
+                }
                 columns = self
                     .raw_argument()?
                     .into_iter()
@@ -1205,24 +1209,22 @@ impl Parser {
                     String::new(),
                 )
             }
-            "align" | "aligned" | "split" | "alignat" | "alignedat" | "flalign" => {
-                let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-                let pair = if base == "flalign" {
-                    [ColumnAlignment::Left, ColumnAlignment::Right]
-                } else {
-                    [ColumnAlignment::Right, ColumnAlignment::Left]
-                };
-                let columns = pair.into_iter().cycle().take(width).collect();
+            "align" | "aligned" | "split" | "alignat" | "alignedat" => {
+                let columns = repeated(&rows, &[ColumnAlignment::Right, ColumnAlignment::Left]);
+                array(rows, columns)
+            }
+            "flalign" => {
+                let columns = repeated(&rows, &[ColumnAlignment::Left, ColumnAlignment::Right]);
                 array(rows, columns)
             }
             "eqnarray" => {
-                let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-                let columns = [
+                let pattern = [
                     ColumnAlignment::Right,
                     ColumnAlignment::Center,
                     ColumnAlignment::Left,
                 ];
-                array(rows, columns.into_iter().cycle().take(width).collect())
+                let columns = repeated(&rows, &pattern);
+                array(rows, columns)
             }
             _ => return Err(format!("unsupported TeX environment {name}")),
         })
@@ -1355,6 +1357,12 @@ fn after_space(source: &[char], index: usize) -> usize {
         .take_while(|character| character.is_whitespace())
         .count();
     index + spaces
+}
+
+/// The alignments of a pattern, repeated for every column that the rows use.
+fn repeated(rows: &[Vec<Vec<Expr>>], pattern: &[ColumnAlignment]) -> Vec<ColumnAlignment> {
+    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+    pattern.iter().copied().cycle().take(width).collect()
 }
 
 /// Columns that are pairs of right and left stand close to each other.

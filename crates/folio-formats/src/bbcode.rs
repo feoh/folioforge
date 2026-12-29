@@ -226,8 +226,7 @@ impl Writer for BbcodeWriter {
         let body = std::mem::take(&mut renderer.out).finish();
         // Notes in metadata only take the next numbers.
         let variables = template::begin(document, options, &mut renderer)?;
-        let output =
-            template::finish_text(self.0.name(), options, variables, &body, Default::default())?;
+        let output = template::finish_text(self.0.name(), options, variables, &body)?;
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new(self.0.name(), format!("failed writing output: {error}"))
         })

@@ -116,9 +116,12 @@ impl template::FragmentWriter for State<'_> {
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let mut content = State::blocks(self, blocks);
-        if matches!(blocks.last(), Some(Block::Table(_) | Block::Figure(..))) {
+        match blocks.last() {
             // A line end that the template cannot take away.
-            content.push(prefixed("", cr()));
+            Some(Block::Table(_) | Block::Figure(..)) => content.push(prefixed("", cr())),
+            // It takes the empty lines after it in the template away.
+            Some(Block::Plain(_)) => content.push(blanklines(0)),
+            _ => {}
         }
         Ok(content)
     }

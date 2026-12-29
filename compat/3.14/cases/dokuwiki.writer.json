@@ -405,26 +405,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Code after a quotation in a list item: Pandoc puts <code> at the end of the last line of the quotation, Folioforge on a line of its own."
+    "expected_warnings": []
   },
-  {
-    "compare_as": "text",
-    "expected_errors": [],
-    "expected_exit": 0,
-    "expected_warnings": [],
-    "feature_ids": [
-      "known-gap",
-      "dokuwiki-writer-sweep-b10c660c"
-    ],
-    "id": "dokuwiki-writer-sweep-b10c660c",
-    "input": "crates/folio-formats/tests/compat/sweep/dokuwiki-writer-sweep-b10c660c.json",
-    "json_document": "crates/folio-formats/tests/compat/sweep/dokuwiki-writer-sweep-b10c660c.json",
-    "known_gap": "In a list item with a paragraph in a Div and then a code block, Pandoc opens the code on the line of the paragraph (`[<code>`). Folioforge opens it on a line of its own.",
-    "reader": "json",
-    "writer": "dokuwiki",
-    "writer_options": [
-      "--standalone"
-    ]
-  }
+  {"id": "dokuwiki-writer-code-after-one-block", "reader": "json", "writer": "dokuwiki", "input": "crates/folio-formats/tests/compat/dokuwiki/writer/code-after-one-block.json", "json_document": "crates/folio-formats/tests/compat/dokuwiki/writer/code-after-one-block.json", "compare_as": "text", "feature_ids": ["code-after-one-block"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

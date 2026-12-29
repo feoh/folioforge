@@ -140,3 +140,34 @@ fn deeply_nested_sections_are_refused_or_written() {
         assert!(result.unwrap_err().to_string().contains("nesting exceeds"));
     }
 }
+
+/// The attributes of a wrapper go to the element in it. The element keeps its
+/// own value of each name that both have.
+#[test]
+fn a_wrapper_repeats_no_attribute_of_the_element_in_it() {
+    let json = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Div","c":[["outer",["b"],[["wrapper","1"],["data-pos","2"],["title","kept"]]],[{"t":"Plain","c":[{"t":"Span","c":[["inner",["a"],[["data-pos","1"]]],[{"t":"Str","c":"text"}]]}]}]]}]}"#;
+    let expected = r#"<span id="inner" class="a" data-pos="1" title="kept">text</span>"#;
+    for writer in ["html4", "html5", "revealjs"] {
+        let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+        let mut output = BufferedOutput::default();
+        FormatRegistry::builtins()
+            .writer(writer)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap();
+        let page = String::from_utf8(output.main).unwrap();
+        assert!(page.contains(expected), "{writer}: {page}");
+    }
+    for writer in ["chunkedhtml", "epub3"] {
+        let members = package(json, writer, &FormatOptions::default());
+        assert!(
+            members.values().any(|page| page.contains(expected)),
+            "{writer}: {members:?}"
+        );
+    }
+}

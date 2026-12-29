@@ -906,5 +906,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "commonmark-writer-raw-blocks-of-line-ends", "reader": "json", "writer": "commonmark", "input": "crates/folio-formats/tests/compat/markdown/writer/raw-blocks-of-line-ends.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/raw-blocks-of-line-ends.json", "compare_as": "text", "feature_ids": ["raw-blocks-of-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "commonmark-writer-raw-html-blank-lines", "reader": "json", "writer": "commonmark", "input": "crates/folio-formats/tests/compat/markdown/writer/raw-html-blank-lines.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/raw-html-blank-lines.json", "compare_as": "text", "feature_ids": ["raw-html-blank-lines"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

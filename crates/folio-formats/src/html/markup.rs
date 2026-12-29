@@ -26,11 +26,10 @@ pub(crate) struct Markup {
     /// too many for a string each.
     text: String,
     pieces: Vec<Piece>,
-    /// Attributes that every element outside of others gets after its own.
+    /// Attributes that every element outside of others gets after its own. One
+    /// that the element has already is left out: the reference repeats it,
+    /// which is an error in HTML and not well-formed in XML.
     outer_attributes: Attributes,
-    /// Whether an element keeps its own value of an attribute that
-    /// [`Self::outer_attributes`] repeats. XML allows each name once.
-    is_xml: bool,
     /// The number of elements that are open.
     depth: usize,
 }
@@ -39,13 +38,12 @@ pub(crate) type Attributes = Vec<(String, String)>;
 
 impl Markup {
     /// Start a part of this markup whose outer elements get more attributes.
-    pub fn part_with_attributes(&self, mut attributes: Attributes, is_xml: bool) -> Self {
+    pub fn part_with_attributes(&self, mut attributes: Attributes) -> Self {
         if self.depth == 0 {
             attributes.extend_from_slice(&self.outer_attributes);
         }
         Self {
             outer_attributes: attributes,
-            is_xml,
             ..Self::default()
         }
     }
@@ -150,7 +148,7 @@ impl Markup {
         };
         let mut written = HashSet::new();
         for (key, value) in attributes.iter().chain(&additional) {
-            if self.is_xml && !written.insert(key) {
+            if !additional.is_empty() && !written.insert(key) {
                 continue;
             }
             self.space();

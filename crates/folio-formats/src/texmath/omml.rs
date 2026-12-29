@@ -200,7 +200,7 @@ impl Writer {
             self.fenced([open, close], content, true, style, output);
             rest = after;
         } else if let Some((first, after)) = rest.split_first() {
-            if operators > 0 {
+            if operators > 0 && !is_empty(Some(first)) {
                 self.sequence(first.sequence(), style, output);
             } else {
                 self.expression(first, style, output);
@@ -323,6 +323,8 @@ impl Writer {
             }
             Expr::Scaled(_, inner) => self.expression(inner, style, output),
             Expr::Space(width) => run(&properties(false), &space(*width), output),
+            // An empty group beside something else keeps its place.
+            Expr::Group(children) if children.is_empty() => run(&properties(false), EMPTY, output),
             Expr::Group(children) => self.sequence(children, style, output),
             Expr::Delimited(open, content, close) => {
                 // Pandoc leaves sized delimiters alone directly inside others.
@@ -518,7 +520,8 @@ impl Writer {
         for row in &array.rows {
             output.push_str("<m:mr>");
             for cell in row {
-                if cell.is_empty() {
+                if matches!(cell.as_slice(), [] | [Expr::Group(_)] if cell.iter().all(|part| is_empty(Some(part))))
+                {
                     output.push_str("<m:e />");
                     continue;
                 }

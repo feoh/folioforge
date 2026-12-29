@@ -775,7 +775,9 @@ fn strip_gfm_math_ticks(content: &str) -> String {
 }
 
 fn inline_math_end(body: &str) -> Option<usize> {
-    if body.chars().next().is_none_or(char::is_whitespace) {
+    // Other spaces, such as a no-break space, are text.
+    let is_blank = |character: char| matches!(character, ' ' | '\t' | '\n' | '\r');
+    if body.chars().next().is_none_or(is_blank) {
         return None;
     }
     let bytes = body.as_bytes();
@@ -797,7 +799,7 @@ fn inline_math_end(body: &str) -> Option<usize> {
             }
             b'$' if depth == 0 => {
                 let before = body[..index].chars().next_back();
-                if index == 0 || before.is_some_and(char::is_whitespace) {
+                if index == 0 || before.is_some_and(is_blank) {
                     return None;
                 }
                 if bytes.get(index + 1).is_some_and(u8::is_ascii_digit) {

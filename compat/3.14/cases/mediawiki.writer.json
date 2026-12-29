@@ -483,5 +483,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "mediawiki-writer-raw-html-before-several-line-ends", "reader": "json", "writer": "mediawiki", "input": "crates/folio-formats/tests/compat/mediawiki/writer/raw-html-before-several-line-ends.json", "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/raw-html-before-several-line-ends.json", "compare_as": "text", "feature_ids": ["raw-html-before-several-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "Raw HTML with three or more line ends at the end of the document: Pandoc keeps all but one of them, Folioforge keeps one. Only empty lines at the end of the file differ."}
 ]

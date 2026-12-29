@@ -270,7 +270,9 @@
     "expected_warnings": [],
     "reader_options": [
       "list-input.md"
-    ],
-    "known_gap": "When a list ends an input and the next input starts with blank lines, Pandoc counts lines anew in each input and so finds the list loose or tight by the line numbers that happen to meet: `- a\\n- b\\n` before `\\n\\nx` is tight in Pandoc, before `\\n\\n` alone it is loose. Folioforge reads the joined text as one document."
-  }
+    ]
+  },
+  {"id": "commonmark-reader-nested-list-before-indented-text", "reader": "commonmark", "writer": "json", "input": "crates/folio-formats/tests/compat/common/reader/blank-lines-and-text-input.md", "json_document": "crates/folio-formats/tests/compat/common/reader/blank-lines-and-text-input.nested-list-before-indented-text.expected.json", "compare_as": "json", "feature_ids": ["nested-list-before-indented-text"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "reader_options": ["nested-lists-input.md"]},
+  {"id": "commonmark-reader-nested-lists-before-blank-lines", "reader": "commonmark", "writer": "json", "input": "crates/folio-formats/tests/compat/common/reader/two-blank-lines-input.md", "json_document": "crates/folio-formats/tests/compat/common/reader/two-blank-lines-input.nested-lists-before-blank-lines.expected.json", "compare_as": "json", "feature_ids": ["nested-lists-before-blank-lines"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "reader_options": ["nested-lists-input.md"]},
+  {"id": "commonmark-reader-three-inputs-with-lists", "reader": "commonmark", "writer": "json", "input": "crates/folio-formats/tests/compat/common/reader/blank-lines-input.md", "json_document": "crates/folio-formats/tests/compat/common/reader/blank-lines-input.three-inputs-with-lists.expected.json", "compare_as": "json", "feature_ids": ["three-inputs-with-lists"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "reader_options": ["ends-with-list-input.md", "blank-lines-and-text-input.md"]}
 ]

@@ -109,6 +109,7 @@ fn greek(style: Style, letter: char) -> Option<char> {
     let offset = match letter {
         'Α'..='Ω' => letter as u32 - 'Α' as u32,
         'α'..='ω' => letter as u32 - 'α' as u32 + 26,
+        '∇' => 25,
         '∂' => 51,
         'ϵ' => 52,
         'ϑ' => 53,
@@ -173,12 +174,12 @@ impl Writer {
     }
 
     fn children(&self, sequence: &[Expr], style: Option<Style>, out: &mut String) {
-        if let [only] = sequence {
-            self.single(only, style, out);
-            return;
-        }
-        for child in sequence {
-            self.in_row(child, style, out);
+        // A function at the end is applied to nothing.
+        if let [before @ .., last] = sequence {
+            for child in before {
+                self.in_row(child, style, out);
+            }
+            self.single(last, style, out);
         }
     }
 
@@ -188,11 +189,11 @@ impl Writer {
             out.push_str("<mrow>");
             self.single(expression, style, out);
             match style {
-                Some(style) if style != Style::Normal => out.push_str(&format!(
+                Some(style) => out.push_str(&format!(
                     "<mo mathvariant=\"{}\">\u{2061}</mo>",
                     variant(style)
                 )),
-                _ => out.push_str(APPLY_FUNCTION),
+                None => out.push_str(APPLY_FUNCTION),
             }
             out.push_str("</mrow>");
         } else {
@@ -280,10 +281,13 @@ impl Writer {
             )),
             Expr::Group(children) => self.row(children, style, out),
             Expr::Delimited(open, content, close) => {
+                let style_attribute = style.map_or_else(String::new, |style| {
+                    format!(" mathvariant=\"{}\"", variant(style))
+                });
                 let fence = |text: &str, form: &str, out: &mut String| {
                     if !text.is_empty() {
                         out.push_str(&format!(
-                            "<mo stretchy=\"true\" form=\"{form}\">{}</mo>",
+                            "<mo stretchy=\"true\" form=\"{form}\"{style_attribute}>{}</mo>",
                             escape(text)
                         ));
                     }

@@ -25,11 +25,12 @@ fn symbol_text(text: &str) -> String {
             Some(name) => writer.push(name),
             None if character == ' ' => writer.push("\\ "),
             None if character == '\u{a0}' => writer.push("~"),
+            // Spaces of a fixed width, which need no gap after them.
             None if matches!(character, '\u{200b}' | '\u{2005}' | '\u{2006}') => {
                 writer.out.push_str(match character {
-                    '\u{200b}' => "\\hspace{0pt}",
                     '\u{2005}' => "\\:",
-                    _ => "\\,",
+                    '\u{2006}' => "\\,",
+                    _ => "\\hspace{0pt}",
                 });
                 writer.after_command = false;
             }
@@ -380,22 +381,22 @@ impl TexWriter {
                 }
             }
             Expr::Stacked {
+                limits,
                 base,
                 under,
                 over,
-                limits,
             } => {
                 if takes_limits(base) {
-                    match (limits, base.as_ref()) {
-                        // The star is what lets the limits move.
-                        (Limits::Movable, Expr::Function(name)) if !is_function(name) => {
+                    match base.as_ref() {
+                        Expr::Function(name)
+                            if *limits == Limits::Movable && !is_function(name) =>
+                        {
                             self.push(&format!("\\operatorname*{{{}}}", symbol_text(name)));
                         }
-                        (Limits::Movable, base) => self.base(base),
-                        (Limits::Fixed, base) => {
-                            self.base(base);
-                            self.push("\\limits");
-                        }
+                        base => self.base(base),
+                    }
+                    if *limits == Limits::Fixed {
+                        self.push("\\limits");
                     }
                     if let Some(under) = under {
                         self.script('_', under);
@@ -416,10 +417,20 @@ impl TexWriter {
             }
             Expr::Accent { above, mark, base } => {
                 let command = match accent_command(mark, *above) {
+                    None if *above && mark == "→" && is_wide(base) => "\\overrightarrow",
+                    None if *above && mark == "→" => "\\vec",
                     Some("\\hat") if mark == "\u{302}" && is_wide(base) => "\\widehat",
                     Some("\\tilde") if is_wide(base) => "\\widetilde",
                     Some(command) => command,
-                    None => return,
+                    None => {
+                        self.push(&format!(
+                            "\\{}{{{}}}{{{}}}",
+                            if *above { "overset" } else { "underset" },
+                            symbol_text(mark),
+                            render(base.sequence())
+                        ));
+                        return;
+                    }
                 };
                 self.braced(command, base);
             }
@@ -428,8 +439,13 @@ impl TexWriter {
                 render(upper.sequence()),
                 render(lower.sequence())
             )),
-            Expr::Fraction(_, numerator, denominator) => self.push(&format!(
-                "\\frac{{{}}}{{{}}}",
+            Expr::Fraction(kind, numerator, denominator) => self.push(&format!(
+                "{}{{{}}}{{{}}}",
+                match kind {
+                    FractionKind::Text => "\\tfrac",
+                    FractionKind::Display => "\\dfrac",
+                    _ => "\\frac",
+                },
                 render(numerator.sequence()),
                 render(denominator.sequence())
             )),
@@ -440,7 +456,15 @@ impl TexWriter {
                     radicand,
                 );
             }
-            Expr::Scaled(_, inner) => self.expression(inner),
+            Expr::Scaled(percent, inner) => {
+                self.push(match percent {
+                    120 => "\\big",
+                    180 => "\\Big",
+                    240 => "\\bigg",
+                    _ => "\\Bigg",
+                });
+                self.expression(inner);
+            }
             Expr::Array(array) => {
                 let alternating = array.columns.len() % 2 == 0
                     && array.columns.iter().enumerate().all(|(index, column)| {
@@ -482,7 +506,11 @@ impl TexWriter {
                 };
                 self.push(&format!("{command}{{{}}}", escape_text(text)));
             }
-            Expr::Styled(style, children) => self.styled(*style, children),
+            Expr::Styled(style, children) => match (style, children.as_slice()) {
+                // `\mathbf` is upright by itself.
+                (Style::Normal, [bold @ Expr::Styled(Style::Bold, _)]) => self.expression(bold),
+                _ => self.styled(*style, children),
+            },
             Expr::Boxed(inner) => self.braced("\\boxed", inner),
             Expr::Phantom(inner) => self.braced("\\phantom", inner),
             Expr::Struck(strike, inner) => {

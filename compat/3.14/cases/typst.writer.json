@@ -1237,6 +1237,7 @@
     "expected_errors": [],
     "expected_warnings": []
   },
+  {"id": "typst-writer-formula-labels", "reader": "json", "writer": "typst", "input": "crates/folio-formats/tests/compat/typst/writer/formula-labels.json", "json_document": "crates/folio-formats/tests/compat/typst/writer/formula-labels.json", "compare_as": "text", "feature_ids": ["formula-labels"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {
     "id": "typst-writer-math-columns-and-braces",
     "reader": "json",
@@ -1246,20 +1247,6 @@
     "compare_as": "text",
     "feature_ids": [
       "typst-writer-math-columns-and-braces"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "typst-writer-math-labels",
-    "reader": "json",
-    "writer": "typst",
-    "input": "crates/folio-formats/tests/compat/typst/writer/math-labels.json",
-    "json_document": "crates/folio-formats/tests/compat/typst/writer/math-labels.json",
-    "compare_as": "text",
-    "feature_ids": [
-      "typst-writer-math-labels"
     ],
     "expected_exit": 0,
     "expected_errors": [],

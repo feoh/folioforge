@@ -262,7 +262,12 @@ impl State<'_> {
         let preserve_tabs = std::mem::replace(&mut self.extensions.preserve_tabs, true);
         self.files.open.push(path);
         let body = self.read_notes(&lines, true)?;
+        // Something always follows a line of an included file.
+        let last_line = std::mem::take(&mut self.last_line);
+        let text_depth = std::mem::replace(&mut self.text_depth, self.depth);
         let mut blocks = self.sections(&body)?;
+        self.text_depth = text_depth;
+        self.last_line = last_line;
         self.files.open.pop();
         self.extensions.preserve_tabs = preserve_tabs;
         self.files.directory = directory;

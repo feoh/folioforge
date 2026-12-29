@@ -8,7 +8,7 @@ use crate::creole::uri::is_haskell_space;
 use crate::highlight::looks::{Palette, terminal_settings};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
-use crate::layout::width as text_width;
+use crate::layout::{leading_mark_width, width as text_width};
 use crate::plain::{quotation_marks, shifted, subscript, superscript};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
@@ -443,7 +443,13 @@ fn cut(line: &str, width: usize) -> Vec<String> {
             // Prefix marks stay, so that a quote bar keeps its plain style.
             POP | '\u{5}' | '\u{6}' => out.push(ch),
             _ => {
-                let size = text_width(ch.encode_utf8(&mut [0; 4]));
+                let mut buffer = [0; 4];
+                let letter: &str = ch.encode_utf8(&mut buffer);
+                let mut size = text_width(letter);
+                if used > 0 {
+                    // A combining mark adds nothing to the letter before it.
+                    size -= leading_mark_width(letter);
+                }
                 if used + size > width && used > 0 {
                     out.push('\n');
                     used = 0;

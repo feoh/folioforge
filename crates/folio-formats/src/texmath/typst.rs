@@ -13,27 +13,39 @@ pub(crate) fn from_tex(source: &str) -> Result<String, String> {
 fn glued(expressions: &[Expr]) -> String {
     let mut out = String::new();
     let mut after_escape = true;
+    let mut after_empty_group = false;
     for expression in expressions {
         let piece = render(expression);
-        if piece.is_empty() {
+        // An empty group leaves the spaces around it.
+        let is_empty_group = is_empty_group(expression);
+        if piece.is_empty() && !is_empty_group {
             continue;
         }
         let is_escape = piece.starts_with('\\');
         let is_prime = piece.starts_with('\'');
-        if !(after_escape || is_escape || is_prime) {
+        if after_empty_group
+            || is_empty_group && !out.is_empty()
+            || !(after_escape || is_escape || is_prime)
+        {
             out.push(' ');
         }
+        after_empty_group = is_empty_group;
         after_escape = is_escape && piece.chars().count() == 2;
         out.push_str(&piece);
     }
     out
 }
 
+fn is_empty_group(expression: &Expr) -> bool {
+    matches!(expression, Expr::Group(inner) if inner.is_empty())
+}
+
 fn spaced(expressions: &[Expr]) -> String {
     expressions
         .iter()
-        .map(render)
-        .filter(|piece| !piece.is_empty())
+        .map(|expression| (render(expression), is_empty_group(expression)))
+        .filter(|(piece, is_empty_group)| *is_empty_group || !piece.is_empty())
+        .map(|(piece, _)| piece)
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -88,7 +100,7 @@ fn render(expression: &Expr) -> String {
             width if width % 1000 == 0 => format!("#h({}em)", width / 1000),
             _ => format!("#h({:.3}em)", f64::from(*width) / 1000.0),
         },
-        Expr::Group(inner) if inner.is_empty() => "zws".into(),
+        Expr::Group(inner) if inner.is_empty() => String::new(),
         Expr::Group(inner) => glued(inner),
         Expr::Fraction(FractionKind::NoLine, above, below) => {
             format!(
@@ -176,7 +188,12 @@ fn stacked(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
 }
 
 fn scripts(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
-    let mut out = render(base);
+    // Scripts need something to stand at.
+    let mut out = if is_empty_group(base) {
+        "zws".into()
+    } else {
+        render(base)
+    };
     if let Some(Expr::Symbol(Class::Ordinary | Class::Operator, marks) | Expr::Identifier(marks)) =
         above
         && !marks.is_empty()
@@ -220,6 +237,8 @@ fn accent_function(mark: &str) -> Option<&'static str> {
         "\u{203e}" => "macron",
         "¯" => "overline",
         "→" => "arrow",
+        "\u{20d6}" => "arrow.l",
+        "\u{20e1}" => "arrow.l.r",
         "\u{307}" => "dot",
         "\u{308}" => "dot.double",
         "\u{301}" => "acute",

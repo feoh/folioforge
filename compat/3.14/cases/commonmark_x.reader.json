@@ -497,5 +497,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "commonmark-x-reader-no-break-spaces", "reader": "commonmark_x", "writer": "json", "input": "crates/folio-formats/tests/compat/common/reader/no-break-spaces.md", "json_document": "crates/folio-formats/tests/compat/common/reader/no-break-spaces.commonmark_x.expected.json", "compare_as": "json", "feature_ids": ["no-break-spaces"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

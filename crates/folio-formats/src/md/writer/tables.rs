@@ -8,6 +8,7 @@ use crate::layout::{
 use crate::registry::FormatError;
 use crate::writer::WrapMode;
 use folio_core::model::{Alignment, Block, Cell, Inline, Table};
+use std::borrow::Cow;
 
 fn justify(alignment: Alignment) -> Justify {
     match alignment {
@@ -23,45 +24,34 @@ fn has_spans(table: &Table) -> bool {
         .any(|cell| cell.row_span > 1 || cell.column_span > 1)
 }
 
-fn has_simple_visible_cells(table: &Table) -> bool {
-    let columns = table.columns.len();
-    for section in shape::row_sections(table) {
-        let mut covered = vec![0i64; columns];
-        for row in section {
-            let mut column = 0;
-            let mut covering = Vec::new();
-            // Ignore cells covered by an earlier span, matching the row renderer.
-            for cell in &row.cells {
-                while column < columns && covered[column] > 0 {
-                    column += 1;
-                }
-                if column == columns {
-                    break;
-                }
-                let simple = match cell.blocks.as_slice() {
-                    [] => true,
-                    [Block::Plain(inlines) | Block::Para(inlines)] => {
-                        !shape::contains_line_break(inlines)
-                    }
-                    _ => false,
-                };
-                if !simple {
-                    return false;
-                }
-                let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
-                let end = column.saturating_add(width).min(columns);
-                covering.push((column..end, cell.row_span.max(1)));
-                column = end;
-            }
-            for (range, height) in covering {
-                covered[range].fill(height);
-            }
-            for left in &mut covered {
-                *left = (*left - 1).max(0);
-            }
-        }
+/// The table without the cells that are past its last column. They are not
+/// written, so what they hold does not decide the kind of table either.
+fn without_surplus_cells(table: &Table) -> Cow<'_, Table> {
+    let count = table.columns.len();
+    let starts: Vec<Vec<usize>> = shape::row_sections(table)
+        .into_iter()
+        .flat_map(|rows| crate::context::cell_columns(rows, count))
+        .collect();
+    if starts.iter().flatten().all(|start| *start < count) {
+        return Cow::Borrowed(table);
     }
-    true
+    let mut table = table.clone();
+    let bodies = table
+        .bodies
+        .iter_mut()
+        .flat_map(|body| body.intermediate_head.iter_mut().chain(&mut body.body_rows));
+    let rows = table
+        .head
+        .rows
+        .iter_mut()
+        .chain(bodies)
+        .chain(&mut table.foot.rows);
+    for (row, starts) in rows.zip(starts) {
+        let mut starts = starts.into_iter();
+        row.cells
+            .retain(|_| starts.next().is_some_and(|start| start < count));
+    }
+    Cow::Owned(table)
 }
 
 /// A row with a cell of several lines. Further lines start below the cell, and
@@ -100,12 +90,13 @@ fn multiline_pipe_row(cells: &[Doc], widths: Option<&[usize]>, alignments: &[Ali
 impl Renderer<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let outer = std::mem::replace(&mut self.in_list, false);
-        let result = self.table_with_caption(table);
+        let result = self.table_with_caption(&without_surplus_cells(table), has_spans(table));
         self.in_list = outer;
         result
     }
 
-    fn table_with_caption(&mut self, table: &Table) -> Result<Doc, FormatError> {
+    /// `spans` also counts the cells that are not written.
+    fn table_with_caption(&mut self, table: &Table, spans: bool) -> Result<Doc, FormatError> {
         let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
         // An HTML table has the notes of its caption, which are listed below too.
         let mut caption = self.inlines(&caption_inlines)?;
@@ -132,7 +123,6 @@ impl Renderer<'_> {
             .columns
             .iter()
             .any(|column| column.width.is_some_and(|width| width > 0.0));
-        let spans = has_spans(table);
         let flat = !spans
             && table.foot.rows.is_empty()
             && shape::all_rows(table)
@@ -172,18 +162,17 @@ impl Renderer<'_> {
             return Ok(cat![self.grid(table)?, caption, blankline()]);
         }
         let spans_expand = markua || !self.on("raw_html");
-        let pipe_cells = if markua {
-            has_simple_visible_cells(table)
-        } else {
-            simple || (spans_expand && shape::has_simple_cells(table))
-        };
+        let pipe_cells = simple || (spans_expand && shape::has_simple_cells(table));
         if pipe_cells && (markua || self.on("pipe_tables")) {
             return Ok(cat![self.pipe_table(table)?, pipe_caption, blankline()]);
         }
         if !markua && self.on("raw_html") {
             let block = Block::Table(Box::new(table.clone()));
             let html = html::block(&block, self.options, self.context)?;
-            return Ok(cat![text(&html.replace("\n\n", "\n&#10;")), blankline()]);
+            return Ok(cat![
+                text(&super::blank_lines_as_references(&html)),
+                blankline()
+            ]);
         }
         Ok(cat!["[TABLE]", caption, blankline()])
     }
