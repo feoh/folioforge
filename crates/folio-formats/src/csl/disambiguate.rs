@@ -215,12 +215,8 @@ impl Disambiguator<'_, '_> {
             if entries.len() < 2 {
                 continue;
             }
-            // Names come after other text, and the fewer the later.
-            let look = self.rendering(group[0])?;
-            let hidden = look.text.ends_with('\u{1}');
-            let shown = hidden.then_some(Reverse(look.people.len()));
             let id = self.processor.entries[entries[0]].item.id.clone();
-            groups.push(((id, !look.lists.is_empty(), shown), entries));
+            groups.push(((id, self.look_order(group[0])?), entries));
         }
         groups.sort_by(|(left, _), (right, _)| left.cmp(right));
         Ok(groups.into_iter().map(|(_, entries)| entries).collect())
@@ -282,19 +278,29 @@ impl Disambiguator<'_, '_> {
         Ok(rendering)
     }
 
-    /// Groups of uses that look the same but cite different references. The
-    /// sorted ids decide the order, and the text among equals.
+    /// Groups of uses that look the same but cite different references. Names
+    /// come after other text, and the fewer the later. Among equals, the sorted
+    /// ids decide the order.
     fn ambiguous(&mut self, uses: &[Use]) -> Result<Vec<Vec<Use>>, String> {
-        let mut groups = only_ambiguous(self.classes(uses)?);
-        groups.sort_by_cached_key(|group| {
+        let mut groups = Vec::new();
+        for group in only_ambiguous(self.classes(uses)?) {
             let ids = group.iter().map(|(entry, _)| *entry);
             let ids = ids.map(|entry| self.processor.entries[entry].item.id.clone());
             let mut ids = ids.collect::<Vec<_>>();
             ids.sort_unstable();
             ids.dedup();
-            ids
-        });
-        Ok(groups)
+            groups.push(((self.look_order(group[0])?, ids), group));
+        }
+        groups.sort_by(|(left, _), (right, _)| left.cmp(right));
+        Ok(groups.into_iter().map(|(_, group)| group).collect())
+    }
+
+    /// What the look of a citation says about the place of its group.
+    fn look_order(&mut self, used: Use) -> Result<(bool, Option<Reverse<usize>>), String> {
+        let look = self.rendering(used)?;
+        let hidden = look.text.ends_with('\u{1}');
+        let shown = hidden.then_some(Reverse(look.people.len()));
+        Ok((!look.lists.is_empty(), shown))
     }
 
     /// Groups of uses that look the same, without those that show nothing.
@@ -511,7 +517,7 @@ impl Disambiguator<'_, '_> {
     /// The given names to show from a position on, without the positions where
     /// that changes nothing.
     fn expansions(&mut self, group: &[Use], start: usize) -> Result<Vec<Expansion>, String> {
-        let mut shown = Vec::with_capacity(group.len());
+        let mut shown: Vec<(usize, Rc<Rendering>)> = Vec::with_capacity(group.len());
         if !self.whole_lists {
             for used in group {
                 shown.push((used.0, self.rendering(*used)?));
@@ -528,6 +534,8 @@ impl Disambiguator<'_, '_> {
             }
             self.restore(before);
         }
+        let mut known = HashSet::new();
+        shown.retain(|(entry, _)| known.insert(*entry));
         let budget = self.processor.budget;
         let most = shown.iter().map(|(_, rendering)| rendering.people.len());
         let most = most.max().unwrap_or(0);

@@ -2070,8 +2070,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Where the first citations of two references and the later ones of three look alike, Pandoc shows all names of the longest list; Folioforge gives it \"et al.\" after two names. The groups of names overlap, and which of their results counts is not known for this combination."
+    "expected_warnings": []
   },
   {
     "id": "citations-author-in-text-before-text-case",
@@ -2205,5 +2204,140 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-names-added-for-a-unique-citation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-added-for-a-unique-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-added-for-a-unique-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-added-for-a-unique-citation.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-added-for-a-unique-citation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-in-order-of-long-lists",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-in-order-of-long-lists.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-in-order-of-long-lists.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-in-order-of-long-lists.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-in-order-of-long-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-behind-et-al-for-all",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-behind-et-al-for-all.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-behind-et-al-for-all.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-behind-et-al-for-all.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-behind-et-al-for-all"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-count-each-reference-once",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-count-each-reference-once.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-count-each-reference-once.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-count-each-reference-once.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-count-each-reference-once"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-fewer-shown-names-come-last",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/fewer-shown-names-come-last.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/fewer-shown-names-come-last.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=fewer-shown-names-come-last.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-fewer-shown-names-come-last"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-name-from-an-overlapping-group",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-name-from-an-overlapping-group.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-name-from-an-overlapping-group.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-name-from-an-overlapping-group.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-name-from-an-overlapping-group"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Where the groups of first and later citations that look alike overlap, Pandoc leaves out a given name that only the first of these groups needed (\"A, C, et al.\"); Folioforge keeps it (\"A, Aa C, et al.\"). Folioforge matched this document before it gave given names to all names at a position behind \"et al.\", which about a thousand of 20,000 random documents need and three do not. Dropping the given names of the earlier group makes more documents differ."
+  },
+  {
+    "id": "citations-given-names-of-several-pairs-after-a-short-list",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-of-several-pairs-after-a-short-list.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-of-several-pairs-after-a-short-list.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-of-several-pairs-after-a-short-list.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-of-several-pairs-after-a-short-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "After a shorter list of names, Pandoc shows no given names for the last names of two pairs that need them (\"C+E+Aa A+F\" twice), so the citations of each pair stay alike; Folioforge tells them apart (\"C+E+Aa A+Aa F\"). Without the shorter list both show them."
   }
 ]

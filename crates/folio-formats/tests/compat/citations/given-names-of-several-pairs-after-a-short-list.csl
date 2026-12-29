@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>given-names-of-several-pairs-after-a-short-list</title>
+    <id>given-names-of-several-pairs-after-a-short-list</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation et-al-min="2" et-al-use-first="1" disambiguate-add-names="true" disambiguate-add-givenname="true" givenname-disambiguation-rule="by-cite">
+    <layout delimiter="; ">
+      <names variable="author">
+        <name form="short" delimiter="+"/>
+      </names>
+    </layout>
+  </citation>
+</style>
