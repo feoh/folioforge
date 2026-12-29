@@ -444,9 +444,12 @@ impl DocumentWriter<'_> {
             if let Some(level) = opening_heading_level(block)
                 && (self.containers == 0 || matches!(block, Block::Header(..)))
             {
-                while let Some(ended) = section_contexts.pop_if(|context| context.level >= level) {
+                while let Some(ended) = section_contexts.last()
+                    && ended.level >= level
+                {
                     // Text after a section goes on as if it were not there.
                     self.first_paragraph = ended.outer_first;
+                    section_contexts.pop();
                 }
                 let parent = section_contexts.last();
                 current_format =

@@ -1323,5 +1323,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-office-math-operands",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-office-math-operands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Cells of a matrix or array beyond its columns: Pandoc leaves them out of the eqn text, Folioforge writes them in columns of their own."
   }
 ]

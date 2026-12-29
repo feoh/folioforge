@@ -71,8 +71,10 @@ impl SectionNames {
 
     /// Name the open sections that a heading at `level` ends.
     fn close(&mut self, open: &mut Vec<OpenSection<'_>>, level: i64) {
-        while let Some((_, attr, title)) = open.pop_if(|(last, ..)| *last >= level) {
-            self.name(attr, title);
+        while open.last().is_some_and(|(last, ..)| *last >= level) {
+            if let Some((_, attr, title)) = open.pop() {
+                self.name(attr, title);
+            }
         }
     }
 }

@@ -494,7 +494,7 @@ fn a_slide_keeps_only_harmless_frame_options() {
         ..FormatOptions::default()
     };
     let source = source_for(&document, &options, "pdflatex").unwrap();
-    assert!(source.contains("\\begin{frame}[fragile,plain,shrink=10]{Slide}"));
+    assert!(source.contains("\\begin{frame}[plain,fragile,shrink=10]{Slide}"));
     assert!(source.contains("{[}environment=x{]}"));
 }
 

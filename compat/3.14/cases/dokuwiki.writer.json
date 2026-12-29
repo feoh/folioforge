@@ -6,7 +6,14 @@
     "input": "crates/folio-formats/tests/compat/dokuwiki/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/dokuwiki/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": ["dokuwiki-writer", "headings", "links", "lists", "verbatim", "inline-formatting"],
+    "feature_ids": [
+      "dokuwiki-writer",
+      "headings",
+      "links",
+      "lists",
+      "verbatim",
+      "inline-formatting"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +25,10 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["dokuwiki-writer", "empty-document"],
+    "feature_ids": [
+      "dokuwiki-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +40,11 @@
     "input": "crates/folio-formats/tests/compat/dokuwiki/writer/notes.json",
     "json_document": "crates/folio-formats/tests/compat/dokuwiki/writer/notes.json",
     "compare_as": "text",
-    "feature_ids": ["dokuwiki-writer", "footnotes", "inline-note-blocks"],
+    "feature_ids": [
+      "dokuwiki-writer",
+      "footnotes",
+      "inline-note-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +56,11 @@
     "input": "crates/folio-formats/tests/compat/dokuwiki/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/dokuwiki/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": ["dokuwiki-writer", "raw-inline", "raw-block-fallback"],
+    "feature_ids": [
+      "dokuwiki-writer",
+      "raw-inline",
+      "raw-block-fallback"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -374,5 +392,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-code-after-quote-in-item",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/djot/reader/loose-after-quote-or-table.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/loose-after-quote-or-table.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dokuwiki-writer-code-after-quote-in-item"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Code after a quotation in a list item: Pandoc puts <code> at the end of the last line of the quotation, Folioforge on a line of its own."
   }
 ]

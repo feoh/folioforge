@@ -1687,7 +1687,9 @@
     "writer": "odt",
     "input": "crates/folio-formats/tests/compat/package/writer/author-kinds.json",
     "json_document": "crates/folio-formats/tests/compat/package/writer/author-kinds.json",
-    "normalization_exceptions": ["odt-meta-timestamps"],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
     "compare_as": "zip",
     "feature_ids": [
       "odt-writer-author-kinds"
@@ -1705,7 +1707,9 @@
     "writer": "odt",
     "input": "crates/folio-formats/tests/compat/package/writer/numbered-code-without-language.json",
     "json_document": "crates/folio-formats/tests/compat/package/writer/numbered-code-without-language.json",
-    "normalization_exceptions": ["odt-meta-timestamps"],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
     "compare_as": "zip",
     "feature_ids": [
       "odt-writer-numbered-code-without-language"
@@ -1716,5 +1720,47 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
+  },
+  {
+    "id": "odt-writer-office-math-operands",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-office-math-operands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "known_gap": "StarMath spacing after special parts: a script or fraction before a function or a sized fraction, a capital Greek letter in \\boldsymbol, an upright function name, \\hbar after a letter and \\ldots before a comma. In some of these Pandoc joins two words into one (\"p orneg q\", \"sum_iint\", \"lim_xsize*0.7\"), which StarMath reads as another name; Folioforge keeps the space."
+  },
+  {
+    "id": "odt-writer-formula-corpus",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-formula-corpus"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "known_gap": "StarMath spacing after special parts: a script or fraction before a function or a sized fraction, a capital Greek letter in \\boldsymbol, an upright function name, \\hbar after a letter and \\ldots before a comma. In some of these Pandoc joins two words into one (\"p orneg q\", \"sum_iint\", \"lim_xsize*0.7\"), which StarMath reads as another name; Folioforge keeps the space."
   }
 ]
