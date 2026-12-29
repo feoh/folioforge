@@ -255,6 +255,7 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
     for (name, template) in [
         ("no-partial.html", "${gone()}$body$"),
         ("unclosed.html", "$if(title)$ $body$"),
+        ("mistake", "$if(title)$ $body$"),
         ("unknown-pipe.html", "$title/shout$"),
         ("whole.html", "$body$"),
     ] {
@@ -290,11 +291,23 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
         (["--template", "unknown-pipe.html"], 5),
         (["--template", "HTTPS://localhost/default.html5"], 61),
         (["--template", "file:whole.html"], 0),
+        (["--template", "mistake"], 97),
         (["--syntax-definition", "in.md"], 67),
         (["-t", ""], 20),
         (["--columns", "0"], 6),
     ] {
         assert_eq!(run(&arguments), Some(status), "{arguments:?}");
+    }
+    // A PDF document uses the template of the format that its engine reads.
+    let templates = home.join("data").join("templates");
+    fs::create_dir_all(&templates).unwrap();
+    for (engine, format) in [("pdflatex", "latex"), ("typst", "typst"), ("groff", "ms")] {
+        let engine = format!("--pdf-engine={engine}");
+        let arguments = ["--data-dir=data", &engine, "-o", "out.pdf"];
+        let missing = [&arguments[..], &["--template=zz"]].concat();
+        assert_eq!(run(&missing), Some(97), "{engine}");
+        fs::write(templates.join(format!("default.{format}")), "$if(").unwrap();
+        assert_eq!(run(&arguments), Some(5), "{engine}");
     }
     fs::remove_dir_all(home).unwrap();
 }
