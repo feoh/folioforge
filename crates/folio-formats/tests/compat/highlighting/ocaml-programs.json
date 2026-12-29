@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ocaml"
+     ],
+     []
+    ],
+    "(* Keeps the readings of one gauge. *)\nopen Printf\nmodule StringMap = Map.Make (String)\n\nexception Gauge_full of string\n\ntype level = Low | High of float\n\ntype reading = {\n  at : float;\n  height : float;\n  mutable note : string option;\n}\n\nlet limit = 100\n\nlet rec highest best = function\n  | [] -> best\n  | { height; _ } :: rest when height > best -> highest height rest\n  | _ :: rest -> highest best rest\n\n(** Adds a height in metres. *)\nlet add ?(force = false) readings height =\n  if List.length !readings >= limit && not force then\n    raise (Gauge_full (sprintf \"full: %d\\n\" (List.length !readings)))\n  else begin\n    readings := { at = Unix.time (); height; note = None } :: !readings\n  end\n\nmodule type STATION = sig\n  type t\n  val name : t -> string\nend\n\nlet () =\n  let readings = ref [] in\n  add readings 3.5;\n  List.iter (fun r -> printf \"%f\\t%c\" (r.height *. 1.5e3) 'x') !readings;\n  for i = 0 to 0x1F do ignore i done"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ocaml"
+     ],
+     []
+    ],
+    "class virtual station (name : string) = object (self)\n  val mutable count = 0\n  method name = name\n  method virtual close : unit -> unit\n  method private incr = count <- count + 1\nend\n\ntype 'a tree = Leaf | Node of 'a tree * 'a * 'a tree\n[@@deriving show]\n\nlet parse text =\n  try Some (int_of_string text) with\n  | Failure msg -> prerr_endline msg; None\n  | Not_found | Invalid_argument _ -> None\n\nlet table : (string, int) Hashtbl.t = Hashtbl.create 16\nlet xs = [ 1; 2; 3 ] @ [ 4 ]\nlet arr = [| 1.0; 2.5 |]\nlet s = {|raw \"text\"|} ^ \"a\\\"b\"\nlet sum = List.fold_left ( + ) 0 xs\nlet rec loop i = while i < 10 && true do print_int i done\nlet polymorphic = `Tag 3\nlet f ~label x = label + x\nlet x = match xs with [] -> 1 | _ -> 1_000 mod 7\nlet lazy_value = lazy (assert (x <> 0))\nlet compose f g x = x |> f |> g\nlet () = if Array.length arr > 0 then arr.(0) <- 1. else exit 1\nexternal now : unit -> float = \"caml_now\"\ninclude Set\nlet y = let open List in length xs\nlet z = (x land 3) lor 0b11"
+   ]
+  }
+ ]
+}

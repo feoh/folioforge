@@ -586,6 +586,25 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     assert!(!invalid_stderr.contains("Usage:"));
     assert!(invalid_output.stdout.is_empty());
 
+    let numbers = config.join("numbers.yaml");
+    fs::write(&numbers, "a: 007\nb: 1e3\nc: 0.05\nd: \"007\"\n").unwrap();
+    let numbers_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            numbers.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    let document: Value = serde_json::from_slice(&numbers_output.stdout).unwrap();
+    for (key, text) in [("a", "7"), ("b", "1000"), ("c", "5.0e-2"), ("d", "007")] {
+        assert_eq!(document["meta"][key]["c"][0]["c"], text, "{key}");
+    }
+
     let complex_key = config.join("complex-map-key.yaml");
     fs::write(&complex_key, "? [a, b]\n: value\n").unwrap();
     let complex_key_output = run_with_stdin(

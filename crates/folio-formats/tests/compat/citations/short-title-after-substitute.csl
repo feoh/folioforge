@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>short-title-after-substitute</title>
+    <id>short-title-after-substitute</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <names variable="author">
+        <substitute>
+          <text variable="title" form="short" />
+        </substitute>
+      </names>/<text value="/" />
+      <text variable="title-short" />
+      <text variable="title" form="short" />
+      <text variable="title" />
+    </layout>
+  </citation>
+</style>

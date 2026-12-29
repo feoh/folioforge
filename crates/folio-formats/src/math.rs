@@ -4,7 +4,8 @@
 //! writer boundary; unsupported input is returned to the adapter for a visible
 //! fallback rather than dropped.
 
-use folio_core::model::{Block, Document, Inline, MathType};
+use folio_core::model::{Block, DiagnosticCode, Document, Inline, MathType};
+use folio_core::resource::ConversionContext;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
@@ -137,6 +138,29 @@ pub fn conversion_warnings(document: &Document) -> Vec<(String, String)> {
 /// Find TeX expressions the plain HTML math renderer cannot represent.
 pub fn plain_html_conversion_warnings(document: &Document) -> Vec<(String, String)> {
     conversion_warnings_with(document, |source, _| tex_to_plain_html(source).map(|_| ()))
+}
+
+/// Warn about each formula that a writer leaves as TeX because `convert`
+/// rejects it.
+pub(crate) fn warn_about_tex(
+    document: &Document,
+    context: &mut ConversionContext,
+    convert: fn(&str, MathType) -> Result<(), String>,
+) {
+    for (source, error) in conversion_warnings_with(document, convert) {
+        context.warn(
+            DiagnosticCode::MathConversionFallback,
+            format!("Could not convert TeX math {source}, rendering as TeX"),
+            Some(error),
+        );
+    }
+}
+
+/// [`warn_about_tex`] for writers that turn formulas into styled text.
+pub(crate) fn warn_about_tex_in_text(document: &Document, context: &mut ConversionContext) {
+    warn_about_tex(document, context, |source, _| {
+        crate::texmath::tex_to_inlines(source).map(|_| ())
+    });
 }
 
 /// Find TeX expressions that `convert` rejects, with the reasons.

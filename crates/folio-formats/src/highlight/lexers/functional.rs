@@ -222,7 +222,7 @@ pub(super) static CLOJURE: Grammar = Grammar::new(&[
             rule(r#"#'[^\s()\[\]{}";]+"#, Variable),
             rule("\"", String).enter("string"),
             rule(r"\\(?:\w+|.)", Character),
-            rule(r#"::?[\w*!?<>=$&|+'/.#-]+"#, Attribute),
+            rule(r"::?[\w][\w/.#-]*", Attribute),
             rule(r#"['`][^\s()\[\]{}";#'`~@]+"#, Attribute),
             rule(r#"(?:~@?|@)[^\s()\[\]{}";#'`~@]+"#, Attribute),
             words(

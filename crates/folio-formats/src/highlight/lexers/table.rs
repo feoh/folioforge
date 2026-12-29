@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// How far one pattern looks ahead, which keeps long lines linear.
-const NEARBY: usize = 4096;
+const NEARBY: usize = 1024;
 /// Moves between contexts at one position before a character is taken.
 const MAX_IDLE_MOVES: usize = 32;
 const MAX_DEPTH: usize = 256;

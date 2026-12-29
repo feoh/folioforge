@@ -97,9 +97,11 @@ fn the_address_of_a_missing_picture_decides_the_failure() {
         let error = FormatError::missing_resource(FORMAT, source);
         (error.resource_missing, error.fetch_failed)
     };
-    for source in ["missing.png", "file:missing.png", "C:/missing.png"] {
+    for source in ["missing.png", "file:missing.png"] {
         assert_eq!(failure(source), (true, false), "{source}");
     }
+    // A path with a drive is absolute on Windows and a plain name elsewhere.
+    assert_eq!(failure("C:/missing.png"), (!cfg!(windows), false));
     for source in ["/de", "file:///de", "file://server/share.png"] {
         assert_eq!(failure(source), (false, false), "{source}");
     }
