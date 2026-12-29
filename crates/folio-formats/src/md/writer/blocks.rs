@@ -2121,7 +2121,17 @@ impl Renderer<'_> {
             .last()
             .is_some_and(|last| self.literal_line_ends(last).is_some())
         {
-            return Ok(contents);
+            // The last line end can merge with the blank line after the Div.
+            let mut contents = contents;
+            let mut count = 0;
+            while contents.nodes().last() == Some(&Node::NewLine) {
+                contents.nodes_mut().pop();
+                count += 1;
+            }
+            if count > 1 {
+                contents.push(Node::Lines("\n".repeat(count - 1)));
+            }
+            return Ok(cat![contents, blankline()]);
         } else {
             contents.chomp()
         };
