@@ -897,25 +897,15 @@ impl DocumentWriter<'_> {
                 escape(text)
             ))
         };
-        let code = code
-            .strip_suffix('\n')
-            .unwrap_or(code)
-            .replace("\r\n", "\n");
-        let code = code.as_str();
-        let tokens = code_tokens(self.options, attr, code)
-            .unwrap_or_else(|| vec![(VERBATIM, code.to_owned())]);
-        let mut runs = String::new();
-        for (style, text) in tokens {
-            for (index, line) in text.split('\n').enumerate() {
-                if index > 0 {
-                    runs.push_str("<w:r><w:br /></w:r>");
-                }
-                if !line.is_empty() {
-                    runs.push_str(&verbatim(line, style));
-                }
-            }
-        }
-        runs
+        let code = code.replace("\r\n", "\n");
+        let lines = code_lines(self.options, attr, &code)
+            .unwrap_or_else(|| lines_of_tokens([(VERBATIM, without_last_line_end(&code))]));
+        let lines = lines.into_iter().map(|line| {
+            line.iter()
+                .map(|(style, text)| verbatim(text, style))
+                .collect::<String>()
+        });
+        lines.collect::<Vec<_>>().join("<w:r><w:br /></w:r>")
     }
 }
 
@@ -982,26 +972,60 @@ fn task(item: &[Block]) -> Option<(bool, Vec<Block>)> {
     ))
 }
 
-/// Code split into the names of its token styles and their text, or `None` if
-/// it is not to be highlighted.
-pub(crate) fn code_tokens(
+/// The pieces of a line of code: the name of a token style, and the text.
+type CodeLine = Vec<(&'static str, String)>;
+
+/// Highlighting works on lines, so the last line end starts no new one.
+fn without_last_line_end(code: &str) -> &str {
+    code.strip_suffix('\n').unwrap_or(code)
+}
+
+fn lines_of_tokens<'a>(tokens: impl IntoIterator<Item = (&'static str, &'a str)>) -> Vec<CodeLine> {
+    let mut lines = vec![Vec::new()];
+    for (style, text) in tokens {
+        for (index, part) in text.split('\n').enumerate() {
+            if index > 0 {
+                lines.push(Vec::new());
+            }
+            if let Some(line) = lines.last_mut()
+                && !part.is_empty()
+            {
+                line.push((style, part.to_owned()));
+            }
+        }
+    }
+    lines
+}
+
+/// The lines of highlighted code, or `None` if it is not to be highlighted.
+pub(crate) fn code_lines(
     options: &FormatOptions,
     attr: &Attr,
     code: &str,
-) -> Option<Vec<(&'static str, String)>> {
+) -> Option<Vec<CodeLine>> {
     if matches!(options.syntax_highlighting, SyntaxHighlighting::None) {
         return None;
     }
-    let tokens =
-        crate::highlight::tokenize_classes(&options.syntax_definition, &attr.classes, code)
-            .ok()
-            .flatten()?;
-    Some(
-        tokens
-            .into_iter()
-            .map(|token| (token.kind.latex_macro(), token.text))
-            .collect(),
-    )
+    let definitions = &options.syntax_definition;
+    let source = without_last_line_end(code);
+    let tokens = crate::highlight::tokenize_classes(definitions, &attr.classes, source)
+        .ok()
+        .flatten();
+    if let Some(tokens) = tokens {
+        return Some(lines_of_tokens(
+            tokens
+                .iter()
+                .map(|token| (token.kind.latex_macro(), token.text.as_str())),
+        ));
+    }
+    // Asking for line numbers formats code as source in any language. Each
+    // line is one token then, also an empty line.
+    crate::highlight::numbers_lines(definitions, &attr.classes, source).then(|| {
+        let style = crate::highlight::TokenKind::Normal.latex_macro();
+        code.lines()
+            .map(|line| vec![(style, line.to_owned())])
+            .collect()
+    })
 }
 
 fn attribute<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {

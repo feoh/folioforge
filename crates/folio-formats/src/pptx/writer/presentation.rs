@@ -1,7 +1,10 @@
 //! The document model as slides: which blocks share a slide, its layout, and
 //! the paragraphs, pictures and tables on it.
 use crate::{
-    docx::writer::{code_tokens, package::metadata_inlines},
+    docx::writer::{
+        code_lines,
+        package::{author_names, metadata_inlines},
+    },
     highlight::looks::Palette,
     passes::{annotate_section_numbers, effective_slide_level, section_number},
     registry::FormatOptions,
@@ -615,12 +618,10 @@ impl Builder<'_> {
         let mut run = self.run.clone();
         run.code = true;
         let mut pieces = Vec::new();
-        // Highlighting works on lines, so the last line end is not a break.
-        let source = text.strip_suffix('\n').unwrap_or(text);
-        match code_tokens(self.options, attr, source) {
-            Some(tokens) => {
+        match code_lines(self.options, attr, text) {
+            Some(lines) => {
                 let palette = Palette::of(&self.options.syntax_highlighting);
-                for (name, text) in tokens {
+                let highlighted = |name: &str, text: String| {
                     let look = palette.look(name.trim_end_matches("Tok"));
                     let run = RunFormat {
                         code: true,
@@ -632,14 +633,13 @@ impl Builder<'_> {
                             .map(|color| color.trim_start_matches('#').to_owned()),
                         ..RunFormat::default()
                     };
-                    for (index, line) in text.split('\n').enumerate() {
-                        if index > 0 {
-                            pieces.push(Piece::Break);
-                        }
-                        if !line.is_empty() {
-                            pieces.push(Piece::Run(run.clone(), line.to_owned()));
-                        }
+                    Piece::Run(run, text)
+                };
+                for (index, line) in lines.into_iter().enumerate() {
+                    if index > 0 {
+                        pieces.push(Piece::Break);
                     }
+                    pieces.extend(line.into_iter().map(|(name, text)| highlighted(name, text)));
                 }
             }
             None => pieces.push(Piece::Run(run, text.to_owned())),
@@ -989,14 +989,11 @@ impl Builder<'_> {
             self.pieces(&content)
         };
         let (title, subtitle, date) = (field("title"), field("subtitle"), field("date"));
-        let authors: Vec<_> = match metadata.get("author") {
-            Some(MetaValue::List(authors)) => authors.iter().map(metadata_inlines).collect(),
-            Some(author) => vec![metadata_inlines(author)],
-            None => Vec::new(),
-        };
-        let authors: Vec<_> = authors
+        let authors: Vec<_> = metadata
+            .get("author")
+            .map(author_names)
+            .unwrap_or_default()
             .iter()
-            .filter(|author| !author.is_empty())
             .map(|author| self.pieces(author))
             .collect();
         let empty =

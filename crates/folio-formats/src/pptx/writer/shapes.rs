@@ -127,8 +127,8 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             } => {
                 self.heading(CENTERED_TITLE, title);
                 let mut lines = Vec::new();
-                for author in authors {
-                    if !lines.is_empty() {
+                for (index, author) in authors.iter().enumerate() {
+                    if index > 0 {
                         lines.push(Piece::Break);
                     }
                     lines.extend_from_slice(author);

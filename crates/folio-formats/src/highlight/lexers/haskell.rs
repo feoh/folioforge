@@ -251,7 +251,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
         if character == '\n' {
             in_import = false;
         }
-        if let Some(length) = signature_length(lexer) {
+        if let Some(length) = signature_length(lexer).filter(|_| !in_import) {
             lexer.take(TokenKind::Other, length);
         } else if lexer.starts_with("{-#") {
             let length = block_comment_length(lexer.rest());
@@ -279,43 +279,42 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
                 _ => lexer.take_char(TokenKind::Normal),
             }
         } else if OPERATORS.contains(character) {
-            operator(lexer);
+            operator(lexer, in_import);
         } else {
             lexer.take_char(TokenKind::Normal);
         }
     }
 }
 
-/// Length of a declared name up to its `::`. White space before the name
-/// belongs to it when something precedes both on the line.
+/// Length of `::` with the declared name and the white space before it. The
+/// name can be missing.
 fn signature_length(lexer: &Lexer<'_>) -> Option<usize> {
     let rest = lexer.rest();
-    if rest.starts_with(' ') && lexer.previous() == Some(' ') {
+    let is_space = |character: char| matches!(character, ' ' | '\t');
+    if rest.starts_with(is_space) && lexer.previous().is_some_and(is_space) {
         // The answer is the same as for the space before.
         return None;
     }
-    let spaces = rest.len() - rest.trim_start_matches(' ').len();
-    if (spaces > 0 && lexer.at_line_start())
-        || (spaces == 0 && lexer.previous().is_some_and(is_name))
-    {
-        return None;
-    }
-    let declared = &rest[spaces..];
-    let name = if declared.starts_with(|first: char| first.is_lowercase() || first == '_') {
+    let declared = rest.trim_start_matches(is_space);
+    let name = if declared.starts_with(|first: char| first.is_ascii_lowercase() || first == '_') {
         declared
             .find(|character| !is_name(character))
             .unwrap_or(declared.len())
-    } else {
-        let operator = declared.strip_prefix('(')?;
+    } else if let Some(operator) = declared.strip_prefix('(') {
         let length = operator
             .find(|character| !OPERATORS.contains(character))
             .filter(|length| *length > 0)?;
         operator[length..].starts_with(')').then_some(length + 2)?
+    } else {
+        0
     };
-    let after = &declared[name..];
-    let gap = after.len() - after.trim_start_matches(' ').len();
-    let marker = after[gap..].strip_prefix("::")?;
-    (!marker.starts_with(|next| OPERATORS.contains(next))).then_some(spaces + name + gap + 2)
+    let after = declared[name..].trim_start_matches(is_space);
+    let marker = after.strip_prefix("::")?;
+    let is_declaration = match marker.chars().next() {
+        None | Some('\n') => name > 0,
+        Some(next) => !OPERATORS.contains(next),
+    };
+    is_declaration.then_some(rest.len() - marker.len())
 }
 
 fn block_comment_length(source: &str) -> usize {
@@ -463,7 +462,7 @@ fn name(lexer: &mut Lexer<'_>, in_import: &mut bool) {
     lexer.take(kind, length);
 }
 
-fn operator(lexer: &mut Lexer<'_>) {
+fn operator(lexer: &mut Lexer<'_>, in_import: bool) {
     let length = lexer.span(|character| OPERATORS.contains(character));
     let operator = &lexer.rest()[..length];
     if length >= 2 && operator.bytes().all(|byte| byte == b'-') {
@@ -471,6 +470,7 @@ fn operator(lexer: &mut Lexer<'_>) {
         return lexer.comment(length);
     }
     let kind = match operator {
+        "::" if in_import => TokenKind::Operator,
         "=" | "->" | "<-" | "=>" | "::" => TokenKind::Other,
         _ => TokenKind::Operator,
     };
