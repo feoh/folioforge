@@ -548,7 +548,41 @@
       "--standalone"
     ]
   },
-  {"id": "chunkedhtml-writer-sourcepos-blocks-in-commonmark-x", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.commonmark_x.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.commonmark_x.expected.json", "compare_as": "zip", "feature_ids": ["sourcepos-blocks-in-commonmark-x"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
-  {"id": "chunkedhtml-writer-sourcepos-of-blocks", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.expected.json", "compare_as": "zip", "feature_ids": ["sourcepos-of-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
-  {"id": "chunkedhtml-writer-sourcepos-two-inputs", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "compare_as": "zip", "feature_ids": ["sourcepos-two-inputs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."}
+  {"id": "chunkedhtml-writer-sourcepos-blocks-in-commonmark-x", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.commonmark_x.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.commonmark_x.expected.json", "compare_as": "zip", "feature_ids": ["sourcepos-blocks-in-commonmark-x"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
+  {"id": "chunkedhtml-writer-sourcepos-of-blocks", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.expected.json", "compare_as": "zip", "feature_ids": ["sourcepos-of-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
+  {"id": "chunkedhtml-writer-sourcepos-two-inputs", "reader": "json", "writer": "chunkedhtml", "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json", "compare_as": "zip", "feature_ids": ["sourcepos-two-inputs"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: a list item whose block and only text have the same attribute, as the sourcepos extension gives them. Pandoc writes both on the element of the text, `<span data-pos=\"1:3-1:4\" data-pos=\"1:3-2:1\">`. The same attribute twice is a parse error in HTML and not well-formed in XHTML, so an EPUB reader rejects the chapter. Folioforge writes the first one."},
+  {
+    "id": "chunkedhtml-writer-wrapper-repeats-attribute",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/html/writer/wrapper-repeats-attribute.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/wrapper-repeats-attribute.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer",
+      "wrapper-div"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<span data-pos=\"f@1:3-1:7\" data-pos=\"f@1:1-2:1\">`. The same attribute twice is a parse error in HTML. Folioforge keeps the first value, as HTML parsers do."
+  },
+  {
+    "id": "chunkedhtml-writer-nested-wrappers",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer",
+      "wrapper-div"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<div id=\"b\" class=\"l\" data-wrapper=\"1\" data-pos=\"1\" id=\"a\" class=\"k\" data-q=\"r\">` for two wrappers. The same attribute twice is a parse error in HTML. Folioforge keeps the first value, as HTML parsers do."
+  }
 ]
