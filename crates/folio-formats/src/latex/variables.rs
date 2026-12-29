@@ -63,6 +63,11 @@ const LOADED_ON_DEMAND: [&str; 38] = [
 const MORE_LOADED_ON_DEMAND: [&str; 5] =
     ["tibetan", "turkmen", "ukrainian", "uppersorbian", "urdu"];
 
+/// Whether `babel` takes this language from its own data files.
+pub(crate) fn is_loaded_on_demand(name: &str) -> bool {
+    is_one_of(name, &[&LOADED_ON_DEMAND, &MORE_LOADED_ON_DEMAND])
+}
+
 fn document_class(document: &Document, options: &FormatOptions) -> Option<String> {
     let variables = &options.template.variables;
     if let Some(class) = variables.text("documentclass") {
@@ -212,16 +217,13 @@ fn define_languages(variables: &mut TemplateContext, document: &Document) {
         .and_then(|language| babel_name(&language.render(None).replace('\\', "")));
     let mut others: Vec<&str> = Vec::new();
     for name in languages.into_iter().filter_map(babel_name) {
-        if Some(name) != main
-            && !is_one_of(name, &[&LOADED_ON_DEMAND, &MORE_LOADED_ON_DEMAND])
-            && !others.contains(&name)
-        {
+        if Some(name) != main && !is_loaded_on_demand(name) && !others.contains(&name) {
             others.push(name);
         }
     }
     if let Some(name) = main {
         variables.define("babel-lang", name);
-        if is_one_of(name, &[&LOADED_ON_DEMAND, &MORE_LOADED_ON_DEMAND]) {
+        if is_loaded_on_demand(name) {
             variables.define("babeloptions", "provide=*");
         }
     }

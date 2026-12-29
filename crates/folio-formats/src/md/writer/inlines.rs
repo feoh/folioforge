@@ -6,7 +6,6 @@ use crate::layout::{Doc, Node, blocks as shape, cat, cr, space, text};
 use crate::plain::{shifted, subscript, superscript};
 use crate::registry::{FormatError, MathMethod};
 use crate::writer::{WrapMode, sanitize_terminal_text};
-use folio_core::model::DiagnosticCode;
 use folio_core::model::{Attr, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 
 fn backticks(code: &str) -> String {
@@ -479,11 +478,7 @@ impl Renderer<'_> {
                 })
             }
             Err(error) => {
-                self.context.warn(
-                    DiagnosticCode::MathConversionFallback,
-                    format!("Could not convert TeX math {source}, rendering as TeX"),
-                    Some(error),
-                );
+                crate::math::warn_unconverted(self.context, source, error);
                 let mark = if display { "$$" } else { "$" };
                 let contents = self.string(&format!("{mark}{source}{mark}"));
                 Ok(if display {

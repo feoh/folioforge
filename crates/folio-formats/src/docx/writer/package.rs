@@ -569,18 +569,18 @@ pub(crate) fn keywords(value: &MetaValue, text: impl Fn(&MetaValue) -> String) -
     values.iter().map(text).collect::<Vec<_>>().join(", ")
 }
 
-/// Authors for the document properties. A truth value names nobody, and block
-/// content counts only inside a list.
+pub(crate) fn author_names(value: &MetaValue) -> Vec<Vec<Inline>> {
+    template::author_values(value)
+        .into_iter()
+        .map(metadata_inlines)
+        .collect()
+}
+
+/// Authors for the document properties.
 pub(crate) fn authors(value: &MetaValue) -> String {
-    let values = match value {
-        MetaValue::List(values) => values.as_slice(),
-        MetaValue::Blocks(_) => &[],
-        other => std::slice::from_ref(other),
-    };
-    values
+    author_names(value)
         .iter()
-        .filter(|value| !matches!(value, MetaValue::Bool(_)))
-        .map(name_text)
+        .map(|name| super::inlines::stringify(name))
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -590,13 +590,6 @@ pub(crate) fn name_text(value: &MetaValue) -> String {
     match value {
         MetaValue::Blocks(_) => super::inlines::stringify(&metadata_inlines(value)),
         _ => metadata_text(value),
-    }
-}
-
-pub(crate) fn metadata_list(value: &MetaValue) -> Vec<&MetaValue> {
-    match value {
-        MetaValue::List(values) => values.iter().collect(),
-        other => vec![other],
     }
 }
 
@@ -799,18 +792,14 @@ impl DocumentWriter<'_> {
         let mut fields = TemplateContext::new();
         for key in ["title", "subtitle", "date", "author"] {
             let mut texts = Vec::new();
-            let values = self
-                .metadata(key)
-                .filter(|value| key != "author" || !matches!(value, MetaValue::Blocks(_)))
-                .map(|value| match value {
-                    MetaValue::List(_) if key != "author" => Vec::new(),
-                    _ => metadata_list(value),
-                })
-                .unwrap_or_default()
-                .into_iter()
-                .map(metadata_inlines)
-                .filter(|content| !content.is_empty())
-                .collect::<Vec<_>>();
+            let values = match self.metadata(key) {
+                Some(value) if key == "author" => author_names(value),
+                Some(value) => Some(metadata_inlines(value))
+                    .filter(|content| !content.is_empty())
+                    .into_iter()
+                    .collect(),
+                None => Vec::new(),
+            };
             for content in values {
                 let outer_note_context = std::mem::replace(
                     &mut self.note_context,
@@ -902,10 +891,12 @@ impl DocumentWriter<'_> {
     ) -> Result<TemplateContext, FormatError> {
         let (notes, comments) = (self.notes.clone(), self.comments.len());
         let metadata = &self.document.metadata;
+        let earlier = self.context.take_warnings();
         let variables =
             TemplateContext::from_metadata(metadata, &mut MetadataWriter { writer: self, run });
         self.notes = notes;
         self.comments.truncate(comments);
+        crate::math::drop_repeated_warnings(self.context, earlier);
         variables
     }
 

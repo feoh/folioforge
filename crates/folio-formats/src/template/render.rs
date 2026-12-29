@@ -73,7 +73,10 @@ impl Size {
     fn add_nodes(&mut self, nodes: &[Node]) {
         for node in nodes {
             match node {
-                Node::Text(text) | Node::Fill(text) | Node::AfterBreak(text) => {
+                Node::Text(text)
+                | Node::Sized(_, text)
+                | Node::Fill(text)
+                | Node::AfterBreak(text) => {
                     self.add(text.len(), 0);
                 }
                 Node::Lines(text) => {
@@ -223,15 +226,25 @@ impl Renderer<'_> {
                     TemplateValue::List(values) => values,
                     value => vec![value],
                 };
-                let mut output = Doc::default();
-                for (index, value) in values.into_iter().enumerate() {
-                    if index > 0 {
-                        output.push(self.parts(separator)?);
-                    }
+                let mut items = Vec::with_capacity(values.len());
+                for value in values {
                     self.loops.push((variable.path.clone(), value));
                     let body = self.parts(body);
                     self.loops.pop();
-                    output.push(body?);
+                    items.push(body?);
+                }
+                // The separator counts once for the column after the loop,
+                // whatever the number of items.
+                let separator = self.parts(separator)?;
+                let copies = items.len().saturating_sub(1);
+                let weight = Size::of(separator.nodes()).weight;
+                self.charge(weight.saturating_mul(copies))?;
+                let mut output = Doc::default();
+                for (index, item) in items.into_iter().enumerate() {
+                    if index > 0 {
+                        output.push(separator.clone());
+                    }
+                    output.push(item);
                 }
                 Ok(output)
             }
@@ -368,7 +381,7 @@ fn column_after(nodes: &[Node], start: usize) -> usize {
             Some((_, last)) => layout::width(last),
             None => column + layout::width(text),
         },
-        Node::Rect(size, _) => column + size,
+        Node::Rect(size, _) | Node::Sized(size, _) => column + size,
         Node::Space => column + 1,
         Node::Cr | Node::NewLine | Node::Blank(_) => 0,
         Node::Prefixed(_, inner) | Node::Flush(inner) => column_after(inner.nodes(), column),
@@ -378,6 +391,11 @@ fn column_after(nodes: &[Node], start: usize) -> usize {
 
 fn apply(value: TemplateValue, pipe: &Pipe) -> TemplateValue {
     use TemplateValue::{List, Map, Null, Text};
+    // A block of nothing still has its width and its borders.
+    let value = match (pipe, value) {
+        (Pipe::Block(..), Null) => Text(Doc::default()),
+        (_, value) => value,
+    };
     match (pipe, value) {
         (Pipe::Length, Text(doc)) => doc.render(None).chars().count().to_string().into(),
         (Pipe::Length, List(values)) => values.len().to_string().into(),
@@ -409,7 +427,11 @@ fn apply(value: TemplateValue, pipe: &Pipe) -> TemplateValue {
         }
         (Pipe::Uppercase, value) => each_text(value, &|doc| map_text(doc, &str::to_uppercase)),
         (Pipe::Lowercase, value) => each_text(value, &|doc| map_text(doc, &str::to_lowercase)),
-        (Pipe::Reverse, Text(doc)) => Text(map_text(doc, &|source| source.chars().rev().collect())),
+        // The lines change places too, so the text is laid out first.
+        (Pipe::Reverse, Text(doc)) => {
+            let reversed: String = doc.render(None).chars().rev().collect();
+            Text(layout::text(&reversed))
+        }
         (Pipe::Chomp, value) => each_text(value, &Doc::chomp),
         (Pipe::Nowrap, value) => each_text(value, &Doc::nowrap),
         (Pipe::Alpha, value) => each_text(value, &|doc| numeral(doc, alphabetic)),
@@ -458,7 +480,7 @@ fn each_text(value: TemplateValue, edit: &dyn Fn(Doc) -> Doc) -> TemplateValue {
 fn map_text(mut doc: Doc, edit: &dyn Fn(&str) -> String) -> Doc {
     for node in doc.nodes_mut() {
         match node {
-            Node::Text(text) | Node::Lines(text) => *text = edit(text),
+            Node::Text(text) | Node::Lines(text) | Node::Sized(_, text) => *text = edit(text),
             Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) => {
                 *inner = map_text(std::mem::take(inner), edit);
             }

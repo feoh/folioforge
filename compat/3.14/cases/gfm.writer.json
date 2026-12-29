@@ -573,5 +573,36 @@
     "expected_warnings": []
   },
   {"id": "gfm-writer-multiline-pipe-cells", "reader": "json", "writer": "gfm", "input": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/multiline-pipe-cells.json", "compare_as": "text", "feature_ids": ["multiline-pipe-cells"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "gfm-writer-leading-line-ends", "reader": "json", "writer": "gfm", "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "compare_as": "text", "feature_ids": ["leading-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]}
+  {"id": "gfm-writer-leading-line-ends", "reader": "json", "writer": "gfm", "input": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/leading-line-ends.json", "compare_as": "text", "feature_ids": ["leading-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]},
+  {
+    "id": "gfm-writer-long-definition-terms",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/long-definition-terms.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-long-definition-terms"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-quoted-metadata-lines",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/quoted-metadata-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/quoted-metadata-lines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-quoted-metadata-lines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  }
 ]

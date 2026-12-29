@@ -10,8 +10,8 @@ use crate::xml_doc::{
     parse_dimension, quotation_marks, short_decimal, simple_table, xml_id,
 };
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
-    Table, Target,
+    Alignment, Attr, Block, Caption, DiagnosticCode, Document, Inline, ListAttributes,
+    ListNumberStyle, MathType, Table, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::{BTreeSet, HashMap};
@@ -26,7 +26,6 @@ impl Writer for IcmlWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        crate::math::warn_about_tex_in_text(document, context);
         let mut icml = Icml {
             doc: XmlDoc::new(options),
             context,
@@ -104,7 +103,8 @@ struct Icml<'a> {
     paragraph_styles: BTreeSet<String>,
     character_styles: BTreeSet<String>,
     document: &'a Document,
-    image_sizes: HashMap<String, (f64, f64, f64)>,
+    /// Natural sizes, or why they are unknown.
+    image_sizes: HashMap<String, Result<(f64, f64, f64), String>>,
     /// What a line break in the source text becomes.
     soft_break: &'static str,
 }
@@ -391,7 +391,8 @@ impl Icml<'_> {
                         self.doc.append(inner);
                     }
                 }
-                Err(_) => {
+                Err(reason) => {
+                    crate::math::warn_unconverted(self.context, source, reason);
                     let delimiter = match kind {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",
@@ -647,22 +648,38 @@ impl Icml<'_> {
 
     /// Natural size in points, or a stand-in for images that are unavailable.
     fn image_size(&mut self, url: &str) -> (f64, f64, f64) {
-        if let Some(size) = self.image_sizes.get(url) {
-            return *size;
+        if !self.image_sizes.contains_key(url) {
+            let is_data = url.starts_with("data:");
+            let name = if is_data { "data" } else { url };
+            let unknown = || format!("Could not determine image size for {name}");
+            let measured = |bytes: &[u8]| {
+                image_metrics(bytes, self.dpi)
+                    .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
+                    .ok_or_else(unknown)
+            };
+            let unavailable =
+                |reason: String| Err(format!("Could not fetch resource {url}: {reason}"));
+            let size = match stored(self.document, url) {
+                Some(asset) => measured(&asset.bytes),
+                None => match self.context.resolve(url) {
+                    Ok(ResolvedResource::Embedded { asset, .. }) => measured(&asset.bytes),
+                    Ok(ResolvedResource::Remote(_)) => {
+                        unavailable("remote resources are not fetched".to_owned())
+                    }
+                    Err(_) if is_data => Err(unknown()),
+                    Err(error) => unavailable(error.message),
+                },
+            };
+            self.image_sizes.insert(url.to_owned(), size);
         }
-        let size = match stored(self.document, url) {
-            Some(asset) => image_metrics(&asset.bytes, self.dpi),
-            None => match self.context.resolve(url) {
-                Ok(ResolvedResource::Embedded { asset, .. }) => {
-                    image_metrics(&asset.bytes, self.dpi)
-                }
-                _ => None,
-            },
+        match &self.image_sizes[url] {
+            Ok(size) => *size,
+            Err(problem) => {
+                self.context
+                    .warn(DiagnosticCode::ResourceNotFound, problem.clone(), None);
+                (300.0, 200.0, 1.5)
+            }
         }
-        .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
-        .unwrap_or((300.0, 200.0, 1.5));
-        self.image_sizes.insert(url.to_owned(), size);
-        size
     }
 
     fn define_styles(&self, variables: &mut TemplateContext) {

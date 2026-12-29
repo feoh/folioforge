@@ -1,6 +1,6 @@
 # PDF writer
 
-Folioforge registers `pdf` as a binary output writer. The CLI infers it from an output path ending in `.pdf`, or it can be selected with `-t pdf`. No Pandoc process is used for conversion.
+Folioforge registers `pdf` as a binary output writer. The CLI makes a PDF if the output path ends in `.pdf` or with `-t pdf`. With an output path ending in `.pdf`, `-t latex`, `beamer`, `context`, `html`, `html5`, `ms` or `typst`, also with extensions, names the intermediate format; any other format exits 4, as does an engine that does not read the format. No Pandoc process is used for conversion.
 
 ## Engine routes
 
@@ -9,6 +9,7 @@ The route table follows the Pandoc 3.14 manual:
 | Intermediate | Engines | Intermediate writer |
 | --- | --- | --- |
 | LaTeX | `pdflatex` (default), `xelatex`, `lualatex`, `latexmk`, `tectonic` | `latex` standalone output; sections are numbered only with `--number-sections` |
+| Beamer, only with `-t beamer` | the same as for LaTeX | `beamer` standalone output. A slide reads its content as an argument, so code with special characters is written as escaped text instead of a verbatim environment, and only harmless frame options are kept |
 | ConTeXt | `context` | `context` standalone output |
 | HTML | `weasyprint` (manual default), `prince`, `wkhtmltopdf`, `pagedjs-cli` | `html5` standalone output |
 | roff ms | `groff` (manual default), `pdfroff` | `ms` output with the selected engine's hyperlink macros (`groff -ms -Tpdf -e -t -k -KUTF-8`; `pdfroff -ms`) |
@@ -29,7 +30,7 @@ Pass an engine with `--pdf-engine=NAME`; absolute executable paths are supported
 
 ## Untrusted documents
 
-A PDF engine executes its source, so no text of a document may reach it as a command. Raw markup is refused, formulas are parsed and written anew, and `pdf/copied_strings.rs` refuses, drops or rewrites every other string that the intermediate writers copy without escaping. A test puts hostile text into each string position of a document and looks for it in the intermediate source.
+A PDF engine executes its source, so no text of a document may reach it as a command. Raw markup is refused (raw TeX that is one displayed formula counts as a formula), formulas are parsed and written anew, and `pdf/copied_strings.rs` refuses, drops or rewrites every other string that the intermediate writers copy without escaping. A test puts hostile text into each string position of a document and looks for it in the intermediate source.
 
 Know the limits of this evidence:
 
@@ -45,15 +46,19 @@ TeX would execute what a document hides in a formula. Folioforge therefore parse
 
 - ASCII letters, digits and ordinary punctuation, `'`, groups, subscripts and superscripts, and the escapes `\{ \} \| \% \& \# \_ \$`;
 - Greek letters, relations (also after `\not`), binary operators, arrows, dots and other symbols of LaTeX, `amsmath` and `amssymb`; named operators such as `\sin` and `\lim`; big operators with `\limits` and `\nolimits`; `\operatorname` and `\operatorname*`;
-- `\frac`, `\dfrac`, `\tfrac`, `\cfrac`, `\binom` and its variants, `\sqrt` with an optional index, `\overset`, `\underset`, `\stackrel`, `\xrightarrow`, `\xleftarrow`, `\boxed`, phantoms, `\pmod`; accents, lines, braces and arrows over and under a formula;
-- `\mathbb`, `\mathbf`, `\mathcal`, `\mathfrak`, `\mathit`, `\mathnormal`, `\mathrm`, `\mathsf`, `\mathtt`, `\boldsymbol`; `\text`, `\mbox` and `\textbf`, `\textit`, `\textrm`, `\textsf`, `\texttt`, `\textnormal` with plain text and escaped characters, but no commands and no `$`;
-- `\left`, `\middle`, `\right` and the sizes from `\big` to `\Biggr` with a fixed set of delimiters; `\,`, `\quad` and the other fixed spaces; `\displaystyle` and its relatives;
-- the environments `matrix`, `pmatrix`, `bmatrix`, `vmatrix`, `cases`, `aligned` and `array` (columns `l`, `c`, `r` and `|` only). `&` and `\\` are allowed only there, and a row may not start with `[` or `*`.
+- `\frac`, `\dfrac`, `\tfrac`, `\cfrac`, `\binom` and its variants, `\sqrt` with an optional index, `\overset`, `\underset`, `\stackrel`, `\xrightarrow`, `\xleftarrow`, `\boxed`, phantoms, `\pmod`, `\cancel`, `\bcancel`, `\xcancel`, `\substack`, `\mathop`, `\mathrel`, `\mathbin`; an argument in brackets for the arrows with text; accents, lines, braces and arrows over and under a formula;
+- `\mathbb`, `\mathbf`, `\mathcal`, `\mathfrak`, `\mathit`, `\mathnormal`, `\mathrm`, `\mathsf`, `\mathtt`, `\boldsymbol`; `\text`, `\mbox` and `\textbf`, `\textit`, `\textrm`, `\textsf`, `\texttt`, `\textnormal` with plain text, escaped characters and formulas between `$`, but no commands;
+- `\left`, `\middle`, `\right` and the sizes from `\big` to `\Biggr` with a fixed set of delimiters; `\,`, `\quad`, `~` and the other fixed spaces; `\displaystyle` and its relatives;
+- the environments `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `smallmatrix`, `cases`, `aligned`, `alignedat`, `gathered`, `split` and `array` (columns `l`, `c`, `r` and `|` only, with `\hline` between rows). `&` and `\\` are allowed only there and in displays, `\\` also with a star or a plain distance such as `[2pt]`. A row may not start with `[` or `*`;
+- as a displayed formula of its own, `align`, `alignat`, `eqnarray`, `equation`, `flalign`, `gather`, `multline`, their starred forms and `displaymath`. Raw TeX that is exactly one of these is accepted in the same way, because Markdown reads `\begin{align}` without `$$` as raw TeX;
+- `\tag`, `\tag*`, `\label` with a plain name, `\notag` and `\nonumber` directly in a displayed formula.
 
-Not accepted are, among others, `align` and the other display environments, `Bmatrix`, `Vmatrix`, `\substack`, `\hline`, `\cancel`, `\mathscr`, `\tag`, `\label`, `\hspace`, comments, `~`, and letters outside ASCII except in text. `\smallsetminus` is left out because it fails in `xelatex` with the default template.
+Not accepted are, among others, `\mathscr`, `\hspace`, `\color`, `\intertext`, `\ref`, `\over`, `\choose`, `\rm` and its relatives, commands in `\text`, other column types, comments, and letters outside ASCII except in text. `\smallsetminus` is left out because it fails in `xelatex` with the default template.
 
 A formula is limited to 64 KiB and 32 levels. A further limit counts how often TeX typesets each part, because nested `\boldsymbol`, `\overrightarrow`, `\phantom` or `\overset` take exponential time.
 
-Formulas also need the bundled template: customized templates, metadata that configures it, formulas in metadata such as the title, and language switches other than the metadata field `lang` with `en`, `en-GB` or `en-US` are refused together with math.
+Formulas may stand in the title, author, abstract and headings, and go with any setting from the command line except some languages, also with an own template or included files: those come from the user, not from the document. In metadata of the document, a few settings could change what the characters of a formula mean and are refused together with formulas, by name: a `documentclass` or `fontfamily` that is not in the lists of `tex_math.rs`, `shorthands` other than `false`, `babeloptions` other than `provide`, and a `classoption` that is not a known option of the common classes, because Babel reads those too.
 
-The case `pdf-writer-formula-corpus` compares about 180 everyday formulas with Pandoc under both engines. A fuzz test checks that what is written holds no control sequence outside the tables.
+A language can change formulas: some definitions of Babel declare shorthands or redefine characters and operators. Formulas are therefore accepted only with English, whose definitions do neither, and with the languages that Babel loads from its own data files (Arabic, Chinese, Japanese, Korean, Persian, Russian, Ukrainian and others, but not Hebrew). With every other language, such as French, German or Spanish, a document with formulas is refused, also when the language comes from the command line or from a `lang` attribute in the text. The definitions of those languages were not available where this was tested.
+
+The case `pdf-writer-formula-corpus` compares about 180 everyday formulas with Pandoc under both engines, and `pdf-writer-formula-displays` displayed environments, formulas in metadata and headings, and template settings. A fuzz test checks that what is written holds no control sequence outside the tables.

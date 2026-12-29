@@ -6,6 +6,7 @@ use super::{
     text_commands,
 };
 use crate::tiki::identifiers::is_letter;
+use std::collections::BTreeSet;
 
 type Parsed<T> = Result<T, String>;
 
@@ -21,6 +22,7 @@ pub(super) fn parse(source: &str) -> Parsed<Expr> {
         depth: 0,
         expansions: 0,
         macros: Vec::new(),
+        open_norms: BTreeSet::new(),
     };
     let sequence = parser.sequence(End::Input)?;
     Ok(Expr::from_sequence(sequence))
@@ -38,6 +40,9 @@ struct Parser {
     depth: usize,
     expansions: usize,
     macros: Vec<Macro>,
+    /// How much input follows each `\lVert` that is known to have no `\rVert`.
+    /// Expanding a macro moves positions, but not these distances.
+    open_norms: BTreeSet<usize>,
 }
 
 /// Where a sequence stops. The terminator itself is left for the caller.
@@ -48,6 +53,7 @@ enum End {
     Right,
     Cell,
     Dollar,
+    Norm,
 }
 
 /// What a braced group or token stands for before scripts are attached.
@@ -332,6 +338,7 @@ impl Parser {
                 Some('&') => matches!(end, End::Cell | End::Right),
                 _ => match command.as_deref() {
                     Some("right") => end == End::Right,
+                    Some("rVert") => end == End::Norm,
                     Some("\\" | "end" | "cr") => matches!(end, End::Cell | End::Right),
                     _ => false,
                 },
@@ -691,6 +698,11 @@ impl Parser {
                 percent,
                 Box::new(delimiter),
             ))));
+        }
+        if name == "lVert"
+            && let Some(norm) = self.norm()
+        {
+            return Ok(Some(Nucleus::plain(norm)));
         }
         if let Some((text, meaning)) = meaning(&name) {
             return Ok(Some(nucleus(text, meaning)));
@@ -1084,7 +1096,10 @@ impl Parser {
 
     fn delimited(&mut self) -> Parsed<Expr> {
         let open = self.fence()?;
-        let content = self.sequence(End::Right)?;
+        let mut content = self.sequence(End::Right)?;
+        if matches!(content.as_slice(), [Expr::Group(children)] if children.is_empty()) {
+            content.clear();
+        }
         // Without `\right` the group is closed by nothing.
         let close = if self.eat_command("right") {
             self.fence()?
@@ -1092,6 +1107,25 @@ impl Parser {
             String::new()
         };
         Ok(Expr::Delimited(open, content, close))
+    }
+
+    /// What follows `\lVert` up to its `\rVert`. Without one, the bar is a
+    /// symbol of its own and nothing is consumed.
+    fn norm(&mut self) -> Option<Expr> {
+        let (start, depth) = (self.position, self.depth);
+        let distance = self.input.len() - start;
+        if self.open_norms.contains(&distance) {
+            return None;
+        }
+        if let Ok(content) = self.sequence(End::Norm)
+            && self.eat_command("rVert")
+        {
+            return Some(Expr::Delimited("‖".into(), content, "‖".into()));
+        }
+        self.position = start;
+        self.depth = depth;
+        self.open_norms.insert(distance);
+        None
     }
 
     fn rows(&mut self) -> Parsed<Vec<Vec<Vec<Expr>>>> {
@@ -1241,6 +1275,7 @@ impl Parser {
                         depth: self.depth + 1,
                         expansions: self.expansions,
                         macros: Vec::new(),
+                        open_norms: BTreeSet::new(),
                     };
                     parts.push(Expr::from_sequence(inner.sequence(End::Input)?));
                     index += length + 1;

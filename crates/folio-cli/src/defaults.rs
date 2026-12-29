@@ -5,6 +5,7 @@ use crate::options::{Cli, Verbosity};
 use crate::read_local_file;
 use folio_formats::MetaValue;
 use folio_formats::markdown::parse_metadata_file;
+use folio_formats::md::normalize_plain_numbers;
 use folio_formats::registry::CiteMethod;
 use folio_formats::registry::{FormatOptions, MathMethod};
 use serde_yaml::Value;
@@ -71,8 +72,9 @@ fn apply_file(
     }
     let invalid =
         |message: String| Failure::new(64, format!("Error parsing {}:\n{message}", path.display()));
-    let value: Value =
-        serde_yaml::from_slice(&bytes).map_err(|error| invalid(error.to_string()))?;
+    let text = String::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
+    let text = normalize_plain_numbers(&text).map_err(invalid)?;
+    let value: Value = serde_yaml::from_str(&text).map_err(|error| invalid(error.to_string()))?;
     let Value::Mapping(mapping) = value else {
         return Err(invalid("Expected a mapping".into()));
     };
@@ -300,7 +302,7 @@ fn option_value<'a>(key: &str, value: &'a str) -> &'a str {
 fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(), Failure> {
     // These options have a longer name in defaults files.
     let key = match given {
-        "id-prefix" | "log" => "",
+        "id-prefix" | "log" | "output" => "",
         given => option_for(given),
     };
     if value.is_null() && NULLABLE.contains(&key) {
@@ -324,13 +326,7 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
         return cli.set_switch(key, on);
     }
     if NUMBERS.contains(&key) {
-        // A whole number can be written with an exponent.
-        let whole =
-            |number: f64| (number.fract() == 0.0 && number.abs() < 1e15).then_some(number as i64);
-        let number = value
-            .as_i64()
-            .or_else(|| value.as_f64().and_then(whole))
-            .ok_or_else(|| mismatch(given, "a number"))?;
+        let number = whole_number(value).ok_or_else(|| mismatch(given, "a number"))?;
         // Pandoc checks the range of numbers only on the command line. A tab
         // stop below one breaks its readers, so that is still refused.
         let number = match key {
@@ -400,7 +396,7 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
                     .as_sequence()
                     .into_iter()
                     .flatten()
-                    .map(Value::as_i64)
+                    .map(whole_number)
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| mismatch(given, "numbers"))?;
                 cli.number_offset = Some(offsets);
@@ -487,9 +483,7 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
                 .ok_or_else(|| mismatch(given, "a mapping"))?;
             for (key, value) in values {
                 let key = scalar_key(key).ok_or_else(|| mismatch(given, "scalar keys"))?;
-                let value = serde_json::to_value(value)
-                    .map_err(|error| failure::option(format!("{given}: {error}")))?;
-                cli.variables.insert(key, value);
+                cli.variables.insert(key, variable_value(value)?);
             }
         }
         _ => {
@@ -543,13 +537,55 @@ fn set_math_method(cli: &mut Cli, value: &Value) -> Result<(), Failure> {
     cli.set_value("math-method", &format!("{method}:{url}"))
 }
 
+/// A whole number, which can be written with an exponent.
+fn whole_number(value: &Value) -> Option<i64> {
+    let whole =
+        |number: f64| (number.fract() == 0.0 && number.abs() < 1e15).then_some(number as i64);
+    value.as_i64().or_else(|| value.as_f64().and_then(whole))
+}
+
+/// The text of a number. Those that Pandoc writes with an exponent are text
+/// already, see [`normalize_plain_numbers`].
+fn number_text(number: &serde_yaml::Number) -> String {
+    match number.as_f64() {
+        Some(value) if number.is_f64() && value.fract() == 0.0 && value.abs() < 1e15 => {
+            format!("{}", value as i64)
+        }
+        _ => number.to_string(),
+    }
+}
+
+/// A template variable, with numbers as their text.
+fn variable_value(value: &Value) -> Result<serde_json::Value, Failure> {
+    Ok(match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(value) => (*value).into(),
+        Value::Number(number) => number_text(number).into(),
+        Value::String(value) => value.as_str().into(),
+        Value::Sequence(values) => values
+            .iter()
+            .map(variable_value)
+            .collect::<Result<Vec<_>, _>>()?
+            .into(),
+        Value::Mapping(values) => values
+            .iter()
+            .map(|(key, value)| {
+                let key = scalar_key(key).ok_or_else(|| mismatch("variables", "scalar keys"))?;
+                Ok((key, variable_value(value)?))
+            })
+            .collect::<Result<serde_json::Map<_, _>, Failure>>()?
+            .into(),
+        Value::Tagged(tagged) => variable_value(&tagged.value)?,
+    })
+}
+
 /// Metadata of a defaults file, whose strings are not Markdown.
 fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
     Ok(match value {
         Value::Bool(value) => MetaValue::Bool(*value),
         Value::Null => MetaValue::String(String::new()),
         Value::String(value) => MetaValue::String(value.clone()),
-        Value::Number(value) => MetaValue::String(value.to_string()),
+        Value::Number(value) => MetaValue::String(number_text(value)),
         Value::Sequence(values) => MetaValue::List(
             values
                 .iter()

@@ -235,14 +235,16 @@ impl TemplateOptions {
     /// The template the user chose, or the default one of the format.
     pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
         let requested = self.requested(format)?;
-        let source = match self.read(&requested, self.template.is_some())? {
+        let named = self.read(&requested, self.template.is_some())?;
+        let has_extension = named.is_some();
+        let source = match named {
             Some(source) => source,
             None => match self.chosen()?.map(|path| self.read(&path, true)) {
                 Some(result) => result?.ok_or_else(|| not_found(&requested))?,
                 None => return Err(not_found(&requested)),
             },
         };
-        Template::parse(&source, &|name| {
+        let template = Template::parse(&source, &|name| {
             let mut path = requested.with_file_name(name);
             if path.extension().is_none()
                 && let Some(extension) = requested.extension()
@@ -251,6 +253,18 @@ impl TemplateOptions {
             }
             self.read(&path, self.template.is_some())?
                 .ok_or_else(|| not_found(&path))
+        });
+        // Pandoc takes a file without the extension of the format for missing
+        // if it has a mistake.
+        template.map_err(|error| match error.fault {
+            TemplateFault::Syntax if !has_extension => TemplateError::with_fault(
+                TemplateFault::Missing,
+                format!(
+                    "Error compiling template {}: {error}",
+                    requested.with_extension("").display()
+                ),
+            ),
+            _ => error,
         })
     }
 
@@ -443,14 +457,42 @@ pub fn line_field(document: &Document, name: &str) -> Vec<Inline> {
 /// The authors that are text. A lone author given as blocks is none, though
 /// a list may have authors of a single paragraph.
 pub fn authors(document: &Document) -> Vec<Vec<Inline>> {
-    match document.metadata.get("author") {
-        Some(MetaValue::List(values)) => values.iter().filter_map(value_line).collect(),
-        Some(MetaValue::Blocks(_)) | None => Vec::new(),
-        Some(value) => value_line(value)
-            .into_iter()
-            .filter(|author| !author.is_empty() || matches!(value, MetaValue::String(_)))
-            .collect(),
-    }
+    let Some(value) = document.metadata.get("author") else {
+        return Vec::new();
+    };
+    let is_listed = matches!(value, MetaValue::List(_));
+    author_values(value)
+        .into_iter()
+        .filter_map(value_line)
+        .filter(|author| is_listed || !author.is_empty() || matches!(value, MetaValue::String(_)))
+        .collect()
+}
+
+/// The values that are names of authors, in the order of Pandoc, which goes by
+/// the kind of value first. A name is a single line of text, and a block counts
+/// only inside a list.
+pub(crate) fn author_values(value: &MetaValue) -> Vec<&MetaValue> {
+    let values = match value {
+        MetaValue::List(values) => values.as_slice(),
+        MetaValue::Blocks(_) => &[],
+        other => std::slice::from_ref(other),
+    };
+    let kind = |value: &MetaValue| match value {
+        MetaValue::Inlines(_) => Some(0),
+        MetaValue::Blocks(blocks) => match blocks.as_slice() {
+            [Block::Plain(_)] => Some(1),
+            [Block::Para(_)] => Some(2),
+            _ => None,
+        },
+        MetaValue::String(_) => Some(3),
+        MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => None,
+    };
+    let mut names: Vec<_> = values
+        .iter()
+        .filter(|value| kind(value).is_some())
+        .collect();
+    names.sort_by_key(|value| kind(value));
+    names
 }
 
 fn value_line(value: &MetaValue) -> Option<Vec<Inline>> {
