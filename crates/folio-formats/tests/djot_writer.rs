@@ -60,15 +60,12 @@ fn djot_writer_empty_and_minimal_documents_are_stable() {
 }
 
 #[test]
-fn djot_writer_uses_minimal_fences_longer_than_embedded_backtick_runs() {
+fn djot_writer_uses_minimal_fences_that_the_code_cannot_end() {
     let document = folio_formats::json::decode(
         br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",[],[]],"a````b"]},{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"a````b"]}]}]}"#,
     )
     .unwrap();
-    assert_eq!(
-        render(&document),
-        "`````\na````b\n`````\n\n`````a````b`````\n"
-    );
+    assert_eq!(render(&document), "```\na````b\n```\n\n`````a````b`````\n");
 }
 
 #[test]
