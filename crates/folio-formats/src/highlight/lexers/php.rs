@@ -565,7 +565,10 @@ fn expression_part(lexer: &mut Lexer<'_>) {
 }
 
 fn here_document(lexer: &mut Lexer<'_>) -> bool {
-    let line = &lexer.rest()[..lexer.line_length()];
+    let line = lexer.nearby_line();
+    if line.len() < lexer.line_length() {
+        return false;
+    }
     let mark = line[3..].trim();
     let name = mark.trim_matches(['\'', '"']).to_owned();
     if name.is_empty() || !name.chars().all(is_word_character) {

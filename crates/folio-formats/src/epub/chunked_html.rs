@@ -172,9 +172,6 @@ impl Writer for ChunkedHtmlWriter {
             let mut out = Markup::default();
             renderer.flows(&chunk, &mut out);
             renderer.append_footnotes(&mut out);
-            if let Some(error) = renderer.error.take() {
-                return Err(error);
-            }
             let previous = position.checked_sub(1).map(|before| &pages[before]);
             let html = site.page(
                 &renderer,

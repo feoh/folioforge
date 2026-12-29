@@ -993,9 +993,7 @@ pub(crate) fn code_tokens(
         return None;
     }
     let tokens =
-        crate::highlight::tokenize_classes(&options.syntax_definition, &attr.classes, code)
-            .ok()
-            .flatten()?;
+        crate::highlight::tokenize_classes(&options.syntax_definition, &attr.classes, code)?;
     Some(
         tokens
             .into_iter()

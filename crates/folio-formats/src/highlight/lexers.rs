@@ -41,6 +41,11 @@ mod xml;
 mod yaml;
 mod zig;
 
+/// Whether a language has a lexer here.
+pub(super) fn is_known(language: &str) -> bool {
+    tokenize(language, "").is_some()
+}
+
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
     let mut lexer = Lexer::new(source);
@@ -252,13 +257,12 @@ impl<'s> Lexer<'s> {
     /// The rest of the line, cut off where no real token would still be open. A
     /// search that fails must not cost the whole of a long line every time.
     fn nearby_line(&self) -> &'s str {
-        const LIMIT: usize = 4096;
-        let line = &self.rest()[..self.line_length()];
-        let end = (0..=LIMIT.min(line.len()))
-            .rev()
-            .find(|end| line.is_char_boundary(*end))
-            .unwrap_or(0);
-        &line[..end]
+        cut(&self.rest()[..self.line_length()])
+    }
+
+    /// The rest of the source, cut off likewise.
+    fn nearby(&self) -> &'s str {
+        cut(self.rest())
     }
 
     /// Take a comment of `length` bytes, one line at a time.
@@ -285,6 +289,15 @@ impl<'s> Lexer<'s> {
             self.take(TokenKind::Comment, length);
         }
     }
+}
+
+fn cut(text: &str) -> &str {
+    const LIMIT: usize = 4096;
+    let end = (0..=LIMIT.min(text.len()))
+        .rev()
+        .find(|end| text.is_char_boundary(*end))
+        .unwrap_or(0);
+    &text[..end]
 }
 
 fn contains(words: &[&str], word: &str) -> bool {
@@ -607,14 +620,54 @@ mod tests {
             classes(language, &"\"$(".repeat(5000));
             classes(language, &"f'{".repeat(5000));
             classes(language, &"{-".repeat(5000));
-            for unit in [
-                "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${",
-            ] {
+        }
+    }
+
+    /// Text that lexers may scan again at every place, on one line each. A lexer
+    /// that does so takes minutes for it.
+    const REPEATED: &[&str] = &[
+        "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${", "|", "&", "$ENV{",
+        "é", "a-", "1.", "$$", "{", "\"\"", ";", "#", "\\", "(*",
+    ];
+
+    /// The languages are shared out between tests, which run side by side.
+    fn check_long_lines(part: usize) {
+        for language in LANGUAGES.iter().skip(part).step_by(PARTS) {
+            for unit in REPEATED {
                 let start = std::time::Instant::now();
                 classes(language, &unit.repeat(20_000));
                 assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
             }
         }
+        let start = std::time::Instant::now();
+        if part == 0 {
+            for unit in REPEATED {
+                classes("dockerfile", &format!("RUN {}", unit.repeat(20_000)));
+            }
+        }
+        assert!(start.elapsed().as_secs() < 60, "dockerfile: RUN");
+    }
+
+    const PARTS: usize = 8;
+
+    macro_rules! long_line_tests {
+        ($($name:ident: $part:expr),* $(,)?) => {
+            $(#[test]
+            fn $name() {
+                check_long_lines($part);
+            })*
+        };
+    }
+
+    long_line_tests! {
+        long_lines_take_linear_time_0: 0,
+        long_lines_take_linear_time_1: 1,
+        long_lines_take_linear_time_2: 2,
+        long_lines_take_linear_time_3: 3,
+        long_lines_take_linear_time_4: 4,
+        long_lines_take_linear_time_5: 5,
+        long_lines_take_linear_time_6: 6,
+        long_lines_take_linear_time_7: 7,
     }
 
     #[test]

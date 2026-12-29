@@ -355,7 +355,9 @@ fn variable(lexer: &mut Lexer<'_>, expects_operand: bool) -> bool {
     let count = if rest.starts_with("$#") {
         2
     } else {
-        lexer.span(|character| character == '$').max(1)
+        // More of them do not occur, and a run is read again at every place.
+        let sigils = rest.bytes().take(64).take_while(|byte| *byte == b'$');
+        sigils.count().max(1)
     };
     let after = &rest[count..];
     let name = after

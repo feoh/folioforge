@@ -580,7 +580,7 @@ impl Guard<'_> {
                     if self.is(Intermediate::Typst) && text.is_empty() {
                         continue;
                     }
-                    if self.is(Intermediate::Context) && self.is_unsafe_context_code(attr, text)? {
+                    if self.is(Intermediate::Context) && self.is_unsafe_context_code(attr, text) {
                         inline = Inline::RawInline("context".into(), context_code(text));
                     }
                 }
@@ -714,7 +714,7 @@ impl Guard<'_> {
                     .classes
                     .iter()
                     .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
-                let is_unsafe = if self.highlights(attr, text)? || is_numbered && self.has_style() {
+                let is_unsafe = if self.highlights(attr, text) || is_numbered && self.has_style() {
                     text.contains('^')
                 } else {
                     // The environment takes options after its first line end,
@@ -750,22 +750,18 @@ impl Guard<'_> {
         )
     }
 
-    fn highlights(&self, attr: &Attr, text: &str) -> Result<bool, FormatError> {
-        if !self.has_style() {
-            return Ok(false);
-        }
+    fn highlights(&self, attr: &Attr, text: &str) -> bool {
         let definitions = &self.options.syntax_definition;
-        crate::highlight::tokenize_classes(definitions, &attr.classes, text)
-            .map(|tokens| tokens.is_some())
-            .map_err(|message| FormatError::new("context", message))
+        self.has_style()
+            && crate::highlight::tokenize_classes(definitions, &attr.classes, text).is_some()
     }
 
-    fn is_unsafe_context_code(&self, attr: &Attr, text: &str) -> Result<bool, FormatError> {
-        Ok(if self.highlights(attr, text)? {
+    fn is_unsafe_context_code(&self, attr: &Attr, text: &str) -> bool {
+        if self.highlights(attr, text) {
             text.contains('^')
         } else {
             has_context_specials(text)
-        })
+        }
     }
 }
 

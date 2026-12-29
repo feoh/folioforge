@@ -25,7 +25,8 @@ out differently.
 The lexers were written from output that Pandoc was observed to give, not from
 syntax definition files. Many of them are tables of contexts and rules that one
 lexer reads (`lexers/table.rs`). Its patterns take linear time and look at most
-1,024 bytes ahead. The word lists in `lexers/words`, `java_classes.txt` and
+1,024 bytes ahead. Documentation comments in the manner of Doxygen and
+JSDoc have one lexer for all languages (`lexers/doxygen.rs`). The word lists in `lexers/words`, `java_classes.txt` and
 `cmake_words.txt` hold candidate words that Pandoc was seen to mark.
 
 The other names have no lexer of their own:
@@ -68,7 +69,16 @@ number; another value counts as 1.
 
 ## Limits
 
-A code block may have 2 MiB (512 KiB with a syntax definition), a line 64 KiB
-and a block 200,000 tokens. Matching with a syntax definition also has a step
-limit. Code beyond a limit makes the conversion fail with a message instead of
-losing text.
+A limit never makes a conversion fail. Code that reaches one is written like
+code of an unknown language, with all its text, and a warning names the limit.
+
+| Code in | Block | Line | Tokens | Work |
+| --- | --- | --- | --- | --- |
+| A language with its own lexer | 8 MiB | no limit | 2,000,000 | |
+| A language with a generic grammar | 8 MiB | 64 KiB | 2,000,000 | |
+| A language from `--syntax-definition` | 512 KiB | 64 KiB | 2,000,000 | 50,000,000 steps |
+
+The lexers take linear time, on long lines too. In an optimized build on the
+development machine, a JSON file of 1 MB on one line takes 0.1 s and 62 MB to
+HTML, and 40,000 lines of Rust (1.7 MB) take 0.3 s and 145 MB. The most that
+any of 11 writers took for these two was 1.4 s (ansi) and 404 MB (pptx).

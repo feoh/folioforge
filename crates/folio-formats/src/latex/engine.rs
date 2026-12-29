@@ -3,9 +3,7 @@
 use super::escape::{self, Context, babel_language, breakable, label};
 use crate::extensions::Extensions;
 use crate::highlight::{Token, TokenKind};
-use crate::registry::{
-    CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision,
-};
+use crate::registry::{CaptionPosition, FormatOptions, SyntaxHighlighting, TopLevelDivision};
 use crate::tex_layout::{Doc, join};
 use crate::writer::WrapMode;
 use folio_core::model::{
@@ -47,7 +45,6 @@ pub(crate) struct Engine<'a> {
     pub(crate) is_div_on_slide: bool,
     /// How text is escaped, by the `smart` extension.
     text: Context,
-    error: Option<FormatError>,
     pub(super) features: BTreeSet<Feature>,
     enumerate_depth: usize,
     in_quote: bool,
@@ -189,7 +186,6 @@ impl<'a> Engine<'a> {
             } else {
                 Context::Unsmart
             },
-            error: None,
             features: BTreeSet::new(),
             enumerate_depth: 0,
             in_quote: false,
@@ -207,10 +203,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    pub fn finish(self) -> Result<(), FormatError> {
-        self.error.map_or(Ok(()), Err)
-    }
-
     pub fn uses(&self, feature: Feature) -> bool {
         self.features.contains(&feature)
     }
@@ -221,14 +213,6 @@ impl<'a> Engine<'a> {
             escape::escape_to_ascii(text, self.text)
         } else {
             escape::escape(text, self.text)
-        }
-    }
-
-    fn format(&self) -> &'static str {
-        if self.slides.is_some() {
-            "beamer"
-        } else {
-            "latex"
         }
     }
 
@@ -955,12 +939,6 @@ impl<'a> Engine<'a> {
         join(parts, &Doc::cr().then("\\hfill").then(Doc::cr()))
     }
 
-    pub(super) fn fail(&mut self, message: String) {
-        let format = self.format();
-        self.error
-            .get_or_insert_with(|| FormatError::new(format, message));
-    }
-
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
         let target = if attr.identifier.is_empty() {
             Doc::empty()
@@ -1038,10 +1016,6 @@ impl<'a> Engine<'a> {
             return None;
         }
         crate::highlight::tokenize_classes(&self.options.syntax_definition, &attr.classes, text)
-            .unwrap_or_else(|message| {
-                self.fail(message);
-                None
-            })
     }
 
     pub fn inlines(&mut self, inlines: &[Inline]) -> Doc {

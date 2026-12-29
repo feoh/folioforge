@@ -168,16 +168,16 @@ pub(super) fn line_length(text: &str) -> usize {
 
 /// The length of the documentation in line comments that follow each other.
 pub(super) fn lines_length(text: &str) -> usize {
-    let mut end = 0;
-    loop {
+    let mut end = line_length(text);
+    while end > 0 {
         let rest = &text[end..];
         let indent = rest.len() - rest.trim_start().len();
         match line_length(&rest[indent..]) {
             0 => return end,
-            _ if end == 0 && indent > 0 => return 0,
             length => end += indent + length,
         }
     }
+    0
 }
 
 /// Take all the text of a lexer that has just such comments.

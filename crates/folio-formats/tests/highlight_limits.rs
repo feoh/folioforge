@@ -1,0 +1,121 @@
+//! Code beyond a highlighting limit is written like code of an unknown
+//! language, with all its text and one warning.
+use folio_core::model::{Attr, Block, Document};
+use folio_formats::highlight::{parse_custom_syntax, warn_about_definitions};
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::io::{Cursor, Read};
+use std::path::PathBuf;
+
+const DEFINITION: &str = r##"<language name="Tide" extensions="*.tide"><highlighting><contexts>
+<context name="Normal" attribute="Normal" lineEndContext="#stay"><DetectChar char="t" attribute="Key"/></context>
+</contexts><itemDatas><itemData name="Normal" defStyleNum="dsNormal"/>
+<itemData name="Key" defStyleNum="dsKeyword"/></itemDatas></highlighting></language>"##;
+
+fn write(writer: &str, language: &str, source: &str) -> (String, Vec<String>) {
+    let attr = Attr {
+        classes: vec![language.to_owned()],
+        ..Attr::empty()
+    };
+    let document = Document {
+        blocks: vec![Block::CodeBlock(attr, source.to_owned())],
+        ..Document::empty()
+    };
+    let options = FormatOptions {
+        syntax_definition: vec![parse_custom_syntax(DEFINITION, "tide").unwrap()],
+        ..FormatOptions::default()
+    };
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    warn_about_definitions(&document, &options, writer, &mut context);
+    FormatRegistry::builtins()
+        .writer(writer)
+        .unwrap()
+        .write(&document, &options, &mut context, &mut output)
+        .unwrap();
+    let text = if writer == "docx" {
+        let mut text = String::new();
+        zip::ZipArchive::new(Cursor::new(output.main))
+            .unwrap()
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        text
+    } else {
+        String::from_utf8(output.main).unwrap()
+    };
+    let warnings = context.take_warnings();
+    (text, warnings.iter().map(ToString::to_string).collect())
+}
+
+fn check(language: &str, source: &str, reason: &str) {
+    for writer in ["html", "latex", "docx", "ansi"] {
+        let (text, warnings) = write(writer, language, source);
+        let (plain, none) = write(writer, "nosuchlanguage", source);
+        // Not `assert_eq`, which would print megabytes.
+        let has_same_markup =
+            text.replacen(language, "nosuchlanguage", 1) == plain || text == plain;
+        assert!(has_same_markup, "{writer}: {language}");
+        assert!(text.contains(source.trim_end()), "{writer}: {language}");
+        assert_eq!(warnings.len(), 1, "{writer}: {warnings:?}");
+        assert!(warnings[0].contains(reason), "{writer}: {warnings:?}");
+        assert!(none.is_empty(), "{writer}: {none:?}");
+    }
+}
+
+#[test]
+fn a_long_line_for_a_generic_grammar_stays_plain() {
+    check(
+        "scss",
+        &"x".repeat(72_000),
+        "byte syntax-highlighting limit",
+    );
+}
+
+#[test]
+fn a_long_line_for_a_definition_stays_plain() {
+    check(
+        "tide",
+        &"t".repeat(72_000),
+        "byte syntax-highlighting limit",
+    );
+}
+
+#[test]
+fn a_long_block_for_a_definition_stays_plain() {
+    check("tide", &"tide ".repeat(110_000), "byte custom syntax limit");
+}
+
+#[test]
+fn a_block_of_many_bytes_stays_plain() {
+    check(
+        "json",
+        &"x".repeat(8 * 1024 * 1024 + 1),
+        "byte syntax-highlighting limit",
+    );
+}
+
+#[test]
+fn a_block_of_many_tokens_stays_plain() {
+    check("json", &"1,".repeat(1_000_001), "token limit");
+}
+
+#[test]
+fn a_long_line_and_many_lines_are_highlighted() {
+    for source in [
+        format!("[{}]", "\"abcdef\",".repeat(8_000)),
+        "[1]\n".repeat(40_000),
+    ] {
+        let (html, warnings) = write("html", "json", &source);
+        assert!(html.contains("<span class=\"ot\">[</span>"));
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+}
