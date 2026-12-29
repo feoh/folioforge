@@ -262,6 +262,26 @@ impl FragmentWriter for Renderer<'_> {
     }
 }
 
+/// HTML with a character reference for the line end of each blank line.
+fn blank_lines_as_references(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(end) = rest.find('\n') {
+        let (line, after) = rest.split_at(end + 1);
+        out.push_str(line);
+        let content = after.trim_start_matches(|ch: char| ch.is_whitespace() && ch != '\n');
+        rest = match content.strip_prefix('\n') {
+            Some(next) => {
+                out.push_str(&after[..after.len() - content.len()]);
+                out.push_str("&#10;");
+                next
+            }
+            None => after,
+        };
+    }
+    out + rest
+}
+
 struct Renderer<'a> {
     format: &'static str,
     variant: Variant,
@@ -419,7 +439,7 @@ impl<'a> Renderer<'a> {
     /// character reference instead.
     fn html_block(&self, html: &str) -> Doc {
         crate::layout::text(&if self.variant == Variant::CommonMark {
-            html.replace("\n\n", "\n&#10;")
+            blank_lines_as_references(html)
         } else {
             html.to_owned()
         })

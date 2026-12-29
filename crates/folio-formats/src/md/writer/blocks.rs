@@ -1509,7 +1509,12 @@ impl Renderer<'_> {
         }
         if is_html(format) && self.keeps_html_blocks() {
             // CommonMark writes a trailing blank line as a reference.
-            let raw = if self.variant == Variant::CommonMark && newlines > 1 {
+            let ends_in_blank_line = newlines > 1
+                || newlines == 1
+                    && content
+                        .trim_end_matches(|ch: char| ch.is_whitespace() && ch != '\n')
+                        .ends_with('\n');
+            let raw = if self.variant == Variant::CommonMark && ends_in_blank_line {
                 raw.to_owned()
             } else {
                 content.to_owned()
