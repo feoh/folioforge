@@ -15,7 +15,7 @@ use crate::registry::{
 };
 use crate::walk::{self, Part};
 use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
-use folio_core::model::{Document, Inline};
+use folio_core::model::{Document, Inline, MathType, MetaValue};
 use folio_core::resource::ConversionContext;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -281,19 +281,41 @@ fn accepts_tex_math(route: EngineRoute) -> bool {
     matches!(route.engine, "pdflatex" | "xelatex")
 }
 
-/// Replace every supported formula by what `tex_math` makes of it. The others
-/// stay, and `check_raw_and_math` refuses those that the engine would get.
+/// Replace every supported formula by what `tex_math` makes of it, also one
+/// that is raw TeX, such as `align` in Markdown. The others stay, and
+/// `check_raw_and_math` refuses those that the engine would get.
 fn serialize_math(document: &mut Document) {
     walk::document(document, &mut |part| {
-        if let Part::Inline(Inline::Math(_, source)) = part
-            && let Ok(serialized) = tex_math::serialized(source)
-        {
+        let (source, serialized) = match part {
+            Part::Inline(Inline::Math(kind, source)) => {
+                let serialized = tex_math::serialized(*kind, source);
+                (source, serialized)
+            }
+            Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source))
+                if is_tex(format) =>
+            {
+                let serialized = tex_math::serialized_environment(source);
+                (source, serialized)
+            }
+            _ => return,
+        };
+        if let Ok(serialized) = serialized {
             *source = serialized;
         }
     });
 }
 
-fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatError> {
+fn is_tex(format: &str) -> bool {
+    ["latex", "tex"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
+}
+
+fn validate_engine_math(
+    route: EngineRoute,
+    kind: MathType,
+    source: &str,
+) -> Result<(), FormatError> {
     if !matches!(
         route.intermediate,
         Intermediate::Latex | Intermediate::Context
@@ -306,7 +328,7 @@ fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatEr
             format!("math is unsupported with the {} PDF engine", route.engine),
         ));
     }
-    let problem = match tex_math::serialized(source) {
+    let problem = match tex_math::serialized(kind, source) {
         // Only a formula that the serializer wrote is the same after it.
         Ok(serialized) if serialized == source => return Ok(()),
         Ok(_) => "the formula was not serialized".to_owned(),
@@ -374,65 +396,104 @@ fn check_engine_source(
     route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<(), FormatError> {
-    let Err(error) = check_raw_and_math(&document, options, route) else {
+    let has_tex_math = route.intermediate == Intermediate::Latex && has_math(&document, route);
+    let mut problem = None;
+    document.metadata.retain(|name, value| {
+        let checked = check_field(name, value, has_tex_math, options, route);
+        let is_safe = checked.is_ok();
+        if let Err(error) = checked {
+            problem.get_or_insert(error);
+        }
+        is_safe
+    });
+    check_raw_and_math(&document, route)?;
+    let Some(error) = problem else {
         return Ok(());
     };
     // Most metadata, such as `references`, is not for the template. If the
     // engine is given the same source without it, it cannot do harm.
-    let count = document.metadata.len();
-    document
-        .metadata
-        .retain(|name, value| tex_math::prose_field(name, value));
-    if document.metadata.len() == count {
-        return Err(error);
-    }
     let warnings = context.take_warnings();
-    let without_metadata = render_intermediate(&document, options, route, context);
+    let without_fields = render_intermediate(&document, options, route, context);
     context.take_warnings();
     for warning in warnings {
         context.warn(warning.code, warning.message, warning.cause);
     }
-    if without_metadata? != intermediate {
-        return Err(error);
+    if without_fields? == intermediate {
+        Ok(())
+    } else {
+        Err(error)
     }
-    check_raw_and_math(&document, options, route)
 }
 
-fn check_raw_and_math(
-    document: &Document,
+/// Check one field of the metadata.
+fn check_field(
+    name: &str,
+    value: &MetaValue,
+    has_tex_math: bool,
     options: &FormatOptions,
     route: EngineRoute,
 ) -> Result<(), FormatError> {
-    if has_raw_markup(document, route.intermediate) {
+    let mut field = Document::empty();
+    field.metadata.insert(name.to_owned(), value.clone());
+    check_raw_and_math(&field, route)?;
+    let is_trusted = options
+        .template
+        .metadata
+        .iter()
+        .any(|(field, _)| field == name);
+    if has_tex_math && !is_trusted && !tex_math::is_safe_setting(name, value) {
         return Err(FormatError::new(
             "pdf",
-            "raw markup is unsupported because PDF engines execute intermediate source",
-        ));
-    }
-    let mut has_tex_math = false;
-    walk_document_inlines(document, &mut |event| {
-        if let InlineEvent::Math(_, source) = event {
-            validate_engine_math(route, source)?;
-            has_tex_math |= route.intermediate == Intermediate::Latex;
-        }
-        Ok::<(), FormatError>(())
-    })?;
-    if has_tex_math && !tex_math::reviewed_configuration(document, options) {
-        return Err(FormatError::new(
-            "pdf",
-            "math is unsupported with customized TeX templates, non-prose metadata, or language switches",
+            format!(
+                "math is unsupported with this value of the metadata field {name:?}, which could change what a formula means; -V {name}=VALUE on the command line is accepted"
+            ),
         ));
     }
     Ok(())
 }
 
+fn has_math(document: &Document, route: EngineRoute) -> bool {
+    let mut found = false;
+    walk::document(&mut document.clone(), &mut |part| match part {
+        Part::Inline(Inline::Math(..)) => found = true,
+        Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source)) => {
+            found |= is_serialized_environment(route, format, source);
+        }
+        _ => {}
+    });
+    found
+}
+
+fn check_raw_and_math(document: &Document, route: EngineRoute) -> Result<(), FormatError> {
+    if has_raw_markup(document, route) {
+        return Err(FormatError::new(
+            "pdf",
+            "raw markup is unsupported because PDF engines execute intermediate source",
+        ));
+    }
+    walk_document_inlines(document, &mut |event| {
+        if let InlineEvent::Math(kind, source) = event {
+            validate_engine_math(route, kind, source)?;
+        }
+        Ok::<(), FormatError>(())
+    })
+}
+
+/// Whether raw TeX is a formula that `serialize_math` wrote.
+fn is_serialized_environment(route: EngineRoute, format: &str, source: &str) -> bool {
+    accepts_tex_math(route)
+        && is_tex(format)
+        && tex_math::serialized_environment(source).is_ok_and(|serialized| serialized == source)
+}
+
 /// Whether the document has raw markup that the writer of the intermediate
-/// copies. It leaves out raw markup of every other format.
-fn has_raw_markup(document: &Document, intermediate: Intermediate) -> bool {
+/// copies, other than formulas written anew. It leaves out raw markup of every
+/// other format.
+fn has_raw_markup(document: &Document, route: EngineRoute) -> bool {
     let is_copied = |format: &str| {
         let format = format.to_ascii_lowercase();
-        match intermediate {
-            Intermediate::Latex => matches!(format.as_str(), "latex" | "tex"),
+        match route.intermediate {
+            Intermediate::Latex => is_tex(&format),
             Intermediate::Context => matches!(format.as_str(), "context" | "tex"),
             // The HTML writer takes TeX environments for math.
             Intermediate::Html => {
@@ -448,8 +509,8 @@ fn has_raw_markup(document: &Document, intermediate: Intermediate) -> bool {
     };
     let mut found = false;
     walk::document(&mut document.clone(), &mut |part| match part {
-        Part::RawBlock(format, _) | Part::Inline(Inline::RawInline(format, _)) => {
-            found |= is_copied(format);
+        Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source)) => {
+            found |= is_copied(format) && !is_serialized_environment(route, format, source);
         }
         _ => {}
     });
