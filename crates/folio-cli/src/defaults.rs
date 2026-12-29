@@ -3,10 +3,10 @@
 use crate::failure::{self, Failure};
 use crate::options::{Cli, Verbosity};
 use crate::read_local_file;
-use folio_core::model::{Block, Inline};
 use folio_formats::MetaValue;
+use folio_formats::markdown::parse_metadata_file;
 use folio_formats::registry::CiteMethod;
-use folio_formats::registry::MathMethod;
+use folio_formats::registry::{FormatOptions, MathMethod};
 use serde_yaml::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 pub const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 /// Files a defaults file can lead to, counting repetitions.
 const MAX_FILES: usize = 64;
-const MAX_DEPTH: usize = 64;
 
 fn read_bounded(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
     let bytes = read_local_file(path, kind)?;
@@ -574,6 +573,8 @@ fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
 pub(crate) fn load_metadata_file(
     cli: &Cli,
     path: &Path,
+    format: &str,
+    options: &FormatOptions,
 ) -> Result<BTreeMap<String, MetaValue>, Failure> {
     let found = std::iter::once(path.to_owned())
         .chain(
@@ -602,79 +603,40 @@ pub(crate) fn load_metadata_file(
         .into());
     }
     let bytes = read_bounded(&found, "metadata file")?;
-    let value: Value = serde_yaml::from_slice(&bytes).map_err(|error| {
+    let invalid = |message: String| {
         Failure::new(
             64,
             format!(
-                "Error parsing YAML metadata at \"{}\":\n{error}",
+                "Error parsing YAML metadata at \"{}\":\n{message}",
+                path.display()
+            ),
+        )
+    };
+    let source = std::str::from_utf8(&bytes).map_err(|error| invalid(error.to_string()))?;
+    let value = parse_metadata_file(source, format, options).map_err(|error| {
+        // Pandoc names the place of the key, which is known for the first only.
+        let place = if error.message.starts_with("expected a scalar key") {
+            format!(" (line 1, column 1):\n{}:1:1: ", path.display())
+        } else {
+            ":\n".to_owned()
+        };
+        Failure::new(
+            64,
+            format!(
+                "Error parsing YAML metadata at \"{}\"{place}{error}",
                 path.display()
             ),
         )
     })?;
-    let Some(mapping) = value.as_mapping() else {
-        if value.is_null() {
-            return Ok(BTreeMap::new());
-        }
-        return Err(Failure::new(
+    match value {
+        MetaValue::Map(values) => Ok(values),
+        MetaValue::String(_) => Ok(BTreeMap::new()),
+        _ => Err(Failure::new(
             64,
             format!(
                 "Error at \"{}\" (line 1, column 1):\nexpected YAML object",
                 path.display()
             ),
-        ));
-    };
-    let convert = || -> Result<_, String> {
-        mapping
-            .iter()
-            .map(|(key, value)| {
-                Ok((
-                    metadata_map_key(key, path)?,
-                    metadata_file_value(value, path, 0)?,
-                ))
-            })
-            .collect()
-    };
-    convert().map_err(|message| Failure::new(64, message))
-}
-
-pub(crate) fn metadata_file_value(
-    value: &Value,
-    source: &Path,
-    depth: usize,
-) -> Result<MetaValue, String> {
-    if depth > MAX_DEPTH {
-        return Err(format!(
-            "metadata file nesting exceeds {MAX_DEPTH} levels in {}",
-            source.display()
-        ));
-    }
-    match value {
-        Value::Bool(value) => Ok(MetaValue::Bool(*value)),
-        Value::Null => Ok(MetaValue::String(String::new())),
-        Value::String(value) if value.ends_with('\n') => {
-            Ok(MetaValue::Blocks(metadata_blocks(value, source)?))
-        }
-        Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value, source)?)),
-        Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(
-            &value.to_string(),
-            source,
-        )?)),
-        Value::Sequence(values) => values
-            .iter()
-            .map(|value| metadata_file_value(value, source, depth + 1))
-            .collect::<Result<Vec<_>, _>>()
-            .map(MetaValue::List),
-        Value::Mapping(values) => {
-            let mut result = BTreeMap::new();
-            for (key, value) in values {
-                let key = metadata_map_key(key, source)?;
-                result.insert(key, metadata_file_value(value, source, depth + 1)?);
-            }
-            Ok(MetaValue::Map(result))
-        }
-        Value::Tagged(_) => Err(format!(
-            "tagged YAML values are not supported in metadata file {}",
-            source.display()
         )),
     }
 }
@@ -688,62 +650,4 @@ fn scalar_key(value: &Value) -> Option<String> {
         Value::Number(value) => Some(value.to_string()),
         _ => None,
     }
-}
-
-fn metadata_map_key(value: &Value, source: &Path) -> Result<String, String> {
-    if let Some(key) = scalar_key(value) {
-        return Ok(key);
-    }
-    match value {
-        Value::Sequence(_) => Err(complex_key(source, "a list")),
-        Value::Mapping(_) => Err(complex_key(source, "a mapping")),
-        _ => Err(format!(
-            "metadata file {} has an unsupported mapping key",
-            source.display()
-        )),
-    }
-}
-
-fn complex_key(source: &Path, kind: &str) -> String {
-    let path = source.display();
-    format!(
-        "Error parsing YAML metadata at \"{path}\" (line 1, column 1):\n{path}:1:1: expected a scalar key, but got {kind}"
-    )
-}
-
-fn metadata_blocks(value: &str, source: &Path) -> Result<Vec<Block>, String> {
-    let options = folio_formats::markdown::MarkdownOptions::default();
-    folio_formats::markdown::parse(value, &options)
-        .map(|parsed| parsed.document.blocks)
-        .map_err(|error| format!("invalid block metadata in {}: {error}", source.display()))
-}
-
-fn metadata_inlines(value: &str, source: &Path) -> Result<Vec<Inline>, String> {
-    // Prevent paragraph-leading Markdown constructs (for example `---` or
-    // `- item`) from being parsed as blocks rather than as metadata inlines.
-    const SENTINEL: &str = "FOLIOFORGE-METADATA-SENTINEL";
-    let source_text = format!("{SENTINEL} {value}");
-    let options = folio_formats::markdown::MarkdownOptions::default();
-    let parsed = folio_formats::markdown::parse(&source_text, &options)
-        .map_err(|error| format!("invalid inline metadata in {}: {error}", source.display()))?;
-    let mut inlines = match parsed.document.blocks.as_slice() {
-        [Block::Para(inlines) | Block::Plain(inlines)] => inlines.clone(),
-        _ => {
-            return Err(format!(
-                "metadata scalar must contain inline content in {}",
-                source.display()
-            ));
-        }
-    };
-    if !matches!(inlines.first(), Some(Inline::Str(text)) if text == SENTINEL) {
-        return Err(format!(
-            "metadata scalar could not be parsed as inline content in {}",
-            source.display()
-        ));
-    }
-    inlines.remove(0);
-    if matches!(inlines.first(), Some(Inline::Space)) {
-        inlines.remove(0);
-    }
-    Ok(inlines)
 }

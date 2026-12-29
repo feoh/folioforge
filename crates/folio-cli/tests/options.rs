@@ -252,6 +252,14 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
             .unwrap();
         output.status.code()
     };
+    for (name, template) in [
+        ("no-partial.html", "${gone()}$body$"),
+        ("unclosed.html", "$if(title)$ $body$"),
+        ("unknown-pipe.html", "$title/shout$"),
+        ("whole.html", "$body$"),
+    ] {
+        fs::write(home.join(name), template).unwrap();
+    }
     for (defaults, status) in [
         ("highlight-style: zz", 6),
         ("highlight-style: [zz]", 64),
@@ -267,6 +275,7 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
         ("html-math-method: {method: mathjax, url: 3}", 64),
         ("include-in-header: zz", 99),
         ("template: zz", 97),
+        ("template: https://localhost/default.html5", 61),
         ("syntax-definition: in.md", 67),
         ("from: ''", 20),
     ] {
@@ -276,6 +285,11 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
     for (arguments, status) in [
         (["-H", "zz"], 99),
         (["--template", "zz"], 97),
+        (["--template", "no-partial.html"], 97),
+        (["--template", "unclosed.html"], 5),
+        (["--template", "unknown-pipe.html"], 5),
+        (["--template", "HTTPS://localhost/default.html5"], 61),
+        (["--template", "file:whole.html"], 0),
         (["--syntax-definition", "in.md"], 67),
         (["-t", ""], 20),
         (["--columns", "0"], 6),

@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "groovy"
+     ],
+     []
+    ],
+    "package org.harbor.tides\n\nimport groovy.transform.ToString\nimport java.time.Instant\n\n/**\n * One reading of the gauge.\n * @param height in metres\n */\n@ToString\nclass Reading {\n    Instant at\n    double height\n    String note = null\n}\n\nclass Gauge implements Closeable {\n    static final int LIMIT = 100\n    private final List<Reading> readings = []\n    String name = 'north'\n\n    // Keeps only the newest readings.\n    def add(double height, boolean force = false) {\n        if (readings.size() >= LIMIT && !force) {\n            throw new IllegalStateException(\"${name} is full: $readings.size\")\n        }\n        readings << new Reading(at: Instant.now(), height: height)\n        return readings.last()\n    }\n\n    @Override\n    void close() {\n        readings.each { reading ->\n            println \"at ${reading.at}\\t\" + reading.height * 1.5e3\n        }\n        readings.clear()\n    }\n}\n\ndef ports = [oban: 3, leith: 0x1F]\nports.findAll { it.value > 5 }.each { name, depth -> println(name) }\nfor (i in 0..<3) { assert i != 4 }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "groovy"
+     ],
+     []
+    ],
+    "plugins {\n    id 'java-library'\n    id \"org.harbor.release\" version \"2.1\"\n}\n\ngroup = 'org.harbor'\nversion = '2.1.0'\nsourceCompatibility = 21\n\nrepositories {\n    mavenCentral()\n    maven { url \"https://example.org/maven\" }\n}\n\ndependencies {\n    implementation 'org.slf4j:slf4j-api:2.0.9'\n    testImplementation(\"junit:junit:4.13\") { exclude group: 'org.hamcrest' }\n}\n\ntasks.register('tides', JavaExec) {\n    dependsOn 'classes'\n    mainClass = 'org.harbor.Main'\n    args = [\"--port\", \"${project.findProperty('port') ?: 8080}\"]\n}\n\ntest {\n    useJUnitPlatform()\n    /* A block\n       comment. */\n    if (project.hasProperty('fast') || !true) { maxParallelForks = 4L }\n}\n\ntask clean(type: Delete, overwrite: true) {\n    delete buildDir\n    doLast { logger.lifecycle(\"done\") }\n}\n\ndef pattern = ~/\\d+/\ndef text = \"\"\"a\n$pattern b\"\"\"\ndef raw = '''x'''\nswitch (text) { case 'a': break; default: return null }\ntry { run() } catch (Exception e) { e.printStackTrace() } finally { x?.y = 1 }"
+   ]
+  }
+ ]
+}

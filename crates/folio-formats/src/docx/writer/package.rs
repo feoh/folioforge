@@ -902,10 +902,12 @@ impl DocumentWriter<'_> {
     ) -> Result<TemplateContext, FormatError> {
         let (notes, comments) = (self.notes.clone(), self.comments.len());
         let metadata = &self.document.metadata;
+        let earlier = self.context.take_warnings();
         let variables =
             TemplateContext::from_metadata(metadata, &mut MetadataWriter { writer: self, run });
         self.notes = notes;
         self.comments.truncate(comments);
+        crate::math::drop_repeated_warnings(self.context, earlier);
         variables
     }
 

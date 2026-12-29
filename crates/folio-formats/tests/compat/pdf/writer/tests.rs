@@ -620,7 +620,7 @@ fn supported_formulae_reach_only_the_validated_tex_routes() {
         if matches!(engine, "pdflatex" | "xelatex") {
             result.unwrap();
             let source = fs::read_to_string(scratch.0.join("input.log")).unwrap();
-            assert!(source.contains(r"\(x^2 + y^2\)"), "{engine}");
+            assert!(source.contains(r"\(x^{2} + y^{2}\)"), "{engine}");
             assert!(source.contains(r"\[\frac{1}{2}\]"), "{engine}");
         } else {
             assert!(
@@ -645,7 +645,7 @@ fn unsupported_tex_formula_in_a_note_or_metadata_never_reaches_the_engine() {
             ..FormatOptions::default()
         };
         let mut document = Document::empty();
-        let formula = Inline::Math(MathType::InlineMath, r"\sqrt[3]{8}".into());
+        let formula = Inline::Math(MathType::InlineMath, r"\input{private}".into());
         if in_metadata {
             document
                 .metadata
@@ -663,6 +663,7 @@ fn unsupported_tex_formula_in_a_note_or_metadata_never_reaches_the_engine() {
             .write(&document, &options, &mut context, &mut output)
             .unwrap_err();
         assert!(error.to_string().contains("math is unsupported"));
+        assert!(error.to_string().contains(r"\input is not"), "{error}");
         assert!(!scratch.0.join("args.log").exists());
         assert!(output.main.is_empty());
     }
@@ -916,6 +917,24 @@ fn unavailable_or_unsupported_pdf_images_fail_before_launch() {
         let error = image_writer_error(&image_document(&[path]), &executable, &mut context);
         assert!(error.contains(message), "{path}: {error}");
     }
+    assert!(!scratch.0.join("cwd.log").exists());
+}
+
+/// Without rsvg-convert, Pandoc warns and its engine fails with status 43.
+#[test]
+fn an_svg_image_fails_with_the_exit_status_of_pandoc() {
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("swatch.svg"), include_bytes!("swatch.svg")).unwrap();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    let mut context = image_context(&scratch, ResourceQuotas::default());
+    let error = converted(&image_document(&["swatch.svg"]), &executable, &mut context).unwrap_err();
+    assert_eq!(error.engine_status, Some(43));
+    assert!(
+        error
+            .to_string()
+            .contains("could not convert image swatch.svg"),
+        "{error}"
+    );
     assert!(!scratch.0.join("cwd.log").exists());
 }
 

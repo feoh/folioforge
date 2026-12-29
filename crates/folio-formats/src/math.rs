@@ -4,7 +4,7 @@
 //! writer boundary; unsupported input is returned to the adapter for a visible
 //! fallback rather than dropped.
 
-use folio_core::model::{Block, DiagnosticCode, Document, Inline, MathType, MetaValue};
+use folio_core::model::{Block, Diagnostic, DiagnosticCode, Document, Inline, MathType, MetaValue};
 use folio_core::resource::ConversionContext;
 use quick_xml::Reader;
 use quick_xml::events::Event;
@@ -138,6 +138,21 @@ pub(crate) fn warn_unconverted(context: &mut ConversionContext, source: &str, re
     );
 }
 
+/// Put the `earlier` warnings back before those since then, without the
+/// formulas that they name already: a field that is rendered a second time
+/// does not repeat its warnings.
+pub(crate) fn drop_repeated_warnings(context: &mut ConversionContext, earlier: Vec<Diagnostic>) {
+    let is_repeated = |warning: &Diagnostic| {
+        warning.code == DiagnosticCode::MathConversionFallback
+            && earlier.iter().any(|known| known.message == warning.message)
+    };
+    let mut later = context.take_warnings();
+    later.retain(|warning| !is_repeated(warning));
+    for warning in earlier.into_iter().chain(later) {
+        context.warn(warning.code, warning.message, warning.cause);
+    }
+}
+
 /// Formulas that a writer without access to the context leaves as TeX, each
 /// with the reason.
 #[derive(Default)]
@@ -146,6 +161,15 @@ pub(crate) struct UnconvertedMath(RefCell<Vec<(String, String)>>);
 impl UnconvertedMath {
     pub fn record(&self, source: &str, reason: String) {
         self.0.borrow_mut().push((source.to_owned(), reason));
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.borrow().len()
+    }
+
+    /// Forget what was recorded after the first `length` formulas.
+    pub fn truncate(&self, length: usize) {
+        self.0.borrow_mut().truncate(length);
     }
 
     pub fn warn(&self, context: &mut ConversionContext) {

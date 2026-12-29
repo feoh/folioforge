@@ -6,16 +6,18 @@
 
 use crate::highlight::TokenKind;
 use crate::highlight::looks::Palette;
-use crate::latex::engine::{attribute, has_class, token_lines};
+use crate::latex::engine::{attribute, has_class, token_lines, without_notes};
 use crate::math::UnconvertedMath;
-use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
+use crate::registry::{ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
 use crate::tex_layout::{Doc, stack};
+use crate::walk;
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
     Row, Table,
 };
+use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -62,12 +64,13 @@ pub(crate) struct Roff<'a> {
     end_note_count: usize,
     /// Ms notes waiting for the end of the current word.
     pending_notes: Vec<Vec<Block>>,
-    heading_number: usize,
     heading_bold: bool,
     in_definition_term: bool,
     error: Option<FormatError>,
     features: Features,
     unconverted_math: &'a UnconvertedMath,
+    /// Renders titles as plain text for the outline of a PDF file.
+    outline: Option<&'a mut ConversionContext>,
 }
 
 /// Width that relative column widths refer to, in ens.
@@ -108,13 +111,18 @@ impl<'a> Roff<'a> {
             end_notes: Vec::new(),
             end_note_count: 0,
             pending_notes: Vec::new(),
-            heading_number: 0,
+            outline: None,
             heading_bold: false,
             in_definition_term: false,
             error: None,
             features: Features::default(),
             unconverted_math,
         }
+    }
+
+    pub fn with_outline(mut self, context: &'a mut ConversionContext) -> Self {
+        self.outline = Some(context);
+        self
     }
 
     pub fn render(self, blocks: &[Block]) -> Result<String, FormatError> {
@@ -356,20 +364,99 @@ impl<'a> Roff<'a> {
             })
             .collect();
         let content = self.line(&crate::layout::blocks::one_line(&title));
-        self.heading_bold = false;
-        self.font = outer;
+        self.record_plain_math_failures(&title);
         let mut heading = Doc::from(format!("{request} {level}")).above(content);
         if self.has_pdf_links() {
-            self.heading_number += 1;
+            let (outline_number, contents_number) = if is_numbered {
+                ("\\*[SN]  ", "\\*[SN]\\~\\~")
+            } else {
+                ("", "")
+            };
+            // The text of a note does not fit into an argument of a request.
+            let title = without_notes(&title);
+            let outline = self.outline_text(&title);
             heading = heading
-                .above(format!(
-                    ".pdfhref O {} \"{}\"",
-                    self.heading_number,
-                    self.escape(&crate::passes::plain_text(&title))
-                ))
+                .above(format!(".pdfhref O {level} \"{outline_number}{outline}\""))
                 .above(self.anchor(&attr.identifier));
+            let is_listed =
+                usize::try_from(level).is_ok_and(|level| level <= self.options.toc_depth);
+            if self.options.table_of_contents && is_listed {
+                let indent = "\t".repeat(usize::try_from(level).unwrap_or(0));
+                let target = self.escape(&attr.identifier);
+                let recorded = self.unconverted_math.len();
+                let entry = Doc::from(format!(" -- \"{indent}{contents_number}"))
+                    .then(self.line(&crate::layout::blocks::one_line(&title)).nowrap())
+                    .then("\"");
+                // The formulas of the heading are recorded already.
+                self.unconverted_math.truncate(recorded);
+                heading = heading
+                    .above(".XS")
+                    .above(format!(".pdfhref L -D \"{target}\" \\"))
+                    .above(entry)
+                    .above(".XE");
+            }
         }
+        self.heading_bold = false;
+        self.font = outer;
         heading
+    }
+
+    /// Pandoc writes each heading as plain text too, and warns when a formula
+    /// has no plain form although `eqn` can show it.
+    fn record_plain_math_failures(&self, title: &[Inline]) {
+        let mut blocks = [Block::Plain(title.to_vec())];
+        walk::blocks(&mut blocks, &mut |part| {
+            if let walk::Part::Inline(Inline::Math(kind, source)) = part
+                && crate::texmath::tex_to_eqn(source, *kind == MathType::DisplayMath).is_ok()
+                && let Err(reason) = crate::texmath::tex_to_inlines(source)
+            {
+                self.unconverted_math.record(source, reason);
+            }
+        });
+    }
+
+    /// A title as plain text on one line. A backslash or a quotation mark would
+    /// act on the request, so they become glyph names.
+    fn outline_text(&mut self, title: &[Inline]) -> String {
+        let Some(context) = self.outline.as_deref_mut() else {
+            return String::new();
+        };
+        let options = FormatOptions {
+            wrap: WrapMode::None,
+            // Pandoc's own plain text leaves struck text unmarked here.
+            extensions: vec![ExtensionOverride {
+                name: "strikeout".into(),
+                enabled: false,
+            }],
+            ..FormatOptions::default()
+        };
+        let mut blocks = [Block::Plain(title.to_vec())];
+        // Formulas without a plain form are recorded already, so they are text here.
+        walk::blocks(&mut blocks, &mut |part| {
+            if let walk::Part::Inline(inline) = part
+                && let Inline::Math(kind, source) = inline
+                && crate::texmath::tex_to_inlines(source).is_err()
+            {
+                let mark = if *kind == MathType::DisplayMath {
+                    "$$"
+                } else {
+                    "$"
+                };
+                *inline = Inline::Str(format!("{mark}{source}{mark}"));
+            }
+        });
+        match crate::md::writer::fragment("plain", &blocks, &options, context) {
+            Ok(text) => text
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .replace('\\', "\\(rs")
+                .replace('"', "\\(dq"),
+            Err(error) => {
+                self.error.get_or_insert(error);
+                String::new()
+            }
+        }
     }
 
     fn anchor(&self, identifier: &str) -> Doc {

@@ -21,7 +21,7 @@ fn context() -> ConversionContext {
 }
 
 #[test]
-fn writers_name_the_formulas_they_leave_as_tex() {
+fn writers_name_each_formula_they_leave_as_tex_once() {
     let registry = FormatRegistry::builtins();
     let source = include_bytes!("compat/options/unconverted-math.json");
     let document = registry
@@ -50,19 +50,26 @@ fn writers_name_the_formulas_they_leave_as_tex() {
                 )
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
             let warnings = context.take_warnings();
-            let named = |formula: &str| {
+            let times_named = |formula: &str| {
                 let message = format!("Could not convert TeX math {formula}, rendering as TeX");
-                warnings.iter().any(|warning| warning.message == message)
+                warnings
+                    .iter()
+                    .filter(|warning| warning.message == message)
+                    .count()
             };
-            let converts = converting.contains(&name);
+            let expected = usize::from(converting.contains(&name));
             for formula in [r"\known", r"\footnoted{n}", r"\displayed{d}"] {
-                assert_eq!(named(formula), converts, "{name}, {formula}: {warnings:?}");
+                assert_eq!(
+                    times_named(formula),
+                    expected,
+                    "{name}, {formula}: {warnings:?}"
+                );
             }
             if standalone {
                 let title = r"\heading{t}";
-                assert_eq!(named(title), converts, "{name}, title: {warnings:?}");
+                assert_eq!(times_named(title), expected, "{name}, title: {warnings:?}");
             }
-            assert!(!named("x + y"), "{name}: {warnings:?}");
+            assert_eq!(times_named("x + y"), 0, "{name}: {warnings:?}");
         }
     }
 }

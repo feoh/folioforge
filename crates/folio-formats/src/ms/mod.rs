@@ -23,11 +23,14 @@ impl Writer for MsWriter {
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, "ms")?;
         let unconverted_math = UnconvertedMath::default();
-        let mut writer = Roff::new(options, Dialect::Ms, &unconverted_math);
+        let mut writer = Roff::new(options, Dialect::Ms, &unconverted_math).with_outline(context);
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
             let title = template::line_field(document, "title");
+            let recorded = unconverted_math.len();
             let title_text = FragmentWriter::inlines(&mut writer, &title)?;
+            // The other metadata came with a first rendering.
+            unconverted_math.truncate(recorded);
             if !title.is_empty() {
                 variables.insert("title", title_text);
             } else {

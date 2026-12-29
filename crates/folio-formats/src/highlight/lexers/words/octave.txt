@@ -1,0 +1,26 @@
+abs accumarray acos addpath all angle ans any area arg argv arrayfun asin assert atan atan2
+audioread axis bar beep beta bin2dec bitand bitor bitshift bitxor blanks cat cbrt ceil cell
+cell2mat cellfun cellslices char chol circshift clc clock close colorbar colormap columns conj
+contour conv corr corrcoef cos cosh count cov cputime cross csvread csvwrite cumprod cumsum date
+datestr deblank dec2bin dec2hex deconv delete demo det diag dir disp display dlmread dlmwrite doc
+dot double drawnow eig erf erfc error errorbar eval evalin example exist exp expm eye factorial
+false fclose fdisp feval fflush fft fgetl fgets fieldnames figure fileread fill filter find fix
+fliplr flipud floor fminsearch fopen fprintf fputs fread fscanf fsolve full func2str fwrite fzero
+gamma gca gcd gcf get getenv getfield getpid grid hankel help hex2dec hilb hist histc hold horzcat
+hypot i ifft imag image imagesc importdata imread imshow imwrite ind2sub inf inline input
+inputParser inputname int16 int2str int32 int64 int8 interp1 interp2 intersect inv isa isalpha
+isargout iscell iscellstr ischar iscolumn isdigit isempty isequal isfield isfinite isinf islogical
+islower ismatrix ismember isnan isnumeric isprime isreal isrow isscalar isspace issparse issquare
+isstruct isupper isvector j keyboard kron lasterr lcm legend legendre length line linspace log
+log10 log2 logical loglog logspace lower ls lsode lu magic mat2str max mean median mesh meshgrid
+min mkdir mod mode nan nargchk nargin nargout nchoosek ndgrid ndims nnz norm now nthroot num2cell
+num2str numel nzmax ode45 ones ostrsplit patch path pause permute pie pinv pkg plot plot3 polyfit
+polyval primes print print_usage printf prod program_name puts pwd qr quad quit rand randi randn
+randperm rank real regexp regexpi regexprep rem repmat reshape rethrow rmfield rmpath roots round
+rows scatter semilogx semilogy set setdiff setenv setfield setxor sign sin single sinh size sort
+sound sparse spones sprand sprintf sqrt squeeze stairs std stderr stdin stdout stem str2double
+str2func str2num strcat strcmp strcmpi strfind strjoin strncmp strncmpi strrep strsplit strtrim
+struct structfun sub2ind subplot sum surf svd system table tan tanh test text textscan tic title
+toc toeplitz tolower toupper trace trapz tril triu true type uint16 uint32 uint64 uint8 union
+unique upper usage validatestring vander var vectorize vertcat warning which xlabel ylabel zeros
+zlabel

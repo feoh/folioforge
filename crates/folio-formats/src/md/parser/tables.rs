@@ -214,6 +214,12 @@ impl Parser<'_> {
         {
             return Some(table);
         }
+        let table = self.drawn_table();
+        table.filter(|_| self.source.text[..self.source.pos].ends_with('\n'))
+    }
+
+    /// A table whose columns lines of dashes mark.
+    fn drawn_table(&mut self) -> Option<Table> {
         if self.ext.multiline_tables
             && let Some(table) = self.multiline_table(false)
         {
@@ -316,12 +322,13 @@ impl Parser<'_> {
             return None;
         }
         let separator = self.next_line(start);
-        let columns = pipe_break(&text[separator..self.line_end(separator)])?;
+        let columns = pipe_break(&text[separator..self.line_end(separator)])
+            .filter(|_| self.is_ended(separator))?;
         let (head, _) = self.pipe_cells(start)?;
         let count = columns.len();
         let mut at = self.next_line(separator);
         let mut rows = Vec::new();
-        while at < text.len()
+        while self.is_ended(at)
             && !self.blank_at(at)
             && let Some((cells, end)) = self.pipe_cells(at)
         {

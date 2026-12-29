@@ -95,7 +95,12 @@ impl Writer for JatsWriter {
         let notes = jats.notes.len();
         let empty = jats.doc.nested();
         let outer = std::mem::replace(&mut jats.doc, empty);
+        let recorded = unconverted_math.len();
         jats.cell_inlines(&title);
+        if variables.is_some() {
+            // The first rendering recorded the formulas.
+            unconverted_math.truncate(recorded);
+        }
         let title = std::mem::replace(&mut jats.doc, outer);
         // The first rendering, with the other metadata, kept its notes; this
         // one follows the text and only takes their numbers. A fragment does
