@@ -84,6 +84,15 @@ pub(super) fn visit_inline_attributes(inline: &mut Inline, visit: &mut dyn FnMut
 
 impl Rewrite for Html4Attributes {
     fn block(&mut self, block: &mut Block) {
+        if let Block::Header(_, attr, _) = block {
+            // The contents show this number, the heading does not.
+            let number = attr.key_values.iter().find(|(name, _)| name == "number");
+            let number = number.cloned();
+            restrict(attr);
+            attr.key_values.extend(number);
+            drop_spacing(attr);
+            return;
+        }
         visit_block_attributes(block, &mut restrict);
         // Only a list of references has a use for its spacing.
         if !matches!(block, Block::Div(..)) {

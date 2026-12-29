@@ -92,7 +92,18 @@ impl Engine<'_> {
         let starts_itself = blocks
             .first()
             .is_some_and(|block| starts_slide(block, level) || wraps_slide(block, level));
-        self.slides_from(blocks, None, !starts_itself, blocks.is_empty())
+        // A Div around the Div of the first slide comes after an empty frame.
+        let is_wrapped_twice = starts_itself
+            && matches!(
+                blocks.first(),
+                Some(Block::Div(_, children)) if matches!(children.first(), Some(Block::Div(..)))
+            );
+        self.slides_from(
+            blocks,
+            None,
+            !starts_itself,
+            blocks.is_empty() || is_wrapped_twice,
+        )
     }
 
     /// `is_framed` says whether loose content belongs in a frame, `is_open`
@@ -111,7 +122,14 @@ impl Engine<'_> {
         loop {
             let count = rest
                 .iter()
-                .position(|block| starts_slide(block, level) || wraps_slide(block, level))
+                .position(|block| {
+                    if self.is_marked_section {
+                        wraps_slide(block, level)
+                            && matches!(block, Block::Div(attr, _) if is_marked(attr))
+                    } else {
+                        starts_slide(block, level) || wraps_slide(block, level)
+                    }
+                })
                 .unwrap_or(rest.len());
             let (content, following) = rest.split_at(count);
             let rendered = if is_open || is_framed && !content.is_empty() {
@@ -158,18 +176,11 @@ impl Engine<'_> {
                 }
                 Block::Header(_, attr, heading) => title = Some((attr, heading)),
                 Block::Div(attr, children) => {
-                    if let Some(section) = Section::for_slide_div(attr, children, level) {
-                        let attr = merged(attr, section.heading);
+                    if let Some(section) = Section::of_div(attr, children) {
                         let rendered = if section.level < level {
-                            let heading = self.heading(section.level, &attr, section.title);
-                            let slides = self.slides_from(
-                                section.content,
-                                Some((&attr, section.title)),
-                                true,
-                                false,
-                            );
-                            in_language(&attr, heading.above_blank(slides))
+                            self.section_slides(attr, &section)
                         } else {
+                            let attr = self.merged(attr, section.heading);
                             self.frame(&Frame {
                                 title: Some((&attr, section.title)),
                                 is_section: false,
@@ -196,23 +207,51 @@ impl Engine<'_> {
         }
     }
 
+    /// A Div that is a section above the slide level, with its slides.
+    fn section_slides(&mut self, wrapper: &Attr, section: &Section<'_>) -> Doc {
+        let mut attr = merged(wrapper, section.heading);
+        let own = &section.heading.identifier;
+        let mut start = Doc::empty();
+        if !own.is_empty() && *own != attr.identifier {
+            start = target(wrapper);
+            attr.identifier.clone_from(own);
+        }
+        // The classes of the Div say nothing about the number of the heading.
+        let heading_attr = Attr {
+            classes: section.heading.classes.clone(),
+            ..attr.clone()
+        };
+        let heading = self.heading(section.level, &heading_attr, section.title);
+        let slides = self.slides_from(section.content, Some((&attr, section.title)), true, false);
+        start.above(in_language(&attr, heading.above_blank(slides)))
+    }
+
+    /// Attributes of a frame or box for a Div that is a section. A section
+    /// inside a list or a quotation only has the identifier of its Div.
+    fn merged(&self, wrapper: &Attr, heading: &Attr) -> Attr {
+        let mut attr = merged(wrapper, heading);
+        if self.is_marked_section {
+            attr.identifier.clone_from(&wrapper.identifier);
+        }
+        attr
+    }
+
     fn frame(&mut self, frame: &Frame<'_>) -> Doc {
         let mut options: Vec<String> = Vec::new();
         let is_fragile = frame.content.iter().any(block_has_code);
         if is_fragile
-            || frame
+            && !frame
                 .title
                 .is_some_and(|(attr, _)| has_class(attr, "fragile"))
         {
             options.push("fragile".into());
         }
         if let Some((attr, _)) = frame.title {
-            options.extend(
-                attr.classes
-                    .iter()
-                    .filter(|class| *class != "fragile" && FRAME_OPTIONS.contains(&class.as_str()))
-                    .cloned(),
-            );
+            for class in &attr.classes {
+                if FRAME_OPTIONS.contains(&class.as_str()) && !options.contains(class) {
+                    options.push(class.clone());
+                }
+            }
             for (key, value) in &attr.key_values {
                 if FRAME_OPTIONS.contains(&key.as_str()) {
                     options.push(format!("{key}={value}"));
@@ -249,8 +288,9 @@ impl Engine<'_> {
         let mut rest = blocks;
         while let Some((block, after)) = rest.split_first() {
             rest = after;
+            let marked_only = self.is_marked_section;
             let (level, attr, title, content) = match block {
-                Block::Header(level, attr, title) => {
+                Block::Header(level, attr, title) if !marked_only => {
                     let count = rest
                         .iter()
                         .position(
@@ -262,30 +302,40 @@ impl Engine<'_> {
                     (*level, attr.clone(), title.as_slice(), content)
                 }
                 Block::Div(attr, children)
-                    if let Some(section) = Section::for_slide_div(attr, children, slides.level) =>
+                    if (!marked_only || is_marked(attr))
+                        && let Some(section) = Section::of_div(attr, children) =>
                 {
-                    let attr = merged(attr, section.heading);
+                    if section.level < slides.level {
+                        let rendered = self.section_slides(attr, &section);
+                        result = result.above_blank(rendered);
+                        continue;
+                    }
+                    let attr = self.merged(attr, section.heading);
                     (section.level, attr, section.title, section.content)
                 }
                 _ => {
-                    self.is_div_on_slide = matches!(block, Block::Div(..));
+                    self.is_div_on_slide = !marked_only && matches!(block, Block::Div(..));
                     let rendered = self.block_with_deferred_notes(block);
                     result = result.above_blank(rendered);
                     continue;
                 }
             };
             let attr = &attr;
-            let rendered = if level <= slides.level && slides.level > 0 {
+            let rendered = if level < slides.level {
+                let heading = self.heading(level, attr, title);
+                let inner = self.slides_from(content, Some((attr, title)), true, false);
+                in_language(attr, heading.above_blank(inner))
+            } else if level == slides.level && slides.level > 0 {
                 self.frame(&Frame {
                     title: Some((attr, title)),
                     is_section: false,
                     content,
                 })
             } else {
-                let name = if has_class(attr, "alert") {
-                    "alertblock"
-                } else if has_class(attr, "example") {
+                let name = if has_class(attr, "example") {
                     "exampleblock"
+                } else if has_class(attr, "alert") {
+                    "alertblock"
                 } else {
                     "block"
                 };
@@ -314,17 +364,26 @@ fn in_language(attr: &Attr, content: Doc) -> Doc {
     }
 }
 
-/// The wrapper's identifier and the heading's language win, and the classes of
-/// both apply.
+/// Whether a Div says that it is a section.
+pub(crate) fn is_marked(attr: &Attr) -> bool {
+    attr.classes.first().is_some_and(|class| class == "section")
+}
+
+/// The wrapper's identifier and the heading's values win, and the classes of
+/// both apply, those of the heading first.
 fn merged(wrapper: &Attr, heading: &Attr) -> Attr {
     let mut attr = wrapper.clone();
-    if attribute(heading, "lang").is_some() {
-        attr.key_values.retain(|(key, _)| key != "lang");
-    }
+    attr.key_values
+        .retain(|(key, _)| attribute(heading, key).is_none());
     if attr.identifier.is_empty() {
         attr.identifier.clone_from(&heading.identifier);
     }
-    attr.classes.extend(heading.classes.iter().cloned());
+    attr.classes.clone_from(&heading.classes);
+    for class in &wrapper.classes {
+        if !attr.classes.contains(class) {
+            attr.classes.push(class.clone());
+        }
+    }
     attr.key_values.extend(heading.key_values.iter().cloned());
     attr
 }

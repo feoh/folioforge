@@ -1,0 +1,1 @@
+{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [1, ["a", [], [["number", "7"], ["dir", "rtl"]]], [{"t": "Str", "c": "A"}]]}, {"t": "Header", "c": [2, ["b", ["unnumbered"], [["number", "7.x"]]], [{"t": "Str", "c": "B"}]]}, {"t": "BlockQuote", "c": [{"t": "Header", "c": [1, ["c", [], [["number", "8"]]], [{"t": "Str", "c": "C"}]]}]}]}

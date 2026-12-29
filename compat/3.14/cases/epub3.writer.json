@@ -431,13 +431,28 @@
     "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
     "compare_as": "zip",
     "feature_ids": [
-      "known-gap",
       "sections-in-list-items"
     ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A section Div without an identifier inside a list item (`Div(\"\", [section, q])` around a heading) gets an identifier made from the heading's text in Pandoc's book writers (`<section id=\"h\" ...>`); Folioforge gives such identifiers to sections outside of lists only. The sections with identifiers match.",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub3-writer-identifiers-of-sections-in-blocks",
+    "reader": "json",
+    "writer": "epub3",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/identifiers-of-sections-in-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/identifiers-of-sections-in-blocks.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub3-writer-identifiers-of-sections-in-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
     "normalization_exceptions": [
       "epub-generated-identity"
     ]

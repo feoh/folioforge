@@ -18,110 +18,107 @@ use folio_core::model::{Attr, Block, Inline};
 use std::collections::HashMap;
 
 /// Give every section an identifier, and all identifiers the form that XML
-/// requires. A heading leaves it to the Div that only holds its section. The
-/// writer's extensions tell how an identifier is made from a title.
+/// requires. The writer's extensions tell how an identifier is made from the
+/// title of a heading that is in no other block. These headings come first.
 pub(super) fn identify_sections(blocks: &mut [Block], options: &FormatOptions) {
     walk::blocks(blocks, &mut XmlIdentifiers);
     let mut used = IdentifierRegistry::default();
-    reserve_given(blocks, &mut used);
+    for block in blocks.iter() {
+        if let Block::Header(_, attr, _) = block {
+            used.reserve(&attr.identifier);
+        }
+    }
     let options = IdentifierOptions {
         auto: true,
         gfm: options.has_extension("gfm_auto_identifiers", false),
         ascii: options.has_extension("ascii_identifiers", false),
     };
-    identify(blocks, &mut used, options, false);
-}
-
-fn reserve_given(blocks: &[Block], used: &mut IdentifierRegistry) {
-    for block in blocks {
-        match block {
-            Block::Header(_, attr, _) => used.reserve(&attr.identifier),
-            Block::Div(attr, children) => {
-                if is_single_section(children) {
-                    used.reserve(&attr.identifier);
-                }
-                reserve_given(children, used);
-            }
-            _ => {}
+    for block in blocks.iter_mut() {
+        if let Block::Header(_, attr, title) = block
+            && attr.identifier.is_empty()
+        {
+            // Pandoc leaves a made identifier as it is, even when
+            // GitHub's style starts it with a digit or a hyphen.
+            attr.identifier = used.register(options, title);
         }
     }
+    identify_inner_sections_first(blocks);
 }
 
-fn identify(
-    blocks: &mut [Block],
-    used: &mut IdentifierRegistry,
-    options: IdentifierOptions,
-    first_is_identified: bool,
-) {
-    for (index, block) in blocks.iter_mut().enumerate() {
-        match block {
-            Block::Header(_, attr, title)
-                if attr.identifier.is_empty() && (index > 0 || !first_is_identified) =>
-            {
-                // Pandoc leaves a made identifier as it is, even when
-                // GitHub's style starts it with a digit or a hyphen.
-                attr.identifier = used.register(options, title);
-            }
-            Block::Div(attr, children) => {
-                let becomes_section = !attr.identifier.is_empty() && is_single_section(children);
-                identify(children, used, options, becomes_section);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Like [`identify_sections`] for pages that are not XML, where subsections
-/// are named before the sections around them.
+/// Name the sections that have no identifier, those inside a section before
+/// the section itself.
 pub(super) fn identify_inner_sections_first(blocks: &mut [Block]) {
-    let mut sections = Vec::new();
-    let mut used = IdentifierRegistry::default();
-    collect_unidentified(blocks, &mut used, false, &mut sections);
-    // A section ends before the next one that is not deeper.
-    let mut open: Vec<(i64, &mut Attr, &[Inline])> = Vec::new();
-    let mut close = |open: &mut Vec<(i64, &mut Attr, &[Inline])>, level: i64| {
-        while open.last().is_some_and(|(last, ..)| *last >= level) {
-            if let Some((_, attr, title)) = open.pop()
-                && attr.identifier.is_empty()
-            {
-                let options = IdentifierOptions {
-                    auto: true,
-                    ..IdentifierOptions::default()
-                };
-                attr.identifier = used.register(options, title);
-            }
-        }
-    };
-    for (level, attr, title) in sections {
-        close(&mut open, level);
-        open.push((level, attr, title));
-    }
-    close(&mut open, i64::MIN);
+    identify(blocks, &mut SectionNames::default(), false);
 }
 
-fn collect_unidentified<'a>(
-    blocks: &'a mut [Block],
-    used: &mut IdentifierRegistry,
-    first_is_identified: bool,
-    sections: &mut Vec<(i64, &'a mut Attr, &'a [Inline])>,
-) {
+#[derive(Default)]
+struct SectionNames {
+    used: IdentifierRegistry,
+}
+
+impl SectionNames {
+    fn name(&mut self, attr: &mut Attr, title: &[Inline]) {
+        if attr.identifier.is_empty() {
+            let options = IdentifierOptions {
+                auto: true,
+                ..IdentifierOptions::default()
+            };
+            attr.identifier = self.used.register(options, title);
+        } else {
+            self.used.reserve(&attr.identifier);
+        }
+    }
+
+    /// Name the open sections that a heading at `level` ends.
+    fn close(&mut self, open: &mut Vec<OpenSection<'_>>, level: i64) {
+        while let Some((_, attr, title)) = open.pop_if(|(last, ..)| *last >= level) {
+            self.name(attr, title);
+        }
+    }
+}
+
+/// Lists, quotations and the like keep their headings as they are. There, only
+/// a Div with class `section` is a section.
+impl Rewrite for SectionNames {
+    fn block(&mut self, block: &mut Block) {
+        if let Block::Div(attr, children) = block
+            && attr.classes.first().is_some_and(|class| class == "section")
+            && let Some(Block::Header(_, _, title)) = children.first()
+        {
+            self.name(attr, title);
+        }
+    }
+}
+
+type OpenSection<'a> = (i64, &'a mut Attr, &'a [Inline]);
+
+/// A heading leaves its name to a Div with an identifier that only holds its
+/// section.
+fn identify(blocks: &mut [Block], names: &mut SectionNames, first_is_identified: bool) {
+    // A section ends before the next one that is not deeper.
+    let mut open: Vec<OpenSection<'_>> = Vec::new();
     for (index, block) in blocks.iter_mut().enumerate() {
+        if let Some(level) = leading_level(block) {
+            names.close(&mut open, level);
+        }
         match block {
             Block::Header(level, attr, title) => {
-                if !attr.identifier.is_empty() {
-                    used.reserve(&attr.identifier);
-                }
+                walk::inlines(title, names);
                 if index > 0 || !first_is_identified {
-                    sections.push((*level, attr, title));
+                    open.push((*level, attr, title));
                 }
             }
             Block::Div(attr, children) => {
                 let becomes_section = !attr.identifier.is_empty() && is_single_section(children);
-                collect_unidentified(children, used, becomes_section, sections);
+                identify(children, names, becomes_section);
+                if becomes_section {
+                    names.used.reserve(&attr.identifier);
+                }
             }
-            _ => {}
+            other => walk::blocks(std::slice::from_mut(other), names),
         }
     }
+    names.close(&mut open, i64::MIN);
 }
 
 fn is_single_section(blocks: &[Block]) -> bool {
@@ -247,9 +244,11 @@ impl FileIndex {
     pub(super) fn add_chapter(&mut self, flows: &[Flow<'_>], file: &str) {
         for flow in flows {
             match flow {
-                Flow::Block(block) => block_identifiers(std::slice::from_ref(*block), &mut |id| {
-                    self.add(id, file);
-                }),
+                Flow::Block(block) => {
+                    let block = std::slice::from_ref(*block);
+                    self.add_inner_sections(block, file);
+                    block_identifiers(block, &mut |id| self.add(id, file));
+                }
                 Flow::Heading(heading) => self.add_heading(heading, file),
                 Flow::Section(section) => {
                     let identifier = section.identifier();
@@ -269,6 +268,17 @@ impl FileIndex {
         }
     }
 
+    /// Add the sections inside lists, quotations, notes and the like.
+    fn add_inner_sections(&mut self, blocks: &[Block], file: &str) {
+        crate::xml_doc::visit_blocks(blocks, &mut |block| {
+            if let Some((attr, ..)) = crate::xml_doc::section_parts(block) {
+                self.sections
+                    .entry(attr.identifier.clone())
+                    .or_insert_with(|| file.to_owned());
+            }
+        });
+    }
+
     /// The file with the section of a navigation entry.
     pub(super) fn entry_file(&self, entry: &Entry) -> &str {
         self.sections
@@ -279,9 +289,9 @@ impl FileIndex {
     fn add_heading(&mut self, heading: &Heading<'_>, file: &str) {
         self.add(heading.identifier, file);
         self.add(&heading.attr.identifier, file);
-        block_identifiers(&[Block::Plain(heading.title.to_vec())], &mut |id| {
-            self.add(id, file);
-        });
+        let title = [Block::Plain(heading.title.to_vec())];
+        self.add_inner_sections(&title, file);
+        block_identifiers(&title, &mut |id| self.add(id, file));
     }
 }
 

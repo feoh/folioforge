@@ -45,6 +45,8 @@ pub(crate) struct Engine<'a> {
     pub slides: Option<Slides>,
     /// The next `Div` stands directly on a slide, not in a list or quotation.
     pub(crate) is_div_on_slide: bool,
+    /// Whether the slides are those of a Div with class `section` inside a block.
+    pub(crate) is_marked_section: bool,
     /// How text is escaped, by the `smart` extension.
     text: Context,
     error: Option<FormatError>,
@@ -150,20 +152,6 @@ impl<'b> Section<'b> {
             content,
         })
     }
-
-    /// Beamer keeps an empty slide-level heading with distinct wrapper and heading IDs as a section.
-    pub fn for_slide_div(attr: &Attr, children: &'b [Block], slide_level: i64) -> Option<Self> {
-        let section = Self::of_div(attr, children)?;
-        if section.level <= slide_level
-            && section.content.is_empty()
-            && !attr.identifier.is_empty()
-            && !section.heading.identifier.is_empty()
-            && attr.identifier != section.heading.identifier
-        {
-            return None;
-        }
-        Some(section)
-    }
 }
 
 /// Whether a slide-level heading has any non-heading block after it in a Div.
@@ -184,6 +172,7 @@ impl<'a> Engine<'a> {
             options,
             slides,
             is_div_on_slide: false,
+            is_marked_section: false,
             text: if Extensions::of_writer("latex", options).has("smart") {
                 Context::Text
             } else {
@@ -491,15 +480,18 @@ impl<'a> Engine<'a> {
         // Elsewhere on a slide, only a Div that is marked as a section is one.
         if self.slides.is_some()
             && !is_slide_flow
-            && has_class(attr, "section")
+            && crate::beamer::is_marked(attr)
             && Section::of_div(attr, children).is_some()
         {
-            return self.slides_from(
+            let outer = std::mem::replace(&mut self.is_marked_section, true);
+            let slides = self.slides_from(
                 &[Block::Div(attr.clone(), children.to_vec())],
                 None,
                 false,
                 false,
             );
+            self.is_marked_section = outer;
+            return slides;
         }
         if convert_section
             && !is_slide_flow
@@ -534,9 +526,7 @@ impl<'a> Engine<'a> {
             ))
             .above(content);
         }
-        let is_slide_section = self
-            .slides
-            .is_some_and(|slides| Section::for_slide_div(attr, children, slides.level).is_some());
+        let is_slide_section = Section::of_div(attr, children).is_some();
         let has_slide_heading = self.slides.is_some_and(|slides| {
             children
                 .iter()

@@ -882,7 +882,6 @@
     "id": "beamer-writer-sweep-5af93d66",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-5af93d66.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-5af93d66.json",
-    "known_gap": "A Div in a Div that holds only a slide heading: Pandoc ends the outer frame before it, Folioforge nests the frames.",
     "reader": "json",
     "writer": "beamer"
   },
@@ -898,7 +897,6 @@
     "id": "beamer-writer-sweep-ff21e9d6",
     "input": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-ff21e9d6.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/beamer-writer-sweep-ff21e9d6.json",
-    "known_gap": "A Div that starts with a slide heading after a deeper heading: Pandoc ends the open blocks before the Div, Folioforge nests it in them.",
     "reader": "json",
     "writer": "beamer"
   },
@@ -926,10 +924,22 @@
     "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "beamer-writer-sections-in-list-items"
     ],
-    "known_gap": "A Div of class section without an identifier, in a list item on a slide: Pandoc leaves out the label of its heading, Folioforge writes it.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-divs-around-slides",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/divs-around-slides.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/divs-around-slides.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-divs-around-slides"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
