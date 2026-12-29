@@ -222,8 +222,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A heading in a list item that starts a section of its own: Pandoc writes `level2` for its division; Folioforge writes `level1`."
+    "expected_warnings": []
   },
   {
     "id": "tei-writer-nested-section-levels",
