@@ -15,7 +15,7 @@ use crate::registry::{
 };
 use crate::walk::{self, Part};
 use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
-use folio_core::model::{Document, Inline};
+use folio_core::model::{Document, Inline, MathType, MetaValue};
 use folio_core::resource::ConversionContext;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -36,6 +36,7 @@ static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Intermediate {
     Latex,
+    Beamer,
     Context,
     Html,
     Ms,
@@ -43,9 +44,14 @@ enum Intermediate {
 }
 
 impl Intermediate {
-    fn format(self) -> &'static str {
+    fn is_latex(self) -> bool {
+        matches!(self, Self::Latex | Self::Beamer)
+    }
+
+    fn writer(self) -> &'static str {
         match self {
             Self::Latex => "latex",
+            Self::Beamer => "beamer",
             Self::Context => "context",
             Self::Html => "html5",
             Self::Ms => "ms",
@@ -54,11 +60,54 @@ impl Intermediate {
     }
 }
 
+/// Formats that a PDF can be made from. The first route of each has the
+/// engine that is used unless another is asked for.
+fn intermediate_named(format: &str) -> Option<Intermediate> {
+    Some(match format {
+        "latex" => Intermediate::Latex,
+        "beamer" => Intermediate::Beamer,
+        "context" => Intermediate::Context,
+        "html" | "html5" => Intermediate::Html,
+        "ms" => Intermediate::Ms,
+        "typst" => Intermediate::Typst,
+        _ => return None,
+    })
+}
+
+/// The format to make a PDF from with this engine, or with the default one if
+/// a format is requested. The message says what does not go together.
+pub fn intermediate_format(
+    engine: Option<&str>,
+    requested: Option<&str>,
+) -> Result<&'static str, String> {
+    let Some(format) = requested else {
+        let route = resolve_route(engine, None).map_err(|error| error.message)?;
+        return Ok(route.intermediate.writer());
+    };
+    if let Some(engine) = engine {
+        let route = resolve_route(Some(engine), None).map_err(|error| error.message)?;
+        if intermediate_named(format).is_none_or(|wanted| !route.can_read(wanted)) {
+            return Err(format!(
+                "pdf-engine {engine} is not compatible with output format {format}"
+            ));
+        }
+    }
+    intermediate_named(format)
+        .map(Intermediate::writer)
+        .ok_or_else(|| format!("cannot produce pdf output from {format}"))
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct EngineRoute {
     engine: &'static str,
     intermediate: Intermediate,
     extension: &'static str,
+}
+
+impl EngineRoute {
+    fn can_read(&self, format: Intermediate) -> bool {
+        self.intermediate == format || self.intermediate.is_latex() && format.is_latex()
+    }
 }
 
 const ROUTES: &[EngineRoute] = &[
@@ -140,14 +189,17 @@ impl Writer for PdfWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        if !options.extensions.is_empty() {
+        if !options.extensions.is_empty() && options.pdf_intermediate.is_none() {
             return Err(FormatError::new(
                 "pdf",
                 "PDF writer extensions are not supported",
             ));
         }
         let mut image_count = 0;
-        let route = resolve_route(options.pdf_engine.as_deref())?;
+        let route = resolve_route(
+            options.pdf_engine.as_deref(),
+            options.pdf_intermediate.as_deref(),
+        )?;
         walk_document_inlines(document, &mut |event| {
             if matches!(event, InlineEvent::Start(InlineStart::Image(..))) {
                 image_count += 1;
@@ -227,7 +279,7 @@ impl Writer for PdfWriter {
         }
         // For a document without pages, pdfTeX leaves an empty file, which
         // Pandoc passes on. XeTeX leaves none, and Pandoc fails.
-        if route.intermediate == Intermediate::Latex
+        if route.intermediate.is_latex()
             && fs::metadata(&output_path).is_ok_and(|metadata| metadata.len() == 0)
             && tex_log(&temp.path)
                 .lines()
@@ -269,15 +321,30 @@ impl Writer for PdfWriter {
     }
 }
 
-fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
-    let executable = engine.unwrap_or("pdflatex");
+fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRoute, FormatError> {
+    let format = format
+        .map(|name| {
+            intermediate_named(name).ok_or_else(|| {
+                FormatError::new("pdf", format!("cannot produce pdf output from {name}"))
+            })
+        })
+        .transpose()?;
+    let Some(executable) = engine else {
+        let format = format.unwrap_or(Intermediate::Latex);
+        let mut route = *ROUTES
+            .iter()
+            .find(|route| route.can_read(format))
+            .expect("every intermediate has an engine");
+        route.intermediate = format;
+        return Ok(route);
+    };
     let name = Path::new(executable)
         .file_name()
         .and_then(OsStr::to_str)
         .unwrap_or(executable)
         .to_ascii_lowercase();
     let name = name.strip_suffix(".exe").unwrap_or(&name);
-    ROUTES
+    let mut route = ROUTES
         .iter()
         .copied()
         .find(|route| route.engine == name)
@@ -286,35 +353,59 @@ fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
                 "pdf",
                 format!("unsupported PDF engine {executable:?}; choose a documented engine"),
             )
-        })
-}
-
-/// The format that an engine reads, whose template a PDF document uses.
-pub fn intermediate_format(engine: Option<&str>) -> Result<&'static str, FormatError> {
-    resolve_route(engine).map(|route| route.intermediate.format())
+        })?;
+    if let Some(format) = format {
+        if !route.can_read(format) {
+            return Err(FormatError::new(
+                "pdf",
+                format!("{} cannot read {}", route.engine, format.writer()),
+            ));
+        }
+        route.intermediate = format;
+    }
+    Ok(route)
 }
 
 fn accepts_tex_math(route: EngineRoute) -> bool {
     matches!(route.engine, "pdflatex" | "xelatex")
 }
 
-/// Replace every supported formula by what `tex_math` makes of it. The others
-/// stay, and `check_raw_and_math` refuses those that the engine would get.
+/// Replace every supported formula by what `tex_math` makes of it, also one
+/// that is raw TeX, such as `align` in Markdown. The others stay, and
+/// `check_raw_and_math` refuses those that the engine would get.
 fn serialize_math(document: &mut Document) {
     walk::document(document, &mut |part| {
-        if let Part::Inline(Inline::Math(_, source)) = part
-            && let Ok(serialized) = tex_math::serialized(source)
-        {
+        let (source, serialized) = match part {
+            Part::Inline(Inline::Math(kind, source)) => {
+                let serialized = tex_math::serialized(*kind, source);
+                (source, serialized)
+            }
+            Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source))
+                if is_tex(format) =>
+            {
+                let serialized = tex_math::serialized_environment(source);
+                (source, serialized)
+            }
+            _ => return,
+        };
+        if let Ok(serialized) = serialized {
             *source = serialized;
         }
     });
 }
 
-fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatError> {
-    if !matches!(
-        route.intermediate,
-        Intermediate::Latex | Intermediate::Context
-    ) {
+fn is_tex(format: &str) -> bool {
+    ["latex", "tex"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
+}
+
+fn validate_engine_math(
+    route: EngineRoute,
+    kind: MathType,
+    source: &str,
+) -> Result<(), FormatError> {
+    if !route.intermediate.is_latex() && route.intermediate != Intermediate::Context {
         return Ok(());
     }
     if !accepts_tex_math(route) {
@@ -323,7 +414,7 @@ fn validate_engine_math(route: EngineRoute, source: &str) -> Result<(), FormatEr
             format!("math is unsupported with the {} PDF engine", route.engine),
         ));
     }
-    let problem = match tex_math::serialized(source) {
+    let problem = match tex_math::serialized(kind, source) {
         // Only a formula that the serializer wrote is the same after it.
         Ok(serialized) if serialized == source => return Ok(()),
         Ok(_) => "the formula was not serialized".to_owned(),
@@ -341,7 +432,7 @@ fn render_intermediate(
     route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, FormatError> {
-    let name = route.intermediate.format();
+    let name = route.intermediate.writer();
     let document = &copied_strings::guarded(document, options, route, context)?;
     let registry = FormatRegistry::builtins();
     let mut intermediate_options = options.clone();
@@ -385,65 +476,159 @@ fn check_engine_source(
     route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<(), FormatError> {
-    let Err(error) = check_raw_and_math(&document, options, route) else {
+    let has_tex_math = route.intermediate.is_latex() && has_math(&document, route);
+    let mut problem = None;
+    document.metadata.retain(|name, value| {
+        let checked = check_field(name, value, has_tex_math, options, route);
+        let is_safe = checked.is_ok();
+        if let Err(error) = checked {
+            problem.get_or_insert(error);
+        }
+        is_safe
+    });
+    check_raw_and_math(&document, route)?;
+    if has_tex_math {
+        let template = &options.template;
+        // The writer reads these also without the field of the document.
+        let from_metadata = template
+            .metadata
+            .iter()
+            .filter(|(name, _)| LANGUAGE_FIELDS.contains(&name.as_str()))
+            .flat_map(|(_, value)| tex_math::words(value));
+        let languages = LANGUAGE_FIELDS
+            .iter()
+            .flat_map(|name| template.variables.texts(name))
+            .map(|language| language.render(None))
+            .chain(template.language.clone())
+            .chain(from_metadata);
+        check_languages(languages.chain(attribute_languages(&document)))?;
+    }
+    let Some(error) = problem else {
         return Ok(());
     };
     // Most metadata, such as `references`, is not for the template. If the
     // engine is given the same source without it, it cannot do harm.
-    let count = document.metadata.len();
-    document
-        .metadata
-        .retain(|name, value| tex_math::prose_field(name, value));
-    if document.metadata.len() == count {
-        return Err(error);
-    }
     let warnings = context.take_warnings();
-    let without_metadata = render_intermediate(&document, options, route, context);
+    let without_fields = render_intermediate(&document, options, route, context);
     context.take_warnings();
     for warning in warnings {
         context.warn(warning.code, warning.message, warning.cause);
     }
-    if without_metadata? != intermediate {
-        return Err(error);
+    if without_fields? == intermediate {
+        Ok(())
+    } else {
+        Err(error)
     }
-    check_raw_and_math(&document, options, route)
 }
 
-fn check_raw_and_math(
-    document: &Document,
+/// Check one field of the metadata.
+fn check_field(
+    name: &str,
+    value: &MetaValue,
+    has_tex_math: bool,
     options: &FormatOptions,
     route: EngineRoute,
 ) -> Result<(), FormatError> {
-    if has_raw_markup(document, route.intermediate) {
-        return Err(FormatError::new(
-            "pdf",
-            "raw markup is unsupported because PDF engines execute intermediate source",
-        ));
-    }
-    let mut has_tex_math = false;
-    walk_document_inlines(document, &mut |event| {
-        if let InlineEvent::Math(_, source) = event {
-            validate_engine_math(route, source)?;
-            has_tex_math |= route.intermediate == Intermediate::Latex;
+    let mut field = Document::empty();
+    field.metadata.insert(name.to_owned(), value.clone());
+    check_raw_and_math(&field, route)?;
+    if has_tex_math {
+        check_languages(attribute_languages(&field).into_iter())?;
+        if LANGUAGE_FIELDS.contains(&name) {
+            check_languages(tex_math::words(value).into_iter())?;
         }
-        Ok::<(), FormatError>(())
-    })?;
-    if has_tex_math && !tex_math::reviewed_configuration(document, options) {
+    }
+    let is_trusted = options
+        .template
+        .metadata
+        .iter()
+        .any(|(field, _)| field == name);
+    if has_tex_math && !is_trusted && !tex_math::is_safe_setting(name, value) {
         return Err(FormatError::new(
             "pdf",
-            "math is unsupported with customized TeX templates, non-prose metadata, or language switches",
+            format!(
+                "math is unsupported with this value of the metadata field {name:?}, which could change what a formula means; -V {name}=VALUE on the command line is accepted"
+            ),
         ));
     }
     Ok(())
 }
 
+/// Settings of the template that hold languages.
+const LANGUAGE_FIELDS: &[&str] = &["lang", "babel-lang", "babel-otherlangs"];
+
+/// The languages that parts of the document name.
+fn attribute_languages(document: &Document) -> Vec<String> {
+    let mut languages = Vec::new();
+    walk::document(&mut document.clone(), &mut |part| {
+        let (Part::Inline(Inline::Span(attr, _)) | Part::BlockAttributes(attr)) = part else {
+            return;
+        };
+        languages.extend(
+            attr.key_values
+                .iter()
+                .filter(|(name, _)| name == "lang")
+                .map(|(_, language)| language.clone()),
+        );
+    });
+    languages
+}
+
+fn check_languages(mut languages: impl Iterator<Item = String>) -> Result<(), FormatError> {
+    match languages.find(|language| !tex_math::is_safe_language(language)) {
+        None => Ok(()),
+        Some(language) => Err(FormatError::new(
+            "pdf",
+            format!(
+                "math is unsupported with the language {language:?}, whose babel definition could change what a formula means"
+            ),
+        )),
+    }
+}
+
+fn has_math(document: &Document, route: EngineRoute) -> bool {
+    let mut found = false;
+    walk::document(&mut document.clone(), &mut |part| match part {
+        Part::Inline(Inline::Math(..)) => found = true,
+        Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source)) => {
+            found |= is_serialized_environment(route, format, source);
+        }
+        _ => {}
+    });
+    found
+}
+
+fn check_raw_and_math(document: &Document, route: EngineRoute) -> Result<(), FormatError> {
+    if has_raw_markup(document, route) {
+        return Err(FormatError::new(
+            "pdf",
+            "raw markup is unsupported because PDF engines execute intermediate source",
+        ));
+    }
+    walk_document_inlines(document, &mut |event| {
+        if let InlineEvent::Math(kind, source) = event {
+            validate_engine_math(route, kind, source)?;
+        }
+        Ok::<(), FormatError>(())
+    })
+}
+
+/// Whether raw TeX is a formula that `serialize_math` wrote.
+fn is_serialized_environment(route: EngineRoute, format: &str, source: &str) -> bool {
+    accepts_tex_math(route)
+        && is_tex(format)
+        && tex_math::serialized_environment(source).is_ok_and(|serialized| serialized == source)
+}
+
 /// Whether the document has raw markup that the writer of the intermediate
-/// copies. It leaves out raw markup of every other format.
-fn has_raw_markup(document: &Document, intermediate: Intermediate) -> bool {
+/// copies, other than formulas written anew. It leaves out raw markup of every
+/// other format.
+fn has_raw_markup(document: &Document, route: EngineRoute) -> bool {
     let is_copied = |format: &str| {
         let format = format.to_ascii_lowercase();
-        match intermediate {
-            Intermediate::Latex => matches!(format.as_str(), "latex" | "tex"),
+        match route.intermediate {
+            Intermediate::Latex => is_tex(&format),
+            Intermediate::Beamer => is_tex(&format) || format == "beamer",
             Intermediate::Context => matches!(format.as_str(), "context" | "tex"),
             // The HTML writer takes TeX environments for math.
             Intermediate::Html => {
@@ -459,8 +644,8 @@ fn has_raw_markup(document: &Document, intermediate: Intermediate) -> bool {
     };
     let mut found = false;
     walk::document(&mut document.clone(), &mut |part| match part {
-        Part::RawBlock(format, _) | Part::Inline(Inline::RawInline(format, _)) => {
-            found |= is_copied(format);
+        Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source)) => {
+            found |= is_copied(format) && !is_serialized_environment(route, format, source);
         }
         _ => {}
     });
@@ -782,7 +967,7 @@ impl Drop for TempDir {
 
 #[cfg(test)]
 mod tests {
-    use super::{Intermediate, ROUTES, resolve_route};
+    use super::{Intermediate, ROUTES, intermediate_format, resolve_route};
 
     #[test]
     fn every_documented_engine_has_a_route() {
@@ -803,26 +988,46 @@ mod tests {
         ];
         assert_eq!(ROUTES.len(), names.len());
         for name in names {
-            assert_eq!(resolve_route(Some(name)).unwrap().engine, name);
+            assert_eq!(resolve_route(Some(name), None).unwrap().engine, name);
         }
     }
 
     #[test]
     fn absolute_engine_paths_select_by_basename() {
         assert_eq!(
-            resolve_route(Some("/opt/tools/pdflatex"))
+            resolve_route(Some("/opt/tools/pdflatex"), None)
                 .unwrap()
                 .intermediate,
             Intermediate::Latex
         );
-        assert!(resolve_route(Some("unlisted-engine")).is_err());
+        assert!(resolve_route(Some("unlisted-engine"), None).is_err());
+    }
+
+    #[test]
+    fn a_requested_format_chooses_or_refuses_the_engine() {
+        for (format, engine) in [
+            ("latex", "pdflatex"),
+            ("beamer", "pdflatex"),
+            ("context", "context"),
+            ("html5", "weasyprint"),
+            ("ms", "groff"),
+            ("typst", "typst"),
+        ] {
+            assert_eq!(resolve_route(None, Some(format)).unwrap().engine, engine);
+            assert_eq!(intermediate_format(None, Some(format)), Ok(format));
+            assert_eq!(intermediate_format(Some(engine), Some(format)), Ok(format));
+        }
+        assert_eq!(intermediate_format(Some("groff"), None), Ok("ms"));
+        assert!(intermediate_format(None, Some("html4")).is_err());
+        assert!(intermediate_format(Some("groff"), Some("latex")).is_err());
+        assert!(resolve_route(Some("groff"), Some("beamer")).is_err());
     }
 
     #[cfg(windows)]
     #[test]
     fn windows_executable_suffix_is_accepted() {
         assert_eq!(
-            resolve_route(Some(r"C:\tools\PDFlatex.EXE"))
+            resolve_route(Some(r"C:\tools\PDFlatex.EXE"), None)
                 .unwrap()
                 .intermediate,
             Intermediate::Latex

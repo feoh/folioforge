@@ -1470,5 +1470,47 @@
     "writer_options": [
       "--mathml"
     ]
+  },
+  {
+    "id": "html-writer-haskell-qualified-operators",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlight/haskell-qualified-operators.json",
+    "json_document": "crates/folio-formats/tests/compat/highlight/haskell-qualified-operators.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer-haskell-qualified-operators"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-matched-norms",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/math/writer/norms.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/norms.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer-matched-norms"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-haskell-declarations-without-names",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlight/haskell-declarations-without-names.json",
+    "json_document": "crates/folio-formats/tests/compat/highlight/haskell-declarations-without-names.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer-haskell-declarations-without-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

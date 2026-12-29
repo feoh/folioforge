@@ -132,6 +132,10 @@ struct Piece {
     word: bool,
     /// Wants a space on both sides, even next to parentheses.
     operator: bool,
+    /// Wants a space before an opening parenthesis or bracket too.
+    accented: bool,
+    /// Wants a space before a large operator or a bar too.
+    limited: bool,
 }
 
 impl Piece {
@@ -141,6 +145,8 @@ impl Piece {
             apart: false,
             word: false,
             operator: false,
+            accented: false,
+            limited: false,
         }
     }
 
@@ -150,6 +156,8 @@ impl Piece {
             apart: true,
             word: true,
             operator: false,
+            accented: false,
+            limited: false,
         }
     }
 }
@@ -161,7 +169,7 @@ fn symbol(text: &str) -> Piece {
         .map_or_else(
             || Piece {
                 // Closing delimiters separate from words even when TeX has no whitespace.
-                word: matches!(text, ")" | "]" | "}" | "⟩" | "⌋" | "⌉"),
+                word: matches!(text, ")" | "]" | "}" | "⟩" | "⌋" | "⌉" | "‖"),
                 ..Piece::tight(text)
             },
             |(_, name, apart)| Piece {
@@ -169,7 +177,7 @@ fn symbol(text: &str) -> Piece {
                 apart: *apart,
                 // Primes and these two constants take no space after them.
                 word: !matches!(*name, "'" | "''" | "infinity" | "emptyset"),
-                operator: false,
+                ..Piece::tight("")
             },
         )
 }
@@ -205,15 +213,18 @@ impl StarMath {
     }
 
     fn sequence(self, sequence: &[Expr]) -> String {
-        self.sequence_with(sequence, true)
+        self.sequence_with(sequence, true, &["{", "|", "∥", "∣"])
     }
 
     /// `is_completed` says whether operators at the ends get `{}` for the
-    /// operand that they lack. Fences do without.
-    fn sequence_with(self, sequence: &[Expr], is_completed: bool) -> String {
+    /// operand that they lack. Fences do without. Content between two of the
+    /// `delimiters` becomes a fence.
+    fn sequence_with(self, sequence: &[Expr], is_completed: bool, delimiters: &[&str]) -> String {
         let mut out = String::new();
         let mut word = false;
         let mut operator = false;
+        let mut accented = false;
+        let mut limited = false;
         let mut push = |piece: Piece| {
             if piece.text.is_empty() || piece.text == " " && operator {
                 return;
@@ -221,7 +232,10 @@ impl StarMath {
             let continues = operator
                 || word
                     && piece.text.starts_with(|first: char| {
-                        first.is_alphanumeric() || matches!(first, '%' | '{')
+                        first.is_alphanumeric()
+                            || matches!(first, '%' | '{')
+                            || limited && matches!(first, '∏' | '⋃' | '⋂' | '|')
+                            || accented && matches!(first, '(' | '[')
                     });
             let apart = piece.apart && (piece.operator || !out.ends_with('('));
             if !out.is_empty() && !out.ends_with(' ') && (apart || continues) {
@@ -233,13 +247,15 @@ impl StarMath {
             }
             out.push_str(&piece.text);
             word = piece.word;
+            accented = piece.accented;
+            limited = piece.limited;
             operator = piece.operator || piece.text.ends_with([',', ';']);
         };
         let last = sequence.len().saturating_sub(1);
         let mut index = 0;
         while let Some(expression) = sequence.get(index) {
-            // `{…}`, `|…|` and `∥…∥` around plain content become fences.
             if let Expr::Symbol(Class::Open | Class::Close, open) = expression
+                && delimiters.contains(&open.as_str())
                 && let Some(partner) = match open.as_str() {
                     "{" => Some("}"),
                     "|" => Some("|"),
@@ -255,7 +271,7 @@ impl StarMath {
                 })
             {
                 let end = index + 1 + offset;
-                let fence = self.fenced(open, &sequence[index + 1..end], partner);
+                let fence = self.fenced(open, &sequence[index + 1..end], partner, &["{"]);
                 push(match &sequence[end] {
                     Expr::Script { sub, sup, .. } => {
                         let mut text = format!("{{{}}}", fence.text);
@@ -272,13 +288,14 @@ impl StarMath {
                 continue;
             }
             if let Expr::Symbol(_, open) = expression
+                && delimiters.contains(&open.as_str())
                 && matches!(open.as_str(), "∣" | "∥")
                 && let Some(offset) = sequence[index + 1..].iter().position(
                     |candidate| matches!(candidate, Expr::Symbol(_, text) if text == open),
                 )
             {
                 let end = index + 1 + offset;
-                push(self.fenced(open, &sequence[index + 1..end], open));
+                push(self.fenced(open, &sequence[index + 1..end], open, &["{"]));
                 index += offset + 2;
                 continue;
             }
@@ -287,7 +304,7 @@ impl StarMath {
                 Expr::Symbol(_, text) => text.as_str(),
                 _ => "",
             };
-            let infix = INFIX_SYMBOLS.contains(&symbol_text);
+            let infix = INFIX_SYMBOLS.contains(&symbol_text) || symbol_text == "∥";
             let signed = PREFIX_OR_INFIX_SYMBOLS.contains(&symbol_text);
             let leads = is_completed && (joins || infix) && index == 0;
             if leads {
@@ -350,12 +367,15 @@ impl StarMath {
         out.trim_end().to_owned()
     }
 
-    fn fenced(self, open: &str, content: &[Expr], close: &str) -> Piece {
+    fn fenced(self, open: &str, content: &[Expr], close: &str, delimiters: &[&str]) -> Piece {
         let content = match content {
             [single] => self
                 .lone_operator_text(single)
                 .unwrap_or_else(|| self.sequence(content).trim_start().to_owned()),
-            _ => self.sequence_with(content, false).trim_start().to_owned(),
+            _ => self
+                .sequence_with(content, false, delimiters)
+                .trim_start()
+                .to_owned(),
         };
         Piece::word(format!(
             "left {} {} right {}",
@@ -384,6 +404,7 @@ impl StarMath {
         match expression {
             Expr::Symbol(class, name)
                 if class.is_spaced()
+                    || name == "∥"
                     || INFIX_SYMBOLS.contains(&name.as_str())
                     || PREFIX_OR_INFIX_SYMBOLS.contains(&name.as_str()) =>
             {
@@ -433,6 +454,7 @@ impl StarMath {
             }
         }
         let text = match script {
+            Expr::Symbol(_, name) if name == "∘" => symbol(name).text,
             Expr::Script { .. } => format!("{{{}}}", self.group(script)),
             _ => self.operator_operand(script),
         };
@@ -463,8 +485,26 @@ impl StarMath {
             text,
             apart: matches!(base, Expr::Function(_)),
             word: true,
-            operator: false,
+            limited: matches!(base, Expr::Symbol(Class::Operator, _)),
+            ..Piece::tight("")
         }
+    }
+
+    fn with_limits(
+        self,
+        mut base: Piece,
+        under: &Option<Box<Expr>>,
+        over: &Option<Box<Expr>>,
+    ) -> Piece {
+        if let Some(under) = under {
+            base.text.push_str(&format!(" from {}", self.group(under)));
+        }
+        if let Some(over) = over {
+            base.text.push_str(&format!(" to {}", self.group(over)));
+        }
+        base.word = true;
+        base.limited = true;
+        base
     }
 
     fn styled(self, style: Style, children: &[Expr]) -> Piece {
@@ -564,12 +604,12 @@ impl StarMath {
             Expr::Space(thousandths) => match thousandths {
                 ..=0 => Piece::tight(""),
                 1..=950 => Piece::tight(" "),
-                951..=2250 => Piece::word("~"),
+                951..=1999 => Piece::word("~"),
                 _ => Piece::word("~~"),
             },
             Expr::Group(children) if children.is_empty() => Piece::tight("{}"),
             Expr::Group(children) => Piece::tight(format!("{{{}}}", self.sequence(children))),
-            Expr::Delimited(open, content, close) => self.fenced(open, content, close),
+            Expr::Delimited(open, content, close) => self.fenced(open, content, close, &[]),
             Expr::Middle(text) => Piece::word(if text == "|" { "mline" } else { text }),
             Expr::Script { base, sub, sup } => self.scripted(base, ["_", "^"], sub, sup),
             Expr::Stacked {
@@ -584,8 +624,31 @@ impl StarMath {
                 under,
                 over,
             } => match (base.as_ref(), under, over) {
-                (Expr::Function(_) | Expr::Symbol(Class::Relation, _), _, _)
-                    if *limits == Limits::Fixed =>
+                // Only these functions have limits in StarMath.
+                (Expr::Function(name), _, _)
+                    if matches!(name.as_str(), "lim" | "liminf" | "limsup") =>
+                {
+                    self.with_limits(Piece::word(name), under, over)
+                }
+                (Expr::Symbol(Class::Operator, name), Some(_), _)
+                    if matches!(name.as_str(), "∐" | "⋁" | "⋀" | "⨆") =>
+                {
+                    Piece {
+                        word: false,
+                        ..self.scripted(base, ["_", "^"], under, over)
+                    }
+                }
+                (Expr::Symbol(Class::Operator, _), _, _) => {
+                    let base = match self.piece(base) {
+                        Piece { text, .. } if text == "∏" => Piece::tight("prod"),
+                        Piece { text, .. } if text == "⋃" => Piece::word("oper ∪"),
+                        Piece { text, .. } if text == "⋂" => Piece::word("oper ∩"),
+                        piece => piece,
+                    };
+                    self.with_limits(base, under, over)
+                }
+                (Expr::Function(_), _, _) | (Expr::Symbol(Class::Relation, _), _, _)
+                    if *limits == Limits::Fixed || matches!(base.as_ref(), Expr::Function(_)) =>
                 {
                     let mut text = match base.as_ref() {
                         Expr::Function(_) => format!("{{{}}}", self.piece(base).text),
@@ -608,17 +671,6 @@ impl StarMath {
                         text.push_str(&format!(" csup {{{}}}", self.group(over)));
                     }
                     Piece::word(text)
-                }
-                (Expr::Function(_) | Expr::Symbol(Class::Operator, _), _, _) => {
-                    let mut piece = self.piece(base);
-                    if let Some(under) = under {
-                        piece.text.push_str(&format!(" from {}", self.group(under)));
-                    }
-                    if let Some(over) = over {
-                        piece.text.push_str(&format!(" to {}", self.group(over)));
-                    }
-                    piece.word = true;
-                    piece
                 }
                 (base, Some(mark), None) if matches!(mark.as_ref(), Expr::Symbol(_, text) if text == "⏝") => {
                     self.scripted(base, ["_", "^"], under, over)
@@ -661,7 +713,10 @@ impl StarMath {
                 let base = self
                     .lone_operator_text(base)
                     .unwrap_or_else(|| self.operand(base));
-                Piece::word(format!("{command} {base}"))
+                Piece {
+                    accented: command != "underline",
+                    ..Piece::word(format!("{command} {base}"))
+                }
             }
             Expr::Fraction(FractionKind::NoLine, numerator, denominator) => Piece::word(format!(
                 "binom{{{}}}{{{}}}",

@@ -49,14 +49,7 @@ impl Writer for BeamerWriter {
 }
 
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
-    crate::highlight::validate_style(&options.syntax_highlighting, "beamer")?;
-    if options.pdf_engine.is_some() {
-        return Err(FormatError::new(
-            "beamer",
-            "PDF engine options are unsupported",
-        ));
-    }
-    Ok(())
+    crate::highlight::validate_style(&options.syntax_highlighting, "beamer")
 }
 
 /// Options that `\begin{frame}` accepts as classes of the slide heading.
@@ -88,10 +81,18 @@ struct Frame<'b> {
 impl Engine<'_> {
     fn slide_show(&mut self, blocks: &[Block]) -> Doc {
         let level = self.slides.map_or(1, |slides| slides.level);
-        let starts_itself = blocks
+        let wraps_itself = blocks
             .first()
-            .is_some_and(|block| starts_slide(block, level) || wraps_slide(block, level));
-        self.slides_from(blocks, None, !starts_itself, blocks.is_empty())
+            .is_some_and(|block| wraps_slide(block, level));
+        // A frame without content comes before a heading in nested divisions.
+        let is_nested = wraps_itself
+            && matches!(blocks.first(), Some(Block::Div(_, children)) if matches!(children.first(), Some(Block::Div(..))));
+        let starts_itself = !is_nested
+            && (wraps_itself
+                || blocks
+                    .first()
+                    .is_some_and(|block| starts_slide(block, level)));
+        self.slides_from(blocks, None, !starts_itself, blocks.is_empty() || is_nested)
     }
 
     /// `is_framed` says whether loose content belongs in a frame, `is_open`

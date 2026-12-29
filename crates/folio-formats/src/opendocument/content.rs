@@ -1045,10 +1045,10 @@ impl<'a> ContentWriter<'a> {
     }
 
     fn code_block(&mut self, attr: &Attr, code: &str) -> Result<Doc, FormatError> {
-        let code = code.strip_suffix('\n').unwrap_or(code);
         if code.is_empty() {
             return Ok(Doc::default());
         }
+        let code = code.strip_suffix('\n').unwrap_or(code);
         const STYLE: &str = "Preformatted_20_Text";
         let lines: Vec<Doc> = match self.highlighted(attr, code) {
             Some(lines) => lines
@@ -1237,7 +1237,7 @@ impl<'a> ContentWriter<'a> {
             Err(_) => {
                 self.objects.warn(
                     DiagnosticCode::MathConversionFallback,
-                    format!("could not convert TeX math {source}, rendering as TeX"),
+                    format!("Could not convert TeX math {source}, rendering as TeX"),
                 );
                 let mark = match kind {
                     MathType::InlineMath => "$",

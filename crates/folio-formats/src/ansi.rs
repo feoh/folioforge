@@ -15,8 +15,8 @@ use crate::template;
 use crate::tex_layout::{Doc, join, stack};
 use crate::writer::{OrderedListCounter, WrapMode, sanitize_terminal_text};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, DiagnosticCode, Document, Inline, ListAttributes,
-    ListNumberStyle, MathType, MetaValue, Row, Table,
+    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
+    MathType, MetaValue, Row, Table,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -121,11 +121,7 @@ pub(crate) fn render(
         body = body.above_blank(note_section);
     }
     for (source, error) in renderer.math_errors {
-        context.warn(
-            DiagnosticCode::MathConversionFallback,
-            format!("Could not convert TeX math {source}, rendering as TeX"),
-            Some(error),
-        );
+        crate::math::warn_unconverted(context, &source, error);
     }
     let ends_line = body.ends_line() || body.ends_in_space_line();
     // The line end of code is part of its text.

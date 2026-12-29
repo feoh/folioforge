@@ -107,6 +107,29 @@ fn deduce_or(files: &[PathBuf], default: &'static str, warnings: &mut Vec<String
     })
 }
 
+/// The format to make a PDF from, if the output is one: its name ends in
+/// `.pdf`, or the format is `pdf`.
+pub(crate) fn pdf_source(
+    requested: Option<&str>,
+    output: Option<&Path>,
+    engine: Option<&str>,
+) -> Result<Option<String>, Failure> {
+    let has_extension = output
+        .and_then(Path::extension)
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+    if !has_extension && requested != Some("pdf") {
+        return Ok(None);
+    }
+    let requested = requested.filter(|format| *format != "pdf");
+    let (name, extensions) = requested.map_or((None, ""), |format| {
+        let (name, extensions) = format.split_at(format.find(['+', '-']).unwrap_or(format.len()));
+        (Some(name.to_lowercase()), extensions)
+    });
+    folio_formats::pdf::intermediate_format(engine, name.as_deref())
+        .map(|format| Some(format!("{}{extensions}", name.as_deref().unwrap_or(format))))
+        .map_err(|message| Failure::new(4, message))
+}
+
 /// Resolve the format named with `-f` or `-t`, or deduce it from file names.
 pub(crate) fn resolve(
     requested: Option<&str>,
@@ -157,6 +180,8 @@ fn parse(
     };
     let canonical = registry
         .canonical_name(direction, base)
+        // See `pdf_source`.
+        .filter(|name| *name != "pdf")
         .ok_or_else(|| {
             let hint = match (direction, base) {
                 (Direction::Input, "doc") => {
@@ -167,6 +192,9 @@ fn parse(
                 }
                 (Direction::Input, "pdf") => {
                     "\nFolioforge can convert to PDF, but not from PDF."
+                }
+                (Direction::Output, "pdf") => {
+                    "\nTo create a PDF, use -t latex, beamer, context, ms, html5 or typst\nand an output file whose name ends in .pdf."
                 }
                 _ => "",
             };
@@ -194,7 +222,7 @@ fn parse(
 
 #[cfg(test)]
 mod tests {
-    use super::resolve;
+    use super::{pdf_source, resolve};
     use folio_formats::registry::{Direction, FormatRegistry};
 
     fn output(requested: Option<&str>, files: &[&str]) -> (Result<String, i32>, usize) {
@@ -211,6 +239,28 @@ mod tests {
             format.map(|(name, _)| name).map_err(|error| error.status),
             warnings.len(),
         )
+    }
+
+    #[test]
+    fn a_pdf_is_made_from_the_requested_format_or_the_one_of_the_engine() {
+        let source = |requested, output: &str, engine| {
+            pdf_source(requested, Some(output.as_ref()), engine).map_err(|error| error.status)
+        };
+        let from = |name: &str| Ok(Some(name.to_owned()));
+        assert_eq!(source(None, "a.PDF", None), from("latex"));
+        assert_eq!(source(None, "a.pdf", Some("groff")), from("ms"));
+        assert_eq!(source(Some("pdf"), "-", Some("typst")), from("typst"));
+        assert_eq!(
+            source(Some("Beamer-smart"), "a.pdf", None),
+            from("beamer-smart")
+        );
+        assert_eq!(source(Some("html"), "a.pdf", None), from("html"));
+        assert_eq!(source(Some("latex"), "a.tex", Some("groff")), Ok(None));
+        for format in ["rst", "html4+nonesuch", "nonesuch", "epub", "pdf+smart"] {
+            assert_eq!(source(Some(format), "a.pdf", None), Err(4), "{format}");
+        }
+        assert_eq!(source(Some("html"), "a.pdf", Some("xelatex")), Err(4));
+        assert_eq!(output(Some("PDF"), &["a.txt"]), (Err(22), 0));
     }
 
     #[test]

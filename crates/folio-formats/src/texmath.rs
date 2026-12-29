@@ -249,6 +249,30 @@ mod tests {
         output[start..output.len() - "</math>".len()].to_owned()
     }
 
+    /// Pandoc takes exponential time on this input, so it is no reference here.
+    #[test]
+    fn unclosed_norms_do_not_multiply_the_work() {
+        let start = std::time::Instant::now();
+        for depth in [1, 4, 26, 2_000] {
+            let source = format!("{} x", r"\lVert".repeat(depth));
+            assert!(tex_to_mathml(&source, MathType::InlineMath).is_ok());
+            assert!(tex_to_mathml(&format!("{{{source}}}"), MathType::InlineMath).is_ok());
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[test]
+    fn deeply_nested_office_math_does_not_exhaust_the_stack() {
+        for depth in [2, 9_000] {
+            let fences = format!("{}x{}", r"\big(".repeat(depth), r"\big)".repeat(depth));
+            let sums = format!("{}x", r"\sum_i ".repeat(depth));
+            for source in [fences, sums] {
+                let output = tex_to_omml(&source, MathType::InlineMath).unwrap();
+                assert!(output.contains("<m:t>x</m:t>"));
+            }
+        }
+    }
+
     // Expected values were observed with pinned Pandoc 3.14.
     #[test]
     fn inlines_space_operators_by_class() {

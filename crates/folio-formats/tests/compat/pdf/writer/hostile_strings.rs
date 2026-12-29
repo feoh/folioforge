@@ -3,9 +3,11 @@
 //! another string fails here.
 
 use super::super::{Intermediate, render_intermediate, resolve_route, untrusted};
-use super::settings;
+use super::is_setting_name;
 use crate::json;
-use crate::registry::{CiteMethod, FormatError, FormatOptions, SyntaxHighlighting};
+use crate::registry::{
+    CiteMethod, ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting,
+};
 use folio_core::model::{Attr, Block, Document, Inline, MathType, MetaValue, Target};
 use folio_core::resource::{ConversionContext, ResourceOptions};
 use serde_json::{Value, json};
@@ -25,9 +27,16 @@ const PROSE_FIELDS: &[&str] = &[
     "headertext",
     "include-after",
     "include-before",
+    "institute",
     "keywords",
+    "shortauthor",
+    "shortdate",
+    "shortinstitute",
+    "shortsubtitle",
+    "shorttitle",
     "subject",
     "subtitle",
+    "subtitle-meta",
     "thanks",
     "title",
     "title-meta",
@@ -50,7 +59,7 @@ fn source_for(
     options: &FormatOptions,
     engine: &str,
 ) -> Result<String, FormatError> {
-    let route = resolve_route(Some(engine)).unwrap();
+    let route = resolve_route(Some(engine), options.pdf_intermediate.as_deref()).unwrap();
     let mut context = context();
     let document =
         untrusted::without_outside_references(document, &[], route.intermediate, &mut context);
@@ -159,7 +168,7 @@ fn sample() -> Value {
                 {"t": "Cite", "c": [[citation("one", "NormalCitation")], [str("One")]]},
                 {"t": "Cite", "c": [[citation("two", "AuthorInText"), citation("three", "SuppressAuthor")], [str("Two")]]}
             ])),
-            code("code1", &[]), code("code2", &["python", "numberLines"]), code("code3", &["tide"]),
+            code("code1", &[]), code("code2", &["python", "numberLines"]), code("code3", &["tide"]), code("code4", &["haskell", "literate"]),
             {"t": "LineBlock", "c": [[str("line")], [str("line")]]},
             {"t": "BlockQuote", "c": [para(json!([str("quote")]))]},
             {"t": "BulletList", "c": [[{"t": "Plain", "c": [str("item")]}, plain_code]]},
@@ -225,7 +234,25 @@ fn variants(intermediate: Intermediate) -> Vec<(&'static str, FormatOptions)> {
             }),
         ),
     ];
-    if intermediate == Intermediate::Latex {
+    // Extensions come with a format that is asked for by name.
+    for (name, enabled) in match intermediate {
+        Intermediate::Latex | Intermediate::Beamer => {
+            &[("literate_haskell", true), ("smart", false)][..]
+        }
+        Intermediate::Context => &[("ntb", true), ("tagging", true)],
+        Intermediate::Typst => &[("citations", false), ("smart", false)],
+        Intermediate::Html | Intermediate::Ms => &[],
+    } {
+        let options = FormatOptions {
+            extensions: vec![ExtensionOverride {
+                name: (*name).to_owned(),
+                enabled: *enabled,
+            }],
+            ..FormatOptions::default()
+        };
+        variants.push((name, options));
+    }
+    if intermediate.is_latex() {
         for method in [CiteMethod::Natbib, CiteMethod::Biblatex] {
             let options = FormatOptions {
                 cite_method: Some(method),
@@ -242,13 +269,26 @@ fn variants(intermediate: Intermediate) -> Vec<(&'static str, FormatOptions)> {
 const GROUP: usize = 16;
 
 fn attack(engine: &str, payloads: &[&str], is_live: &dyn Fn(&str) -> Option<String>) {
+    attack_format(engine, None, payloads, is_live);
+}
+
+fn attack_format(
+    engine: &str,
+    format: Option<&str>,
+    payloads: &[&str],
+    is_live: &dyn Fn(&str) -> Option<String>,
+) {
     let sample = sample();
     let mut paths = Vec::new();
     strings(&sample["meta"], "/meta", &mut paths);
     strings(&sample["blocks"], "/blocks", &mut paths);
     assert!(paths.len() > 150, "{}", paths.len());
     let mut failures = Vec::new();
-    for (name, options) in variants(resolve_route(Some(engine)).unwrap().intermediate) {
+    for (name, options) in variants(resolve_route(Some(engine), format).unwrap().intermediate) {
+        let options = FormatOptions {
+            pdf_intermediate: format.map(str::to_owned),
+            ..options
+        };
         let source = |sample: &Value| {
             let document = json::decode(sample.to_string().as_bytes()).unwrap();
             source_for(&document, &options, engine)
@@ -375,6 +415,7 @@ fn no_string_of_a_document_reaches_latex_as_a_command() {
         ("\\begin{verbatim}", "\\end{verbatim}"),
         ("\\begin{Verbatim}", "\\end{Verbatim}"),
         ("\\begin{lstlisting}", "\\end{lstlisting}"),
+        ("\\begin{code}", "\\end{code}"),
     ];
     // The source is the same for all TeX engines.
     attack(
@@ -385,10 +426,76 @@ fn no_string_of_a_document_reaches_latex_as_a_command() {
             "]\\hostile[",
             "%\n\\hostile",
             "^^5chostile",
-            "\\end{verbatim}\n\\end{Verbatim}\n\\end{lstlisting}\n\\hostile",
+            "\\end{verbatim}\n\\end{Verbatim}\n\\end{lstlisting}\n\\end{code}\n\\hostile",
         ],
         &|source| live_tex(source, "\\begin{document}", &environments),
     );
+}
+
+/// The content of a slide is an argument, even where it has verbatim text.
+#[test]
+fn no_string_of_a_document_reaches_a_slide_as_a_command() {
+    let environments = [
+        ("\\begin{verbatim}", "\\end{verbatim}"),
+        ("\\begin{Verbatim}", "\\end{Verbatim}"),
+        ("\\begin{lstlisting}", "\\end{lstlisting}"),
+        ("\\begin{code}", "\\end{code}"),
+    ];
+    attack_format(
+        "pdflatex",
+        Some("beamer"),
+        &[
+            "x\\hostile",
+            "}\\hostile{",
+            "]\\hostile[",
+            "%\n\\hostile",
+            "^^5chostile",
+            "<x>\\hostile",
+            "\\end{frame}\n\\end{code}\n\\end{verbatim}\n\\end{lstlisting}\n\\hostile",
+        ],
+        &|source| {
+            live_tex(source, "\\begin{document}", &environments).or_else(|| {
+                environments.iter().find_map(|(open, close)| {
+                    source
+                        .split(open)
+                        .skip(1)
+                        .filter_map(|rest| rest.split(close).next()?.split_once('\n'))
+                        .map(|(_, code)| code)
+                        .find(|code| code.contains("hostile"))
+                        .map(|code| format!("verbatim: {code}"))
+                })
+            })
+        },
+    );
+}
+
+#[test]
+fn a_slide_keeps_only_harmless_frame_options() {
+    let mut attr = Attr::empty();
+    attr.classes = ["plain", "environment", "fragile"]
+        .map(str::to_owned)
+        .into();
+    attr.key_values = [
+        ("shrink", "10"),
+        ("fragile", "false"),
+        ("environment", "hostile"),
+        ("label", "x]\\hostile"),
+        ("frameoptions", "t,environment=hostile"),
+    ]
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .into();
+    let mut document = Document::empty();
+    document.blocks = vec![
+        Block::Header(1, attr, vec![Inline::Str("Slide".into())]),
+        Block::Para(vec![Inline::Str("[environment=x]".into())]),
+    ];
+    let options = FormatOptions {
+        pdf_intermediate: Some("beamer".into()),
+        ..FormatOptions::default()
+    };
+    let source = source_for(&document, &options, "pdflatex").unwrap();
+    assert!(source.contains("\\begin{frame}[fragile,plain,shrink=10]{Slide}"));
+    assert!(source.contains("{[}environment=x{]}"));
 }
 
 #[test]
@@ -734,7 +841,7 @@ fn neighbours_in_typst_do_not_combine_to_code() {
                     ]),
                     Block::CodeBlock(Attr::empty(), "#hostile()".into()),
                 ];
-                let route = resolve_route(Some("typst")).unwrap();
+                let route = resolve_route(Some("typst"), None).unwrap();
                 let guarded = super::guarded(&document, &options, route, &mut context()).unwrap();
                 let mut output = crate::registry::BufferedOutput::default();
                 crate::registry::FormatRegistry::builtins()
@@ -867,7 +974,20 @@ fn template_variables(names: &[&str]) -> Vec<String> {
     found
 }
 
-const TEMPLATES: [(Intermediate, &str, &[&str]); 4] = [
+const TEMPLATES: [(Intermediate, &str, &[&str]); 5] = [
+    (
+        Intermediate::Beamer,
+        "pdflatex",
+        &[
+            "default.beamer",
+            "passoptions.latex",
+            "fonts.latex",
+            "font-settings.latex",
+            "common.latex",
+            "after-header-includes.latex",
+            "hypersetup.latex",
+        ],
+    ),
     (
         Intermediate::Latex,
         "lualatex",
@@ -893,7 +1013,7 @@ fn every_variable_of_a_template_is_text_or_a_setting() {
         let variables = template_variables(templates);
         assert!(variables.iter().any(|name| name == "title"));
         for name in &variables {
-            let is_setting = settings(intermediate).contains(&name.as_str());
+            let is_setting = is_setting_name(intermediate, name);
             let is_prose = PROSE_FIELDS.contains(&name.as_str());
             assert!(is_setting ^ is_prose, "{intermediate:?}: {name}");
         }
@@ -914,7 +1034,7 @@ fn metadata_reaches_the_places_of_settings_only_as_plain_words() {
                 MetaValue::Inlines(vec![Inline::Code(Attr::empty(), "hostile".into())]),
                 MetaValue::Map([("a]\\hostile".to_owned(), text("x"))].into()),
             ];
-            if !settings(intermediate).contains(&name.as_str()) {
+            if !is_setting_name(intermediate, &name) {
                 continue;
             }
             if name == "bibliography" || name == "bibliographystyle" {
@@ -927,7 +1047,11 @@ fn metadata_reaches_the_places_of_settings_only_as_plain_words() {
                 let mut document = Document::empty();
                 document.metadata.insert(name.clone(), value.clone());
                 // `untrusted` drops a few of these fields.
-                if let Ok(source) = source_for(&document, &FormatOptions::default(), engine) {
+                let options = FormatOptions {
+                    pdf_intermediate: Some(intermediate.writer().to_owned()),
+                    ..FormatOptions::default()
+                };
+                if let Ok(source) = source_for(&document, &options, engine) {
                     assert!(
                         !source.contains("hostile") && !source.contains("from-unicode"),
                         "{engine} {name} {value:?}"
@@ -1072,5 +1196,46 @@ fn attributes_for_typst_hold_one_value() {
         "",
     ] {
         assert!(!super::is_typst_argument(value), "{value}");
+    }
+}
+
+/// A document cannot switch off what keeps code in its notes verbatim. Where
+/// the user may have done so, the code is escaped.
+#[test]
+fn code_in_notes_is_never_read_as_commands() {
+    let field = "verbatim-in-note";
+    let code = json!({"t": "CodeBlock", "c": [["", [], []], "a \\qq{b} #1"]});
+    let marked = json!({"t": "CodeBlock", "c": [["", ["python"], []], "z ^^5cqq"]});
+    let blocks = json!([para(
+        json!([str("x"), {"t": "Note", "c": [para(json!([str("n")])), code, marked]}])
+    )]);
+    let document = |meta: Value| {
+        let text = json!({"pandoc-api-version": [1, 23, 1], "meta": meta, "blocks": blocks});
+        json::decode(text.to_string().as_bytes()).unwrap()
+    };
+    for engine in ["pdflatex", "xelatex"] {
+        for value in [json!(false), json!(true)] {
+            let meta = json!({field: {"t": "MetaBool", "c": value}});
+            let source = source_for(&document(meta), &FormatOptions::default(), engine).unwrap();
+            assert!(source.contains("\\VerbatimFootnotes"), "{source}");
+            assert!(
+                source.contains("\\begin{Verbatim}\na \\qq{b} #1"),
+                "{source}"
+            );
+        }
+        let mut by_variable = FormatOptions::default();
+        by_variable.template.variables.define(field, false);
+        let mut by_metadata = FormatOptions::default();
+        by_metadata
+            .template
+            .metadata
+            .push((field.into(), MetaValue::Bool(false)));
+        for options in [by_variable, by_metadata] {
+            let source = source_for(&document(json!({})), &options, engine).unwrap();
+            assert!(
+                !source.contains("\\qq") && !source.contains("^^"),
+                "{source}"
+            );
+        }
     }
 }

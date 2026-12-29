@@ -81,7 +81,7 @@ impl Writer for ChunkedHtmlWriter {
             )));
         }
         add_metadata_options(&mut document, options);
-        crate::html::warn_about_math(&document, options, context);
+        crate::html::warn_about_math(&document, true, options, context);
         let images = image_urls(&document);
         let has_math = has_math(&document.blocks);
         let mut blocks = std::mem::take(&mut document.blocks);
@@ -386,6 +386,14 @@ fn add_images(
                 Ok(ResolvedResource::Remote(_)) => continue,
                 Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceNotFound => {
                     return Err(FormatError::missing_resource(FORMAT, url));
+                }
+                Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceDenied => {
+                    context.warn(
+                        error.code,
+                        format!("could not fetch resource {url}: {}", error.message),
+                        None,
+                    );
+                    continue;
                 }
                 Err(error) => return Err(fail(format!("cannot read {url:?}: {error}"))),
             },

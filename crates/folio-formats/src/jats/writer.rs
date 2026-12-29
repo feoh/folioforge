@@ -5,6 +5,7 @@ use crate::csl::item::Item;
 use crate::extensions::Extensions;
 use crate::highlight::CustomSyntaxDefinition;
 use crate::layout::Doc;
+use crate::math::UnconvertedMath;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
 use crate::tiki::identifiers::is_letter;
@@ -60,15 +61,13 @@ impl Writer for JatsWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        crate::math::warn_about_tex(&document, context, |source, kind| {
-            crate::texmath::tex_to_mathml(source, kind).map(|_| ())
-        });
         if let Cow::Owned(blocks) = open_references(&document.blocks) {
             document.blocks = blocks;
         }
         if options.number_sections {
             document = crate::passes::annotate_section_numbers(&document, &[]);
         }
+        let unconverted_math = UnconvertedMath::default();
         let mut jats = Jats {
             doc: XmlDoc::new(options),
             profile: self.profile,
@@ -80,27 +79,34 @@ impl Writer for JatsWriter {
             references: Extensions::of_writer(self.profile.format(), options)
                 .has("element_citations")
                 .then(|| element_citations::cited_items(&document)),
+            unconverted_math: &unconverted_math,
         };
         let mut variables = template::begin(&document, options, &mut jats)?;
         let mut body = into_sections(std::mem::take(&mut document.blocks)).map_err(error)?;
         let references = take_references(&mut body);
         jats.blocks(&body)?;
         drop(body);
+        // Only a title of one line counts as one.
+        let title = match document.metadata.get("title") {
+            // A plain string is one word.
+            Some(MetaValue::String(title)) => vec![Inline::Str(title.clone())],
+            _ => template::line_field(&document, "title"),
+        };
+        let notes = jats.notes.len();
+        let empty = jats.doc.nested();
+        let outer = std::mem::replace(&mut jats.doc, empty);
+        let recorded = unconverted_math.len();
+        jats.cell_inlines(&title);
+        if variables.is_some() {
+            // The first rendering recorded the formulas.
+            unconverted_math.truncate(recorded);
+        }
+        let title = std::mem::replace(&mut jats.doc, outer);
+        // The first rendering, with the other metadata, kept its notes; this
+        // one follows the text and only takes their numbers. A fragment does
+        // not show the title, but the reference warns about its formulas.
+        jats.notes.truncate(notes);
         if let Some(variables) = &mut variables {
-            // Only a title of one line counts as one.
-            let title = match document.metadata.get("title") {
-                // A plain string is one word.
-                Some(MetaValue::String(title)) => vec![Inline::Str(title.clone())],
-                _ => template::line_field(&document, "title"),
-            };
-            let notes = jats.notes.len();
-            let empty = jats.doc.nested();
-            let outer = std::mem::replace(&mut jats.doc, empty);
-            jats.cell_inlines(&title);
-            let title = std::mem::replace(&mut jats.doc, outer);
-            // The first rendering, with the other metadata, kept its notes;
-            // this one follows the text and only takes their numbers.
-            jats.notes.truncate(notes);
             variables.insert("title", title.into_doc());
         }
         let output = if let Some(mut variables) = variables {
@@ -114,6 +120,7 @@ impl Writer for JatsWriter {
         } else {
             jats.doc.render()
         };
+        unconverted_math.warn(context);
         sink.write_main(output.as_bytes())
             .map_err(|e| error(e.to_string()))
     }
@@ -230,6 +237,7 @@ struct Jats<'a> {
     demotes: bool,
     /// What a reference list holds instead of its text, if that is wanted.
     references: Option<Vec<Item>>,
+    unconverted_math: &'a UnconvertedMath,
 }
 
 impl FragmentWriter for Jats<'_> {
@@ -840,6 +848,9 @@ impl Jats<'_> {
         let mathml = prefixed_mathml(source, kind, false).map(|mathml| {
             format!("<mml:math display=\"{display}\" xmlns:mml=\"http://www.w3.org/1998/Math/MathML\">{mathml}</mml:math>")
         });
+        let mathml = mathml
+            .map_err(|reason| self.unconverted_math.record(source, reason))
+            .ok();
         let tex = format!("<![CDATA[{source}]]>");
         self.doc.open(tag, &[]);
         match (mathml, self.profile) {

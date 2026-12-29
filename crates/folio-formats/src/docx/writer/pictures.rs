@@ -336,23 +336,24 @@ fn placed_size(attr: &Attr, natural: (f64, f64), pixel_ratio: f64, text_width: f
     }
 }
 
-/// Media the reader registered under this path, or a local file.
+/// Media the reader registered under this path, or a local file. The error is
+/// the reason why there is none, unless its address is a remote one.
 pub(crate) fn load_picture(
     document: &Document,
     context: &mut ConversionContext,
     source: &str,
-) -> Option<MediaAsset> {
+) -> Result<MediaAsset, Option<DiagnosticCode>> {
     let registered = document
         .media_references
         .iter()
         .find(|reference| reference.logical_path == source)
         .and_then(|reference| document.media.get(&reference.digest));
     if let Some(asset) = registered {
-        return Some(asset.clone());
+        return Ok(asset.clone());
     }
-    match context.resolve(source).ok()? {
-        ResolvedResource::Embedded { asset, .. } => Some(asset),
-        ResolvedResource::Remote(_) => None,
+    match context.resolve(source).map_err(|error| Some(error.code))? {
+        ResolvedResource::Embedded { asset, .. } => Ok(asset),
+        ResolvedResource::Remote(_) => Err(None),
     }
 }
 
@@ -365,7 +366,7 @@ impl DocumentWriter<'_> {
         {
             return Some(index);
         }
-        let asset = load_picture(self.document, self.context, source)?;
+        let asset = load_picture(self.document, self.context, source).ok()?;
         let id = self.unique_id();
         let media_type = media_type(&asset, source);
         self.pictures.push(Picture {

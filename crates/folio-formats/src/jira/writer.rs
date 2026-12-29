@@ -11,9 +11,7 @@ use crate::texmath::tex_to_inlines;
 use crate::wiki::grid::{has_head, unspanned_body, unspanned_head};
 use crate::wiki::stringify;
 use crate::writer::WrapMode;
-use folio_core::model::{
-    Attr, Block, Cell, DiagnosticCode, Document, Inline, MathType, QuoteType, Table, Target,
-};
+use folio_core::model::{Attr, Block, Cell, Document, Inline, MathType, QuoteType, Table, Target};
 use folio_core::resource::ConversionContext;
 
 pub struct JiraWriter;
@@ -36,11 +34,7 @@ impl Writer for JiraWriter {
         converter.notes.clear();
         let blocks = converter.blocks(&document.blocks);
         for (formula, reason) in std::mem::take(&mut converter.unconverted_math) {
-            context.warn(
-                DiagnosticCode::MathConversionFallback,
-                format!("Could not convert TeX math {formula}, rendering as TeX"),
-                Some(reason),
-            );
+            crate::math::warn_unconverted(context, &formula, reason);
         }
         let mut output = print_blocks(&blocks, "", false);
         for (index, note) in converter.notes.iter().enumerate() {

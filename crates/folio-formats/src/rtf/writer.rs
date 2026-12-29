@@ -46,6 +46,7 @@ impl Writer for RtfWriter {
         let mut variables = template::begin(document, options, &mut renderer)?;
         renderer.unnumbered = false;
         if let Some(variables) = &mut variables {
+            let earlier = renderer.context.take_warnings();
             for name in ["title", "author", "date"] {
                 let text = match document.metadata.get(name) {
                     // A single paragraph stands for its text, but not a `Plain`.
@@ -62,6 +63,7 @@ impl Writer for RtfWriter {
                     variables.insert(name, text);
                 }
             }
+            crate::math::drop_repeated_warnings(renderer.context, earlier);
             if let Some(size) = variables.text("fontsize") {
                 renderer.font_size = half_points(&size.render(None)).unwrap_or(FONT_SIZE);
             }
@@ -438,11 +440,7 @@ impl Renderer<'_> {
         match crate::texmath::tex_to_inlines(source) {
             Ok(inlines) => output.push_str(&self.inlines(&inlines)),
             Err(error) => {
-                self.context.warn(
-                    DiagnosticCode::MathConversionFallback,
-                    format!("could not convert TeX math {source}, rendering as TeX"),
-                    Some(error),
-                );
+                crate::math::warn_unconverted(self.context, source, error);
                 let delimiter = match kind {
                     MathType::InlineMath => "$",
                     MathType::DisplayMath => "$$",

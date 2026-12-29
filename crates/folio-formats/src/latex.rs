@@ -48,14 +48,7 @@ impl Writer for LatexWriter {
 }
 
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
-    crate::highlight::validate_style(&options.syntax_highlighting, "latex")?;
-    if options.pdf_engine.is_some() {
-        return Err(FormatError::new(
-            "latex",
-            "PDF engine options are unsupported",
-        ));
-    }
-    Ok(())
+    crate::highlight::validate_style(&options.syntax_highlighting, "latex")
 }
 
 #[cfg(test)]

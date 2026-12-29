@@ -114,6 +114,30 @@ const LATEX_SETTINGS: &[&str] = &[
     "zero-width-non-joiner",
 ];
 
+/// What only the template for slides names.
+const BEAMER_SETTINGS: &[&str] = &[
+    "aspectratio",
+    "background-image",
+    "beameroption",
+    "colortheme",
+    "colorthemeoptions",
+    "fonttheme",
+    "fontthemeoptions",
+    "handout",
+    "innertheme",
+    "innerthemeoptions",
+    "logo",
+    "logooptions",
+    "navigation",
+    "outertheme",
+    "outerthemeoptions",
+    "section-titles",
+    "theme",
+    "themeoptions",
+    "titlegraphic",
+    "titlegraphicoptions",
+];
+
 const CONTEXT_SETTINGS: &[&str] = &[
     "context-dir",
     "context-lang",
@@ -205,9 +229,14 @@ const TYPST_SETTINGS: &[&str] = &[
     "toc-depth",
 ];
 
+fn is_setting_name(intermediate: Intermediate, name: &str) -> bool {
+    settings(intermediate).contains(&name)
+        || intermediate == Intermediate::Beamer && BEAMER_SETTINGS.contains(&name)
+}
+
 fn settings(intermediate: Intermediate) -> &'static [&'static str] {
     match intermediate {
-        Intermediate::Latex => LATEX_SETTINGS,
+        Intermediate::Latex | Intermediate::Beamer => LATEX_SETTINGS,
         Intermediate::Context => CONTEXT_SETTINGS,
         Intermediate::Ms => MS_SETTINGS,
         Intermediate::Typst => TYPST_SETTINGS,
@@ -267,10 +296,17 @@ pub(super) fn guarded(
     context: &mut ConversionContext,
 ) -> Result<Document, FormatError> {
     let mut document = document.clone();
+    if route.intermediate.is_latex() {
+        // The writer sets this when a note has code, which is not verbatim
+        // without it.
+        document.metadata.remove(VERBATIM_IN_NOTE);
+    }
     let mut guard = Guard {
         options,
         route,
+        has_verbatim_notes: has_verbatim_notes(options),
         in_argument: false,
+        in_plain_note: false,
         has_inline_math: false,
         dropped: 0,
     };
@@ -286,7 +322,7 @@ pub(super) fn guarded(
             .metadata
             .iter()
             .any(|(field, _)| field == name);
-        if settings(route.intermediate).contains(&name.as_str()) {
+        if is_setting_name(route.intermediate, name) {
             if !is_trusted && !guard.is_setting(name, value) {
                 return Err(refused(&format!("metadata field {name:?}")));
             }
@@ -298,13 +334,16 @@ pub(super) fn guarded(
                 quotation_marks_as_references(value);
             }
         }
-        guard.in_argument = !BODY_FIELDS.contains(&name.as_str());
+        guard.in_argument = guard.is(Intermediate::Beamer) || !BODY_FIELDS.contains(&name.as_str());
         guard.metadata(value)?;
         if route.intermediate == Intermediate::Typst && name == "nocite" {
             check_uncited(value)?;
         }
     }
-    guard.in_argument = false;
+    // A frame reads its content as an argument unless it is marked as fragile,
+    // a fragile one ends at the first line that looks like its end, and notes
+    // are arguments in either.
+    guard.in_argument = guard.is(Intermediate::Beamer);
     guard.blocks(&mut document.blocks)?;
     if guard.dropped > 0 {
         context.warn(
@@ -319,6 +358,25 @@ pub(super) fn guarded(
     Ok(document)
 }
 
+/// The setting that keeps code in notes verbatim.
+const VERBATIM_IN_NOTE: &str = "verbatim-in-note";
+
+/// Whether the template surely lets notes have verbatim text. That of the user
+/// may lack the command, and the user can switch it off.
+fn has_verbatim_notes(options: &FormatOptions) -> bool {
+    let settings = &options.template;
+    settings.template.is_none()
+        && settings.data_dir.is_none()
+        && settings.variables.value(VERBATIM_IN_NOTE).is_none()
+        && settings
+            .metadata
+            .iter()
+            .all(|(name, _)| name != VERBATIM_IN_NOTE)
+        // The listings package does not support its environment in a note,
+        // unlike the one of fancyvrb.
+        && options.syntax_highlighting != SyntaxHighlighting::Idiomatic
+}
+
 fn refused(what: &str) -> FormatError {
     FormatError::new(
         "pdf",
@@ -331,6 +389,9 @@ struct Guard<'a> {
     route: EngineRoute,
     /// Inside the argument of a command, where verbatim text is not verbatim.
     in_argument: bool,
+    /// Inside a note that cannot have verbatim text, highlighted or not.
+    in_plain_note: bool,
+    has_verbatim_notes: bool,
     has_inline_math: bool,
     dropped: usize,
 }
@@ -338,6 +399,10 @@ struct Guard<'a> {
 impl Guard<'_> {
     fn is(&self, intermediate: Intermediate) -> bool {
         self.route.intermediate == intermediate
+    }
+
+    fn is_latex(&self) -> bool {
+        self.route.intermediate.is_latex()
     }
 
     fn is_setting(&self, name: &str, value: &MetaValue) -> bool {
@@ -459,7 +524,7 @@ impl Guard<'_> {
             }
             Block::Figure(attr, caption, content) => {
                 self.attributes(attr)?;
-                if self.is(Intermediate::Latex)
+                if self.is_latex()
                     && attr.key_values.iter().any(|(name, value)| {
                         name == "latex-placement" && !value.chars().all(|ch| "hbtpH!".contains(ch))
                     })
@@ -499,8 +564,11 @@ impl Guard<'_> {
             self.attributes(&mut row.attr)?;
             for cell in &mut row.cells {
                 self.attributes(&mut cell.attr)?;
-                let spans = cell.row_span > 1 || cell.column_span > 1;
-                self.argument(spans, |guard| guard.blocks(&mut cell.blocks))?;
+                // The cells of natural tables are arguments.
+                let is_argument = cell.row_span > 1
+                    || cell.column_span > 1
+                    || self.is(Intermediate::Context) && self.options.has_extension("ntb", false);
+                self.argument(is_argument, |guard| guard.blocks(&mut cell.blocks))?;
             }
         }
         Ok(())
@@ -530,7 +598,7 @@ impl Guard<'_> {
                 }
                 Inline::Cite(citations, children) => {
                     for citation in citations {
-                        if self.is(Intermediate::Latex)
+                        if self.is_latex()
                             && self.options.cite_method.is_some()
                             && !is_citation_key(&citation.id)
                         {
@@ -567,11 +635,11 @@ impl Guard<'_> {
                     self.argument(true, |guard| guard.inlines(children))?;
                 }
                 Inline::Note(blocks) => {
-                    // The listings package does not support its environment
-                    // in a note, unlike the one of fancyvrb.
-                    let is_listing = self.is(Intermediate::Latex)
-                        && self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic;
-                    self.argument(is_listing, |guard| guard.blocks(blocks))?;
+                    let is_argument = self.is_latex() && !self.has_verbatim_notes;
+                    let outer = self.in_plain_note;
+                    self.in_plain_note |= is_argument;
+                    self.argument(is_argument, |guard| guard.blocks(blocks))?;
+                    self.in_plain_note = outer;
                 }
                 Inline::Code(attr, text) => {
                     self.attributes(attr)?;
@@ -616,6 +684,20 @@ impl Guard<'_> {
                     }
                     if !part.is_empty() {
                         result.push(Inline::Str(part.to_owned()));
+                    }
+                }
+            }
+            // The template puts some text between quotation marks, which the
+            // writer escapes only when they could become curly ones.
+            Intermediate::Typst
+                if text.contains('"') && !self.options.has_extension("smart", true) =>
+            {
+                for (index, part) in text.split('"').enumerate() {
+                    if index > 0 {
+                        result.push(raw("typst", "\\\""));
+                    }
+                    if !part.is_empty() {
+                        self.text(part.to_owned(), result);
                     }
                 }
             }
@@ -678,6 +760,10 @@ impl Guard<'_> {
             attr.key_values
                 .retain(|(name, value)| !name.starts_with("typst:") || is_typst_argument(value));
         }
+        if self.is(Intermediate::Beamer) {
+            attr.classes.retain(|class| class != "environment");
+            attr.key_values.retain(is_frame_option);
+        }
         self.dropped += count - attr.key_values.len();
         Ok(())
     }
@@ -685,21 +771,36 @@ impl Guard<'_> {
     /// What to write instead of a code block, if the writer's form is unsafe.
     fn code_block(&mut self, attr: &mut Attr, text: &str) -> Result<Option<Block>, FormatError> {
         match self.route.intermediate {
-            Intermediate::Latex => {
+            Intermediate::Latex | Intermediate::Beamer => {
                 let highlighting = &self.options.syntax_highlighting;
                 if *highlighting == SyntaxHighlighting::Idiomatic {
                     let count = attr.key_values.len();
                     attr.key_values.retain(is_listing_option);
                     self.dropped += count - attr.key_values.len();
                 }
+                let is_literate = self.options.has_extension("literate_haskell", false)
+                    && ["haskell", "literate"]
+                        .iter()
+                        .all(|name| attr.classes.iter().any(|class| class == name));
                 let is_verbatim = attr.classes.is_empty()
+                    || is_literate
                     || matches!(
                         highlighting,
                         SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
-                    );
-                let is_unsafe = self.in_argument
-                    && is_verbatim
-                    && text.contains(['\\', '{', '}', '%', '#', '$', '^', '~', '&', '_']);
+                    )
+                    // Code stays plain if the syntax definition has a fault.
+                    || crate::highlight::definition_fault(
+                        &self.options.syntax_definition,
+                        &attr.classes,
+                        text,
+                    )
+                    .is_some();
+                let has_specials =
+                    text.contains(['\\', '{', '}', '%', '#', '$', '^', '~', '&', '_']);
+                let is_unsafe = self.in_plain_note
+                    || (self.in_argument || is_literate && text.contains("\\end"))
+                        && is_verbatim
+                        && has_specials;
                 Ok(is_unsafe.then(|| {
                     let lines = text.trim_end_matches('\n').split('\n').map(|line| {
                         let code = crate::latex::escape::Context::Code;
@@ -786,6 +887,30 @@ fn is_listing_option((name, value): &(String, String)) -> bool {
                 .all(|ch| ch.is_ascii_alphanumeric() || ".-".contains(ch)))
 }
 
+/// Whether the frame of a slide may have this option. An option can say how
+/// the frame reads verbatim text, or name an environment to look for.
+fn is_frame_option((name, value): &(String, String)) -> bool {
+    let is_word = |text: &str| {
+        text.chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || " .:_-".contains(ch))
+    };
+    match name.as_str() {
+        "environment" | "fragile" => false,
+        "allowdisplaybreaks" | "allowframebreaks" | "b" | "c" | "label" | "noframenumbering"
+        | "plain" | "s" | "shrink" | "squeeze" | "standout" | "t" => is_word(value),
+        "frameoptions" => value.split(',').all(|option| {
+            let (name, value) = option.split_once('=').unwrap_or((option, ""));
+            is_word(name)
+                && is_word(value)
+                && !matches!(
+                    name.trim(),
+                    "containsverbatim" | "environment" | "fragile" | "typeset second"
+                )
+        }),
+        _ => true,
+    }
+}
+
 fn is_citation_key(key: &str) -> bool {
     !key.chars()
         .any(|ch| ch.is_control() || "\\{}%#^$\"\u{2028}\u{2029}".contains(ch))
@@ -830,7 +955,9 @@ fn is_quoted_field(intermediate: Intermediate, name: &str) -> bool {
     match intermediate {
         Intermediate::Typst => name == "keywords",
         Intermediate::Html => HTML_ATTRIBUTE_FIELDS.contains(&name),
-        Intermediate::Latex | Intermediate::Context | Intermediate::Ms => false,
+        Intermediate::Latex | Intermediate::Beamer | Intermediate::Context | Intermediate::Ms => {
+            false
+        }
     }
 }
 
