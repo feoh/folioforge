@@ -544,49 +544,15 @@ fn whole_number(value: &Value) -> Option<i64> {
     value.as_i64().or_else(|| value.as_f64().and_then(whole))
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum NumberUse {
-    Metadata,
-    Variable,
-}
-
-/// The text that Pandoc makes of a number. In metadata, whole numbers beyond
-/// 64 bits are written like fractions.
-fn number_text(number: &serde_yaml::Number, usage: NumberUse) -> String {
-    if let Some(number) = number.as_i64() {
-        return number.to_string();
+/// The text of a number. Those that Pandoc writes with an exponent are text
+/// already, see [`normalize_plain_numbers`].
+fn number_text(number: &serde_yaml::Number) -> String {
+    match number.as_f64() {
+        Some(value) if number.is_f64() && value.fract() == 0.0 && value.abs() < 1e15 => {
+            format!("{}", value as i64)
+        }
+        _ => number.to_string(),
     }
-    if let Some(number) = number.as_u64()
-        && usage == NumberUse::Variable
-    {
-        return number.to_string();
-    }
-    let number = number.as_f64().unwrap_or(f64::NAN);
-    if number.is_nan() {
-        return String::new();
-    }
-    let sign = if number < 0.0 { "-" } else { "" };
-    if number.is_infinite() {
-        return format!("{}inf", if number < 0.0 { "-" } else { "+" });
-    }
-    // The shortest digits that give this number: `1.25e-7`.
-    let scientific = format!("{:e}", number.abs());
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let digits = mantissa.replace('.', "");
-    let exponent = exponent.parse::<i32>().unwrap_or_default();
-    if number == 0.0 {
-        return "0".into();
-    }
-    let is_integer = number.fract() == 0.0;
-    if is_integer && (usage == NumberUse::Variable || number.abs() < i64::MAX as f64) {
-        let length = usize::try_from(exponent).unwrap_or_default() + 1;
-        return format!("{sign}{digits:0<length$}");
-    }
-    if (0.1..1e7).contains(&number.abs()) {
-        return number.to_string();
-    }
-    let point = if mantissa.contains('.') { "" } else { ".0" };
-    format!("{sign}{mantissa}{point}e{exponent}")
 }
 
 /// A template variable, with numbers as their text.
@@ -594,7 +560,7 @@ fn variable_value(value: &Value) -> Result<serde_json::Value, Failure> {
     Ok(match value {
         Value::Null => serde_json::Value::Null,
         Value::Bool(value) => (*value).into(),
-        Value::Number(number) => number_text(number, NumberUse::Variable).into(),
+        Value::Number(number) => number_text(number).into(),
         Value::String(value) => value.as_str().into(),
         Value::Sequence(values) => values
             .iter()
@@ -619,7 +585,7 @@ fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
         Value::Bool(value) => MetaValue::Bool(*value),
         Value::Null => MetaValue::String(String::new()),
         Value::String(value) => MetaValue::String(value.clone()),
-        Value::Number(value) => MetaValue::String(number_text(value, NumberUse::Metadata)),
+        Value::Number(value) => MetaValue::String(number_text(value)),
         Value::Sequence(values) => MetaValue::List(
             values
                 .iter()
