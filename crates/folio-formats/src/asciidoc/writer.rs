@@ -9,7 +9,7 @@ use crate::layout::blocks::{
     begins_with_ordered_marker, escape_uri, full_rows, is_punctuation, is_uri, soft_break,
     stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
 };
-use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
+use crate::layout::{Doc, Node, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
@@ -314,9 +314,14 @@ impl State<'_> {
                 Block::Plain(_) | Block::Para(_) if index == 0 => whole.push(contents),
                 _ => {
                     attached = true;
-                    whole.push(cr());
-                    whole.push("+");
-                    whole.push(cr());
+                    // A formula that opens the block brings its own `+`.
+                    let is_continued = matches!(
+                        contents.nodes(),
+                        [Node::Cr, Node::Text(mark), Node::Cr, ..] if mark == "+"
+                    );
+                    if !is_continued {
+                        whole.push(cat![cr(), "+", cr()]);
+                    }
                     whole.push(contents);
                 }
             }

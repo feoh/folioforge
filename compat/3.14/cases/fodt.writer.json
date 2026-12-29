@@ -1112,5 +1112,7 @@
     "writer_options": [
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ]
-  }
+  },
+  {"id": "fodt-writer-formulas-without-starmath", "reader": "json", "writer": "fodt", "input": "crates/folio-formats/tests/compat/math/writer/formulas-without-starmath.json", "json_document": "crates/folio-formats/tests/compat/math/writer/formulas-without-starmath.json", "compare_as": "xml", "feature_ids": ["formulas-without-starmath"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "normalization_exceptions": ["fodt-meta-timestamps"], "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"]},
+  {"id": "fodt-writer-array-columns-and-positions", "reader": "json", "writer": "fodt", "input": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "json_document": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "compare_as": "xml", "feature_ids": ["array-columns-and-positions"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "normalization_exceptions": ["fodt-meta-timestamps"], "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"]}
 ]

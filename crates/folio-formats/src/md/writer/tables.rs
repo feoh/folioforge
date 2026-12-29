@@ -169,7 +169,10 @@ impl Renderer<'_> {
         if !markua && self.on("raw_html") {
             let block = Block::Table(Box::new(table.clone()));
             let html = html::block(&block, self.options, self.context)?;
-            return Ok(cat![text(&html.replace("\n\n", "\n&#10;")), blankline()]);
+            return Ok(cat![
+                text(&super::blank_lines_as_references(&html)),
+                blankline()
+            ]);
         }
         Ok(cat!["[TABLE]", caption, blankline()])
     }

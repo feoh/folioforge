@@ -186,6 +186,8 @@ struct Source {
     backticks: Cell<(usize, usize)>,
     /// The backticks of the paragraph that was last searched for them.
     code_marks: RefCell<Option<CodeMarks>>,
+    /// The dollar signs of the paragraph that was last searched for them.
+    dollar_marks: RefCell<Option<DollarMarks>>,
 }
 
 /// Text without a space, which can consist of any number of words.
@@ -210,6 +212,82 @@ struct CodeMarks {
     breaks: Vec<usize>,
 }
 
+/// The dollar signs in a paragraph, each with those that can close math that
+/// starts there. Going through the paragraph for each of them would take
+/// quadratic time.
+struct DollarMarks {
+    from: usize,
+    limit: usize,
+    dollars: Vec<(usize, Closing)>,
+}
+
+/// The first `$` and the first `$$` after a place that are outside braces
+/// opened after it.
+#[derive(Clone, Copy, Default)]
+struct Closing {
+    single: Option<usize>,
+    double: Option<usize>,
+}
+
+impl DollarMarks {
+    fn new(text: &str, from: usize, limit: usize) -> Self {
+        let bytes = &text.as_bytes()[..limit];
+        let mut marks = Vec::new();
+        let mut at = from;
+        while at < limit {
+            match bytes[at] {
+                b'\\' => {
+                    // Only some dialects escape a dollar sign, so it may open math.
+                    if bytes.get(at + 1) == Some(&b'$') {
+                        marks.push((at + 1, b'\\'));
+                    }
+                    at += 1;
+                }
+                mark @ (b'$' | b'{' | b'}') => marks.push((at, mark)),
+                _ => {}
+            }
+            at += 1;
+        }
+        let mut dollars = Vec::new();
+        // From the end back: what follows here, last, and what follows outside
+        // each pair of braces around it.
+        let mut following = vec![Closing::default()];
+        for (at, mark) in marks.into_iter().rev() {
+            let mut here = following.pop().unwrap_or_default();
+            match mark {
+                b'}' => following.extend([here, here]),
+                // Math does not end after a brace that stays open.
+                b'{' if following.is_empty() => following.push(Closing::default()),
+                b'{' => {}
+                _ => {
+                    dollars.push((at, here));
+                    if mark == b'$' {
+                        here.single = Some(at);
+                        if bytes.get(at + 1) == Some(&b'$') {
+                            here.double = Some(at);
+                        }
+                    }
+                    following.push(here);
+                }
+            }
+        }
+        dollars.reverse();
+        Self {
+            from,
+            limit,
+            dollars,
+        }
+    }
+
+    fn closing(&self, at: usize) -> Option<Closing> {
+        let index = self
+            .dollars
+            .binary_search_by_key(&at, |(place, _)| *place)
+            .ok()?;
+        Some(self.dollars[index].1)
+    }
+}
+
 impl Source {
     fn new(text: Rc<str>) -> Self {
         Self {
@@ -228,6 +306,7 @@ impl Source {
             unbroken: Cell::new(None),
             backticks: Cell::new((0, 0)),
             code_marks: RefCell::default(),
+            dollar_marks: RefCell::default(),
         }
     }
 

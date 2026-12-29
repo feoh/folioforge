@@ -83,7 +83,7 @@ impl template::FragmentWriter for State<'_> {
         let content = State::blocks(self, blocks);
         let notes = self.definitions();
         self.plus_bullet = false;
-        Ok(vsep([content, notes.chomp()]))
+        Ok(vsep([content, notes]))
     }
 }
 
@@ -996,6 +996,8 @@ fn fence_count(blocks: &[Block], outermost: bool) -> usize {
             {
                 fence_count(inner, outermost)
             }
+            // The blocks of a wrapper take its attributes instead of a fence.
+            Block::Div(attr, inner) if is_wrapper(attr) => fence_count(inner, outermost),
             Block::Div(_, inner) => 1 + fence_count(inner, outermost),
             Block::Figure(_, caption, content) => {
                 2 + fence_count(content, outermost) + fence_count(&caption.long, outermost)

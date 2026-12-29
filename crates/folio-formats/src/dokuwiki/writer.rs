@@ -199,15 +199,14 @@ impl Renderer {
         self.lists += 1;
         let items = items
             .iter()
-            .map(|item| match item.as_slice() {
-                [
-                    text @ (Block::Plain(_) | Block::Para(_)),
-                    code @ Block::CodeBlock(_, _),
-                ] => self.block(text) + &self.block(code),
-                item => {
-                    let parts: Vec<_> = item.iter().map(|block| self.block(block)).collect();
-                    list_item(item, &parts.join("\n"))
-                }
+            .map(|item| {
+                let parts: Vec<_> = item.iter().map(|block| self.block(block)).collect();
+                // Code follows the only other block of an item on its last line.
+                let separator = match item.as_slice() {
+                    [_, Block::CodeBlock(_, _)] => "",
+                    _ => "\n",
+                };
+                list_item(item, &parts.join(separator))
             })
             .collect();
         self.list_items('*', items)

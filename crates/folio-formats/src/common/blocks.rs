@@ -8,12 +8,15 @@ use super::attributes::{append_attributes, drop_repeated_classes, parse_attribut
 use super::scan::{
     LinkRefDefinition, footnote_label, normalize_label, parse_link_reference_definition,
 };
-use super::source_pos::{BlockSource, Point};
+use super::source_pos::{BlockSource, Point, SourceNames};
 use folio_core::model::{Alignment, Attr, ListNumberDelimiter, ListNumberStyle};
 use std::collections::HashMap;
 use std::ops::Range;
 
 const CODE_INDENT: usize = 4;
+/// What a blank line consists of. Other spaces, such as a no-break space, are
+/// text.
+const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
 /// Tabs that `--tab-stop` did not expand reach the next multiple of this.
 const TAB_STOP: usize = 4;
 /// Deeper block nesting is rejected so conversion cannot exhaust the stack.
@@ -104,11 +107,22 @@ pub(super) struct Node {
     /// A list item in which a loose definition list (term before a blank line)
     /// formed: Pandoc makes its list loose and accepts no further item content.
     loose_content: bool,
+    /// The blank lines of a list item and the one that ends a list, by their
+    /// numbers in their input. Kept when there are several inputs.
+    blank_lines: Vec<usize>,
+    /// What the blank lines of a list item tell that ends in a later input.
+    blanks_across_inputs: Option<ItemBlanks>,
     /// The text after a task marker, which holds no link reference definitions
     /// and heads no table.
     task_text: bool,
     /// Kept for the `sourcepos` extension only.
     pub source: Option<Box<BlockSource>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ItemBlanks {
+    inside: bool,
+    at_end: bool,
 }
 
 pub(super) struct BlockTree {
@@ -123,11 +137,14 @@ impl BlockTree {
 
 struct Parser<'e> {
     ext: &'e Extensions,
+    names: &'e SourceNames,
     nodes: Vec<Node>,
     references: HashMap<String, LinkRefDefinition>,
     tip: usize,
     line: Vec<u8>,
     line_number: usize,
+    /// All lines are read, and only open blocks are left to close.
+    is_at_end: bool,
     offset: usize,
     column: usize,
     first_nonspace: usize,
@@ -143,14 +160,16 @@ struct Parser<'e> {
     continued: Vec<usize>,
 }
 
-pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
+pub(super) fn parse_blocks(source: &str, ext: &Extensions, names: &SourceNames) -> BlockTree {
     let mut parser = Parser {
         ext,
+        names,
         nodes: vec![Node::new(Kind::Document, None, 0, 0)],
         references: HashMap::new(),
         tip: BlockTree::ROOT,
         line: Vec::new(),
         line_number: 0,
+        is_at_end: false,
         offset: 0,
         column: 0,
         first_nonspace: 0,
@@ -173,6 +192,7 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
     if source.ends_with('\n') {
         parser.process_line("");
     }
+    parser.is_at_end = true;
     while parser.tip != BlockTree::ROOT {
         parser.tip = parser.finalize(parser.tip);
     }
@@ -226,6 +246,8 @@ impl Node {
             line_count: 0,
             depth,
             loose_content: false,
+            blank_lines: Vec::new(),
+            blanks_across_inputs: None,
             task_text: false,
             source: None,
         }
@@ -709,9 +731,13 @@ impl Parser<'_> {
                 self.mark_underline(*container);
                 let node = &mut self.nodes[*container];
                 if let Some(source) = &mut node.source {
-                    source.removed += node.content.len() - node.content.trim_start().len();
+                    source.removed +=
+                        node.content.len() - node.content.trim_start_matches(BLANK).len();
                 }
-                let content = self.nodes[*container].content.trim().to_owned();
+                let content = self.nodes[*container]
+                    .content
+                    .trim_matches(BLANK)
+                    .to_owned();
                 self.nodes[*container].kind = Kind::Heading(level);
                 self.nodes[*container].content = content;
                 self.advance_to_end();
@@ -918,6 +944,18 @@ impl Parser<'_> {
             && node.start_line == self.line_number;
         let last_line_blank = self.blank && !never_blank && !empty_new_item;
         self.nodes[container].last_line_blank = last_line_blank;
+        if self.blank && !empty_new_item && self.names.inputs.len() > 1 {
+            // An item without text ends before a blank line that belongs to it.
+            let item = match self.nodes[container].kind {
+                Kind::Item(..) => Some(container),
+                Kind::List(_) => self.nodes[container].children.last().copied(),
+                _ => None,
+            };
+            if let Some(item) = item {
+                let (_, line) = self.names.line(self.line_number);
+                self.nodes[item].blank_lines.push(line);
+            }
+        }
         let mut ancestor = container;
         while let Some(parent) = self.nodes[ancestor].parent {
             self.nodes[parent].last_line_blank = false;
@@ -980,7 +1018,7 @@ impl Parser<'_> {
             rest = &rest[consumed..];
         }
         let remaining = rest.to_owned();
-        let has_text = !remaining.trim().is_empty();
+        let has_text = !remaining.trim_matches(BLANK).is_empty();
         if let Some(source) = &mut self.nodes[paragraph].source {
             source.removed += content.len() - remaining.len();
         }
@@ -1005,7 +1043,10 @@ impl Parser<'_> {
                     content, source, ..
                 } = &mut self.nodes[node];
                 let mut lines: Vec<&str> = content.split_inclusive('\n').collect();
-                while lines.last().is_some_and(|line| line.trim().is_empty()) {
+                while lines
+                    .last()
+                    .is_some_and(|line| line.trim_matches(BLANK).is_empty())
+                {
                     lines.pop();
                 }
                 if let Some(source) = source {
@@ -1013,7 +1054,11 @@ impl Parser<'_> {
                 }
                 *content = lines.concat();
             }
+            Kind::Item(..) => self.count_blanks_across_inputs(node),
             Kind::List(_) => {
+                if let Some(last) = self.nodes[node].children.last().copied() {
+                    self.count_blanks_across_inputs(last);
+                }
                 let tight = self.list_is_tight(node);
                 let items = self.nodes[node].children.clone();
                 for index in std::iter::once(node).chain(items) {
@@ -1128,6 +1173,52 @@ impl Parser<'_> {
         false
     }
 
+    /// Pandoc counts lines anew in each input. In an item that goes on into
+    /// another one it finds the blank lines by numbers that can coincide: they
+    /// are at the end of the item only if they form one run of numbers that
+    /// reaches the current line. Of a list in the item the one that ends it counts.
+    fn count_blanks_across_inputs(&mut self, item: usize) {
+        if self.names.inputs.len() < 2 {
+            return;
+        }
+        // A list can close before the blocks in it.
+        let last_child = self.nodes[item].children.last().copied();
+        if let Some(inner) = last_child
+            && self.nodes[inner].open
+            && matches!(self.nodes[inner].kind, Kind::List(_))
+            && let Some(last) = self.nodes[inner].children.last().copied()
+        {
+            self.count_blanks_across_inputs(last);
+        }
+        let node = &self.nodes[item];
+        let mut blanks = node.blank_lines.clone();
+        for child in &node.children {
+            if matches!(self.nodes[*child].kind, Kind::List(_)) {
+                blanks.extend(&self.nodes[*child].blank_lines);
+            }
+        }
+        let start_input = self.names.line(node.start_line).0;
+        let line = self.line_number + usize::from(self.is_at_end);
+        let (current_input, current) = self.names.line(line);
+        blanks.sort_unstable();
+        let is_one_run = blanks.windows(2).all(|pair| pair[1] == pair[0] + 1);
+        let at_end = blanks.last().is_some_and(|last| last + 1 >= current);
+        if let Some(list) = node.parent {
+            self.nodes[list].blank_lines = if at_end {
+                vec![current.saturating_sub(1)]
+            } else {
+                Vec::new()
+            };
+        }
+        if blanks.is_empty() || start_input == current_input {
+            return;
+        }
+        self.nodes[item].blanks_across_inputs = Some(ItemBlanks {
+            inside: !is_one_run || !at_end,
+            at_end,
+        });
+    }
+
     fn list_is_tight(&self, list: usize) -> bool {
         let items = &self.nodes[list].children;
         for (position, item) in items.iter().enumerate() {
@@ -1135,6 +1226,12 @@ impl Parser<'_> {
                 return false;
             }
             let has_next_item = position + 1 < items.len();
+            if let Some(blanks) = self.nodes[*item].blanks_across_inputs {
+                if blanks.inside || blanks.at_end && has_next_item {
+                    return false;
+                }
+                continue;
+            }
             if self.nodes[*item].last_line_blank && has_next_item {
                 return false;
             }

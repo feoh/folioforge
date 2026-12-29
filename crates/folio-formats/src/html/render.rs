@@ -613,9 +613,10 @@ impl<'a> Renderer<'a> {
             .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
             .chain(borrow_pairs(heading))
             .collect::<Vec<_>>();
-        // EPUB 2 keeps the number of a heading for the contents only.
+        // EPUB 2 keeps the number of a heading for the contents only, and leaves
+        // out what directs the writer.
         if self.format == "epub2" {
-            pairs.retain(|(name, _)| *name != "number");
+            pairs.retain(|(name, _)| !matches!(*name, "number" | "wrapper"));
         }
         // In the parts of a book the last role counts, and comes first.
         if matches!(self.format, "epub2" | "epub3" | "chunkedhtml")

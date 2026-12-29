@@ -161,7 +161,12 @@ impl Renderer {
             Block::CodeBlock(attr, code) => self.code_block(attr, code),
             Block::RawBlock(format, text) => {
                 if passes_through(format) {
-                    self.out.text(text);
+                    // A blank line before the block takes in its first line ends.
+                    self.out.text(if self.out.ends_in_blank_line() {
+                        text.trim_start_matches('\n')
+                    } else {
+                        text
+                    });
                 }
             }
             Block::BlockQuote(children) => {

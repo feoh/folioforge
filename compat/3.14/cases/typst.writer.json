@@ -1236,5 +1236,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "typst-writer-formula-labels", "reader": "json", "writer": "typst", "input": "crates/folio-formats/tests/compat/typst/writer/formula-labels.json", "json_document": "crates/folio-formats/tests/compat/typst/writer/formula-labels.json", "compare_as": "text", "feature_ids": ["formula-labels"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

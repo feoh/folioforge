@@ -846,6 +846,11 @@ fn keep_first_break(contents: Doc) -> Doc {
         Some(Node::Lines(raw)) if raw.starts_with('\n') => {
             cat![Node::Text(String::new()), contents]
         }
+        // A single line end of raw text leaves the line of the mark and an
+        // empty one.
+        Some(Node::Lines(raw)) if raw.is_empty() => {
+            cat![Node::Text(String::new()), Node::NewLine, contents]
+        }
         _ => contents,
     }
 }
@@ -884,7 +889,15 @@ fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
             _ => break,
         };
     }
-    // So is the indentation of code.
+    // So is the indentation of code, also behind raw blocks that are left out.
+    if matches!(contents.nodes().first(), Some(Node::Prefixed(..)))
+        && matches!(blocks.first(), Some(Block::RawBlock(..)))
+    {
+        let written = blocks
+            .iter()
+            .find(|block| !matches!(block, Block::RawBlock(..)));
+        first = (written, contents.nodes().first());
+    }
     if let (Some(Block::CodeBlock(_, code)), Some(Node::Prefixed(prefix, _))) = first
         && !code.is_empty()
     {
@@ -934,6 +947,15 @@ impl Renderer<'_> {
                 {
                     self.paragraph(inlines)?
                 }
+                // Its line end makes a last line of spaces a blank line.
+                (Block::RawBlock(format, raw), Some(next))
+                    if self.variant == Variant::CommonMark
+                        && is_html(format)
+                        && !raw.ends_with('\n')
+                        && !matches!(next, Block::RawBlock(..) | Block::Plain(_)) =>
+                {
+                    self.raw_block(format, &format!("{raw}\n"))
+                }
                 // Blank lines at the start of code merge with the gap before it.
                 (Block::CodeBlock(attr, code), _)
                     if !out.is_empty() && self.variant == Variant::Plain =>
@@ -947,24 +969,6 @@ impl Renderer<'_> {
             } else {
                 part
             };
-            // An empty raw Markdown block that opens its container has no line before it
-            // to end, so it writes one line end less.
-            let ends = part.nodes().len();
-            let part = if index == 0
-                && ends > 1
-                && matches!(block, Block::RawBlock(format, _) if is_markdown(format, self.variant))
-                && part.nodes().iter().all(|node| *node == Node::NewLine)
-            {
-                let mut opening = Doc::default();
-                if ends == 2 {
-                    opening.push(Node::NewLine);
-                } else {
-                    (1..ends).for_each(|_| opening.push(Node::NewLine));
-                }
-                opening
-            } else {
-                part
-            };
             // A blank line would swallow the line ends of an empty raw block.
             let written = part.nodes().iter().any(|node| *node != Node::NewLine);
             // Behind a raw block that ends in blank lines, the line ends of
@@ -974,34 +978,26 @@ impl Renderer<'_> {
                 && matches!(&blocks[index - 1], Block::RawBlock(_, raw) if raw.ends_with('\n'));
             // The line ends of an empty raw Markdown block are text: they add to
             // a blank line before them, and no further one follows.
-            let literal = match block {
-                Block::RawBlock(format, raw)
-                    if index > 0
-                        && !raw.is_empty()
-                        && raw.trim_matches('\n').is_empty()
-                        && is_markdown(format, self.variant)
-                        && !part.is_empty() =>
-                {
-                    Some(raw.len())
+            let literal = self.literal_line_ends(block);
+            if let Some(count) = literal {
+                // The last one can merge with what follows.
+                if count > 1 || matches!(out.nodes().last(), None | Some(Node::Blank(_))) {
+                    out.push(Node::Lines("\n".repeat(count - 1)));
                 }
-                _ => None,
-            };
-            match out.nodes().last() {
-                Some(Node::Blank(_)) if literal.is_some() => {
-                    // The last one can merge with what follows.
-                    let kept = "\n".repeat(literal.unwrap_or_default() - 1);
-                    out.push(Node::Lines(kept));
+                if self.variant == Variant::CommonMark {
+                    out.push(blankline());
+                } else {
                     out.push(Node::NewLine);
                 }
-                _ if literal.is_some() => {
-                    (0..literal.unwrap_or_default()).for_each(|_| out.push(Node::NewLine));
+            } else {
+                match out.nodes().last() {
+                    Some(Node::Blank(blank)) if after_raw && !part.is_empty() => {
+                        let blank = blank + part.nodes().len();
+                        out.nodes_mut().pop();
+                        out.push(Node::Blank(blank));
+                    }
+                    _ => out.push(part),
                 }
-                Some(Node::Blank(blank)) if after_raw && !part.is_empty() => {
-                    let blank = blank + part.nodes().len();
-                    out.nodes_mut().pop();
-                    out.push(Node::Blank(blank));
-                }
-                _ => out.push(part),
             }
             if written
                 && matches!(block, Block::RawBlock(format, raw)
@@ -1033,6 +1029,21 @@ impl Renderer<'_> {
         }
         self.depth -= 1;
         Ok(out)
+    }
+
+    /// The number of line ends of a raw Markdown block of nothing else.
+    fn literal_line_ends(&self, block: &Block) -> Option<usize> {
+        match block {
+            Block::RawBlock(format, raw)
+                if self.variant != Variant::Markua
+                    && !raw.is_empty()
+                    && raw.trim_matches('\n').is_empty()
+                    && is_markdown(format, self.variant) =>
+            {
+                Some(raw.len())
+            }
+            _ => None,
+        }
     }
 
     fn needs_separator(&self, block: &Block, next: &Block) -> bool {
@@ -1096,8 +1107,10 @@ impl Renderer<'_> {
                 let opens_aside = self.variant == Variant::Markua && opens_with_aside(inner);
                 let opens_conditional_break = matches!(contents.nodes().first(), Some(Node::Cr));
                 let opens_line_ends = contents.nodes().first().is_some_and(is_line_ends);
-                let contents = if opens_plain_blank || opens_line_ends {
+                let contents = if opens_plain_blank {
                     cat![Node::Text(String::new()), contents]
+                } else if opens_line_ends {
+                    keep_first_break(contents)
                 } else if opens_header {
                     cat![Node::Text(String::new()), Node::NewLine, contents]
                 } else if opens_aside {
@@ -1458,7 +1471,7 @@ impl Renderer<'_> {
         // A raw block without text is nothing but its line ends and one more.
         if content.is_empty()
             && self.variant != Variant::CommonMark
-            && (is_markdown(format, self.variant) && newlines < 3
+            && (is_markdown(format, self.variant) && raw.is_empty()
                 || is_html(format) && self.keeps_html_blocks()
                 || is_tex(format) && self.on("raw_tex"))
         {
@@ -1506,7 +1519,12 @@ impl Renderer<'_> {
         }
         if is_html(format) && self.keeps_html_blocks() {
             // CommonMark writes a trailing blank line as a reference.
-            let raw = if self.variant == Variant::CommonMark && newlines > 1 {
+            let ends_in_blank_line = newlines > 1
+                || newlines == 1
+                    && content
+                        .trim_end_matches(|ch: char| ch.is_whitespace() && ch != '\n')
+                        .ends_with('\n');
+            let raw = if self.variant == Variant::CommonMark && ends_in_blank_line {
                 raw.to_owned()
             } else {
                 content.to_owned()
@@ -1760,7 +1778,20 @@ impl Renderer<'_> {
                     } else if plain {
                         nest(width, open_container(contents, definition))
                     } else {
-                        hang(width, mark.as_str(), begin_beside(contents, definition))
+                        let contents = begin_beside(contents, definition);
+                        let opens_line_end = matches!(
+                            contents.nodes().first(),
+                            Some(Node::Lines(raw)) if raw.is_empty()
+                        );
+                        hang(
+                            width,
+                            mark.as_str(),
+                            if opens_line_end {
+                                keep_first_break(contents)
+                            } else {
+                                contents
+                            },
+                        )
                     });
                     out.push(if tight { cr() } else { blankline() });
                 }
@@ -1768,7 +1799,16 @@ impl Renderer<'_> {
             } else {
                 out.push(cat![on_one_line(&label.chomp()), "  ", Node::NewLine]);
                 for definition in definitions.iter().filter(|blocks| !blocks.is_empty()) {
-                    let contents = self.blocks(&plain_as_paragraphs(definition))?;
+                    let mut contents = self.blocks(&plain_as_paragraphs(definition))?;
+                    // The line end after the term takes in the first one of raw text.
+                    if let Some(Node::Lines(raw)) = contents.nodes_mut().first_mut()
+                        && raw.starts_with('\n')
+                        && definition
+                            .first()
+                            .is_some_and(|first| self.literal_line_ends(first).is_some())
+                    {
+                        raw.remove(0);
+                    }
                     out.push(
                         if matches!(definition.first(), Some(Block::CodeBlock(..))) {
                             contents.nestle()
@@ -2016,9 +2056,11 @@ impl Renderer<'_> {
             return Ok(cat![prefixed(marker, contents), blankline()]);
         }
         let mut unchomped = contents.clone();
-        let contents = contents.chomp();
         if self.on("fenced_divs") {
-            let contents = without_final_line_ends(contents);
+            let contents = match self.without_last_line_ends(inner, &contents) {
+                Some(contents) => contents,
+                None => without_final_line_ends(contents.chomp()),
+            };
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
             let info = match (attr.classes.as_slice(), attr.identifier.is_empty()) {
                 ([class], true)
@@ -2048,7 +2090,12 @@ impl Renderer<'_> {
                 && (self.variant == Variant::CommonMark || self.on("markdown_attribute")));
         if tagged {
             // The blank line after the tag absorbs line ends without text.
-            if unchomped.nodes().first().is_some_and(is_line_ends) {
+            if unchomped.nodes().first().is_some_and(is_line_ends)
+                && inner
+                    .first()
+                    .and_then(|first| self.literal_line_ends(first))
+                    .is_none()
+            {
                 unchomped.nodes_mut().remove(0);
             }
             let open = html::open_tag_doc("div", attr, !native && self.on("markdown_attribute"));
@@ -2063,10 +2110,37 @@ impl Renderer<'_> {
         }
         let unmarked = if self.variant == Variant::Plain {
             unchomped
+        } else if inner
+            .last()
+            .is_some_and(|last| self.literal_line_ends(last).is_some())
+        {
+            // The last line end can merge with the blank line after the Div.
+            let mut contents = contents;
+            let mut count = 0;
+            while contents.nodes().last() == Some(&Node::NewLine) {
+                contents.nodes_mut().pop();
+                count += 1;
+            }
+            if count > 1 {
+                contents.push(Node::Lines("\n".repeat(count - 1)));
+            }
+            return Ok(cat![contents, blankline()]);
         } else {
-            contents
+            contents.chomp()
         };
         Ok(cat![unmarked, blankline()])
+    }
+
+    /// The contents of a Div that ends in a raw block of nothing but line ends:
+    /// only those of that block are dropped.
+    fn without_last_line_ends(&self, blocks: &[Block], contents: &Doc) -> Option<Doc> {
+        self.literal_line_ends(blocks.last()?)?;
+        let mut contents = contents.clone();
+        contents.nodes_mut().pop();
+        if contents.nodes().last().is_some_and(is_line_ends) {
+            contents.nodes_mut().pop();
+        }
+        Some(contents)
     }
 
     // Notes
