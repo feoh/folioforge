@@ -24,7 +24,7 @@ use crate::template;
 pub(crate) use attributes::{is_html5_attribute, output_identifier};
 pub(crate) use contents::without_links_and_notes;
 use flow::{FlowBuilder, Source};
-use folio_core::model::{Attr, DiagnosticCode, Document};
+use folio_core::model::{Attr, Document, MathType};
 use folio_core::resource::ConversionContext;
 use markup::Markup;
 pub use reader::HtmlReader;
@@ -36,37 +36,23 @@ pub(crate) fn is_docbook_block_element(name: &str) -> bool {
     tags::is_docbook_block_element(name)
 }
 
+/// Warn about the formulas that stay TeX, also those of the metadata if the
+/// output has a template.
 pub(crate) fn warn_about_math(
     document: &Document,
+    has_template: bool,
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) {
-    match options.math_method {
+    let convert: fn(&str, MathType) -> Result<(), String> = match options.math_method {
         None | Some(MathMethod::MathML) => {
-            for (source, error) in
-                crate::math::conversion_warnings_with(document, |source, kind| {
-                    crate::texmath::tex_to_annotated_mathml(source, kind).map(|_| ())
-                })
-            {
-                context.warn(
-                    DiagnosticCode::MathConversionFallback,
-                    format!("Could not convert TeX math {source:?}; rendering as TeX"),
-                    Some(error),
-                );
-            }
+            |source, kind| crate::texmath::tex_to_annotated_mathml(source, kind).map(|_| ())
         }
-        Some(MathMethod::Plain) => {
-            for (source, error) in crate::math::conversion_warnings_with(document, |source, _| {
-                crate::texmath::tex_to_inlines(source).map(|_| ())
-            }) {
-                context.warn(
-                    DiagnosticCode::MathConversionFallback,
-                    format!("Could not convert TeX math {source}, rendering as TeX"),
-                    Some(error),
-                );
-            }
-        }
-        _ => {}
+        Some(MathMethod::Plain) => |source, _| crate::texmath::tex_to_inlines(source).map(|_| ()),
+        _ => return,
+    };
+    for (source, reason) in crate::math::conversion_warnings_with(document, has_template, convert) {
+        crate::math::warn_unconverted(context, &source, reason);
     }
 }
 
@@ -168,7 +154,12 @@ impl Writer for HtmlWriter {
                 format!("unsupported syntax-highlighting style {style:?}"),
             ));
         }
-        warn_about_math(document, options, context);
+        warn_about_math(
+            document,
+            crate::template::is_wanted(options),
+            options,
+            context,
+        );
         let mut renderer = Renderer::new(self.format, self.html5(), self.slides, options);
         let variables = template::begin(document, options, &mut renderer)?;
         let wants_contents = variables.is_some() && options.table_of_contents;

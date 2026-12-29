@@ -506,14 +506,18 @@ pub(crate) fn code_language(
 }
 
 /// The content of a MathML `math` element with the `mml:` prefix on elements,
-/// or nothing when Pandoc cannot convert the TeX source either. DocBook output
-/// has the prefix on attributes as well.
+/// or the reason why the TeX source has no conversion. DocBook output has the
+/// prefix on attributes as well.
 pub(crate) fn prefixed_mathml(
     source: &str,
     kind: MathType,
     prefix_attributes: bool,
-) -> Option<String> {
-    let mathml = crate::texmath::tex_to_mathml(source, kind).ok()?;
+) -> Result<String, String> {
+    let mathml = crate::texmath::tex_to_mathml(source, kind)?;
+    with_mathml_prefix(&mathml, prefix_attributes).ok_or_else(|| "malformed MathML".to_owned())
+}
+
+fn with_mathml_prefix(mathml: &str, prefix_attributes: bool) -> Option<String> {
     let (_, content) = mathml.split_once('>')?;
     let mut rest = content.strip_suffix("</math>")?;
     let mut output = String::with_capacity(rest.len() * 2);

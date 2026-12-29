@@ -9,7 +9,7 @@ use super::{
 };
 use crate::docx::{writer::pictures, xml::escape};
 use folio_core::model::{
-    Alignment, DiagnosticCode, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
+    Alignment, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
 };
 
 /// Height of a caption box in points.
@@ -127,8 +127,8 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             } => {
                 self.heading(CENTERED_TITLE, title);
                 let mut lines = Vec::new();
-                for author in authors {
-                    if !lines.is_empty() {
+                for (index, author) in authors.iter().enumerate() {
+                    if index > 0 {
                         lines.push(Piece::Break);
                     }
                     lines.extend_from_slice(author);
@@ -384,12 +384,8 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                     let (tag, rest) = math.split_at(math.find('>').unwrap_or(0));
                     format!("<a14:m>{tag} {namespace}{rest}</a14:m>")
                 }
-                Err(_) => {
-                    self.output.context.warn(
-                        DiagnosticCode::MathConversionFallback,
-                        format!("could not convert TeX math {source}, rendering as TeX"),
-                        None,
-                    );
+                Err(reason) => {
+                    crate::math::warn_unconverted(self.output.context, source, reason);
                     let mark = match kind {
                         MathType::InlineMath => "$",
                         MathType::DisplayMath => "$$",
@@ -441,11 +437,16 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
     }
 
     fn picture(&mut self, picture: &Picture, area: Frame) -> Result<(), String> {
-        let index = self.output.image(&picture.source)?;
+        let has_caption = !picture.description.is_empty();
+        let Some(index) = self.output.image(&picture.source)? else {
+            if has_caption {
+                self.caption(&picture.description, area);
+            }
+            return Ok(());
+        };
         let media = &self.output.media[index];
         let (width, height) = natural_size(&media.bytes);
         let id = self.relationships.add_image(&media.file);
-        let has_caption = !picture.description.is_empty();
         let available = Frame {
             height: area.height - if has_caption { CAPTION_HEIGHT } else { 0 },
             ..area

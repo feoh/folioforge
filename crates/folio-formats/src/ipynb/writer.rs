@@ -9,7 +9,7 @@ use crate::common::media::stored;
 use crate::layout::blocks::is_uri;
 use crate::registry::{ArtifactSink, ExtensionOverride, FormatError, FormatOptions, Writer};
 use base64::Engine;
-use folio_core::model::{Attr, Block, Document, Inline, MediaAsset, MetaValue};
+use folio_core::model::{Attr, Block, DiagnosticCode, Document, Inline, MediaAsset, MetaValue};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
@@ -21,6 +21,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const BASE64_LINE: usize = 76;
 
 type Object = BTreeMap<String, JsonValue>;
+/// The MIME type, if known, and base64 text of an image.
+type Media = (Option<String>, JsonValue);
 
 pub struct IpynbWriter;
 
@@ -119,7 +121,9 @@ impl CellWriter<'_> {
                 return Ok(());
             }
             if !attachments.contains_key(&target.url) {
-                let (mime, data) = self.media(&target.url)?;
+                let Some((mime, data)) = self.media(&target.url)? else {
+                    return Ok(());
+                };
                 let mime = mime.unwrap_or_else(|| "application/octet-stream".to_owned());
                 attachments.insert(
                     target.url.clone(),
@@ -267,8 +271,7 @@ impl CellWriter<'_> {
                 Block::Div(_, inner) => self.mime_bundle(inner, metadata, data)?,
                 Block::Para(content) => {
                     if let [Inline::Image(attr, _, target)] = content.as_slice() {
-                        let (mime, content) = self.media(&target.url)?;
-                        if let Some(mime) = mime {
+                        if let Some((Some(mime), content)) = self.media(&target.url)? {
                             for (key, value) in attributes(attr) {
                                 metadata.entry(key).or_insert(value);
                             }
@@ -299,21 +302,30 @@ impl CellWriter<'_> {
         Ok(())
     }
 
-    /// The MIME type and base64 text of an image the document refers to.
-    fn media(&mut self, url: &str) -> Result<(Option<String>, JsonValue), FormatError> {
+    /// The MIME type and base64 text of an image the document refers to, or
+    /// `None` with a warning if the document may not use it.
+    fn media(&mut self, url: &str) -> Result<Option<Media>, FormatError> {
         let asset: MediaAsset = match stored(self.document, url) {
             Some(asset) => asset.clone(),
-            None => match self.context.resolve(url).map_err(|error| {
-                if error.code == folio_core::model::DiagnosticCode::ResourceNotFound {
-                    FormatError::missing_resource("ipynb", url)
-                } else {
-                    invalid(format!("could not read image {url}: {error}"))
-                }
-            })? {
-                ResolvedResource::Embedded { asset, .. } => asset,
-                ResolvedResource::Remote(_) => {
+            None => match self.context.resolve(url) {
+                Ok(ResolvedResource::Embedded { asset, .. }) => asset,
+                Ok(ResolvedResource::Remote(_)) => {
                     return Err(FormatError::missing_resource("ipynb", url));
                 }
+                Err(error) => match error.code {
+                    DiagnosticCode::ResourceNotFound => {
+                        return Err(FormatError::missing_resource("ipynb", url));
+                    }
+                    DiagnosticCode::ResourceDenied => {
+                        self.context.warn(
+                            error.code,
+                            format!("could not fetch resource {url}: {}", error.message),
+                            None,
+                        );
+                        return Ok(None);
+                    }
+                    _ => return Err(invalid(format!("could not read image {url}: {error}"))),
+                },
             },
         };
         let mut encoded = String::new();
@@ -331,7 +343,7 @@ impl CellWriter<'_> {
             .and_then(|extension| mime_of_extension(&extension.to_str()?.to_ascii_lowercase()))
             .map(str::to_owned)
             .or(asset.media_type);
-        Ok((mime, JsonValue::String(encoded)))
+        Ok(Some((mime, JsonValue::String(encoded))))
     }
 }
 

@@ -177,6 +177,8 @@ pub struct ConversionContext {
     supplied_bytes: u64,
     is_package: bool,
     included_files: HashSet<PathBuf>,
+    /// Addresses from the user, which may lead out of the allowed roots.
+    granted_addresses: HashSet<String>,
     started: Instant,
     total_bytes: u64,
     source_bytes: u64,
@@ -214,6 +216,7 @@ impl ConversionContext {
             supplied_bytes: 0,
             is_package: false,
             included_files: HashSet::new(),
+            granted_addresses: HashSet::new(),
             started: Instant::now(),
             total_bytes: 0,
             source_bytes: 0,
@@ -233,6 +236,16 @@ impl ConversionContext {
     /// Treat every local file that the document names as missing.
     pub fn deny_local_files(&mut self) {
         self.sandbox = true;
+    }
+    /// Let `address` be read wherever it leads. Only for addresses that the
+    /// user gave, not for those that a document names.
+    pub fn grant_address(&mut self, address: &str) {
+        for address in [
+            address,
+            address.split(['?', '#']).next().unwrap_or_default(),
+        ] {
+            self.granted_addresses.insert(address.to_owned());
+        }
     }
     /// Whether local files and the environment are out of reach.
     pub fn is_sandboxed(&self) -> bool {
@@ -582,7 +595,7 @@ impl ConversionContext {
         } else {
             PathBuf::from(decoded)
         };
-        self.resolve_file(path, fragment)
+        self.resolve_file(path, fragment, self.granted_addresses.contains(uri))
     }
 
     fn resolve_data(&mut self, uri: &str) -> Result<ResolvedResource, Diagnostic> {
@@ -649,6 +662,7 @@ impl ConversionContext {
         &mut self,
         requested: PathBuf,
         fragment: Option<String>,
+        is_granted: bool,
     ) -> Result<ResolvedResource, Diagnostic> {
         if self.sandbox {
             return Err(diag(
@@ -683,17 +697,18 @@ impl ConversionContext {
                     continue;
                 }
             };
-            if !self
-                .allowed_roots
-                .iter()
-                .any(|root| canonical.starts_with(root))
-            {
-                denied = true;
-                continue;
-            }
             // Opening a named pipe would wait for a writer.
             if !canonical.is_file() {
                 last_error = Some("resource is not a regular file".to_owned());
+                continue;
+            }
+            if !is_granted
+                && !self
+                    .allowed_roots
+                    .iter()
+                    .any(|root| canonical.starts_with(root))
+            {
+                denied = true;
                 continue;
             }
             if let Some(asset) = self.cache.get(&canonical) {
@@ -705,7 +720,7 @@ impl ConversionContext {
             let relative = self.logical_path(&canonical)?;
             let file = File::open(&canonical).map_err(|e| {
                 diag(
-                    DiagnosticCode::ResourceDenied,
+                    DiagnosticCode::ResourceUnreadable,
                     "resource could not be opened",
                     self.source.as_deref(),
                     Some(e.to_string()),
@@ -718,7 +733,7 @@ impl ConversionContext {
                 .read_to_end(&mut bytes)
                 .map_err(|e| {
                     diag(
-                        DiagnosticCode::ResourceDenied,
+                        DiagnosticCode::ResourceUnreadable,
                         "resource read failed",
                         self.source.as_deref(),
                         Some(e.to_string()),
@@ -760,9 +775,12 @@ impl ConversionContext {
             .allowed_roots
             .iter()
             .filter(|r| canonical.starts_with(r))
-            .max_by_key(|r| r.components().count())
-            .expect("checked allowed root");
-        let relative = canonical.strip_prefix(root).expect("root prefix");
+            .max_by_key(|r| r.components().count());
+        // A granted file outside the roots is known by its own name.
+        let relative = root
+            .and_then(|root| canonical.strip_prefix(root).ok())
+            .or_else(|| canonical.file_name().map(Path::new))
+            .unwrap_or(canonical);
         let text = relative
             .to_str()
             .ok_or_else(|| {

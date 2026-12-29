@@ -679,9 +679,11 @@ const DOCUMENT_CLASSES: &[&str] = &[
 /// Options of classes. `babel` reads them too and would load a language that
 /// is among them.
 const CLASS_OPTIONS: &[&str] = &[
+    "c",
     "draft",
     "final",
     "fleqn",
+    "handout",
     "landscape",
     "leqno",
     "notitlepage",
@@ -691,14 +693,16 @@ const CLASS_OPTIONS: &[&str] = &[
     "openbib",
     "openright",
     "portrait",
+    "t",
     "titlepage",
     "twocolumn",
     "twoside",
 ];
-/// Settings of the KOMA classes.
+/// Settings of the KOMA classes and of beamer.
 const CLASS_KEYS: &[&str] = &[
     "BCOR",
     "DIV",
+    "aspectratio",
     "bibliography",
     "captions",
     "chapterprefix",

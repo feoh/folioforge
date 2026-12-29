@@ -933,5 +933,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-empty-slides-in-divs",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/empty-slides-in-divs.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/empty-slides-in-divs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-empty-slides-in-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-nested-div-opens-document",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/nested-div-opens-document.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/nested-div-opens-document.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-nested-div-opens-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

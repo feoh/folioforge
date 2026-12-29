@@ -56,3 +56,5 @@ columns than fit the page, and a figure whose caption has several blocks.
 `searched-pictures.json` was written for Folioforge; `pictures/lock.png` is a copy of `gate.png`. The document names the first picture without its directory.
 
 `layout-math.json` was written for Folioforge; its formulas need two-dimensional layout.
+
+`missing-picture.json`, `defaults-numbers.yaml` and `defaults-large-numbers.yaml` were written for Folioforge. They cover an image that does not exist and the text of numbers in defaults files.
