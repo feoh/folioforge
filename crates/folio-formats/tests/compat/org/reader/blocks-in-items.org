@@ -1,0 +1,44 @@
+- a
+  #+begin_src c
+x
+  y
+  #+end_src
+- b
+  - c
+  #+attr_html: :x y
+  #+begin_quote
+  h
+
+  i
+  #+end_quote
+  - d
+
+  #+begin_example
+  - e
+  #+end_example
+  t
+
+%%
+
+- t :: x
+  - b
+    - c
+  #+begin_src org
+* x
+  #+end_src
+
+%%
+
+- a
+
+  - b
+ #+begin_quote
+ h
+ #+end_quote
+
+%%
+
+ - a
+ #+begin_quote
+ h
+ #+end_quote

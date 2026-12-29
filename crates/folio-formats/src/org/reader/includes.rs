@@ -1,6 +1,6 @@
 //! `#+include:` keywords: files read as Org text or as a verbatim block.
 
-use super::blocks::{State, heading, literal};
+use super::blocks::{State, heading, literal, outside_literal_blocks};
 use super::{MAX_INPUT_BYTES, steps_for};
 use crate::registry::FormatError;
 use folio_core::model::{Attr, Block, DiagnosticCode};
@@ -18,6 +18,8 @@ pub(super) struct Files<'c> {
     open: Vec<PathBuf>,
     /// Bytes that included files hold so far.
     included: usize,
+    /// The same for the first look at their settings.
+    looked_at: usize,
     /// Every included text; `State::shielded` holds addresses into them, so
     /// none may be freed while the document is read.
     texts: Vec<std::rc::Rc<str>>,
@@ -30,6 +32,7 @@ impl<'c> Files<'c> {
             open: context.source_path().into_iter().collect(),
             context,
             included: 0,
+            looked_at: 0,
             texts: Vec::new(),
         }
     }
@@ -158,6 +161,53 @@ impl State<'_> {
             }
         }
         Ok(true)
+    }
+
+    /// Apply the export settings of a file to the whole document. What is
+    /// wrong with the file is reported when its text is read.
+    pub(super) fn included_settings(&mut self, value: &str) -> Result<(), FormatError> {
+        let Some(include) = parse(value).filter(|include| include.kind == Kind::Org) else {
+            return Ok(());
+        };
+        let files = &mut self.files;
+        let directory = files.directory.clone();
+        let read = files
+            .context
+            .read_source_file(&directory, Path::new(include.path));
+        let Ok((path, bytes)) = read else {
+            return Ok(());
+        };
+        // Every file counts, also an empty one.
+        files.looked_at = files
+            .looked_at
+            .saturating_add(bytes.len())
+            .saturating_add(64);
+        if files.looked_at > MAX_INPUT_BYTES {
+            return Err(FormatError::new(
+                "org",
+                "included files exceed the 8 MiB reader limit",
+            ));
+        }
+        if files.open.len() > MAX_INCLUDE_DEPTH || files.open.contains(&path) {
+            return Ok(());
+        }
+        let Ok(text) = String::from_utf8(bytes) else {
+            return Ok(());
+        };
+        let text = text.replace('\r', "");
+        let text = match include.lines {
+            Some(range) => select_lines(&text, range),
+            None => text,
+        };
+        files.directory = path.parent().map_or_else(PathBuf::new, Path::to_owned);
+        files.open.push(path);
+        let lines: Vec<&str> = text.lines().collect();
+        let result = outside_literal_blocks(&lines)
+            .into_iter()
+            .try_for_each(|line| self.export_settings(line));
+        self.files.open.pop();
+        self.files.directory = directory;
+        result
     }
 
     /// The text of a file, without its path when it cannot be read.

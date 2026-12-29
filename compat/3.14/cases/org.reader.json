@@ -81,9 +81,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/org/reader/preserve-tab-content.org",
     "json_document": "crates/folio-formats/tests/compat/org/reader/preserve-tab-content.expected.json",
-    "writer_options": ["--preserve-tabs"],
+    "writer_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["org-reader", "conversion-options", "preserve-tabs"],
+    "feature_ids": [
+      "org-reader",
+      "conversion-options",
+      "preserve-tabs"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -530,7 +536,6 @@
     "feature_ids": [
       "org-reader-options-after-headings"
     ],
-    "known_gap": "Export options (todo, tags, H) in an included file also apply to headings before the include in Pandoc; the reader applies them only from the include on.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -545,7 +550,6 @@
     "feature_ids": [
       "org-reader-options-in-list-item"
     ],
-    "known_gap": "A settings line after the text of a list item makes the list loose in Pandoc; the reader keeps it tight.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -560,9 +564,94 @@
     "feature_ids": [
       "org-reader-block-at-the-marker-of-a-nested-item"
     ],
-    "known_gap": "A block that starts in the column of a nested item's marker belongs to that nested item in Pandoc; the reader puts it in the outer item.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-reader-text-beside-a-list-marker",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/text-beside-a-list-marker.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/text-beside-a-list-marker.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-text-beside-a-list-marker"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-blocks-in-items",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/blocks-in-items.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/blocks-in-items.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-blocks-in-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-comments-in-items",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/comments-in-items.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/comments-in-items.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-comments-in-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-options-in-nested-include",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/include/options-in-nested-include.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/options-in-nested-include.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-options-in-nested-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-two-blank-lines-in-items",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/two-blank-lines-in-items.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/two-blank-lines-in-items.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-two-blank-lines-in-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Two blank lines end a nested list in Pandoc but not the item around it, and after a comment they do not end the list. The reader ends all lists there."
+  },
+  {
+    "id": "org-reader-table-after-nested-list",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/table-after-nested-list.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/table-after-nested-list.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-table-after-nested-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A table row right after a nested list, in the column of its markers, is plain text in Pandoc; the reader makes a table of it."
   }
 ]

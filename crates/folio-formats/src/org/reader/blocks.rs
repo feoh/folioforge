@@ -13,6 +13,10 @@ use folio_core::model::{
 use folio_core::resource::ConversionContext;
 use std::cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
+
+/// How many keywords before a block in a list are looked at.
+const MAX_AFFILIATED: usize = 64;
 
 /// Marks a link to a name until the anchors of the document are known.
 pub(super) const NAMED_LINK: &str = "folioforge-named-link";
@@ -42,6 +46,8 @@ pub(super) fn read_document(
         macros: HashMap::new(),
         steps: cell::Cell::new(steps_for(lines)),
         items: 0,
+        lists: 0,
+        starts_item: false,
         shielded: HashSet::new(),
         lost_indentation: HashMap::new(),
         unclosed: HashSet::new(),
@@ -95,6 +101,11 @@ pub(super) struct State<'c> {
     pub(super) steps: cell::Cell<usize>,
     /// How many list items are around the text.
     items: usize,
+    /// The same with the items of definition lists.
+    lists: usize,
+    /// Whether the next line is the text beside a list marker, which starts a
+    /// paragraph even if it looks like a comment, a keyword or a table.
+    starts_item: bool,
     /// The addresses of lines that delimited blocks contain.
     shielded: HashSet<usize>,
     /// By the address of a line, see [`State::lost_indentation`].
@@ -232,8 +243,10 @@ impl State<'_> {
         let extensions = self.extensions;
         let words = (self.todo.clone(), self.done.clone());
         let (links, macros) = (self.links.clone(), self.macros.clone());
-        for line in lines {
-            self.export_settings(line);
+        if !included {
+            for line in outside_literal_blocks(lines) {
+                self.export_settings(line)?;
+            }
         }
         self.shield_blocks(lines);
         let (body, notes) = self.split_notes(lines);
@@ -283,26 +296,10 @@ impl State<'_> {
 
     /// Lines inside delimited blocks start no section.
     fn shield_blocks(&mut self, lines: &[&str]) {
-        let mut ends: HashMap<String, Vec<usize>> = HashMap::new();
-        for (at, line) in lines.iter().enumerate().rev() {
-            let text = line.trim();
-            if let Some(name) = text
-                .get(..6)
-                .filter(|start| start.eq_ignore_ascii_case("#+end_"))
-                .map(|start| text[start.len()..].to_lowercase())
-            {
-                ends.entry(name).or_default().push(at);
-            }
-        }
+        let mut ends = BlockEnds::new(lines);
         let mut at = 0;
         while at < lines.len() {
-            let end = block_start(lines[at]).and_then(|(name, _)| {
-                let ends = ends.get_mut(&name)?;
-                while ends.last().is_some_and(|end| *end <= at) {
-                    ends.pop();
-                }
-                ends.pop()
-            });
+            let end = block_start(lines[at]).and_then(|(name, _)| ends.after(&name, at));
             // Nor does a line that a line break runs into.
             let is_text = !self.interrupts(lines[at]) || self.item_start(lines[at]).is_some();
             if is_text
@@ -393,10 +390,13 @@ impl State<'_> {
         found
     }
 
-    /// Settings that apply to the whole document, wherever they are.
-    fn export_settings(&mut self, line: &str) {
-        let Some((_, value)) = keyword(line).filter(|(name, _)| name == "options") else {
-            return;
+    /// Settings that apply to the whole document, wherever they are, also in
+    /// the files that it includes.
+    pub(super) fn export_settings(&mut self, line: &str) -> Result<(), FormatError> {
+        let value = match keyword(line) {
+            Some((name, value)) if name == "options" => value,
+            Some((name, value)) if name == "include" => return self.included_settings(value),
+            _ => return Ok(()),
         };
         for (name, setting) in export_options(value) {
             let enabled = setting != "nil";
@@ -407,6 +407,7 @@ impl State<'_> {
                 _ => {}
             }
         }
+        Ok(())
     }
 
     /// Settings that apply to the text after them.
@@ -711,6 +712,10 @@ impl State<'_> {
     fn element(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Result<usize, FormatError> {
         let line = lines[0];
         let text = line.trim();
+        if std::mem::take(&mut self.starts_item) {
+            self.results = None;
+            return Ok(self.text(lines, out));
+        }
         if text.is_empty() {
             self.flush(out);
             return Ok(1);
@@ -778,18 +783,23 @@ impl State<'_> {
         if let Some(taken) = self.latex_environment(lines, out) {
             return Ok(taken);
         }
+        Ok(self.text(lines, out))
+    }
+
+    /// Read the paragraph at the top and return how many lines it took.
+    fn text(&mut self, lines: &[&str], out: &mut Vec<Block>) -> usize {
         let count = lines
             .iter()
             .enumerate()
+            .skip(1)
             .position(|(index, line)| {
                 // A line break takes in the line ending, whatever follows.
-                if index > 0 && lines[index - 1].trim_end().ends_with("\\\\") {
+                if lines[index - 1].trim_end().ends_with("\\\\") {
                     return line.trim().is_empty();
                 }
-                self.interrupts(line) || (index > 0 && line.trim_start().starts_with("\\begin{"))
+                self.interrupts(line) || line.trim_start().starts_with("\\begin{")
             })
-            .unwrap_or(lines.len())
-            .max(1);
+            .map_or(lines.len(), |after| after + 1);
         self.paragraph(&lines[..count], out);
         let list_follows = lines
             .get(count)
@@ -800,7 +810,7 @@ impl State<'_> {
         {
             tighten(std::slice::from_mut(last));
         }
-        Ok(count)
+        count
     }
 
     fn paragraph(&mut self, lines: &[&str], out: &mut Vec<Block>) {
@@ -1079,6 +1089,57 @@ impl State<'_> {
         lost.copied().unwrap_or(0)
     }
 
+    /// How many lines belong to the item at the top, and which of them are
+    /// delimited blocks. The contents of these need no indentation, and in a
+    /// nested list they can start below the marker.
+    fn item_length(&mut self, lines: &[&str], indent: usize) -> (usize, Vec<Range<usize>>) {
+        let mut blocks = Vec::new();
+        let mut blank = 0;
+        let mut index = 1;
+        while index < lines.len() {
+            let line = lines[index];
+            if line.trim().is_empty() {
+                blank += 1;
+                index += 1;
+                if blank == 2 {
+                    return (index, blocks);
+                }
+                continue;
+            }
+            blank = 0;
+            let own = leading_spaces(line);
+            let may_be_block = own > indent || self.lists > 0 && own == indent;
+            let block = may_be_block
+                .then(|| self.delimited_block(&lines[index..]))
+                .flatten();
+            if let Some(length) = block {
+                blocks.push(index..index + length);
+                index += length;
+                continue;
+            }
+            if own <= indent {
+                return (index, blocks);
+            }
+            index += 1;
+        }
+        (lines.len(), blocks)
+    }
+
+    /// The length of the delimited block at the top, with the keywords that
+    /// describe it.
+    fn delimited_block(&mut self, lines: &[&str]) -> Option<usize> {
+        let start = lines.iter().take(MAX_AFFILIATED).position(|line| {
+            block_start(line).is_some()
+                || keyword(line).is_none_or(|(name, _)| {
+                    !matches!(name.as_str(), "name" | "label" | "caption")
+                        && !name.starts_with("attr_")
+                })
+        })?;
+        let (name, _) = block_start(lines[start])?;
+        let end = self.closing_line(&lines[start + 1..], &format!("#+end_{name}"))?;
+        Some(start + 1 + end + 1)
+    }
+
     fn list(
         &mut self,
         first: ItemStart,
@@ -1102,7 +1163,8 @@ impl State<'_> {
                 .filter(|item| item.indent == first.indent && item.ordered == first.ordered)
                 .filter(|_| !definitions || is_definition(lines[at]));
             let Some(item) = same else { break };
-            let end = at + item_length(&lines[at..], item.indent);
+            let (length, blocks) = self.item_length(&lines[at..], item.indent);
+            let end = at + length;
             let mut text = lines[at].get(item.offset..).unwrap_or("").trim_start();
             if let Some((number, rest)) = text
                 .strip_prefix("[@")
@@ -1131,17 +1193,42 @@ impl State<'_> {
                 }
             }
             let rest = &lines[at + 1..end];
+            // Of a block only the first line tells, unless it is below the marker.
+            let mut in_block = vec![false; length];
+            for block in &blocks {
+                in_block[block.start + 1..block.end].fill(true);
+            }
             let indent = rest
                 .iter()
-                .filter(|line| !line.trim().is_empty())
-                .map(|line| line.len() - line.trim_start_matches(' ').len())
+                .zip(&in_block[1..])
+                .filter(|(line, in_block)| !line.trim().is_empty() && !**in_block)
+                .map(|(line, _)| leading_spaces(line))
+                .filter(|own| *own > item.indent)
                 .min()
                 .unwrap_or(0);
+            // Blocks with contents further left keep what these are apart.
+            let mut is_ragged = vec![false; length];
+            for block in blocks {
+                let contents = &lines[at..][block.clone()];
+                if contents
+                    .iter()
+                    .any(|line| !line.trim().is_empty() && leading_spaces(line) < indent)
+                {
+                    is_ragged[block].fill(true);
+                }
+            }
             let mut body = vec![text];
             let mut in_latex_environment = false;
             // A star needs a space before it to stay a list marker.
-            body.extend(rest.iter().map(|line| {
-                let strip = if in_latex_environment { 1 } else { indent };
+            body.extend(rest.iter().zip(&is_ragged[1..]).map(|(line, is_ragged)| {
+                let own = leading_spaces(line);
+                let strip = if in_latex_environment {
+                    1
+                } else if *is_ragged {
+                    0
+                } else {
+                    indent.min(own)
+                };
                 let text = line.get(strip..).unwrap_or("");
                 let trimmed = line.trim_start();
                 if trimmed.starts_with("\\end{") {
@@ -1150,7 +1237,7 @@ impl State<'_> {
                     in_latex_environment = true;
                 }
                 match indent.checked_sub(1) {
-                    Some(before) if heading(text).is_some() => &line[before..],
+                    Some(before) if own >= indent && heading(text).is_some() => &line[before..],
                     _ => text,
                 }
             }));
@@ -1179,12 +1266,25 @@ impl State<'_> {
             }
             loose |= trailing > 0 && more && !text.is_empty();
             self.items += usize::from(!definitions);
+            self.lists += 1;
+            self.starts_item = !definitions
+                && !text.is_empty()
+                && self.interrupts(text)
+                && heading(text).is_none()
+                && self.item_start(text).is_none();
             let contents = self.blocks(&body[..kept]);
+            self.lists -= 1;
             self.items -= usize::from(!definitions);
             let mut contents = contents?;
+            // A setting or a comment after the text ends it as a blank line does.
+            let ends_with_setting = kept > 1
+                && is_hidden(body[kept - 1])
+                && matches!(contents.last(), Some(Block::Para(_)));
+            loose |= ends_with_setting && more;
             // Text right before the next item is not a paragraph.
             if trailing == 0
                 && more
+                && !ends_with_setting
                 && let Some(last) = contents.last_mut()
             {
                 tighten(std::slice::from_mut(last));
@@ -1436,23 +1536,65 @@ fn properties(lines: &[&str]) -> (Vec<(String, String)>, usize) {
     (found, at)
 }
 
-/// Lines that belong to the item at the top.
-fn item_length(lines: &[&str], indent: usize) -> usize {
-    let mut blank = 0;
-    for (index, line) in lines.iter().enumerate().skip(1) {
-        if line.trim().is_empty() {
-            blank += 1;
-            if blank == 2 {
-                return index + 1;
+/// The lines that end delimited blocks, the first one last.
+struct BlockEnds(HashMap<String, Vec<usize>>);
+
+impl BlockEnds {
+    fn new(lines: &[&str]) -> Self {
+        let mut ends: HashMap<String, Vec<usize>> = HashMap::new();
+        for (at, line) in lines.iter().enumerate().rev() {
+            let text = line.trim();
+            if let Some(name) = text
+                .get(..6)
+                .filter(|start| start.eq_ignore_ascii_case("#+end_"))
+                .map(|start| text[start.len()..].to_lowercase())
+            {
+                ends.entry(name).or_default().push(at);
             }
-            continue;
         }
-        blank = 0;
-        if line.len() - line.trim_start_matches(' ').len() <= indent {
-            return index;
-        }
+        Self(ends)
     }
-    lines.len()
+
+    /// The end of the block that starts at `at`. Must be asked in order.
+    fn after(&mut self, name: &str, at: usize) -> Option<usize> {
+        let ends = self.0.get_mut(name)?;
+        while ends.last().is_some_and(|end| *end <= at) {
+            ends.pop();
+        }
+        ends.pop()
+    }
+}
+
+/// The lines without the contents of blocks that hold no Org elements.
+pub(super) fn outside_literal_blocks<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    let mut ends = BlockEnds::new(lines);
+    let mut outside = Vec::with_capacity(lines.len());
+    let mut at = 0;
+    while at < lines.len() {
+        outside.push(lines[at]);
+        let end = block_start(lines[at])
+            .filter(|(name, _)| {
+                matches!(
+                    name.as_str(),
+                    "src" | "example" | "export" | "verse" | "comment"
+                )
+            })
+            .and_then(|(name, _)| ends.after(&name, at));
+        at = end.unwrap_or(at + 1);
+    }
+    outside
+}
+
+fn leading_spaces(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// Whether the line only sets something or is a comment.
+fn is_hidden(line: &str) -> bool {
+    let text = line.trim();
+    text.starts_with("# ")
+        || text == "#"
+        || block_start(line).is_none() && text.starts_with("#+") && keyword(line).is_some()
 }
 
 fn fixed_width(lines: &[&str], out: &mut Vec<Block>) -> usize {

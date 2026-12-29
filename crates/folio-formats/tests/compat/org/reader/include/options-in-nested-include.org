@@ -1,0 +1,7 @@
+* TODO a
+#+begin_example
+#+options: todo:nil
+#+end_example
+* b :x:
+- c
+  #+include: "parts/nested-options.org"
