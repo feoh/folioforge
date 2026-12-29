@@ -79,10 +79,9 @@ pub(super) struct Named {
     pub(super) people: Vec<Rc<Identity>>,
     /// Where in `people` each list of names starts.
     pub(super) lists: Vec<usize>,
-    /// Everyone in the first list of names, shown or not.
-    listed: Vec<usize>,
-    /// The variable that holds that list.
-    listed_as: String,
+    /// The variable of each list that is shown and everyone in it, shown or
+    /// not. References are compared without these.
+    shown_lists: Vec<(String, Vec<usize>)>,
     truncated: bool,
     says_ibid: bool,
     warnings: Vec<String>,
@@ -103,6 +102,9 @@ struct Look {
 enum GroupKey {
     /// The variable that is named first and all people in it, shown or not.
     People(String, Vec<usize>),
+    /// Several lists that substitute one, with all people in them, and what
+    /// is shown of them.
+    Lists(Vec<(String, Vec<usize>)>, String),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
     /// Text that stands in for names, before any change of case, and the dates
@@ -286,8 +288,7 @@ impl<'a> Processor<'a> {
                 Named {
                     people: evaluator.people,
                     lists: evaluator.lists,
-                    listed: evaluator.listed,
-                    listed_as: evaluator.listed_as,
+                    shown_lists: evaluator.shown_lists,
                     truncated: evaluator.truncated,
                     says_ibid: evaluator.says_ibid,
                     warnings: evaluator.warnings,
@@ -366,19 +367,25 @@ impl<'a> Processor<'a> {
                     let has_names = node.find(Tag::Names).is_some();
                     self.warnings.extend(named.warnings);
                     if let Some(names) = node.find(Tag::Names) {
-                        let count = count_names(names);
-                        let people = named.people.iter().take(count);
-                        let ids = people.map(|person| person.id).collect();
-                        if count > 0 {
-                            let variable = named.listed_as.clone();
-                            groups.push(GroupKey::People(variable, named.listed));
-                            let item = &self.entries[entry].item;
-                            let look = Look {
-                                truncated: named.truncated,
-                                language: named.truncated.then(|| item.language()).flatten(),
-                                variable: named.listed_as,
-                            };
-                            groups.push(GroupKey::Shown(plain(names), ids, look));
+                        let (unit, lists) = names.first_listed().unwrap_or((names, 0));
+                        let count = count_names(unit);
+                        let lists = named.shown_lists.get(..lists).unwrap_or_default();
+                        if let Some((variable, listed)) = lists.first().filter(|_| count > 0) {
+                            let text = plain(unit);
+                            if lists.len() > 1 {
+                                groups.push(GroupKey::Lists(lists.to_vec(), text));
+                            } else {
+                                groups.push(GroupKey::People(variable.clone(), listed.clone()));
+                                let people = named.people.iter().take(count);
+                                let ids = people.map(|person| person.id).collect();
+                                let item = &self.entries[entry].item;
+                                let look = Look {
+                                    truncated: named.truncated,
+                                    language: named.truncated.then(|| item.language()).flatten(),
+                                    variable: variable.clone(),
+                                };
+                                groups.push(GroupKey::Shown(text, ids, look));
+                            }
                         } else {
                             let compared = Some(Compared::Text);
                             let (raw, _) = self.evaluate_citation(entry, &item.cite, compared)?;

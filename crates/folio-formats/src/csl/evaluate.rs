@@ -166,10 +166,10 @@ pub(super) struct Evaluator<'a> {
     pub(super) lists: Vec<usize>,
     /// The different settings that names were shown with.
     pub(super) name_settings: Vec<NameSettings>,
+    /// The variable of each list that a citation shows and everyone in it.
+    pub(super) shown_lists: Vec<(String, Vec<usize>)>,
     /// Everyone in the first list of names, shown or not.
     pub(super) listed: Vec<usize>,
-    /// The variable that holds that list.
-    pub(super) listed_as: String,
     /// Whether the output refers to the citation before it.
     pub(super) says_ibid: bool,
     /// Whether any list of names was cut short.
@@ -252,7 +252,7 @@ impl<'a> Evaluator<'a> {
             lists: Vec::new(),
             name_settings: Vec::new(),
             listed: Vec::new(),
-            listed_as: String::new(),
+            shown_lists: Vec::new(),
             says_ibid: false,
             truncated: false,
             called: 0,

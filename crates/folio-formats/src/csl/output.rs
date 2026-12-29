@@ -285,6 +285,32 @@ impl Node {
         }
     }
 
+    /// The first names, by which items group, and the number of lists in them.
+    pub(super) fn first_listed(&self) -> Option<(&Self, usize)> {
+        fn lists(node: &Node) -> usize {
+            match node {
+                Node::Tagged(Tag::Listed(_), child) => lists(child).max(1),
+                Node::Join(_, children) => children.iter().map(lists).sum(),
+                Node::Format(_, child)
+                | Node::Tagged(_, child)
+                | Node::Link(_, child)
+                | Node::Date(_, child)
+                | Node::NoCase(child) => lists(child),
+                Node::Empty | Node::Text(_) | Node::Blank => 0,
+            }
+        }
+        match self {
+            Self::Tagged(Tag::Listed(_), _) => Some((self, lists(self))),
+            Self::Join(_, children) => children.iter().find_map(Self::first_listed),
+            Self::Format(_, child)
+            | Self::Tagged(_, child)
+            | Self::Link(_, child)
+            | Self::Date(_, child)
+            | Self::NoCase(child) => child.first_listed(),
+            Self::Empty | Self::Text(_) | Self::Blank => None,
+        }
+    }
+
     fn listed_mut(&mut self, accept: &dyn Fn(&Self) -> bool) -> Option<&mut Self> {
         if matches!(self, Self::Tagged(Tag::Listed(_), _)) && accept(self) {
             return Some(self);

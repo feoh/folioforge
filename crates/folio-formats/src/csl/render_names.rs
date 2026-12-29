@@ -238,7 +238,6 @@ impl Evaluator<'_> {
             return Node::Empty;
         }
         if self.listed.is_empty() {
-            self.listed_as.clone_from(&lists[0].variable);
             let people = lists.iter().flat_map(|list| list.people);
             self.listed = people.map(|person| person.id).collect();
         }
@@ -273,6 +272,11 @@ impl Evaluator<'_> {
             });
             if lowercase && self.mode != Mode::Sort {
                 node = Node::NoCase(Box::new(node));
+            }
+            if self.mode == Mode::Citation && self.comparing.is_none() {
+                let people = list.people.iter().map(|person| person.id);
+                self.shown_lists
+                    .push((list.variable.clone(), people.collect()));
             }
             let variable = Some(list.variable);
             nodes.push(self.listed_as_shown(node, names, &options, &name_format, variable));

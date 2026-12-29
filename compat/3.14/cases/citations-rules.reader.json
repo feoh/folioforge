@@ -1237,8 +1237,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Two lists of names of which only the later citation shortens one do not group in Pandoc."
+    "expected_warnings": []
   },
   {
     "id": "citations-partly-repeated-authors-removed",
