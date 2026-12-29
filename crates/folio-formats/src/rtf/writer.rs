@@ -91,7 +91,7 @@ impl Writer for RtfWriter {
         }
         let output = match variables {
             Some(variables) => {
-                template::finish_text(FORMAT, options, Some(variables), &body, Default::default())?
+                template::finish_text(FORMAT, options, Some(variables), &body, crate::layout::cr())?
             }
             None => body,
         };

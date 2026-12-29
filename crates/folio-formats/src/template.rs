@@ -288,7 +288,7 @@ impl TemplateOptions {
     }
 
     /// The width for a body that is laid out before the template takes it: none
-    /// if the template prints the body only with the pipe `nowrap`.
+    /// if the template prints the body only with the pipes `nowrap` or `reverse`.
     pub(crate) fn body_columns(&self, format: &str, columns: Option<usize>) -> Option<usize> {
         columns.filter(|_| {
             self.template.is_none()
@@ -691,15 +691,20 @@ pub fn fill(
     if HAVE_CONTENTS.contains(&format) {
         context.define("toc", options.table_of_contents);
     }
+    let template = options
+        .template
+        .load(format)
+        .map_err(|error| FormatError::new(format, error.to_string()))?;
     let mut body = body.into();
-    if body.nodes().last() == Some(&crate::layout::Node::Cr) {
+    // The last line end does not count, unless it becomes the first.
+    if body.nodes().last() == Some(&crate::layout::Node::Cr)
+        && !parser::is_reversed(&template.parts, "body")
+    {
         body.nodes_mut().pop();
     }
     context.define("body", body);
-    options
-        .template
-        .load(format)
-        .and_then(|template| template.render(context))
+    template
+        .render(context)
         .map(|doc| {
             let columns = crate::layout::blocks::wrap_columns(options);
             doc.render(columns.filter(|_| wraps(format)))

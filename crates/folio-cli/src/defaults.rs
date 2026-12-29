@@ -5,7 +5,7 @@ use crate::options::{Cli, Verbosity, default_data_directory};
 use crate::read_local_file;
 use folio_formats::MetaValue;
 use folio_formats::markdown::parse_metadata_file;
-use folio_formats::md::normalize_plain_numbers;
+use folio_formats::md::normalize_and_mark;
 use folio_formats::registry::CiteMethod;
 use folio_formats::registry::{FormatOptions, MathMethod};
 use serde_yaml::Value;
@@ -82,7 +82,7 @@ fn apply_file(
         serde_json::from_str::<serde::de::IgnoredAny>(&text)
             .map_err(|error| invalid(error.to_string()))?;
     }
-    let text = normalize_plain_numbers(&text).map_err(invalid)?;
+    let text = normalize_and_mark(&text, NUMBER_MARK).map_err(invalid)?;
     let value: Value = serde_yaml::from_str(&text).map_err(|error| invalid(error.to_string()))?;
     let Value::Mapping(mapping) = value else {
         return Err(invalid("Expected a mapping".into()));
@@ -570,7 +570,7 @@ fn whole_number(value: &Value) -> Option<i64> {
 }
 
 /// The text of a number. Those that Pandoc writes with an exponent are text
-/// already, see [`normalize_plain_numbers`].
+/// already, see [`normalize_and_mark`].
 fn number_text(number: &serde_yaml::Number) -> String {
     match number.as_f64() {
         Some(value) if number.is_f64() && value.fract() == 0.0 && value.abs() < 1e15 => {
@@ -580,13 +580,38 @@ fn number_text(number: &serde_yaml::Number) -> String {
     }
 }
 
+/// Stands before a number that is a string because it needs an exponent.
+const NUMBER_MARK: &str = "\u{e000}";
+
+/// All digits of a number like `1.5e20`, or the number itself if it is not
+/// whole.
+fn whole_digits(number: &str) -> String {
+    let parts = number.split_once('e').and_then(|(digits, exponent)| {
+        let (whole, fraction) = digits.split_once('.')?;
+        Some((
+            whole,
+            fraction.trim_end_matches('0'),
+            exponent.parse::<usize>().ok()?,
+        ))
+    });
+    match parts {
+        Some((whole, fraction, exponent)) if fraction.len() <= exponent => {
+            format!("{whole}{fraction}{}", "0".repeat(exponent - fraction.len()))
+        }
+        _ => number.to_owned(),
+    }
+}
+
 /// A template variable, with numbers as their text.
 fn variable_value(value: &Value) -> Result<serde_json::Value, Failure> {
     Ok(match value {
         Value::Null => serde_json::Value::Null,
         Value::Bool(value) => (*value).into(),
         Value::Number(number) => number_text(number).into(),
-        Value::String(value) => value.as_str().into(),
+        Value::String(value) => match value.strip_prefix(NUMBER_MARK) {
+            Some(number) => whole_digits(number).into(),
+            None => value.as_str().into(),
+        },
         Value::Sequence(values) => values
             .iter()
             .map(variable_value)
@@ -609,7 +634,9 @@ fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
     Ok(match value {
         Value::Bool(value) => MetaValue::Bool(*value),
         Value::Null => MetaValue::String(String::new()),
-        Value::String(value) => MetaValue::String(value.clone()),
+        Value::String(value) => {
+            MetaValue::String(value.strip_prefix(NUMBER_MARK).unwrap_or(value).to_owned())
+        }
         Value::Number(value) => MetaValue::String(number_text(value)),
         Value::Sequence(values) => MetaValue::List(
             values

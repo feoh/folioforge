@@ -46,28 +46,41 @@ pub(super) enum Pipe {
     Block(layout::Justify, usize, String, String),
 }
 
-/// Whether the variable is printed, and only with the pipe `nowrap`.
+/// Whether the variable is printed, and only with a pipe that keeps its lines
+/// from being filled.
 pub(super) fn is_unwrapped(parts: &[Part], name: &str) -> bool {
-    fn collect(parts: &[Part], name: &str, wrapped: &mut Vec<bool>) {
+    let unfills = |pipe: &Pipe| matches!(pipe, Pipe::Nowrap | Pipe::Reverse);
+    always_has_pipe(parts, name, &unfills)
+}
+
+/// Whether the variable is printed, and only with the pipe `reverse`.
+pub(super) fn is_reversed(parts: &[Part], name: &str) -> bool {
+    always_has_pipe(parts, name, &|pipe| *pipe == Pipe::Reverse)
+}
+
+fn always_has_pipe(parts: &[Part], name: &str, wanted: &dyn Fn(&Pipe) -> bool) -> bool {
+    fn collect(parts: &[Part], name: &str, wanted: &dyn Fn(&Pipe) -> bool, found: &mut Vec<bool>) {
         for part in parts {
             match part {
                 Part::Interpolate(variable) => {
                     if variable.path == [name] {
-                        wrapped.push(!variable.pipes.contains(&Pipe::Nowrap));
+                        found.push(variable.pipes.iter().any(wanted));
                     }
                 }
                 Part::If(_, first, second) | Part::For(_, first, second) => {
-                    collect(first, name, wrapped);
-                    collect(second, name, wrapped);
+                    collect(first, name, wanted, found);
+                    collect(second, name, wanted, found);
                 }
-                Part::Nested(parts) | Part::Partial(parts, _) => collect(parts, name, wrapped),
+                Part::Nested(parts) | Part::Partial(parts, _) => {
+                    collect(parts, name, wanted, found);
+                }
                 Part::Literal(_) => {}
             }
         }
     }
-    let mut wrapped = Vec::new();
-    collect(parts, name, &mut wrapped);
-    !wrapped.is_empty() && !wrapped.contains(&true)
+    let mut found = Vec::new();
+    collect(parts, name, wanted, &mut found);
+    !found.is_empty() && !found.contains(&false)
 }
 
 /// Finds the source of a partial by name.

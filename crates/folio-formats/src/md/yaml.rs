@@ -107,8 +107,18 @@ fn first_document<T: serde::de::DeserializeOwned>(source: &str) -> Result<T, ser
 ///
 /// If a number has an exponent that Pandoc refuses.
 pub fn normalize_plain_numbers(source: &str) -> Result<String, String> {
+    normalize_and_mark(source, "")
+}
+
+/// Like [`normalize_plain_numbers`], with `mark` before each number that became
+/// a string because it needs an exponent.
+///
+/// # Errors
+///
+/// If a number has an exponent that Pandoc refuses.
+pub fn normalize_and_mark(source: &str, mark: &str) -> Result<String, String> {
     let mut out_of_range = None;
-    let normalized = normalize_numbers(source, &mut out_of_range);
+    let normalized = normalize_numbers(source, mark, &mut out_of_range);
     match out_of_range {
         None => Ok(normalized),
         Some(number) => Err(format!(
@@ -118,7 +128,7 @@ pub fn normalize_plain_numbers(source: &str) -> Result<String, String> {
 }
 
 /// The first number that Pandoc refuses goes to `out_of_range`.
-fn normalize_numbers(source: &str, out_of_range: &mut Option<String>) -> String {
+fn normalize_numbers(source: &str, mark_number: &str, out_of_range: &mut Option<String>) -> String {
     let mut output = String::with_capacity(source.len());
     let mut at = 0;
     let mut flow = Vec::new();
@@ -324,6 +334,7 @@ fn normalize_numbers(source: &str, out_of_range: &mut Option<String>) -> String 
                         }
                         if number.contains('e') {
                             output.push('\'');
+                            output.push_str(mark_number);
                             output.push_str(&number);
                             output.push('\'');
                         } else {
