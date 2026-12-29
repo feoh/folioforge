@@ -1,0 +1,439 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "Release notes\n=============\n\n## 2.1.0 -- 2025-05-02 ##\n\n* Fixed `parse_level()` for *empty* files (#42)\n* **Breaking:** renamed __tide__ to `gauge`\n    * see the [migration guide][guide]\n* Autolink: https://example.org/a_b_c and mail <anna@example.org>\n\n```rust\nfn main() { println!(\"{}\", 1.5); } // print\n```\n\n```\nno language\n```\n\nTerm\n:   Definition with ***strong emphasis***\n\n[guide]: <https://example.org/guide> \"Guide\"\nFinal line with \\_escape\\_ and a hard break\\\nend."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "<!-- multi\nline -->\n<details><summary>More</summary>\n\n1) first\n2) second\n\n</details>\n\n> > nested quote\n> - list in quote\n> ```sh\n> echo \"$HOME\" # home\n> ```\n\n| a | b |\n|---|:-:|\n| `x|y` | **z** |\n\nInline math $\\alpha_1$ and display:\n\n$$\n\\int_0^1 x^2 dx\n$$\n\n![image *alt*][img] [link](<a b> 'title') ~~gone~~ H~2~O\n***\n### Heading with `code` and *emph* ###"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "% Title\n% Author\n\nParagraph with a [@citation] and an^[inline note] footnote.\n\n- [ ] task _one_\n- [x] task __two__\n\n      deep code\n\n::: warning\nTake care: 5 * 3 = 15 and snake_case_name.\n:::\n\n~~~~ {.python .numberLines}\nimport os\nfor i in range(3):\n    print(f\"{i!r}\")\n~~~~\n\n<img src=\"a.png\" alt=\"A\" />\n&copy; 2025 &#169; AT&T\n\\newpage"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "asciidoc"
+     ],
+     []
+    ],
+    "= API Guide\n:source-highlighter: rouge\n:url-repo: https://github.com/example/harbour\n\n[%autowidth,cols=\"1,2a\"]\n.Options\n|===\n| Name | Meaning\n\n| `-v`\n| Be *verbose*\n|===\n\n.Example\n[source,json,linenums]\n----\n{ \"level\": 1.5 } <1>\n----\n<1> The level in metres\n\nTIP: Use {url-repo}[the repo].\n\n[[anchor]]*Bold* text with 'quotes', \"`curved`\" and +pass+.\nifdef::env-github[]\nendif::[]\n\n. Step one\n+\n--\nAttached block\n--\n. Step two"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "asciidoc"
+     ],
+     []
+    ],
+    "// single comment\n////\nBlock comment\n////\n== Section _with_ emphasis\n\n[NOTE]\n====\nAn admonition with `mono` and #highlight#.\n====\n\n[quote]\nA quote paragraph.\n\n[verse, Anon]\n____\nline 1\nline 2\n____\n\n* [x] done\n* [ ] todo\n- dash item\n\nQ:: A\nTerm::: Deeper\n\nvideo::tide.mp4[width=640]\nlink:docs/x.pdf[PDF^] mailto:anna@example.org[Mail]\nstem:[x^2] footnote:[Note.] btn:[OK] menu:File[Save]"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "asciidoc"
+     ],
+     []
+    ],
+    "[abstract]\nShort text.\n\n=== Subsection\n==== Deeper\n===== Five\n\n....\nliteral text\n....\n\n indented literal\n\n****\nSidebar\n****\n\n++++\n<b>pass</b>\n++++\n\ninclude::chapter1.adoc[leveloffset=+1]\nimage:icon.png[Icon,16,16] and a line +\nbreak. H~2~O and E=mc^2^.\n<<anchor,See here>> and xref:other.adoc#id[there]\n'''\n<<<\n[.lead]\nEscaped \\*star* and `+raw+`. (C) (TM) -> =>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "orgmode"
+     ],
+     []
+    ],
+    "#+title: Notes\n#+STARTUP: overview\n* Projects :work:\n** NEXT Call Bo\n   CLOCK: [2025-03-01 Sat 10:00]--[2025-03-01 Sat 11:30] =>  1:30\n   DEADLINE: <2025-03-05 Wed +1w>\n** WAITING [#C] Paint :pier:\n- item with *bold /nested/* text\n- [-] partial [1/3]\n  1. [X] a\n  2. [ ] b\n#+NAME: tbl\n| a | b |\n|---+---|\n| 1 | 2 |\n#+begin_src emacs-lisp :tangle yes\n(defun f (x) \"Doc\" (+ x 1)) ; add\n#+end_src\n#+RESULTS:\n: 3\n#+begin_example\nplain\n#+end_example\n[[file:~/x.org::*Heading][link]] <<target>> {{{macro(x)}}}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "orgmode"
+     ],
+     []
+    ],
+    "* COMMENT Hidden\n* Math\n\\begin{equation}\nx = \\sqrt{b}\n\\end{equation}\nInline \\(a^2\\) and \\[b\\] and $c$. H_2O x^{2}\n#+BEGIN_QUOTE\n_underlined_ +struck+ ~code~ =verb=\n#+END_QUOTE\n#+begin_src sh\necho \"$HOME\" | wc\n#+end_src\n#+HTML: <br>\n@@html:<b>x</b>@@\n%%(diary-float t 4 2)\n:LOGBOOK:\n- State \"DONE\" from \"TODO\" [2025-03-01 Sat]\n:END:\n** DONE A task\n   CLOSED: [2025-03-01 Sat 12:00]\nhttp://example.org <anna@example.org> [cite:@lund2024]"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "orgmode"
+     ],
+     []
+    ],
+    "#+INCLUDE: \"./other.org\" :lines \"5-10\"\n#+FILETAGS: :a:b:\nPreamble text.\n***** Deep heading\n****** Deeper\n******* Seven\n+ plus\n  * star nested\n- Tag :: description\n#+BEGIN_CENTER\ncentered\n#+END_CENTER\n#+BEGIN_SRC js\nf(1); // x\n#+END_SRC\n#+attr_latex: :width 5cm\n[[./img.jpg]]\nFootnote[fn::inline] and [fn:b].\n| <l> | <r5> |\n$$ x $$\n# -*- mode: org -*-\nLine\\\\\nbreak -- dash --- em ..."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typst"
+     ],
+     []
+    ],
+    "#let template(title: none, authors: (), body) = {\n  set document(author: authors.map(a => a.name), title: title)\n  set text(font: \"Libertinus Serif\", size: 11pt, lang: \"en\")\n  show math.equation: set text(weight: 400)\n  align(center)[#block(text(weight: 700, 1.75em, title))]\n  body\n}\n#show: template.with(title: [Tides], authors: ((name: \"Anna\"),))\n\n== Method <sec:method>\nAs shown in @sec:method and @lund2024[p.~5], $ sum_(k=0)^n k = (n(n+1)) / 2 $ <eq>\n\n#let data = csv(\"tide.csv\")\n#table(columns: 2, ..data.flatten())\n#if data.len() > 0 [ok] else [none]\n#bibliography(\"refs.bib\", style: \"ieee\")"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typst"
+     ],
+     []
+    ],
+    "#set heading(numbering: \"1.a\")\n#let fib(n) = { if n < 2 { return n }; fib(n - 1) + fib(n - 2) }\n#{\n  let (a, .., b) = (1, 2, 3)\n  while a < 10 { a += 1; if a == 5 { continue }; break }\n  [Value: #a, #b]\n}\n+ one\n+ two\n  - nested *strong* text\n#box(fill: luma(240), inset: (x: 3pt, y: 0pt), radius: 2pt)[x]\n$ mat(1, 2; 3, 4) vec(a, b) arrow(x) \"text\" x_1^2 &= RR \\ $\n#lorem(20) // filler\n`raw` ```c int x;``` \"smart quotes\" it's\n#h(1fr) #sym.arrow.r #emoji.face #none #auto #true"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typst"
+     ],
+     []
+    ],
+    "#import \"@preview/cetz:0.2.2\": canvas, draw\n#canvas({\n  import draw: *\n  circle((0, 0), radius: 1, fill: rgb(\"#1b4f72\"), stroke: 0.5pt + red)\n  line((0, 0), (90deg, 1.5), name: \"l\")\n})\n#figure(image(\"pier.png\", width: 80%), caption: [A pier.]) <fig:pier>\n= Results\nSee @fig:pier. Price: \\$5 --- 10% off.\n/ Term: description\n#let x = 1.5e-3; #calc.round(x, digits: 2)\n#[content *here*] #\"string \\u{1F600}\"\n#show regex(\"\\d+\"): it => emph(it)\n#for c in \"abc\" { c + \", \" }\n#pagebreak(weak: true)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scss"
+     ],
+     []
+    ],
+    "@use 'config' with ($primary: blue, $padding: 1rem);\n@forward \"src/list\" hide list-reset, $horizontal-list-gap;\n\n$breakpoints: ('small': (min-width: 576px), 'medium': (min-width: 768px));\n\n@mixin respond-to($breakpoint) {\n  $raw: map-get($breakpoints, $breakpoint);\n  @if $raw { @media #{$raw} { @content; } }\n  @else { @warn \"No value for `#{$breakpoint}`.\"; }\n}\n\n.nav {\n  &__item { float: left; &--active { font-weight: bold } }\n  li + li, a ~ span { transition: all .3s ease-in-out; }\n  @include respond-to('small') { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  --main-color: #06c;\n  color: var(--main-color, black);\n}\n@while $i > 0 { .item-#{$i} { width: 2em * $i; } $i: $i - 2; }\n@keyframes fade { from { opacity: 0 } 50.5% { opacity: .5 } to { opacity: 1 } }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scss"
+     ],
+     []
+    ],
+    "/// Doc comment\n/// @param {Number} $n\n@function rem($n, $base: 16px) {\n  @if type-of($n) != 'number' { @error \"bad #{$n}\"; }\n  @return math.div($n, $base) * 1rem;\n}\n%btn { cursor: pointer; }\nbutton, input[type=\"submit\"]:not(:disabled) {\n  @extend %btn;\n  background: linear-gradient(to right, rgba(255,0,0,.5) 0%, hsl(120deg 100% 50%) 100%);\n  border: { width: 1px; style: solid; }\n  &::after { content: \"\\201C\" attr(data-x); }\n  @supports (display: grid) and (not (display: inline-grid)) { float: none; }\n}\n@import url(\"foo.css\") screen;\n@charset \"utf-8\";\n@page :first { margin: 1in; }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scss"
+     ],
+     []
+    ],
+    "$map: (key1: value1, key2: value2);\n$z-layers: (\"modal\": 100, \"drop\": 50,);\n@mixin theme($theme: DarkGray, $rest...) { background: $theme; }\n.alert { @include theme($theme: DarkRed); width: -$gap; height: calc(#{$a} + 10px); }\n.info { &.is-open > & { color: RED; } }\n@each $k, $v in $map { [data-#{$k}] { order: index(a b c, $k); } }\n.grid { grid-area: 1 / 2 / 3 / 4; margin: -#{$x} auto 0 (-$y); }\na { &:nth-of-type(odd) { color: #FFF; } color: darken(#abc, 10%) !important; }\n// @debug\n@debug \"10em + 12em: #{10em + 12em}\";\n@at-root .child { filter: drop-shadow(0 0 2px #0008); }\n@container (min-width: 400px) { h2 { font: italic bold .8em/1.2 Arial, sans-serif; } }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vue"
+     ],
+     []
+    ],
+    "<template>\n  <div id=\"app\" class=\"container\" v-bind:style=\"{ height: h + 'px' }\">\n    <my-nav :items=\"items\" @select=\"onSelect($event)\"></my-nav>\n    <h1 v-text=\"title\"/>\n    <input v-model.trim=\"query\" type=\"text\" :disabled=\"!ready\">\n    <button @click=\"count++\">Clicked {{ count }} {{ count === 1 ? 'time' : 'times' }}</button>\n    <template v-slot:footer=\"{ year }\">&copy; {{ year }}</template>\n  </div>\n</template>\n\n<script>\nimport MyNav from './MyNav.vue';\nexport default {\n  name: 'App',\n  components: { MyNav },\n  data() { return { count: 0, query: '', h: 20, ready: false }; },\n  watch: { query(v) { this.search(v); } },\n  methods: { async search(q) { const r = await fetch(`/api?q=${q}`); return r.json(); } },\n};\n</script>\n\n<style lang=\"less\">\n@c: red;\n#app { .container { color: @c; } }\n</style>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vue"
+     ],
+     []
+    ],
+    "<script setup>\nimport { onMounted, reactive } from \"vue\"\nconst state = reactive({ rows: [], page: 1 })\nonMounted(() => { load() })\nasync function load() {\n  try { state.rows = await (await fetch(\"/rows\")).json() } catch (e) { console.error(e) }\n}\nconst emit = defineEmits(['done'])\n</script>\n<template lang=\"html\">\n  <table><tr v-for=\"row of state.rows\" :key=\"row.id\"><td v-html=\"row.html\"></td></tr></table>\n  <component :is=\"kind\" v-on=\"{ click: load }\" v-if=\"state.page >= 2 && !busy\"/>\n  <!-- end -->\n</template>\n<style>\ntd:hover { background: url(x.png) }\n</style>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vue"
+     ],
+     []
+    ],
+    "<template lang=\"pug\">\ndiv.main\n  p {{ msg }}\n</template>\n<script lang=\"ts\">\nimport { defineComponent, PropType } from 'vue'\nexport default defineComponent({\n  props: { items: { type: Array as PropType<string[]>, required: true } },\n  setup(props, { emit }): Record<string, unknown> {\n    const n: number = props.items.length ?? 0\n    return { n }\n  },\n})\n</script>\n<style scoped>\n.main > p { color: #333; margin: 0 1em; }\n</style>\n<docs>\n# Title\n</docs>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javascriptreact"
+     ],
+     []
+    ],
+    "import PropTypes from \"prop-types\";\nconst Item = ({ id, children, ...rest }) => <li id={id} {...rest}>{children}</li>;\nItem.propTypes = { id: PropTypes.string.isRequired };\n\nexport const useFetch = (url) => {\n  const [data, setData] = React.useState(null);\n  React.useEffect(() => {\n    let alive = true;\n    fetch(url).then((r) => r.json()).then((d) => alive && setData(d));\n    return () => { alive = false; };\n  }, [url]);\n  return data;\n};\n\nfunction App() {\n  const data = useFetch(`/api/items?limit=${10 * 2}`);\n  if (!data) return <Spinner size={32} label='Loading…' />;\n  return (\n    <Context.Provider value={{ data }}>\n      <ul className={data.length > 5 ? \"long\" : \"short\"}>\n        {data.map(({ id, name }) => <Item key={id} id={id}><b>{name}</b> &nbsp; x</Item>)}\n      </ul>\n      text with \"quotes\" and 'apostrophes' // not a comment\n    </Context.Provider>\n  );\n}\nexport default React.memo(App);"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javascriptreact"
+     ],
+     []
+    ],
+    "class Toggle extends React.PureComponent {\n  static defaultProps = { on: false };\n  state = { on: this.props.on };\n  #timer = 0;\n  handle = (e) => {\n    e.preventDefault();\n    this.setState(({ on }) => ({ on: !on }), () => this.props.onChange?.(this.state.on));\n  };\n  render() {\n    const { on } = this.state;\n    return <button type=\"button\" aria-pressed={on} onClick={this.handle}>{on ? \"On\" : \"Off\"}</button>;\n  }\n}\nconst re = /<[a-z]+\\s*\\/?>/gi, big = 10n, oct = 0o17;\nconst el = a < b ? <A.B x=\"1\" y={2}/> : <></>;\n/** @type {number} */\nvar x = typeof y === \"undefined\" ? void 0 : y ** 2;\nlabel: for (const k in obj) { if (!(k in seen)) continue label; }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javascriptreact"
+     ],
+     []
+    ],
+    "export default function Form() {\n  const ref = useRef();\n  return (\n    <form onSubmit={async (e) => { e.preventDefault(); await save(new FormData(ref.current)); }} ref={ref}>\n      <label htmlFor=\"n\">Name:</label>\n      <input id=\"n\" name=\"n\" required maxLength={40} pattern=\"[A-Z]\\w+\" />\n      {/* multi\n          line */}\n      <select defaultValue=\"b\">\n        {[\"a\", \"b\"].map(v => (<option key={v} value={v}>{v.toUpperCase()}</option>))}\n      </select>\n      <style jsx>{`\n        input { color: ${\"red\"}; }\n      `}</style>\n      {error && <p role=\"alert\">{error.message}</p>}\n    </form>\n  );\n}\nswitch (kind) { case 1: throw new TypeError(\"bad\\u0041\"); default: break; }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jinja"
+     ],
+     []
+    ],
+    "{%- macro input(name, value='', type=\"text\", size=20) -%}\n    <input type=\"{{ type }}\" name=\"{{ name }}\" value=\"{{ value|e }}\" size=\"{{ size }}\">\n{%- endmacro -%}\n{% import 'forms.html' as forms with context %}\n<p>{{ forms.input('user') }}</p>\n{% set ns = namespace(found=false) %}\n{% for k, v in config.items()|sort(attribute='0', reverse=True) recursive %}\n  {{ loop.index }}/{{ loop.length }} {{ k }}={{ v ~ '' }}\n  {% if v in ['a', 'b'] and v is not none %}{% set ns.found = true %}{% endif %}\n  {% if loop.last %}{{ caller() }}{% endif %}\n{% endfor %}\n{% trans count=n %}One boat{% pluralize %}{{ count }} boats{% endtrans %}\n{% autoescape false %}{{ html }}{% endautoescape %}\n{# multi\n   line #}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jinja"
+     ],
+     []
+    ],
+    "# {{ ansible_managed }}\nserver {\n  listen {{ port | default(80) }};\n{% for host in groups['web'] %}\n  allow {{ hostvars[host]['ansible_host'] }};\n{% endfor %}\n{% if ssl_enabled | bool %}\n  ssl_certificate {{ cert_path }}/{{ inventory_hostname }}.pem;\n{% elif env == \"dev\" %}\n  # dev\n{% endif %}\n  x {{ 1 + 2 * 3 // 4 % 5 ** 2 }} {{ -1.5 if a else \"b\" }} {{ a.b.c[0:2] }}\n}\n{% block x scoped %}{{ self.title() }}{% endblock x %}\n{% do items.append(1) %}\n{%+ if true %}yes{%+ endif %}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jinja"
+     ],
+     []
+    ],
+    "{{ config(materialized='incremental', unique_key='id') }}\nwith source as (\n    select * from {{ ref('stg_tides') }}\n    {% if is_incremental() %}\n    where updated > (select max(updated) from {{ this }})\n    {% endif %}\n)\nselect\n    {% for c in ['low', \"high\"] -%}\n    sum(case when q = '{{ c }}' then 1 end) as {{ c }}{{ \",\" if not loop.last }}\n    {% endfor %}\nfrom source -- comment\n{{ log(\"done \\\"x\\\"\", info=True) }}\n{{ x|replace(\"a\", \"b\")|join(', ')|length > 3 }}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "djangotemplate"
+     ],
+     []
+    ],
+    "{% extends 'site.html' %}{% load humanize tz %}\n{% block head %}{{ block.super }}<link rel=\"stylesheet\" href=\"{% static \"css/x.css\" %}\">{% endblock %}\n{% if user.is_authenticated and messages %}\n<ul class=\"messages\">{% for m in messages %}<li{% if m.tags %} class=\"{{ m.tags }}\"{% endif %}>{{ m|safe }}</li>{% endfor %}</ul>\n{% endif %}\n<form method=\"post\" action=\"{% url 'book' pk=berth.pk %}\">{% csrf_token %}\n  {{ form.as_p }}\n  <input type=\"submit\" value=\"{% translate \"Save\" %}\">\n</form>\n{% regroup boats by kind as kinds %}\n{% for kind in kinds %}{{ kind.grouper }}: {{ kind.list|length|intcomma }}{% endfor %}\n<p>{{ now|date:\"Y-m-d H:i\" }} {{ x|default_if_none:0 }}</p>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "djangotemplate"
+     ],
+     []
+    ],
+    "{% autoescape off %}{{ body|linebreaks }}{% endautoescape %}\n{% ifequal a b %}same{% else %}other{% endifequal %}\n{% blocktrans with name=user.name count n=items|length %}Hi {{ name }}{% plural %}Hello{% endblocktrans %}\n{% now \"jS F Y\" %} {% firstof a b \"none\" %}\n{% verbatim %}{{ raw }}{% endverbatim %}\n<!DOCTYPE html>\n<a href=\"?page={{ page_obj.next_page_number }}\" title='Next &raquo;'>Next</a>\n{% if a >= 3 or b in \"xyz\" %}<br/>{% endif %}\n{% spaceless %}<p> <b>x</b> </p>{% endspaceless %}\n{% cache 500 sidebar request.user.username %}...{% endcache %}\n<script>var x = \"{{ x|escapejs }}\";</script>\n{# TODO: one line #}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "djangotemplate"
+     ],
+     []
+    ],
+    "{% for o in orders reversed %}\n  {{ forloop.counter }}. {{ o.total|floatformat:\"2g\" }}\n  {% ifchanged o.day %}<h3>{{ o.day|timesince }}</h3>{% endifchanged %}\n  {% include \"row.html\" with o=o %}\n{% empty %}none\n{% endfor %}\n{% widthratio value max 100 %}% {% templatetag openblock %}\n{% filter force_escape|lower %}TEXT{% endfilter %}\n<img src=\"{{ MEDIA_URL }}x.png\" width=10>\n{% debug %}{% lorem 3 p %}\n{{ value|add:\"2\"|slice:\":2\"|yesno:\"yeah,no,maybe\" }}\n{% url 'x' as the_url %}<a href=\"{{ the_url }}\">x</a>\n<style>p { color: blue }</style>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nginx"
+     ],
+     []
+    ],
+    "server {\n    listen [::]:80 default_server;\n    server_name _;\n    return 301 https://$host$request_uri;\n}\nserver {\n    listen 443 ssl;\n    root /var/www/html;\n    index index.php index.html;\n    access_log /var/log/nginx/a.log main buffer=32k;\n    error_page 500 502 503 504 /50x.html;\n    location = /favicon.ico { log_not_found off; access_log off; }\n    location ~ \\.php$ {\n        include snippets/fastcgi-php.conf;\n        fastcgi_pass unix:/run/php/php8.2-fpm.sock;\n        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n    }\n    location ^~ /static/ { alias /srv/static/; expires max; }\n    location ~ /\\.ht { deny all; }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nginx"
+     ],
+     []
+    ],
+    "limit_req_zone $binary_remote_addr zone=one:10m rate=1r/s;\nproxy_cache_path /var/cache levels=1:2 keys_zone=c:10m inactive=60m;\ngeo $limited { default 1; 10.0.0.0/8 0; }\nupstream backend { least_conn; server a.example.org:8443 max_fails=3 fail_timeout=30s; keepalive 16; }\nserver {\n    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_ciphers \"ECDHE-RSA-AES128-GCM-SHA256:!aNULL\";\n    location /ws {\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection \"upgrade\";\n        limit_req zone=one burst=5 nodelay;\n        proxy_cache_valid 200 302 10m;\n    }\n    if ($http_user_agent ~* (bot|crawl)) { return 429 'slow \"down\"'; }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nginx"
+     ],
+     []
+    ],
+    "load_module modules/ngx_stream_module.so;\nerror_log stderr info;\npid /run/nginx.pid;\nstream {\n  server { listen 12345; proxy_pass db; proxy_timeout 3s; }\n}\nhttp {\n  default_type application/octet-stream;\n  tcp_nopush on; tcp_nodelay on;\n  gzip on; gzip_min_length 1k; gzip_disable \"msie6\";\n  split_clients \"${remote_addr}AAA\" $variant { 0.5% .one; * \"\"; }\n  server {\n    auth_basic \"Harbour\"; auth_basic_user_file /etc/nginx/.htpasswd;\n    location @fallback { rewrite ^(.*)$ /index.php?q=$1 last; break; }\n    add_header X-Frame-Options SAMEORIGIN always; # comment\n    set $x 0; sub_filter '</body>' '<!-- x --></body>';\n  }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "apache"
+     ],
+     []
+    ],
+    "<IfModule mod_ssl.c>\n<VirtualHost _default_:443>\n\tServerAdmin webmaster@localhost\n\tSSLProtocol all -SSLv3\n\tSSLCipherSuite HIGH:!aNULL\n\t<Location \"/server-status\">\n\t\tSetHandler server-status\n\t\tRequire ip 192.0.2 127.0.0.1\n\t</Location>\n\tProxyPass \"/app\" \"http://localhost:8080/app\" retry=0\n\tProxyPassReverse \"/app\" \"http://localhost:8080/app\"\n\tHeader always set Strict-Transport-Security \"max-age=63072000\"\n\tErrorDocument 404 /404.html\n</VirtualHost>\n</IfModule>\n# vim: syntax=apache"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "apache"
+     ],
+     []
+    ],
+    "# .htaccess\nOptions All -Indexes\nRewriteEngine on\nRewriteBase /\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n<Files \".env\">\n  Order allow,deny\n  Deny from all\n</Files>\nAddType application/font-woff2 .woff2\nExpiresActive On\nExpiresByType text/css \"access plus 1 week\"\nRedirect 301 /old.html https://example.org/new.html\nAuthType Basic\nAuthName \"Restricted\"\nRequire valid-user\nphp_value upload_max_filesize 10M"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "apache"
+     ],
+     []
+    ],
+    "ServerTokens Prod\nTimeout 300\nKeepAlive On\nMaxKeepAliveRequests 100\n<IfModule mpm_prefork_module>\n    StartServers 5\n    MaxRequestWorkers 150\n</IfModule>\nUser ${APACHE_RUN_USER}\nHostnameLookups Off\nLogFormat \"%h %l %u %t \\\"%r\\\" %>s %O\" common\nIncludeOptional conf-enabled/*.conf\n<Directory />\n    AllowOverride None\n    Require all denied\n</Directory>\n<LocationMatch \"^/(foo|bar)/.*\\.cgi$\">\n    SetEnvIf Remote_Addr \"127\\.0\\.0\\.1\" local\n</LocationMatch>\nAlias /icons/ \"/usr/share/apache2/icons/\""
+   ]
+  }
+ ]
+}

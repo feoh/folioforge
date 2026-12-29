@@ -51,19 +51,6 @@
     [
      "",
      [
-      "rest"
-     ],
-     []
-    ],
-    "Title\n=====\n\nSome *emphasis* and ``code``.\n\n.. note:: Careful.\n\n* An item_"
-   ]
-  },
-  {
-   "t": "CodeBlock",
-   "c": [
-    [
-     "",
-     [
       "asciidoc"
      ],
      []

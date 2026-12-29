@@ -1,0 +1,870 @@
+//! Splits code into tokens by the rules of syntax definitions.
+
+use super::bundled;
+use super::definition::{
+    Context, CustomSyntaxDefinition, CustomSyntaxError, Language, List, Matcher, Move, Rule,
+    Target, find_custom_syntax,
+};
+use super::pattern::{FirstCharacters, is_alphanumeric};
+use super::{MAX_CODE_TOKENS, MAX_LINE_BYTES, Token, TokenKind, prefix_length};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+
+const MAX_CODE_BYTES: usize = 512 * 1024;
+/// Rules tried and steps of patterns for one code block, over all its
+/// positions. A longer block gets more of them for each byte.
+const MAX_STEPS: usize = 50_000_000;
+const STEPS_PER_BYTE: usize = 100;
+const MAX_CONTEXT_DEPTH: usize = 100_000;
+/// Contexts that the end of one line may enter.
+const MAX_LINE_END_DEPTH: usize = 256;
+/// Moves between contexts at one position. After more of them, Pandoc takes
+/// the rest of the line as text of the context that it has reached.
+const MAX_IDLE_MOVES: usize = 1_024;
+const MAX_LIST_DEPTH: usize = 8;
+/// Steps for a rule that is put in the place of an inclusion, which takes
+/// memory for each context.
+const RULE_STEPS: usize = 16;
+
+/// The tokens of `source` in the first of the definitions that has the class.
+/// `None` means that no definition does.
+pub fn tokenize_custom_definitions(
+    definitions: &[CustomSyntaxDefinition],
+    class: &str,
+    source: &str,
+) -> Result<Option<Vec<Token>>, CustomSyntaxError> {
+    let Some(definition) = find_custom_syntax(definitions, class) else {
+        return Ok(None);
+    };
+    if source.len() > MAX_CODE_BYTES {
+        return Err(CustomSyntaxError::Limit(format!(
+            "code block exceeds the {MAX_CODE_BYTES} byte custom syntax limit"
+        )));
+    }
+    let origin = Origin {
+        language: definition.language.clone(),
+        is_custom: true,
+    };
+    Tokenizer::new(origin, definitions, MAX_STEPS)
+        .run(source)
+        .map(Some)
+}
+
+/// The tokens of `source` by the bundled definition of a language, which is
+/// named as `highlighter_language` does. `None` means that there is none.
+pub(super) fn tokenize_bundled(
+    reference: &str,
+    source: &str,
+) -> Option<Result<Vec<Token>, CustomSyntaxError>> {
+    let origin = Origin {
+        language: bundled::language_for_reference(reference)?,
+        is_custom: false,
+    };
+    let most_steps = MAX_STEPS.max(source.len().saturating_mul(STEPS_PER_BYTE));
+    Some(Tokenizer::new(origin, &[], most_steps).run(source))
+}
+
+/// A language that the code uses.
+struct Origin {
+    language: Arc<Language>,
+    /// Whether it is given with the document. The bundled definitions refer
+    /// only to each other.
+    is_custom: bool,
+}
+
+/// What a target stands for.
+#[derive(Clone, Copy)]
+enum Resolved {
+    Context(Place),
+    /// A context of a language that Pandoc has, but whose definition is not
+    /// bundled. Its rules count as absent.
+    LeftOut,
+    Missing,
+}
+
+/// A context: the number of its language and its own.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct Place {
+    language: usize,
+    context: usize,
+}
+
+/// The rules of a context with included ones in place.
+struct Rules {
+    entries: Vec<Entry>,
+    /// The rules that can match text which begins with an ASCII character,
+    /// by the character, and last those for all others.
+    by_first: RefCell<Vec<Option<Rc<[usize]>>>>,
+}
+
+struct Entry {
+    /// The language that the rule comes from.
+    language: usize,
+    rule: Arc<Rule>,
+    kind: TokenKind,
+    first: FirstCharacters,
+}
+
+/// The groups of the last pattern that led to a context or matched in it.
+type Captures = Vec<Option<String>>;
+
+/// The number of a language and the name of one of its lists.
+type ListName = (usize, String);
+
+struct Tokenizer<'a> {
+    definitions: &'a [CustomSyntaxDefinition],
+    origins: Vec<Origin>,
+    targets: HashMap<(usize, Target), Resolved>,
+    rules: HashMap<Place, Rc<Rules>>,
+    /// The lists of a keyword rule: its own and those that it includes.
+    lists: HashMap<ListName, Rc<[ListName]>>,
+    /// What is wrong with a rule that was tried.
+    fault: RefCell<Option<String>>,
+    stack: Vec<(Place, Captures)>,
+    tokens: Vec<Token>,
+    steps: Cell<usize>,
+    most_steps: usize,
+}
+
+struct Match {
+    length: usize,
+    groups: Vec<Option<(usize, usize)>>,
+}
+
+/// A line and a position in it.
+#[derive(Clone, Copy)]
+struct Cursor<'l> {
+    line: &'l str,
+    position: usize,
+    first_non_space: usize,
+}
+
+const TOO_LONG: &str = "code block takes too long to highlight";
+
+impl<'a> Tokenizer<'a> {
+    fn new(origin: Origin, definitions: &'a [CustomSyntaxDefinition], most_steps: usize) -> Self {
+        let start = Place {
+            language: 0,
+            context: 0,
+        };
+        Self {
+            definitions,
+            origins: vec![origin],
+            targets: HashMap::new(),
+            rules: HashMap::new(),
+            lists: HashMap::new(),
+            fault: RefCell::default(),
+            stack: vec![(start, Vec::new())],
+            tokens: Vec::new(),
+            steps: Cell::new(0),
+            most_steps,
+        }
+    }
+
+    fn run(mut self, source: &str) -> Result<Vec<Token>, CustomSyntaxError> {
+        if source.is_empty() {
+            return Ok(self.tokens);
+        }
+        let mut lines = source.split('\n').peekable();
+        while let Some(line) = lines.next() {
+            if line.len() > MAX_LINE_BYTES {
+                return Err(CustomSyntaxError::Limit(format!(
+                    "code line exceeds the {MAX_LINE_BYTES} byte syntax-highlighting limit"
+                )));
+            }
+            let continues = self.line(line).map_err(CustomSyntaxError::Limit)?;
+            if lines.peek().is_some() {
+                super::push_token(&mut self.tokens, TokenKind::Normal, "\n");
+            }
+            if !continues {
+                self.end_line(line.is_empty());
+            }
+            if let Some(fault) = self.fault.take() {
+                return Err(CustomSyntaxError::Definition(fault));
+            }
+        }
+        Ok(self.tokens)
+    }
+
+    fn place(&self) -> Place {
+        self.stack.last().map_or(
+            Place {
+                language: 0,
+                context: 0,
+            },
+            |(place, _)| *place,
+        )
+    }
+
+    fn language(&self, index: usize) -> Arc<Language> {
+        self.origins[index].language.clone()
+    }
+
+    fn resolve(&mut self, from: usize, target: &Target) -> Resolved {
+        let key = (from, target.clone());
+        if let Some(resolved) = self.targets.get(&key) {
+            return *resolved;
+        }
+        let resolved = self.find(from, target);
+        self.targets.insert(key, resolved);
+        resolved
+    }
+
+    fn find(&mut self, from: usize, target: &Target) -> Resolved {
+        let name = &target.language;
+        let Some(language) = self.find_language(from, name) else {
+            return if bundled::is_left_out(name) {
+                Resolved::LeftOut
+            } else {
+                Resolved::Missing
+            };
+        };
+        let context = if target.context.is_empty() {
+            Some(0)
+        } else {
+            let names = &self.origins[language].language.context_names;
+            names.get(&target.context).copied()
+        };
+        context.map_or(Resolved::Missing, |context| {
+            Resolved::Context(Place { language, context })
+        })
+    }
+
+    /// The number of the language with a name, or of the one that asks.
+    fn find_language(&mut self, from: usize, name: &str) -> Option<usize> {
+        if name.is_empty() {
+            return Some(from);
+        }
+        let custom = (self.definitions.iter())
+            .map(|definition| &definition.language)
+            .find(|language| self.origins[from].is_custom && language.name == name)
+            .cloned();
+        let origin = Origin {
+            is_custom: custom.is_some(),
+            language: custom.or_else(|| bundled::language(name))?,
+        };
+        let known =
+            (self.origins.iter()).position(|known| Arc::ptr_eq(&known.language, &origin.language));
+        Some(known.unwrap_or_else(|| {
+            self.origins.push(origin);
+            self.origins.len() - 1
+        }))
+    }
+
+    fn end_line(&mut self, is_empty: bool) {
+        let most = self.stack.len() + MAX_LINE_END_DEPTH;
+        let mut seen = HashSet::new();
+        // The end of a line ends the context that it leads to as well.
+        while self.stack.len() <= most && seen.insert((self.place(), self.stack.len())) {
+            let place = self.place();
+            let language = self.language(place.language);
+            let context = &language.contexts[place.context];
+            let moves = if is_empty {
+                &context.line_empty
+            } else {
+                &context.line_end
+            };
+            self.spend(1);
+            self.apply(place.language, moves);
+        }
+    }
+
+    /// Follow the moves of a rule or context of the language `from`.
+    fn apply(&mut self, from: usize, moves: &[Move]) {
+        for step in moves {
+            let place = match step {
+                Move::Pop => {
+                    if self.stack.len() > 1 {
+                        self.stack.pop();
+                    }
+                    continue;
+                }
+                Move::Push(context) => Place {
+                    language: from,
+                    context: *context,
+                },
+                Move::Elsewhere(target) => match self.resolve(from, target) {
+                    Resolved::Context(place) => place,
+                    Resolved::LeftOut => continue,
+                    Resolved::Missing => {
+                        let language = self.owner(from, target);
+                        let place = format!("({language:?},{:?})", target.context);
+                        self.report(format!("Unknown syntax or context: {place}"));
+                        continue;
+                    }
+                },
+            };
+            if self.stack.len() < MAX_CONTEXT_DEPTH {
+                self.stack.push((place, Vec::new()));
+            }
+        }
+    }
+
+    fn owner(&self, from: usize, target: &Target) -> String {
+        match target.language.as_str() {
+            "" => self.origins[from].language.name.clone(),
+            owner => owner.to_owned(),
+        }
+    }
+
+    /// Returns whether the line goes on in the next one.
+    fn line(&mut self, line: &str) -> Result<bool, String> {
+        let mut cursor = Cursor {
+            line,
+            position: 0,
+            first_non_space: line.len() - line.trim_start().len(),
+        };
+        let mut idle = 0;
+        let mut continues = false;
+        while cursor.position < line.len() {
+            if self.fault.borrow().is_some() {
+                break;
+            }
+            if self.tokens.len() > MAX_CODE_TOKENS {
+                return Err("code block exceeds the syntax-highlighting token limit".into());
+            }
+            let place = self.place();
+            let position = cursor.position;
+            let rules = self.rules(place);
+            let language = self.language(place.language);
+            let context: &Context = &language.contexts[place.context];
+            if idle > MAX_IDLE_MOVES {
+                super::push_token(&mut self.tokens, context.kind, &line[position..]);
+                return Ok(false);
+            }
+            if let Some((entry, matched)) = self.first_match(&rules, cursor)? {
+                let rule = &entry.rule;
+                let mut end = position + matched.length;
+                continues = matches!(rule.matcher, Matcher::LineContinue(_));
+                if !rule.lookahead && end > position {
+                    if end < line.len() && !rule.children.is_empty() {
+                        let children = self.flatten(entry.language, &rule.children);
+                        let after = Cursor {
+                            position: end,
+                            ..cursor
+                        };
+                        if let Some((_, child)) = self.first_match(&children, after)? {
+                            end += child.length;
+                        }
+                    }
+                    super::push_token(&mut self.tokens, entry.kind, &line[position..end]);
+                    cursor.position = end;
+                    idle = 0;
+                } else {
+                    idle += 1;
+                }
+                self.apply(entry.language, &rule.moves);
+                // The groups of a pattern belong to the context that it leads to.
+                if matched.groups.len() > 1
+                    && let Some((_, captures)) = self.stack.last_mut()
+                {
+                    let text = &line[position..];
+                    *captures = (matched.groups.iter())
+                        .map(|group| group.map(|(start, end)| text[start..end].to_owned()))
+                        .collect();
+                }
+                continue;
+            }
+            if let Some(moves) = &context.fallthrough {
+                idle += 1;
+                self.spend(1);
+                self.apply(place.language, moves);
+                continue;
+            }
+            let length = plain_length(&line[position..]);
+            let text = &line[position..position + length];
+            super::push_token(&mut self.tokens, context.kind, text);
+            cursor.position += length;
+            idle = 0;
+            continues = false;
+        }
+        Ok(continues)
+    }
+
+    fn report(&self, fault: String) {
+        self.fault.borrow_mut().get_or_insert(fault);
+    }
+
+    fn spend(&self, steps: usize) {
+        self.steps.set(self.steps.get().saturating_add(steps));
+    }
+
+    fn rules(&mut self, place: Place) -> Rc<Rules> {
+        if let Some(rules) = self.rules.get(&place) {
+            return rules.clone();
+        }
+        let language = self.language(place.language);
+        let mut entries = Vec::new();
+        let mut included = HashSet::from([place]);
+        let own = &language.contexts[place.context].rules;
+        self.collect(place.language, own, &mut included, &mut entries);
+        let rules = Rc::new(Rules::new(entries));
+        self.rules.insert(place, rules.clone());
+        rules
+    }
+
+    fn flatten(&mut self, language: usize, rules: &[Arc<Rule>]) -> Rules {
+        let mut entries = Vec::new();
+        self.collect(language, rules, &mut HashSet::new(), &mut entries);
+        Rules::new(entries)
+    }
+
+    /// Collect rules with included ones in place. A context that is included
+    /// again has nothing to add: its rules have failed by then.
+    fn collect(
+        &mut self,
+        language: usize,
+        rules: &[Arc<Rule>],
+        included: &mut HashSet<Place>,
+        entries: &mut Vec<Entry>,
+    ) {
+        // Rules that are still to come, with the language that they are from
+        // and the kind that takes the place of normal text.
+        let own = rules.to_vec();
+        let mut pending = vec![(language, TokenKind::Normal, own.into_iter())];
+        while let Some((language, normal, rules)) = pending.last_mut() {
+            let (language, normal) = (*language, *normal);
+            let Some(rule) = rules.next() else {
+                pending.pop();
+                continue;
+            };
+            self.spend(RULE_STEPS);
+            let place = match &rule.matcher {
+                Matcher::Rules(Move::Push(context), _) => Some(Place {
+                    language,
+                    context: *context,
+                }),
+                Matcher::Rules(Move::Elsewhere(target), _) => {
+                    match self.resolve(language, target) {
+                        Resolved::Context(place) => Some(place),
+                        Resolved::LeftOut => continue,
+                        Resolved::Missing => None,
+                    }
+                }
+                _ => None,
+            };
+            if let Some(place) = place {
+                if included.insert(place) {
+                    let origin = self.language(place.language);
+                    let rules = origin.contexts[place.context].rules.clone();
+                    let passes_kind = matches!(rule.matcher, Matcher::Rules(_, true));
+                    let normal = match rule.kind {
+                        kind if passes_kind && kind != TokenKind::Normal => kind,
+                        _ => normal,
+                    };
+                    pending.push((place.language, normal, rules.into_iter()));
+                }
+                continue;
+            }
+            let first = self.first_characters(language, &rule);
+            entries.push(Entry {
+                language,
+                kind: if rule.kind == TokenKind::Normal {
+                    normal
+                } else {
+                    rule.kind
+                },
+                rule,
+                first,
+            });
+        }
+    }
+
+    fn first_characters(&mut self, language: usize, rule: &Rule) -> FirstCharacters {
+        let mut first = FirstCharacters::default();
+        match &rule.matcher {
+            Matcher::Char(character)
+            | Matcher::TwoChars(character, _)
+            | Matcher::Range(character, _)
+            | Matcher::LineContinue(character) => first.insert(*character),
+            Matcher::AnyChar(set) => return set.first_characters(),
+            Matcher::String { text, ignore_case } | Matcher::Word { text, ignore_case } => {
+                if let Some(character) = text.chars().next() {
+                    first.insert_with_case(character, *ignore_case);
+                }
+            }
+            // A pattern that is wrong is reported when it is tried.
+            Matcher::Regex(expression) => {
+                return expression
+                    .pattern()
+                    .map_or(FirstCharacters::ANY, |pattern| pattern.first_characters());
+            }
+            Matcher::Keyword { list, ignore_case } => {
+                let own = self.language(language);
+                let lists = self.lists(language, list);
+                if lists.is_empty() {
+                    return FirstCharacters::ANY;
+                }
+                let ignore_case = ignore_case.unwrap_or(own.ignores_keyword_case);
+                for (language, list) in lists.iter() {
+                    if let Some(list) = self.origins[*language].language.lists.get(list) {
+                        first = first.union(list.first_characters(ignore_case));
+                    }
+                }
+            }
+            Matcher::Rules(..) | Matcher::DynamicString { .. } | Matcher::DynamicChar(_) => {
+                return FirstCharacters::ANY;
+            }
+            Matcher::Int | Matcher::Hexadecimal | Matcher::Octal => {
+                ('0'..='9').for_each(|digit| first.insert(digit));
+            }
+            Matcher::Float => {
+                first.insert('.');
+                ('0'..='9').for_each(|digit| first.insert(digit));
+            }
+            Matcher::CharEscape => first.insert('\\'),
+            Matcher::CharLiteral => first.insert('\''),
+            Matcher::Spaces => ['\t', '\n', '\x0b', '\x0c', '\r', ' ']
+                .into_iter()
+                .for_each(|space| first.insert(space)),
+            Matcher::Identifier => {
+                first.insert('_');
+                ('a'..='z')
+                    .chain('A'..='Z')
+                    .for_each(|letter| first.insert(letter));
+            }
+        }
+        first
+    }
+
+    /// The lists of a keyword rule, or none if the language lacks its list.
+    fn lists(&mut self, language: usize, name: &str) -> Rc<[ListName]> {
+        let key = (language, name.to_owned());
+        if let Some(lists) = self.lists.get(&key) {
+            return lists.clone();
+        }
+        let mut lists = Vec::new();
+        self.collect_lists(language, name, 0, &mut lists);
+        let lists: Rc<[_]> = lists.into();
+        self.lists.insert(key, lists.clone());
+        lists
+    }
+
+    fn collect_lists(
+        &mut self,
+        language: usize,
+        name: &str,
+        depth: usize,
+        lists: &mut Vec<ListName>,
+    ) {
+        let own = self.language(language);
+        let Some(list) = own.lists.get(name) else {
+            return;
+        };
+        let entry = (language, name.to_owned());
+        if depth > MAX_LIST_DEPTH || lists.contains(&entry) {
+            return;
+        }
+        lists.push(entry);
+        for include in &list.includes {
+            if let Some(other) = self.find_language(language, &include.language) {
+                self.collect_lists(other, &include.context, depth + 1, lists);
+            }
+        }
+    }
+
+    fn first_match<'r>(
+        &self,
+        rules: &'r Rules,
+        cursor: Cursor<'_>,
+    ) -> Result<Option<(&'r Entry, Match)>, String> {
+        self.spend(1);
+        let mut column = None;
+        let Cursor {
+            line,
+            position,
+            first_non_space,
+        } = cursor;
+        let Some(first) = line[position..].chars().next() else {
+            return Ok(None);
+        };
+        let candidates = rules.candidates(first);
+        for index in candidates.iter() {
+            let entry = &rules.entries[*index];
+            let rule = &entry.rule;
+            self.spend(1);
+            if self.steps.get() > self.most_steps {
+                return Err(TOO_LONG.into());
+            }
+            if rule.first_non_space && position != first_non_space
+                || rule.column.is_some_and(|wanted| {
+                    *column.get_or_insert_with(|| {
+                        self.spend(position / 8);
+                        line[..position].chars().count()
+                    }) != wanted
+                })
+            {
+                continue;
+            }
+            if let Some(matched) = self.matches(entry, line, position)? {
+                return Ok(Some((entry, matched)));
+            }
+            if self.fault.borrow().is_some() {
+                break;
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether the list of a keyword rule has a word.
+    fn has_keyword(&self, language: usize, list: &str, word: &str, ignore_case: bool) -> bool {
+        let lists = self.lists.get(&(language, list.to_owned()));
+        lists.is_some_and(|lists| {
+            lists.iter().any(|(language, list)| {
+                let list: Option<&List> = self.origins[*language].language.lists.get(list);
+                list.is_some_and(|list| list.contains(word, ignore_case))
+            })
+        })
+    }
+
+    fn matches(&self, entry: &Entry, line: &str, position: usize) -> Result<Option<Match>, String> {
+        let rest = &line[position..];
+        let previous = line[..position].chars().next_back();
+        let language = &self.origins[entry.language].language;
+        let delimiters = entry.rule.delimiters(language);
+        let first = rest.chars().next();
+        let captures: &[Option<String>] = self
+            .stack
+            .last()
+            .map_or(&[], |(_, captures)| captures.as_slice());
+        let captured = |group: usize| captures.get(group).filter(|_| group > 0)?.as_deref();
+        let digits = |text: &str, radix: u32| {
+            text.bytes()
+                .take_while(|byte| char::from(*byte).is_digit(radix))
+                .count()
+        };
+        let is_one_of = |set: &dyn Fn(char) -> bool| {
+            first.filter(|first| set(*first)).map_or(0, char::len_utf8)
+        };
+        let length = match &entry.rule.matcher {
+            Matcher::Char(character) => is_one_of(&|first| first == *character),
+            Matcher::DynamicChar(group) => {
+                let wanted = captured(*group).and_then(|text| text.chars().next());
+                is_one_of(&|first| Some(first) == wanted)
+            }
+            Matcher::TwoChars(one, two) => rest
+                .strip_prefix(*one)
+                .filter(|rest| rest.starts_with(*two))
+                .map_or(0, |_| one.len_utf8() + two.len_utf8()),
+            Matcher::AnyChar(set) => is_one_of(&|first| set.contains(first)),
+            Matcher::String { text, ignore_case } => {
+                prefix_length(rest, text, *ignore_case).unwrap_or(0)
+            }
+            Matcher::Word { text, ignore_case } => {
+                let length = prefix_length(rest, text, *ignore_case).unwrap_or(0);
+                let word = &rest[..length];
+                let starts =
+                    delimiters.delimit(previous) || delimiters.delimit(word.chars().next());
+                let ends = delimiters.delimit(rest[length..].chars().next())
+                    || delimiters.delimit(word.chars().next_back());
+                if starts && ends { length } else { 0 }
+            }
+            Matcher::DynamicString { text, ignore_case } => fill(text, &captured)
+                .and_then(|text| {
+                    self.spend(text.len() / 8);
+                    prefix_length(rest, &text, *ignore_case)
+                })
+                .unwrap_or(0),
+            Matcher::Regex(expression) => {
+                let Some(pattern) = expression.pattern() else {
+                    self.report(format!("Error compiling regex {}", expression.source));
+                    return Ok(None);
+                };
+                let mut steps = self.steps.get();
+                let found =
+                    pattern.match_start(rest, previous, captures, &mut steps, self.most_steps);
+                self.steps.set(steps);
+                let found = found.map_err(|_| TOO_LONG.to_owned())?;
+                return Ok(found.map(|found| Match {
+                    length: found.length,
+                    groups: found.groups,
+                }));
+            }
+            Matcher::Rules(target, _) => {
+                if let Move::Elsewhere(target) = target {
+                    self.report(format!(
+                        "IncludeRules in {} requires undefined context {}##{}",
+                        language.name,
+                        target.context,
+                        self.owner(entry.language, target)
+                    ));
+                }
+                0
+            }
+            Matcher::Keyword { list, ignore_case } => {
+                if !language.lists.contains_key(list) {
+                    self.report(format!("Keyword with unresolved list {list:?}"));
+                    return Ok(None);
+                }
+                if !delimiters.delimit(previous) {
+                    return Ok(None);
+                }
+                let end = rest
+                    .find(|character| delimiters.contains(character))
+                    .unwrap_or(rest.len());
+                self.spend(end / 8);
+                let ignore_case = ignore_case.unwrap_or(language.ignores_keyword_case);
+                if self.has_keyword(entry.language, list, &rest[..end], ignore_case) {
+                    end
+                } else {
+                    0
+                }
+            }
+            Matcher::Int | Matcher::Float | Matcher::Octal | Matcher::Hexadecimal
+                if !delimiters.delimit(previous) =>
+            {
+                0
+            }
+            Matcher::Int => digits(rest, 10),
+            Matcher::Float => float_length(rest).unwrap_or(0),
+            Matcher::Octal => match digits(rest, 8) {
+                length if length > 1 && rest.starts_with('0') => length,
+                _ => 0,
+            },
+            Matcher::Hexadecimal => {
+                let tail = rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X"));
+                match tail.map_or(0, |tail| digits(tail, 16)) {
+                    0 => 0,
+                    length => length + 2,
+                }
+            }
+            Matcher::CharEscape => escape_length(rest),
+            Matcher::CharLiteral => char_literal_length(rest).unwrap_or(0),
+            Matcher::Range(open, close) => {
+                let inner = rest.strip_prefix(*open).unwrap_or_default();
+                let end = inner.find(*close);
+                self.spend(end.unwrap_or(inner.len()) / 8);
+                end.map_or(0, |end| open.len_utf8() + end + close.len_utf8())
+            }
+            Matcher::LineContinue(character) => {
+                is_one_of(&|first| first == *character && first.len_utf8() == rest.len())
+            }
+            Matcher::Spaces => rest
+                .bytes()
+                .take_while(|byte| matches!(byte, b'\t'..=b'\r' | b' '))
+                .count(),
+            Matcher::Identifier => rest
+                .bytes()
+                .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+                .count(),
+        };
+        self.spend(length / 8);
+        Ok((length > 0).then_some(Match {
+            length,
+            groups: Vec::new(),
+        }))
+    }
+}
+
+impl Rules {
+    fn new(entries: Vec<Entry>) -> Self {
+        Self {
+            entries,
+            by_first: RefCell::new(vec![None; 129]),
+        }
+    }
+
+    /// The rules that can match text which begins with this character.
+    fn candidates(&self, first: char) -> Rc<[usize]> {
+        let index = if first.is_ascii() {
+            first as usize
+        } else {
+            128
+        };
+        let mut by_first = self.by_first.borrow_mut();
+        by_first[index]
+            .get_or_insert_with(|| {
+                (0..self.entries.len())
+                    .filter(|entry| self.entries[*entry].first.contains(first))
+                    .collect()
+            })
+            .clone()
+    }
+}
+
+/// The length of the text that is taken at once when no rule matches: a word
+/// that begins with an ASCII letter or digit, spaces, or one character.
+fn plain_length(text: &str) -> usize {
+    if text.starts_with(' ') {
+        text.len() - text.trim_start_matches(' ').len()
+    } else if text.starts_with(|character: char| character.is_ascii_alphanumeric()) {
+        text.find(|character: char| !is_alphanumeric(character))
+            .unwrap_or(text.len())
+    } else {
+        text.chars().next().map_or(1, char::len_utf8)
+    }
+}
+
+/// Put captured text in the place of `%1` to `%9`. `None` means that there is
+/// no such text.
+fn fill<'c>(text: &str, captured: &dyn Fn(usize) -> Option<&'c str>) -> Option<String> {
+    let mut output = String::with_capacity(text.len());
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        let group = characters.peek().and_then(|digit| digit.to_digit(10));
+        match group {
+            Some(group) if character == '%' => {
+                characters.next();
+                output.push_str(captured(group as usize)?);
+            }
+            _ => output.push(character),
+        }
+    }
+    Some(output)
+}
+
+fn float_length(text: &str) -> Option<usize> {
+    let count = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
+    let whole = count(text);
+    let fraction = count(text[whole..].strip_prefix('.')?);
+    if whole + fraction == 0 {
+        return None;
+    }
+    let length = whole + 1 + fraction;
+    let Some(tail) = text[length..].strip_prefix(['e', 'E']) else {
+        return Some(length);
+    };
+    let sign = usize::from(tail.starts_with(['+', '-']));
+    Some(match count(&tail[sign..]) {
+        0 => length,
+        exponent => length + 1 + sign + exponent,
+    })
+}
+
+/// The length of a character in single quotes, as C writes it.
+fn char_literal_length(text: &str) -> Option<usize> {
+    let inner = text.strip_prefix('\'')?;
+    let length = match escape_length(inner) {
+        0 => inner
+            .chars()
+            .next()
+            .filter(|character| character.is_ascii() && !matches!(character, '\'' | '\\'))
+            .map(char::len_utf8)?,
+        length => length,
+    };
+    inner[length..].starts_with('\'').then_some(length + 2)
+}
+
+/// The length of a C escape sequence, or 0.
+fn escape_length(text: &str) -> usize {
+    let Some(tail) = text.strip_prefix('\\') else {
+        return 0;
+    };
+    let count = |text: &str, radix: u32, most: usize| {
+        text.chars()
+            .take(most)
+            .take_while(|digit| digit.is_digit(radix))
+            .count()
+    };
+    match tail.chars().next() {
+        Some('a' | 'b' | 'e' | 'f' | 'n' | 'r' | 't' | 'v' | '"' | '\'' | '?' | '\\') => 2,
+        Some('x' | 'X') => match count(&tail[1..], 16, usize::MAX) {
+            0 => 0,
+            length => length + 2,
+        },
+        Some('0') => 1 + count(tail, 8, 16),
+        _ => 0,
+    }
+}

@@ -1,0 +1,179 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fortranfixed"
+     ],
+     []
+    ],
+    "C     Reads the tide levels\n      PROGRAM TIDE\n      IMPLICIT NONE\n      INTEGER I, N\n      PARAMETER (N = 10)\n      REAL LEVEL(N), TOTAL\n      CHARACTER*20 NAME\n      LOGICAL HIGH\n      COMMON /GAUGE/ LEVEL\n      DATA TOTAL /0.0/\n*     Open the file\n      OPEN (UNIT=10, FILE='TIDE.DAT', STATUS='OLD', ERR=99)\n      DO 20 I = 1, N\n         READ (10, 100) LEVEL(I)\n         TOTAL = TOTAL + LEVEL(I) * 1.5E-3\n     &           + 0.5D0\n   20 CONTINUE\n      HIGH = TOTAL .GT. 2.0 .AND. .NOT. .FALSE.\n      IF (HIGH) THEN\n         WRITE (*, '(A, F8.2)') 'Total: ', TOTAL\n      ELSE IF (TOTAL .EQ. 0) THEN\n         PRINT *, \"none\"\n      END IF\n      CALL REPORT(SQRT(TOTAL))\n      GOTO 98\n   99 STOP 'No file'\n   98 CLOSE (10)\n  100 FORMAT (F6.2, 2X, A)\n      END\n!     A comment"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fortranfree"
+     ],
+     []
+    ],
+    "! Reads the tide levels\nmodule gauge_mod\n  use, intrinsic :: iso_fortran_env, only: real64, error_unit\n  implicit none\n  private\n  integer, parameter :: n = 10\n  type, public :: gauge\n    real(real64) :: level = 1.5_real64\n    character(len=:), allocatable :: name\n  contains\n    procedure, pass(self) :: raise\n  end type gauge\n  interface operator(+)\n    module procedure add\n  end interface\ncontains\n  elemental subroutine raise(self, by)\n    class(gauge), intent(inout) :: self\n    real, intent(in), optional :: by\n    if (present(by) .and. by >= 0.0e0) then\n      self%level = self%level + by\n    else\n      self%level = 0\n    end if\n  end subroutine raise\nend module gauge_mod\n\nprogram tide\n  use gauge_mod\n  integer :: i, ios\n  real, dimension(3) :: x = [1.0, 2.5d0, z'1F']\n  open(newunit=i, file=\"tide.dat\", status='old', iostat=ios)\n  outer: do i = 1, size(x)\n    if (x(i) /= 2 .or. .true.) cycle outer\n    write(*, '(a, f8.2)') \"Level: \", &\n      sqrt(x(i)) ! note\n  end do outer\n#ifdef DEBUG\n  print *, 'debug'\n#endif\n  select case (ios)\n  case (0:3)\n    stop\n  case default\n  end select\nend program tide"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gap"
+     ],
+     []
+    ],
+    "# Permutations of the berths\nLoadPackage(\"grape\");\ng := Group((1,2,3), (1,2));;\nPrint(\"Order: \", Size(g), \"\\n\");\n\n#F  CountHigh( <levels>, <limit> )\nCountHigh := function(levels, limit)\n    local n, x;\n    n := 0;\n    for x in levels do\n        if x > limit and not IsNegRat(x) then\n            n := n + 1;\n        elif x = 0 or x <> 1 then\n            continue;\n        else\n            Info(InfoWarning, 1, \"low\");\n        fi;\n    od;\n    return n;\nend;\n\nr := rec(name := \"north\", level := 3/2, open := true, c := 'a');\nsquares := List([1..10], x -> x^2 mod 7);\nrepeat r.level := r.level - 1; until r.level < 0;\nwhile false do break; od;\nDeclareOperation(\"Tide\", [IsInt]);\nInstallMethod(Tide, \"for ints\", [IsInt], function(n) return fail; end);\nElements(g)[1] in g;\nquit;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "j"
+     ],
+     []
+    ],
+    "NB. Statistics of the tide\nmean=: +/ % #\nlevels=: 1.2 0.8 _1.5 2e3 1r3\nmean levels\n\nlabel=: 3 : 0\n  if. y > 2 do.\n    'high'\n  elseif. y = 0 do.\n    'zero'\n  else.\n    'it''s low'\n  end.\n)\n\njoin=: 4 : 'x , '' '' , y'\nhigh=: 13 : 'y #~ y > 2'\nsquares=: *: i. 10\ntable=: */~ 1 + i. 5\nsorted=: /:~ levels\nsmoutput label\"0 levels\nfor_i. i. 3 do.\n  echo i\nend.\nNote 'a note'\ntext of the note\n)\nload 'plot'\nc=: 16b1f + 2b101\ncoclass 'gauge'\ncreate=: verb define\n LEVEL=: y\n)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "k"
+     ],
+     []
+    ],
+    "/ statistics of the tide\nlevels:1.2 0.8 -1.5 2e3\nmean:{(+/x)%#x}\nmean levels\nnames:`north`south`east\nd:names!1 2 3\nlabel:{[x;y] $[x>y;\"high\";x=y;\"same\";\"low\"]}\nlabel'[levels;2]\nsorted:levels@<levels\nf:{x*2}'!10\n\\l tide.k\n\"text \\\"quoted\\\"\\n\"\nt:+`a`b!(1 2;3 4)\n/\na long\ncomment\n\\\n0x1F2a\ncount:#levels / trailing\n,/(1;2 3)\n{x+y}/!5\n:[1b;`yes;`no]\n2025.03.01"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mathematica"
+     ],
+     []
+    ],
+    "(* Statistics of the tide *)\nNeeds[\"Harbour`Tide`\"]\nlevels = {1.2, 0.8, -1.5, 2.*^3, 1/3};\nmean[x_List] := Total[x]/Length[x]\nlabel[x_?NumericQ] := Which[x > 2, \"high\", x == 0, \"zero\", True, \"low\\n\"]\nlabel::usage = \"label[x] names a level.\";\n\nfit = NonlinearModelFit[levels, a Sin[w t + p], {a, w, p}, t];\nPlot[Evaluate[fit[t]], {t, 0, 24}, PlotStyle -> {Red, Dashed},\n  PlotLabel -> \"Tide\"]\n\nModule[{sum = 0, i},\n  For[i = 1, i <= 10, i++, sum += i^2];\n  sum /. x_ :> x + 1\n]\nMap[#^2 &, Range[10]] // Select[EvenQ] // N\nTable[If[OddQ[n], n, Nothing], {n, 1, 10}]\nexpr /; FreeQ[expr, _Symbol]\nSolve[x^2 + b x + c == 0, x]\nD[Sin[x]^2, x]\nPrint[\"Total: \", levels[[1]], \" \", Pi, E, I, Infinity];\n16^^1F\n$Version\nf @@ {1, 2}; g /@ list; a && ! b || c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "maxima"
+     ],
+     []
+    ],
+    "/* Statistics of the tide */\nload(\"descriptive\")$\nlevels : [1.2, 0.8, -1.5, 2.0e3, 1/3];\nmean_level(x) := lsum(v, v, x) / length(x)$\nlabel(x) := if x > 2 then \"high\" elseif x = 0 then \"zero\" else \"low\"$\nf(t) := a * sin(%omega * t) + b;\ndiff(f(t), t);\nintegrate(exp(-x^2), x, minf, inf);\nsolve(x^2 + b*x + c = 0, x);\nfor i : 1 thru 10 step 2 do (\n  print(\"i =\", i),\n  if evenp(i) and not false then return(i)\n);\nblock([n : 0],\n  while n < 5 do n : n + 1,\n  n\n);\nmatrix([1, 2], [3, 4]) . matrix([1], [0]);\nplot2d(sin(x), [x, 0, 2*%pi]);\ndeclare(n, integer)$\nratsimp((x^2 - 1) / (x - 1));\nexpand((a + b)^3), a = 1;\nfloat(%e), numer;\nmap(lambda([x], x^2), [1, 2, 3]);\nev(%, simp : true);\n'diff(y, x);\nkill(all);"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "metafont"
+     ],
+     []
+    ],
+    "% The harbour logo\nprologues := 3;\ninput boxes;\nverbatimtex\n\\documentclass{article}\n\\begin{document}\netex\n\ndef wave(expr w, h) =\n  (0,0){up} .. (w/4, h) .. (w/2, 0) .. (3w/4, -h) .. (w, 0)\nenddef;\n\nvardef label_at@#(expr s, p) =\n  label@#(s infont \"ptmr8r\", p);\nenddef;\n\nbeginfig(1);\n  numeric u, n; pair a, b; path p; picture pic; color sea;\n  u := 1.5cm; n = 3;\n  sea = (0.1, 0.3, 0.6);\n  z1 = (0, 0); z2 = z1 + (u, 2u);\n  p = wave(4u, .5u) shifted (0, 1cm);\n  for i = 0 step 1 until n:\n    draw p shifted (0, i*3mm) withcolor sea withpen pencircle scaled 1bp;\n  endfor\n  if n > 2: fill fullcircle scaled u; else: drawdot z1; fi\n  label.rt(btex $h_1$ etex, z2);\n  draw z1 -- z2 dashed evenly;\n  show \"done\";\nendfig;\nend"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "povray"
+     ],
+     []
+    ],
+    "// The harbour at dusk\n#version 3.7;\n#include \"colors.inc\"\n#declare Depth = 3.5;\n#local N = 0;\n\nglobal_settings { assumed_gamma 1.0 }\n\ncamera {\n  location <0, 2, -5>\n  look_at <0, 1, 0>\n  angle 45\n}\n\nlight_source { <10, 20, -10> color rgb <1, 0.9, 0.7> }\n\n/* The water */\nplane {\n  y, 0\n  pigment { color Blue transmit 0.3 }\n  normal { waves 0.2 frequency 4 scale 0.5 }\n  finish { reflection 0.4 ambient 0.1 }\n}\n\n#macro Pile(X)\n  cylinder { <X, -Depth, 0>, <X, 1, 0>, 0.1 texture { T_Wood1 } }\n#end\n\n#while (N < 5)\n  Pile(N * 1.5)\n  #declare N = N + 1;\n#end\n#if (Depth > 3 & N != 0)\n  #debug concat(\"Depth: \", str(Depth, 0, 2), \"\\n\")\n#else\n  sphere { 0, 1 }\n#end\nunion { box { -1, 1 } object { Boat rotate 45*y } translate x*sin(pi/2) }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "q"
+     ],
+     []
+    ],
+    "/ statistics of the tide\nlevels:([]station:`north`south;level:1.2 0.8;time:06:00 07:00)\nselect avg level by station from levels where level>0.5\nmean:{[x] sum[x]%count x}\nlabel:{$[x>2;`high;x=0;`zero;`low]}\nupdate quality:`good from `levels where station=`north\nd:`a`b!1 2\n/\na long\ncomment\n\\\nf:{[a;b] a+b*2} / trailing\nshow f[1;2]\n\"text \\\"quoted\\\"\\n\"\n0x1f2a\n2025.03.01D06:00:00.000\n\\l tide.q\n\\t 1000\n.z.ts:{show .z.p}\nt:levels lj `station xkey levels\neach[neg] til 10\nexec max level from levels\n1b;0n;0N;1.5e3;10h;5j\nif[1<count .z.x;exit 1]\nwhile[x>0;x-:1]\n@[value;\"1+`a\";{-2 \"error: \",x;}]\n`:tide.csv 0: csv 0: levels"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sas"
+     ],
+     []
+    ],
+    "/* Statistics of the tide */\noptions nodate ls=80;\n%let limit = 10;\nlibname tide \"/data/tide\";\n\ndata levels;\n    infile \"levels.csv\" dsd firstobs=2;\n    input station $ level time time5.;\n    if level > 2 and station ne \"south\" then quality = 'high';\n    else if missing(level) then delete;\n    else quality = \"low\";\n    total + level;\n    format time time5.;\n    label level = \"Level (m)\";\n    do i = 1 to 10 by 2;\n        x = sqrt(i) * 1.5e-3;\n        output;\n    end;\nrun;\n\n* a statement comment;\nproc means data=levels mean std maxdec=2;\n    class station;\n    var level;\n    where level >= 0;\nrun;\n\nproc sql;\n    select station, avg(level) as mean from levels\n    group by station having mean > 1;\nquit;\n\n%macro report(data=, n=5);\n    %if &n > &limit %then %put NOTE: many;\n    %do i = 1 %to &n;\n        title \"Report &i of &data..\";\n    %end;\n%mend report;\n%report(data=levels)\nd = '01MAR2025'd;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "stan"
+     ],
+     []
+    ],
+    "// Model of the tide\nfunctions {\n  real wave(real t, real a, real w) {\n    return a * sin(w * t);\n  }\n}\ndata {\n  int<lower=0> N;\n  vector[N] t;\n  array[N] real<lower=-5, upper=5> level;\n}\ntransformed data {\n  real mu0 = mean(level);\n}\nparameters {\n  real<lower=0> a;\n  real w;\n  real<lower=0> sigma;\n}\nmodel {\n  /* priors */\n  a ~ normal(0, 1.5e0);\n  sigma ~ cauchy(0, 2.5) T[0, ];\n  for (n in 1:N) {\n    if (t[n] > 0 && !is_nan(t[n])) {\n      level[n] ~ normal(wave(t[n], a, w), sigma);\n    } else\n      target += normal_lpdf(level[n] | 0, 1);\n  }\n}\ngenerated quantities {\n  matrix[2, 2] m = rep_matrix(0, 2, 2);\n  int k = 0;\n  while (k < 3) { k += 1; print(\"k = \", k); }\n  # old comment\n  m = m' .* m;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "stata"
+     ],
+     []
+    ],
+    "* Statistics of the tide\nversion 17\nclear all\nset more off\nimport delimited \"levels.csv\", clear varnames(1)\n// another comment\n/* and a\n   third */\ngen double high = level > 2 & !missing(level)\nreplace quality = \"high\" if high == 1\nlabel variable level \"Level (m)\"\nsummarize level, detail\nlocal mean = r(mean)\nglobal root \"C:/tide\"\ndisplay \"Mean: `mean' in $root\"\n\nforeach v of varlist level depth {\n    quietly regress `v' time i.station ///\n        if time >= 6, robust\n    estimates store m_`v'\n}\nforvalues i = 1/10 {\n    if `i' == 5 continue\n    else {\n        di %9.2f sqrt(`i') + 1.5e-3\n    }\n}\nbysort station (time): egen total = sum(level)\nprogram define tide, rclass\n    syntax varlist [if] [in]\n    return scalar n = _N\nend\nmerge 1:1 id using \"`c(pwd)'/berths.dta\"\ngraph twoway (line level time) (scatter level time)\nsave tide.dta, replace\nexit"
+   ]
+  }
+ ]
+}
