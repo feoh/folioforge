@@ -74,7 +74,12 @@ pub(super) static JULIA: Grammar = Grammar::new(&[
             ),
             rule(r"\.\d+(?:[eEf][-+]?\d+)?(?:im\b)?", Float),
             rule(r"([\pL_]\w*!?)\{[^{}()]*\}\(", Function).enter("type arguments"),
-            rule(r"([\pL_]\w*!?)\.?\(", Function),
+            // Many operators count as part of the name of a function.
+            rule(
+                r"([a-zA-Z_+*<>\\÷~-][a-zA-Z0-9_!+*<>\\÷~-]{0,60})\.?\(",
+                Function,
+            ),
+            rule(r"\b([\pL_]\w*!?)\.?\(", Function),
             words(
                 Type,
                 "ASCIIString AbstractArray AbstractDict AbstractFloat AbstractMatrix \

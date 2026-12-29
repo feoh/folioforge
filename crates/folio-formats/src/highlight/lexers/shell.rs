@@ -25,68 +25,7 @@ pub(super) static POWERSHELL: Grammar = Grammar::new(&[
             ),
             words(
                 Function,
-                "Add-Computer Add-Content Add-History Add-Member Add-PSSnapin Add-Type \
-                 Checkpoint-Computer Clear-Content Clear-EventLog Clear-History Clear-Item \
-                 Clear-ItemProperty Clear-RecycleBin Clear-Variable Compare-Object \
-                 Complete-Transaction Connect-PSSession Connect-WSMan Convert-Path \
-                 ConvertFrom-Csv ConvertFrom-Json ConvertFrom-SecureString \
-                 ConvertFrom-StringData ConvertTo-Csv ConvertTo-Html ConvertTo-Json \
-                 ConvertTo-SecureString ConvertTo-Xml Copy-Item Copy-ItemProperty \
-                 Debug-Process Disable-PSBreakpoint Disable-PSRemoting Disconnect-PSSession \
-                 Enable-PSBreakpoint Enable-PSRemoting Enter-PSSession Exit-PSSession \
-                 Export-Alias Export-Clixml Export-Console Export-Csv Export-FormatData \
-                 Export-ModuleMember Export-PSSession ForEach-Object Format-Custom \
-                 Format-List Format-Table Format-Wide Get-Acl Get-Alias \
-                 Get-AuthenticodeSignature Get-ChildItem Get-CimInstance Get-Clipboard \
-                 Get-Command Get-ComputerRestorePoint Get-Content Get-Counter Get-Credential \
-                 Get-Culture Get-Date Get-Event Get-EventLog Get-EventSubscriber \
-                 Get-ExecutionPolicy Get-FormatData Get-Help Get-History Get-Host Get-HotFix \
-                 Get-Item Get-ItemProperty Get-ItemPropertyValue Get-Job Get-Location \
-                 Get-Member Get-Module Get-PSBreakpoint Get-PSCallStack Get-PSDrive \
-                 Get-PSProvider Get-PSSession Get-PSSnapin Get-Package Get-PackageProvider \
-                 Get-PfxCertificate Get-Process Get-Random Get-Runspace Get-Service \
-                 Get-TraceSource Get-Transaction Get-TypeData Get-UICulture Get-Unique \
-                 Get-Variable Get-WinEvent Get-WmiObject Group-Object Import-Alias \
-                 Import-Clixml Import-Counter Import-Csv Import-LocalizedData Import-Module \
-                 Import-PSSession Install-Package Invoke-CimMethod Invoke-Command \
-                 Invoke-Expression Invoke-History Invoke-Item Invoke-RestMethod \
-                 Invoke-WSManAction Invoke-WebRequest Invoke-WmiMethod Join-Path \
-                 Limit-EventLog Measure-Command Measure-Object Move-Item Move-ItemProperty \
-                 New-Alias New-Event New-EventLog New-Item New-ItemProperty New-Module \
-                 New-ModuleManifest New-Object New-PSDrive New-PSSession New-PSSessionOption \
-                 New-Service New-TimeSpan New-Variable New-WebServiceProxy Out-Default \
-                 Out-File Out-GridView Out-Host Out-Null Out-Printer Out-String Pop-Location \
-                 Push-Location Read-Host Receive-Job Register-EngineEvent \
-                 Register-ObjectEvent Register-PSSessionConfiguration Register-WmiEvent \
-                 Remove-Computer Remove-Event Remove-EventLog Remove-Item Remove-ItemProperty \
-                 Remove-Job Remove-Module Remove-PSBreakpoint Remove-PSDrive Remove-PSSession \
-                 Remove-PSSnapin Remove-TypeData Remove-Variable Remove-WmiObject \
-                 Rename-Computer Rename-Item Rename-ItemProperty \
-                 Reset-ComputerMachinePassword Resolve-Path Restart-Computer Restart-Service \
-                 Restore-Computer Resume-Job Resume-Service Save-Help Select-Object \
-                 Select-String Select-Xml Send-MailMessage Set-Acl Set-Alias \
-                 Set-AuthenticodeSignature Set-CimInstance Set-Clipboard Set-Content Set-Date \
-                 Set-ExecutionPolicy Set-Item Set-ItemProperty Set-Location Set-PSBreakpoint \
-                 Set-PSDebug Set-PSSessionConfiguration Set-Service Set-StrictMode \
-                 Set-TraceSource Set-Variable Set-WmiInstance Show-Command Show-EventLog \
-                 Sort-Object Split-Path Start-Job Start-Process Start-Service Start-Sleep \
-                 Start-Transaction Start-Transcript Stop-Computer Stop-Job Stop-Process \
-                 Stop-Service Stop-Transcript Suspend-Job Suspend-Service Tee-Object \
-                 Test-ComputerSecureChannel Test-Connection Test-ModuleManifest Test-Path \
-                 Trace-Command Unblock-File Undo-Transaction Unregister-Event \
-                 Unregister-PSSessionConfiguration Update-FormatData Update-Help Update-List \
-                 Update-TypeData Use-Transaction Wait-Debugger Wait-Event Wait-Job \
-                 Wait-Process Where-Object Write-Debug Write-Error Write-EventLog Write-Host \
-                 Write-Information Write-Output Write-Progress Write-Verbose Write-Warning ac \
-                 asnp cat cd chdir clc clear clhy cli clp cls clv cnsn compare copy cp cpi \
-                 cpp curl cvpa dbp del diff dir dnsn ebp echo epal epcsv epsn erase etsn exsn \
-                 fc fl ft fw gal gbp gc gci gcm gcs gdr ghy gi gjb gl gm gmo gp gps group gsn \
-                 gsnp gsv gu gv gwmi h history icm iex ihy ii ipal ipcsv ipmo ipsn irm ise \
-                 iwmi iwr kill lp ls man md measure mi mount move mp mv nal ndr ni nmo npssc \
-                 nsn nv ogv oh popd ps pushd pwd r rbp rcjb rcsn rd rdr ren ri rjb rm rmdir \
-                 rmo rni rnp rp rsn rsnp rujb rv rvpa rwmi sajb sal saps sasv sbp sc select \
-                 set shcm si sl sleep sls sort sp spjb spps spsv start sujb sv swmi tee trcm \
-                 type wget where where-object wjb write",
+                include_str!("words/powershell.txt"),
             ),
             words(
                 Type,
@@ -97,7 +36,7 @@ pub(super) static POWERSHELL: Grammar = Grammar::new(&[
             rule("@'$", VerbatimString).enter("here-string"),
             rule("\"", String).enter("string"),
             rule("'", String).enter("raw string"),
-            rule(r"[a-zA-Z_]\w*(?:-\w+)+", Normal),
+            rule(r"\b[a-zA-Z_]\w*(?:-\w+)+", Normal),
             rule(r"\b0[xX][0-9a-fA-F]+", Number).enter("suffix"),
             rule(r"\b\d+\.\d+(?:[eE][-+]?\d+)?", Number).enter("suffix"),
             rule(r"\b\d+(?:[eE][-+]?\d+)?", Number).enter("suffix"),
