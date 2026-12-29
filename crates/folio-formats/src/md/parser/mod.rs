@@ -163,8 +163,9 @@ struct Source {
     pos: usize,
     /// Position right after the last word, for intraword checks.
     last_word: usize,
-    /// Matching `]` for each `[`, computed on first use.
-    brackets: Option<Rc<HashMap<usize, usize>>>,
+    /// Matching `]` for each `[`, computed on first use: in paragraphs, and in
+    /// headings, where no pair holds a line feed.
+    brackets: [Option<Rc<HashMap<usize, usize>>>; 2],
     failed: FailedConstructs,
     /// The last `'` that can close a quotation and the last `)`.
     last_quote: OnceCell<Option<usize>>,
@@ -173,9 +174,13 @@ struct Source {
     last_end_tags: RefCell<HashMap<String, Option<usize>>>,
     /// For the length of a fence, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
-    /// The last place of each mark that ends a comment, declaration or TeX
-    /// environment.
+    /// The last place of each mark that ends a comment or declaration.
     last_marks: RefCell<HashMap<&'static str, Option<usize>>>,
+    /// For each mark that ends math, where the last search for it began and
+    /// where that found it.
+    next_marks: RefCell<HashMap<&'static str, (usize, Option<usize>)>>,
+    /// Where TeX environments begin, and how each of them ends.
+    environments: OnceCell<HashMap<usize, tex::EnvironmentEnd>>,
     /// Where the last search for the end of a paragraph began, and that end.
     paragraph_end: Cell<Option<(usize, usize)>>,
     /// Where the lines end.
@@ -294,13 +299,15 @@ impl Source {
             text,
             pos: 0,
             last_word: usize::MAX,
-            brackets: None,
+            brackets: [None, None],
             failed: HashSet::new(),
             last_quote: OnceCell::new(),
             last_parenthesis: OnceCell::new(),
             last_end_tags: RefCell::default(),
             unclosed_code: HashMap::new(),
             last_marks: RefCell::default(),
+            next_marks: RefCell::default(),
+            environments: OnceCell::new(),
             paragraph_end: Cell::new(None),
             line_ends: OnceCell::new(),
             unbroken: Cell::new(None),
@@ -389,9 +396,45 @@ impl Source {
         last.is_some_and(|last| last >= at)
     }
 
-    /// Whether a TeX environment begins at `at` and none ends after it.
-    fn is_unclosed_environment(&self, at: usize) -> bool {
-        self.text[at..].starts_with("\\begin{") && !self.has_mark_after("\\end", at)
+    /// The first place of `mark` from `at` on.
+    fn next_mark(&self, mark: &'static str, at: usize) -> Option<usize> {
+        let mut marks = self.next_marks.borrow_mut();
+        if let Some((from, found)) = marks.get(mark)
+            && *from <= at
+            && found.is_none_or(|found| at <= found)
+        {
+            return *found;
+        }
+        let found = self.text[at..].find(mark).map(|length| at + length);
+        marks.insert(mark, (at, found));
+        found
+    }
+
+    /// How the TeX environment that begins at `at` ends.
+    fn environment_end(&self, at: usize) -> Option<tex::EnvironmentEnd> {
+        if !self.text[at..].starts_with("\\begin{") {
+            return None;
+        }
+        self.environments
+            .get_or_init(|| tex::environments(&self.text))
+            .get(&at)
+            .copied()
+    }
+
+    /// The end of the consecutive raw TeX blocks at `at`.
+    fn tex_blocks(&self, at: usize) -> Option<usize> {
+        let block = |at: usize| match self.environment_end(at) {
+            Some(tex::EnvironmentEnd::Missing) => None,
+            Some(tex::EnvironmentEnd::First(end)) => {
+                (!tex::is_math_environment(&self.text[at..])).then_some(end)
+            }
+            _ => tex::markdown_block(&self.text[at..]).map(|length| at + length),
+        };
+        let mut end = block(at)?;
+        while let Some(next) = block(tex::after_block(&self.text, end)) {
+            end = next;
+        }
+        Some(end)
     }
 
     /// The HTML tag, comment or declaration at `at`.
@@ -464,6 +507,8 @@ struct Parser<'o> {
     nested: usize,
     in_list_item: bool,
     in_note: bool,
+    /// A line feed ends the text here.
+    in_heading: bool,
     /// Treat every reference as undefined, as automatic identifiers do.
     unresolved: bool,
     /// Number of citations around the current text.
@@ -580,6 +625,7 @@ impl<'o> Parser<'o> {
             nested_failures: HashMap::new(),
             in_list_item: false,
             in_note: false,
+            in_heading: false,
             unresolved: false,
             citation_depth: 0,
             nested_citations: 0,
