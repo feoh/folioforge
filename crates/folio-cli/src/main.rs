@@ -11,10 +11,10 @@ use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
 use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
-    FormatRegistry, MarkupOptions, OutputKind, ReadingOptions,
+    FormatRegistry, MarkupOptions, MathMethod, OutputKind, ReadingOptions,
 };
 use folio_formats::template::{TemplateContext, TemplateFault, TemplateOptions, TemplateValue};
-use folio_formats::{ConversionContext, ResourceOptions};
+use folio_formats::{ConversionContext, MetaValue, ResourceOptions};
 use options::{LineEnding, Verbosity};
 use std::collections::BTreeMap;
 use std::env;
@@ -49,7 +49,7 @@ fn read_local_file(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
 fn is_package(format: &str) -> bool {
     matches!(
         format,
-        "docx" | "odt" | "pptx" | "pdf" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+        "docx" | "odt" | "pptx" | "epub" | "epub2" | "epub3" | "chunkedhtml"
     )
 }
 
@@ -61,14 +61,8 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<(), Failure>
         data_dir: cli.data_directory(),
         ..TemplateOptions::default()
     };
-    let standalone = cli.standalone || is_package(format);
-    let format = match format {
-        "pdf" => folio_formats::pdf::intermediate_format(cli.pdf_engine.as_deref())
-            .map_err(|error| error.to_string())?,
-        _ => format,
-    };
     options
-        .check(format, standalone)
+        .check(format, cli.standalone || is_package(format))
         .map_err(|error| match error.fault {
             TemplateFault::Missing => Failure::new(97, error.message),
             TemplateFault::Remote => Failure::new(61, error.message),
@@ -446,8 +440,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         &registry,
         &mut warnings,
     )?;
-    let mut to = formats::resolve(
+    let pdf_source = formats::pdf_source(
         cli.to.as_deref(),
+        cli.output.as_deref(),
+        cli.pdf_engine.as_deref(),
+    )?;
+    let makes_pdf = pdf_source.is_some();
+    let mut to = formats::resolve(
+        pdf_source.as_deref().or(cli.to.as_deref()),
         cli.output.as_slice(),
         Direction::Output,
         &registry,
@@ -456,7 +456,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     for warning in &warnings {
         report(cli.verbosity, warning);
     }
-    cli.standalone |= cli.template.is_some()
+    cli.standalone |= makes_pdf
+        || cli.template.is_some()
         || !cli.include_in_header.is_empty()
         || !cli.include_before_body.is_empty()
         || !cli.include_after_body.is_empty();
@@ -497,6 +498,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     for path in &cli.metadata_files {
         metadata.extend(defaults::load_metadata_file(&cli, path, &from.0, &from.1)?);
     }
+    let user_addresses = user_addresses(&cli);
     let mut variables = TemplateContext::new();
     for (name, value) in std::mem::take(&mut cli.variables) {
         variables.insert(name, template_value(value));
@@ -588,6 +590,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         strip_comments: cli.strip_comments,
     };
     let mut writer_adapter_options = FormatOptions::from(writer_options);
+    writer_adapter_options.pdf_intermediate = makes_pdf.then(|| to.0.clone());
     writer_adapter_options.pdf_engine_options = cli.pdf_engine_options.clone();
     writer_adapter_options.number_sections = cli.number_sections;
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
@@ -653,6 +656,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     if cli.sandbox {
         context.deny_local_files();
     }
+    for address in &user_addresses {
+        context.grant_address(address);
+    }
     let mut document = input::read(
         &registry,
         &from.0,
@@ -705,14 +711,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .join("\n")
             .into());
     }
-    let writer = registry.writer(&to.0).map_err(|error| error.to_string())?;
+    let output_format = if makes_pdf { "pdf" } else { to.0.as_str() };
+    let writer = registry
+        .writer(output_format)
+        .map_err(|error| error.to_string())?;
     let output_kind = registry
-        .output_kind(&to.0)
+        .output_kind(output_format)
         .map_err(|error| error.to_string())?;
     let destination = cli.output.as_deref().filter(|path| path.as_os_str() != "-");
     if destination.is_none() {
         validate_stdout_kind(output_kind, io::stdout().is_terminal())
-            .map_err(|error| format!("{error}: {}", to.0))?;
+            .map_err(|error| format!("{error}: {output_format}"))?;
     }
     folio_formats::highlight::warn_about_definitions(
         &document,
@@ -720,8 +729,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         &to.0,
         &mut context,
     );
-    let embed_resources = cli.embed_resources && html_page(&to.0);
-    let escape_characters = cli.ascii && folio_formats::ascii::has_character_references(&to.0);
+    let embed_resources = cli.embed_resources && html_page(output_format);
+    let escape_characters =
+        cli.ascii && folio_formats::ascii::has_character_references(output_format);
     let rewrite_text = escape_characters
         || embed_resources
         || (cli.line_ending == LineEnding::CrLf && output_kind == OutputKind::Text);
@@ -754,7 +764,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         if let Some(path) = unpack {
             install_archive(&buffer.main, path)?;
         } else {
-            deliver(destination, &to.0, |sink| {
+            deliver(destination, output_format, |sink| {
                 sink.write_main(&buffer.main)?;
                 buffer
                     .named
@@ -763,7 +773,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             })?;
         }
     } else {
-        deliver(destination, &to.0, |sink| {
+        deliver(destination, output_format, |sink| {
             writer
                 .write_owned(document, &writer_adapter_options, &mut context, sink)
                 .map_err(io::Error::other)
@@ -776,6 +786,50 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .map_err(|error| format!("cannot extract media: {error}"))?;
     }
     Ok(())
+}
+
+/// What the user gave as a stylesheet, a script or the value of a variable or
+/// a metadata field. If it names a file, a page may include it.
+fn user_addresses(cli: &options::Cli) -> Vec<String> {
+    fn add_variable(value: &serde_json::Value, found: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(text) => found.push(text.clone()),
+            serde_json::Value::Array(values) => {
+                values.iter().for_each(|value| add_variable(value, found));
+            }
+            serde_json::Value::Object(fields) => {
+                fields.values().for_each(|value| add_variable(value, found));
+            }
+            _ => {}
+        }
+    }
+    fn add_metadata(value: &MetaValue, found: &mut Vec<String>) {
+        match value {
+            MetaValue::String(text) => found.push(text.clone()),
+            MetaValue::List(values) => values.iter().for_each(|value| add_metadata(value, found)),
+            MetaValue::Map(fields) => fields.values().for_each(|value| add_metadata(value, found)),
+            _ => {}
+        }
+    }
+    let mut found = cli
+        .book
+        .stylesheets
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    if let Some(
+        MathMethod::Katex { url } | MathMethod::MathJax { url } | MathMethod::GladTeX { url },
+    ) = &cli.math_method
+    {
+        found.push(url.clone());
+    }
+    cli.variables
+        .values()
+        .for_each(|value| add_variable(value, &mut found));
+    cli.metadata
+        .values()
+        .for_each(|value| add_metadata(value, &mut found));
+    found
 }
 
 /// Readers of formats that contain their images.

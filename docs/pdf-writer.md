@@ -1,6 +1,6 @@
 # PDF writer
 
-Folioforge registers `pdf` as a binary output writer. The CLI infers it from an output path ending in `.pdf`, or it can be selected with `-t pdf`. No Pandoc process is used for conversion.
+Folioforge registers `pdf` as a binary output writer. The CLI makes a PDF if the output path ends in `.pdf` or with `-t pdf`. With an output path ending in `.pdf`, `-t latex`, `beamer`, `context`, `html`, `html5`, `ms` or `typst`, also with extensions, names the intermediate format; any other format exits 4, as does an engine that does not read the format. No Pandoc process is used for conversion.
 
 ## Engine routes
 
@@ -9,6 +9,7 @@ The route table follows the Pandoc 3.14 manual:
 | Intermediate | Engines | Intermediate writer |
 | --- | --- | --- |
 | LaTeX | `pdflatex` (default), `xelatex`, `lualatex`, `latexmk`, `tectonic` | `latex` standalone output; sections are numbered only with `--number-sections` |
+| Beamer, only with `-t beamer` | the same as for LaTeX | `beamer` standalone output. A slide reads its content as an argument, so code with special characters is written as escaped text instead of a verbatim environment, and only harmless frame options are kept |
 | ConTeXt | `context` | `context` standalone output |
 | HTML | `weasyprint` (manual default), `prince`, `wkhtmltopdf`, `pagedjs-cli` | `html5` standalone output |
 | roff ms | `groff` (manual default), `pdfroff` | `ms` output with the selected engine's hyperlink macros (`groff -ms -Tpdf -e -t -k -KUTF-8`; `pdfroff -ms`) |

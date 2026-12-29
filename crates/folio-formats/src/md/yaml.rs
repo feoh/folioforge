@@ -101,7 +101,7 @@ fn first_document<T: serde::de::DeserializeOwned>(source: &str) -> Result<T, ser
 /// Normalize only complete plain YAML numeric values before YAML 1.2 parses
 /// them. Quotes, tags, keys, comments, block scalars, and continued scalars
 /// keep their source spelling.
-fn normalize_plain_numbers(source: &str) -> String {
+pub fn normalize_plain_numbers(source: &str) -> String {
     normalize_numbers(source, &mut None)
 }
 

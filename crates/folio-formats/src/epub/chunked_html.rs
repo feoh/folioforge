@@ -390,6 +390,14 @@ fn add_images(
                 Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceNotFound => {
                     return Err(FormatError::missing_resource(FORMAT, url));
                 }
+                Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceDenied => {
+                    context.warn(
+                        error.code,
+                        format!("could not fetch resource {url}: {}", error.message),
+                        None,
+                    );
+                    continue;
+                }
                 Err(error) => return Err(fail(format!("cannot read {url:?}: {error}"))),
             },
         };
