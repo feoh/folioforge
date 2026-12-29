@@ -2058,6 +2058,7 @@
     ],
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-definition"
     ],
     "expected_exit": 0,
@@ -2093,6 +2094,7 @@
     ],
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-definition"
     ],
     "expected_exit": 0,

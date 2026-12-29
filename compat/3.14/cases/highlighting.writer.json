@@ -847,6 +847,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "html-writer"
     ],
@@ -863,6 +864,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "ansi-writer"
     ],
@@ -879,6 +881,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "beamer-writer"
     ],
@@ -895,6 +898,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "zip",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "chunkedhtml-writer"
     ],
@@ -911,6 +915,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "context-writer"
     ],
@@ -930,6 +935,7 @@
     ],
     "compare_as": "zip",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "docx-writer"
     ],
@@ -949,6 +955,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "html",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "dzslides-writer"
     ],
@@ -968,6 +975,7 @@
     ],
     "compare_as": "zip",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "epub-writer"
     ],
@@ -990,6 +998,7 @@
     ],
     "compare_as": "zip",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "epub2-writer"
     ],
@@ -1012,6 +1021,7 @@
     ],
     "compare_as": "xml",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "fodt-writer"
     ],
@@ -1031,6 +1041,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "html",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "html4-writer"
     ],
@@ -1047,6 +1058,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "latex-writer"
     ],
@@ -1063,6 +1075,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "man-writer"
     ],
@@ -1079,6 +1092,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "text",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "ms-writer"
     ],
@@ -1098,6 +1112,7 @@
     ],
     "compare_as": "zip",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "odt-writer"
     ],
@@ -1117,6 +1132,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "xml",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "opendocument-writer"
     ],
@@ -1136,6 +1152,7 @@
     ],
     "compare_as": "zip",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "pptx-writer"
     ],
@@ -1155,6 +1172,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "html",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "revealjs-writer"
     ],
@@ -1171,6 +1189,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "html",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "s5-writer"
     ],
@@ -1187,6 +1206,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "html",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "slideous-writer"
     ],
@@ -1203,6 +1223,7 @@
     "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
     "compare_as": "html",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "slidy-writer"
     ],
