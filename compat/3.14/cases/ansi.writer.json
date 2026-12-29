@@ -1187,5 +1187,20 @@
     "known_gap": "A definition of only a space for a term without text, at the end: Pandoc writes one more line end than Folioforge.",
     "reader": "json",
     "writer": "ansi"
+  },
+  {
+    "id": "ansi-writer-numbered-code-without-language",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/package/writer/numbered-code-without-language.json",
+    "json_document": "crates/folio-formats/tests/compat/package/writer/numbered-code-without-language.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer-numbered-code-without-language"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Numbered code of one empty line: Pandoc ends the numbered line with a line end and a reset on a line of its own, Folioforge writes the reset on the same line."
   }
 ]

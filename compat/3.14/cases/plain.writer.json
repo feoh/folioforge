@@ -1372,5 +1372,20 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "Code in a block quotation that ends with three or more line ends: Pandoc keeps all but the last as empty lines at the end of the quotation, Folioforge drops them. The Markdown writers do it with a text of line ends after the code; plain output lays out code on its own path."
+  },
+  {
+    "id": "plain-writer-line-ends-at-container-ends",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/line-ends-at-container-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/line-ends-at-container-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-line-ends-at-container-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Code or raw text at the end of a list item or quotation that ends with three or more line ends: Pandoc keeps all but the last as empty lines, Folioforge drops them. The same cause as plain-writer-code-final-line-ends-in-quote: plain output lays out code on its own path."
   }
 ]
