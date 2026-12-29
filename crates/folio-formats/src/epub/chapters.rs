@@ -51,13 +51,17 @@ pub(super) fn identify_sections(blocks: &mut [Block], options: &FormatOptions) {
     identify(blocks, &mut names, false);
 }
 
+/// The identifiers of headings and of the Divs that are sections.
 fn given_identifiers(blocks: &[Block]) -> HashSet<String> {
     let mut given = HashSet::new();
     crate::xml_doc::visit_blocks(blocks, &mut |block| {
-        if let Block::Header(_, attr, _) | Block::Div(attr, _) = block
-            && !attr.identifier.is_empty()
-        {
-            given.insert(attr.identifier.clone());
+        let identifier = match block {
+            Block::Header(_, attr, _) => &attr.identifier,
+            Block::Div(attr, children) if is_single_section(children) => &attr.identifier,
+            _ => return,
+        };
+        if !identifier.is_empty() {
+            given.insert(identifier.clone());
         }
     });
     given
