@@ -48,6 +48,7 @@ pub(super) fn read_document(
         items: 0,
         lists: 0,
         starts_item: false,
+        follows_list: false,
         shielded: HashSet::new(),
         lost_indentation: HashMap::new(),
         unclosed: HashSet::new(),
@@ -106,6 +107,8 @@ pub(super) struct State<'c> {
     /// Whether the next line is the text beside a list marker, which starts a
     /// paragraph even if it looks like a comment, a keyword or a table.
     starts_item: bool,
+    /// The next element comes right after a list.
+    follows_list: bool,
     /// The addresses of lines that delimited blocks contain.
     shielded: HashSet<usize>,
     /// By the address of a line, see [`State::lost_indentation`].
@@ -141,6 +144,13 @@ fn keyword(line: &str) -> Option<(String, &str)> {
         return None;
     }
     Some((rest[..end].to_lowercase(), rest[end + 1..].trim()))
+}
+
+/// Whether the line is a keyword that describes the element below it.
+fn is_affiliated(line: &str) -> bool {
+    keyword(line).is_some_and(|(name, _)| {
+        matches!(name.as_str(), "name" | "label" | "caption") || name.starts_with("attr_")
+    })
 }
 
 /// The names and values in an `#+options:` line.
@@ -686,6 +696,7 @@ impl State<'_> {
         }
         self.depth += 1;
         let outer = std::mem::take(&mut self.affiliated);
+        self.follows_list = false;
         let mut blocks = Vec::new();
         let mut at = 0;
         while at < lines.len() {
@@ -712,6 +723,23 @@ impl State<'_> {
     fn element(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Result<usize, FormatError> {
         let line = lines[0];
         let text = line.trim();
+        // Right after a list in an item Pandoc takes no table, nor a keyword
+        // that describes one.
+        if std::mem::take(&mut self.follows_list) && self.lists > 0 {
+            if text.starts_with('|') {
+                return Ok(self.text(lines, out));
+            }
+            if is_affiliated(line)
+                && lines
+                    .iter()
+                    .take(MAX_AFFILIATED)
+                    .find(|line| !is_affiliated(line))
+                    .is_some_and(|line| line.trim_start().starts_with('|'))
+            {
+                out.push(Block::RawBlock("org".into(), text.to_owned()));
+                return Ok(1);
+            }
+        }
         if std::mem::take(&mut self.starts_item) {
             self.results = None;
             return Ok(self.text(lines, out));
@@ -1094,19 +1122,17 @@ impl State<'_> {
     /// nested list they can start below the marker.
     fn item_length(&mut self, lines: &[&str], indent: usize) -> (usize, Vec<Range<usize>>) {
         let mut blocks = Vec::new();
-        let mut blank = 0;
         let mut index = 1;
         while index < lines.len() {
             let line = lines[index];
             if line.trim().is_empty() {
-                blank += 1;
                 index += 1;
-                if blank == 2 {
-                    return (index, blocks);
+                // Two blank lines end an item that has only its first line.
+                if index == 3 && lines[1].trim().is_empty() {
+                    return (2, blocks);
                 }
                 continue;
             }
-            blank = 0;
             let own = leading_spaces(line);
             let may_be_block = own > indent || self.lists > 0 && own == indent;
             let block = may_be_block
@@ -1128,13 +1154,10 @@ impl State<'_> {
     /// The length of the delimited block at the top, with the keywords that
     /// describe it.
     fn delimited_block(&mut self, lines: &[&str]) -> Option<usize> {
-        let start = lines.iter().take(MAX_AFFILIATED).position(|line| {
-            block_start(line).is_some()
-                || keyword(line).is_none_or(|(name, _)| {
-                    !matches!(name.as_str(), "name" | "label" | "caption")
-                        && !name.starts_with("attr_")
-                })
-        })?;
+        let start = lines
+            .iter()
+            .take(MAX_AFFILIATED)
+            .position(|line| block_start(line).is_some() || !is_affiliated(line))?;
         let (name, _) = block_start(lines[start])?;
         let end = self.closing_line(&lines[start + 1..], &format!("#+end_{name}"))?;
         Some(start + 1 + end + 1)
@@ -1310,12 +1333,8 @@ impl State<'_> {
             if definitions && !loose && !contents.iter().any(is_list) {
                 tighten(&mut contents);
             }
-            let ends_with_list = contents.last().is_some_and(is_list);
             items.push((term, contents));
             at = end;
-            if trailing > 1 + usize::from(ends_with_list) {
-                break;
-            }
         }
         if !definitions {
             compact(&mut items);
@@ -1343,6 +1362,7 @@ impl State<'_> {
                 Block::BulletList(contents)
             }
         });
+        self.follows_list = true;
         Ok(at.max(1))
     }
 

@@ -1563,7 +1563,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Pandoc looks for the closing dollar sign of inline math only outside braces: `$x{y$` stays text and `$\\frac{a$ b $c}$` is one formula. Folioforge ends the formula at the first dollar sign that can close it."
+    "expected_warnings": []
   }
 ]

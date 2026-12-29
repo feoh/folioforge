@@ -636,8 +636,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Two blank lines end a nested list in Pandoc but not the item around it, and after a comment they do not end the list. The reader ends all lists there."
+    "expected_warnings": []
   },
   {
     "id": "org-reader-table-after-nested-list",
@@ -651,7 +650,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A table row right after a nested list, in the column of its markers, is plain text in Pandoc; the reader makes a table of it."
+    "expected_warnings": []
   }
 ]
