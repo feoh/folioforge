@@ -1370,8 +1370,21 @@
     "id": "markdown-writer-code-line-ends",
     "input": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
     "json_document": "crates/folio-formats/tests/compat/roff/writer/code-line-ends.json",
-    "known_gap": "Code that ends with three or more line ends: Pandoc writes all but two of them as empty lines, Folioforge writes none. Writing them all but one was right before other blocks, but not at the end of the document.",
     "reader": "json",
     "writer": "markdown"
+  },
+  {
+    "id": "markdown-writer-line-ends-at-container-ends",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/line-ends-at-container-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/line-ends-at-container-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-line-ends-at-container-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

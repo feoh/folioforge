@@ -187,6 +187,58 @@ const FUNCTIONS: &[&str] = &[
     "zipWith3",
 ];
 
+/// Names from the libraries that do not qualify what follows them.
+const LIBRARY_TYPES: &[&str] = &[
+    "Applicative",
+    "Bool",
+    "Bounded",
+    "ByteString",
+    "Char",
+    "Double",
+    "EQ",
+    "Either",
+    "Enum",
+    "Eq",
+    "False",
+    "FilePath",
+    "Float",
+    "Floating",
+    "Foldable",
+    "Fractional",
+    "Functor",
+    "GT",
+    "IO",
+    "IOError",
+    "Int",
+    "Integer",
+    "Integral",
+    "Ix",
+    "Just",
+    "LT",
+    "Left",
+    "Maybe",
+    "Monad",
+    "Monoid",
+    "Nothing",
+    "Num",
+    "Ord",
+    "Ordering",
+    "Ratio",
+    "Rational",
+    "Read",
+    "ReadS",
+    "Real",
+    "RealFloat",
+    "RealFrac",
+    "Right",
+    "Show",
+    "ShowS",
+    "String",
+    "Traversable",
+    "True",
+    "Word",
+];
+
 const OPERATORS: &str = "!#$%&*+./<=>?@\\^|-~:";
 
 fn is_name(character: char) -> bool {
@@ -359,6 +411,12 @@ fn name(lexer: &mut Lexer<'_>, in_import: &mut bool) {
     let rest = lexer.rest();
     let mut length = 0;
     let mut last = 0;
+    let first = rest
+        .find(|character| !is_name(character))
+        .unwrap_or(rest.len());
+    if !*in_import && contains(LIBRARY_TYPES, &rest[..first]) {
+        return lexer.take(TokenKind::Type, first);
+    }
     // A qualified name is one token.
     loop {
         let part = rest[last..]
@@ -374,6 +432,17 @@ fn name(lexer: &mut Lexer<'_>, in_import: &mut bool) {
         }
         last = length + 1;
         length = last;
+    }
+    // An operator takes the module that qualifies it, except in an import.
+    let symbols = rest[length..]
+        .find(|character| !OPERATORS.contains(character))
+        .unwrap_or(rest.len() - length);
+    if !*in_import
+        && rest[last..].starts_with(char::is_uppercase)
+        && rest[length..].starts_with('.')
+        && symbols > 1
+    {
+        return lexer.take(TokenKind::Operator, length + symbols);
     }
     let word = &rest[..length];
     let is_qualified = last > 0;
