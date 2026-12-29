@@ -119,3 +119,75 @@ fn a_long_line_and_many_lines_are_highlighted() {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 }
+
+#[test]
+fn code_that_takes_a_bundled_definition_too_long_stays_plain() {
+    // Each parenthesis makes a pattern read the rest of the line.
+    check(
+        "asciidoc",
+        &"((a".repeat(20_000),
+        "takes too long to highlight",
+    );
+}
+
+#[test]
+fn short_tokens_in_many_lines_are_highlighted() {
+    for (language, unit) in [
+        ("scss", "$a: 1; "),
+        ("markdown", "*a* `b` "),
+        ("zsh", "$(( 1 )) "),
+        ("vue", "<a>x</a> "),
+        ("typst", "#a(1) "),
+    ] {
+        let line = format!("{}\n", unit.repeat(80 / unit.len()));
+        let source = line.repeat(200_000 / line.len());
+        let (html, warnings) = write("html", language, &source);
+        assert!(warnings.is_empty(), "{language}: {warnings:?}");
+        assert!(html.matches("<span class=").count() > 20_000, "{language}");
+    }
+}
+
+fn definition(rules: &str) -> String {
+    DEFINITION.replace(r#"<DetectChar char="t" attribute="Key"/>"#, rules)
+}
+
+#[test]
+fn hostile_patterns_of_a_definition_end_at_the_limit() {
+    for (rules, source) in [
+        (
+            r#"<RegExpr String="(?:t|t)*x" attribute="Key"/>"#,
+            "t".repeat(100),
+        ),
+        (
+            r#"<RegExpr String="(t*)*x" attribute="Key"/>"#,
+            "t".repeat(100),
+        ),
+        (
+            r#"<RegExpr String="(?:.*?){9}x" attribute="Key"/>"#,
+            "t".repeat(1_000),
+        ),
+        (
+            r#"<RegExpr String="(?=.*x)t" attribute="Key"/>"#,
+            "- ".repeat(32_000),
+        ),
+    ] {
+        let source = source.as_str();
+        let options = FormatOptions {
+            syntax_definition: vec![parse_custom_syntax(&definition(rules), "tide").unwrap()],
+            ..FormatOptions::default()
+        };
+        let tokens = folio_formats::highlight::tokenize_custom_definitions(
+            &options.syntax_definition,
+            "tide",
+            source,
+        );
+        match tokens {
+            Ok(Some(tokens)) => {
+                let text = tokens.into_iter().map(|token| token.text);
+                assert_eq!(text.collect::<String>(), source);
+            }
+            Ok(None) => panic!("{rules}"),
+            Err(error) => assert!(error.to_string().contains("too long"), "{rules}: {error}"),
+        }
+    }
+}

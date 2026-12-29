@@ -9,19 +9,22 @@ use two_face::re_exports::syntect::parsing::{
     ParseState, Scope, ScopeRepository, ScopeStack, SyntaxSet,
 };
 
+mod bundled;
 pub(crate) mod css;
 mod definition;
 mod lexers;
 pub(crate) mod looks;
+mod pattern;
 pub(crate) mod preamble;
 mod theme;
+mod tokenizer;
 
 pub use theme::{HighlightTheme, parse_theme};
 
 pub use definition::{
     CustomSyntaxDefinition, CustomSyntaxError, find_custom_syntax, parse_custom_syntax,
-    tokenize_custom_definitions,
 };
+pub use tokenizer::tokenize_custom_definitions;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenKind {
@@ -99,26 +102,22 @@ pub fn tokenize_classes<'a>(
     }))
 }
 
-/// The limit that keeps code from being highlighted.
-fn reached_limit(
+/// What keeps code from being highlighted although its language is known.
+fn highlighting_error(
     definitions: &[CustomSyntaxDefinition],
     classes: &[String],
     source: &str,
-) -> Option<String> {
+) -> Option<CustomSyntaxError> {
     for class in classes {
         match tokenize_custom_definitions(definitions, class, source) {
             Ok(None) => {}
-            Err(CustomSyntaxError::Limit(message)) => return Some(message),
-            _ => return None,
+            result => return result.err(),
         }
-    }
-    // Shorter code cannot reach any limit, so it is not split twice.
-    if source.len() <= MAX_LINE_BYTES.min(MAX_CODE_TOKENS) {
-        return None;
     }
     let class = classes
         .iter()
         .find(|class| highlighter_language(class).is_some())?;
+    // Shorter code cannot reach any limit of a lexer, so it is not split twice.
     let has_lexer = highlighter_language(class).is_some_and(lexers::is_known);
     if has_lexer && source.len() <= MAX_CODE_TOKENS {
         return None;
@@ -145,12 +144,9 @@ pub(crate) fn definition_fault(
     classes: &[String],
     source: &str,
 ) -> Option<String> {
-    let mut results = classes
-        .iter()
-        .map(|class| tokenize_custom_definitions(definitions, class, source));
-    match results.find(|result| !matches!(result, Ok(None)))? {
-        Err(CustomSyntaxError::Definition(fault)) => Some(fault),
-        _ => None,
+    match highlighting_error(definitions, classes, source)? {
+        CustomSyntaxError::Definition(fault) => Some(fault),
+        CustomSyntaxError::Limit(_) => None,
     }
 }
 
@@ -218,8 +214,12 @@ pub fn warn_about_definitions(
         },
     );
     for (attr, source) in code.into_inner() {
-        let fault = definition_fault(definitions, &attr.classes, source).filter(|_| reports);
-        if let Some(fault) = fault.or_else(|| reached_limit(definitions, &attr.classes, source)) {
+        let fault = match highlighting_error(definitions, &attr.classes, source) {
+            Some(CustomSyntaxError::Definition(fault)) if reports => Some(fault),
+            Some(CustomSyntaxError::Limit(limit)) => Some(limit),
+            _ => None,
+        };
+        if let Some(fault) = fault {
             context.warn(
                 DiagnosticCode::HighlightingFallback,
                 format!("Could not highlight code block: {fault}"),
@@ -766,21 +766,31 @@ fn syntax_set() -> &'static SyntaxSet {
 /// Unknown languages return `Ok(None)` so a writer can render the source
 /// unchanged. Very large source blocks fail explicitly rather than spending an
 /// unbounded amount of time in a syntax grammar.
-pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, String> {
+pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, CustomSyntaxError> {
     if source.len() > MAX_CODE_BYTES {
-        return Err(format!(
-            "code block exceeds the {} byte syntax-highlighting limit",
-            MAX_CODE_BYTES
-        ));
+        return Err(CustomSyntaxError::Limit(format!(
+            "code block exceeds the {MAX_CODE_BYTES} byte syntax-highlighting limit"
+        )));
     }
-    if let Some(tokens) =
-        highlighter_language(language).and_then(|name| lexers::tokenize(name, source))
-    {
-        if tokens.len() > MAX_CODE_TOKENS {
-            return Err("code block exceeds the syntax-highlighting token limit".into());
+    if let Some(name) = highlighter_language(language) {
+        if let Some(tokens) = lexers::tokenize(name, source) {
+            if tokens.len() > MAX_CODE_TOKENS {
+                return Err(CustomSyntaxError::Limit(
+                    "code block exceeds the syntax-highlighting token limit".into(),
+                ));
+            }
+            return Ok(Some(tokens));
         }
-        return Ok(Some(tokens));
+        if let Some(tokens) = tokenizer::tokenize_bundled(name, source) {
+            return tokens.map(Some);
+        }
     }
+    tokenize_generic(language, source).map_err(CustomSyntaxError::Limit)
+}
+
+/// Tokenize by a generic grammar, for languages without a lexer or a syntax
+/// definition here.
+fn tokenize_generic(language: &str, source: &str) -> Result<Option<Vec<Token>>, String> {
     let syntaxes = syntax_set();
     let Some(syntax) = syntaxes.find_syntax_by_token(language) else {
         return Ok(None);
@@ -889,6 +899,23 @@ fn push_scoped_token(tokens: &mut Vec<(Vec<Scope>, String)>, scopes: &[Scope], t
         }
         _ => tokens.push((scopes.to_vec(), text.to_owned())),
     }
+}
+
+/// The length in `text` of the prefix that `prefix` matches.
+fn prefix_length(text: &str, prefix: &str, ignore_case: bool) -> Option<usize> {
+    if !ignore_case {
+        return text.starts_with(prefix).then_some(prefix.len());
+    }
+    let mut length = 0;
+    let mut characters = text.chars();
+    for wanted in prefix.chars() {
+        let found = characters.next()?;
+        if !found.to_lowercase().eq(wanted.to_lowercase()) {
+            return None;
+        }
+        length += found.len_utf8();
+    }
+    Some(length)
 }
 
 fn push_token(tokens: &mut Vec<Token>, kind: TokenKind, text: &str) {
@@ -1013,7 +1040,7 @@ fn kind_for(
 mod tests {
     use super::{
         MAX_CODE_BYTES, MAX_CODE_TOKENS, MAX_LINE_BYTES, TokenKind, highlighter_language,
-        reached_limit, start_line, tokenize, tokenize_classes,
+        highlighting_error, start_line, tokenize, tokenize_classes,
     };
     use folio_core::model::Attr;
 
@@ -1114,9 +1141,9 @@ mod tests {
             ("json", "1,".repeat(MAX_CODE_TOKENS / 2 + 1), "token limit"),
         ] {
             let message = tokenize(language, &source).unwrap_err();
-            assert!(message.contains(limit), "{message}");
+            assert!(message.to_string().contains(limit), "{message}");
             let classes = [language.to_owned()];
-            assert_eq!(reached_limit(&[], &classes, &source), Some(message));
+            assert_eq!(highlighting_error(&[], &classes, &source), Some(message));
             assert_eq!(tokenize_classes(&[], &classes, &source), None);
         }
     }

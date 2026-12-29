@@ -253,7 +253,6 @@ name = "folio-formats"
 version = "0.1.0"
 dependencies = [
  "base64",
- "fancy-regex",
  "folio-core",
  "icu_normalizer",
  "latex2mathml",

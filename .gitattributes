@@ -31,3 +31,6 @@ crates/folio-formats/tests/registered-writers.txt merge=union
 
 # Per-adapter registration modules and table entries combine without conflicts.
 crates/folio-formats/src/registry/registration_entries.rs merge=union
+
+# Syntax definitions of others stay exactly as they were published.
+crates/folio-formats/data/syntax/*.xml -text -whitespace

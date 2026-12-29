@@ -492,8 +492,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Markup, templates and style sheets that have no lexer in highlight/lexers yet: JSX, SCSS, Markdown, reStructuredText, AsciiDoc, Vue, Django templates and Typst. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-shell-languages",
@@ -508,8 +507,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Shells and server settings that have no lexer in highlight/lexers yet: Zsh, MS-DOS batch, tcsh, nginx and Apache. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-query-languages",
@@ -524,8 +522,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Query languages that have no lexer in highlight/lexers yet: the PostgreSQL and MySQL dialects, SPARQL and Prolog. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-science-languages",
@@ -540,8 +537,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Languages for science that have no lexer in highlight/lexers yet: Fortran, Racket, Mathematica and Stata. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-systems-languages",
@@ -556,8 +552,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "More programming languages that have no lexer in highlight/lexers yet: Nim, D, Crystal, Pascal, Ada, Gleam, Elm and Objective-C++. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-hardware-languages",
@@ -572,8 +567,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Languages close to the hardware that have no lexer in highlight/lexers yet: Verilog, VHDL, GLSL, OpenCL and the GNU assembler. They come out plain or with the tokens of a bundled generic grammar, which differ from Pandoc's. The text is always kept. docs/syntax-highlighting.md lists every such language. To close one, add a table (see highlight/lexers/table.rs) and give it a case of its own."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-isocpp",
@@ -660,6 +654,573 @@
     "feature_ids": [
       "syntax-highlighting",
       "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-documents-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/documents-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/documents-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-templates-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/templates-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/templates-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-data-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/data-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/data-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-annotations-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/annotations-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/annotations-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-shells-and-styles-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/shells-and-styles-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/shells-and-styles-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-queries-and-logic-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/queries-and-logic-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/queries-and-logic-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-functional-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/functional-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/functional-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-applications-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/applications-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/applications-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-science-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/science-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/science-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-machines-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/machines-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/machines-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-more-markup-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/more-markup-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/more-markup-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-more-program-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/more-program-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/more-program-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The syntax definitions of reStructuredText, Ada, OpenCL, Lua, R and C state no license that lets Folioforge bundle them (see LICENSES.md), and these languages have no lexer that the other definitions can use. The first three samples get the tokens of a generic grammar or none. The others are ConTeXt with Lua, an R manual page and R Markdown with R, and Org with C: that embedded code stays plain. The text is always kept. To close one, write a lexer for highlight/lexers, or for Lua, R and C a definition of our own that has the contexts which the bundled files name."
+  },
+  {
+    "id": "ansi-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "ansi-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "beamer-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "beamer-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "chunkedhtml-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "syntax-highlighting",
+      "chunkedhtml-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "context-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "context-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "docx-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "syntax-highlighting",
+      "docx-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "dzslides-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "syntax-highlighting",
+      "dzslides-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "epub-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "syntax-highlighting",
+      "epub-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "epub2-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "writer_options": [
+      "--css=../../../../../crates/folio-formats/reference/epub.css"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "syntax-highlighting",
+      "epub2-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "fodt-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "syntax-highlighting",
+      "fodt-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "html4-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html4-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "latex-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "latex-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "man-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "man-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "ms-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "ms-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "odt-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "syntax-highlighting",
+      "odt-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "opendocument-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "syntax-highlighting",
+      "opendocument-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "pptx-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "syntax-highlighting",
+      "pptx-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "revealjs-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "syntax-highlighting",
+      "revealjs-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "s5-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "s5",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "syntax-highlighting",
+      "s5-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "slideous-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "syntax-highlighting",
+      "slideous-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "slidy-writer-highlighted-left-out-definitions",
+    "reader": "json",
+    "writer": "slidy",
+    "input": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/left-out-definitions.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "syntax-highlighting",
+      "slidy-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "man-writer-highlighted-hardware-languages",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/highlighting/hardware-languages.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/hardware-languages.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "man-writer"
     ],
     "expected_exit": 0,
     "expected_errors": [],

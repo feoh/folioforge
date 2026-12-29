@@ -531,10 +531,10 @@ impl<'a> Roff<'a> {
                 out.push_str(&ms_token(TokenKind::Normal, ""));
             }
             for token in &line {
-                let mut content = self.escape(&token.text);
+                let content = self.escape(&token.text);
                 if out.is_empty() && content.starts_with('.') && (self.is_man() || !is_highlighted)
                 {
-                    content.insert_str(0, "\\&");
+                    out.push_str("\\&");
                 }
                 if !is_highlighted {
                     out.push_str(&content);

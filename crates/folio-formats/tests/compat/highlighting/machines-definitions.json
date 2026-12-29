@@ -1,0 +1,192 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fasm"
+     ],
+     []
+    ],
+    "; Hello from the pier\nformat ELF64 executable 3\nentry start\n\ninclude 'import64.inc'\n\nsegment readable executable\n\nstart:\n        mov     eax, 1          ; write\n        mov     edi, 1\n        lea     rsi, [msg]\n        mov     edx, msg_size\n        syscall\n        xor     edi, edi\n        cmp     rax, 0x1F\n        jne     .fail\n        movaps  xmm0, [level+16]\n.loop:  dec     rcx\n        jnz     .loop\n        call    print\n.fail:  mov     eax, 60\n        syscall\n\nmacro push2 a, b {\n        push a\n        push b\n}\n\nsegment readable writeable\nmsg     db 'Hello, harbour', 0xA, 0\nmsg_size = $ - msg\nlevel   dq 1.5, 0FFh, 1010b\nbuffer  rb 64"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "glsl"
+     ],
+     []
+    ],
+    "#version 330 core\n#extension GL_ARB_shading_language_420pack : enable\n#define WAVES 4\n\n// Water surface\nlayout(location = 0) in vec3 position;\nlayout(std140) uniform Light { vec4 color; float power; };\nuniform sampler2D foam;\nuniform mat4 model;\nin vec2 uv;\nout vec4 fragColor;\n\nstruct Wave {\n    float height;\n    vec2 direction;\n};\n\n/* Height of the\n   surface */\nfloat surface(const Wave w, float time) {\n    return w.height * sin(dot(w.direction, uv) + time * 1.5e-1f);\n}\n\nvoid main() {\n    float h = 0.0;\n    for (int i = 0; i < WAVES; ++i) {\n        Wave w = Wave(0.5, vec2(i, 1));\n        h += surface(w, 2.0);\n    }\n    if (h > 1.0 && gl_FrontFacing) discard;\n    else h = clamp(h, 0., 1.);\n    fragColor = mix(texture(foam, uv.xy), color, h) * float(0x1F);\n    gl_Position = model * vec4(position, 1.0);\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gnuassembler"
+     ],
+     []
+    ],
+    "# Hello from the pier\n        .file   \"hello.s\"\n        .section .rodata\nmsg:    .string \"Hello, harbour\\n\"\n        .set    LEN, . - msg\n        .align  8\nlevel:  .double 1.5\n        .quad   0x1F, 017, 0b101\n\n        .text\n        .globl  _start\n        .type   _start, @function\n_start:\n        movq    $1, %rax                # write\n        movq    $1, %rdi\n        leaq    msg(%rip), %rsi\n        movq    $LEN, %rdx\n        syscall\n        cmpq    $-4095, %rax\n        jae     .Lfail\n1:      decl    %ecx\n        jnz     1b\n        call    print@PLT\n.Lfail: movl    $60, %eax /* exit */\n        xorl    %edi, %edi\n        syscall\n        .size   _start, .-_start\n#ifdef __ARM__\n        ldr     r0, [r1, #4]!           @ arm comment\n        mov     r2, #'a'\n#endif\n        .macro  push2 a, b=1\n        pushq   \\a\n        .endm"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lex"
+     ],
+     []
+    ],
+    "%{\n/* Scanner of the tide file */\n#include <stdio.h>\n#include \"tide.tab.h\"\nint lines = 0;\n%}\n\n%option noyywrap yylineno\n%x COMMENT\n\nDIGIT   [0-9]\nNAME    [A-Za-z_][A-Za-z0-9_]*\n\n%%\n\n\"/*\"            { BEGIN(COMMENT); }\n<COMMENT>\"*/\"   { BEGIN(INITIAL); }\n<COMMENT>.|\\n   ;\n{DIGIT}+(\".\"{DIGIT}*)?  {\n                    yylval.level = atof(yytext); // the level\n                    return LEVEL;\n                }\n\"level\"|\"tide\"  return KEYWORD;\n{NAME}          { return NAME; }\n[ \\t]+          /* skip */\n\\n              { ++lines; }\n^\"#\".*$         ;\n.               { return yytext[0]; }\n\n%%\n\nint main(void)\n{\n    yylex();\n    printf(\"%d lines\\n\", lines);\n    return 0;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "llvm"
+     ],
+     []
+    ],
+    "; ModuleID = 'tide.c'\nsource_filename = \"tide.c\"\ntarget datalayout = \"e-m:e-i64:64-n8:16:32:64-S128\"\ntarget triple = \"x86_64-pc-linux-gnu\"\n\n%struct.gauge = type { double, [16 x i8] }\n\n@.str = private unnamed_addr constant [7 x i8] c\"%.2f\\0A\\00\", align 1\n@count = global i32 0, align 4\n\ndeclare i32 @printf(ptr noundef, ...) #1\n\n; Function Attrs: nounwind\ndefine dso_local double @mean(ptr nocapture readonly %levels, i32 %n) #0 {\nentry:\n  %cmp = icmp sgt i32 %n, 0\n  br i1 %cmp, label %loop, label %exit\n\nloop:\n  %i = phi i32 [ 0, %entry ], [ %next, %loop ]\n  %sum = phi double [ 0.000000e+00, %entry ], [ %add, %loop ]\n  %p = getelementptr inbounds double, ptr %levels, i32 %i\n  %v = load double, ptr %p, align 8, !tbaa !3\n  %add = fadd double %sum, %v\n  %next = add nuw nsw i32 %i, 1\n  %done = icmp eq i32 %next, %n\n  br i1 %done, label %exit, label %loop\n\nexit:\n  %r = call i32 (ptr, ...) @printf(ptr @.str, double 1.5)\n  store i32 -1, ptr @count\n  ret double undef\n}\n\nattributes #0 = { nounwind \"frame-pointer\"=\"none\" }\n!3 = !{!\"double\", i64 0}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mips"
+     ],
+     []
+    ],
+    "# Hello from the pier\n        .data\nmsg:    .asciiz \"Hello, harbour\\n\"\n        .align  2\nlevels: .word   1, 2, 0x1F, -4\npi:     .float  1.5\n\n        .text\n        .globl  main\nmain:\n        addi    $sp, $sp, -8\n        sw      $ra, 4($sp)\n        li      $v0, 4          # print a string\n        la      $a0, msg\n        syscall\n        move    $t0, $zero\n        lw      $t1, levels($t0)\nloop:   beq     $t0, 10, done\n        addiu   $t0, $t0, 1\n        mul     $t2, $t0, $t1\n        j       loop\n        nop\ndone:   l.s     $f0, pi\n        add.s   $f12, $f0, $f2\n        jal     print\n        lw      $ra, 4($sp)\n        li      $v0, 10\n        syscall"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nasm"
+     ],
+     []
+    ],
+    "; Hello from the pier\n%define LEN 14\n%macro exit 1\n        mov     eax, 60\n        mov     edi, %1\n        syscall\n%endmacro\n%include \"io.inc\"\n\n        bits    64\n        default rel\n        extern  printf\n        global  _start\n\nsection .data\nmsg:    db      \"Hello, harbour\", 0x0A, 0\nlen     equ     $ - msg\nlevel:  dq      1.5\n        times 10 db 0FFh, 1010b, 17o\n\nsection .bss\nbuf:    resb    64\n\nsection .text\n_start:\n        mov     rax, 1          ; write\n        lea     rsi, [msg + rcx*4]\n        mov     dx, len\n        syscall\n        cmp     rax, -1\n        je      .fail\n        movsd   xmm0, qword [level]\n        call    printf wrt ..plt\n        rep     movsb\n.fail:\n%ifdef DEBUG\n        int3\n%endif\n        exit    0"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ocamllex"
+     ],
+     []
+    ],
+    "{\n(* Scanner of the tide file *)\nopen Parser\nexception Error of string\nlet lines = ref 0\n}\n\nlet digit = ['0'-'9']\nlet name = ['a'-'z' 'A'-'Z' '_'] ['a'-'z' 'A'-'Z' '0'-'9']*\nlet blank = [' ' '\\t']+\n\nrule token = parse\n  | blank          { token lexbuf }\n  | '\\n'           { incr lines; token lexbuf }\n  | \"(*\"           { comment 0 lexbuf }\n  | digit+ ('.' digit*)? as n\n                   { LEVEL (float_of_string n) }\n  | \"level\"        { KEYWORD }\n  | name as s      { NAME s }\n  | eof            { EOF }\n  | _ as c         { raise (Error (Printf.sprintf \"bad %c\\n\" c)) }\n\nand comment depth = parse\n  | \"*)\"           { if depth = 0 then token lexbuf else comment (depth - 1) lexbuf }\n  | [^ '*']        { comment depth lexbuf }\n  | _              { comment depth lexbuf }\n\n{\nlet main () = print_int !lines\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ocamlyacc"
+     ],
+     []
+    ],
+    "%{\n(* Parser of the tide file *)\nopen Ast\nlet count = ref 0\n%}\n\n%token <float> LEVEL\n%token <string> NAME\n%token PLUS MINUS EOF\n%left PLUS MINUS\n%nonassoc UMINUS\n%start file\n%type <Ast.file> file\n\n%%\n\nfile:\n    readings EOF                { List.rev $1 }\n;\n\nreadings:\n    /* empty */                 { [] }\n  | readings reading            { incr count; $2 :: $1 }\n;\n\nreading:\n    NAME expr                   { { name = $1; level = $2 } }\n;\n\nexpr:\n    LEVEL                       { $1 }\n  | expr PLUS expr              { $1 +. $3 }\n  | MINUS expr %prec UMINUS     { -. $2 }\n  | error                       { failwith \"bad\\n\" }\n;\n\n%%\nlet parse s = file s"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "qml"
+     ],
+     []
+    ],
+    "import QtQuick 2.15\nimport QtQuick.Controls 2.15 as Controls\nimport \"tide.js\" as Tide\n\n/* The gauge */\nRectangle {\n    id: gauge\n    width: 300; height: 1.5e2\n    color: \"#eef5ff\"\n    property real level: 1.25\n    property alias text: label.text\n    readonly property var names: [\"north\", 'south']\n    signal reading(real level)\n\n    // Shows the level\n    Text {\n        id: label\n        anchors.centerIn: parent\n        font { family: \"Sans\"; bold: true }\n        text: qsTr(\"Level: %1\").arg(gauge.level.toFixed(2)) + \"\\n\"\n    }\n\n    MouseArea {\n        anchors.fill: parent\n        onClicked: {\n            if (gauge.level > 2 && !mouse.wasHeld) {\n                gauge.level = 0;\n            } else {\n                gauge.level += 0x1F;\n                gauge.reading(level);\n            }\n        }\n    }\n    Behavior on level { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }\n    function reset(x: int): void { for (let i = 0; i < 3; i++) console.log(i, null); }\n    Component.onCompleted: reset(1)\n    states: State { name: \"high\"; when: level > 2 }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "systemverilog"
+     ],
+     []
+    ],
+    "// A tide counter\n`timescale 1ns/1ps\n`include \"defs.svh\"\npackage tide_pkg;\n  typedef enum logic [1:0] {LOW, HIGH = 2'b10} state_t;\n  parameter int LIMIT = 8'h1F;\nendpackage\n\nmodule tide #(parameter WIDTH = 8) (\n  input  logic             clk, rst_n,\n  input  logic [WIDTH-1:0] level,\n  output logic             high\n);\n  import tide_pkg::*;\n  state_t state, next;\n\n  /* The register */\n  always_ff @(posedge clk or negedge rst_n) begin\n    if (!rst_n) state <= LOW;\n    else        state <= next;\n  end\n\n  always_comb begin\n    unique case (state)\n      LOW:  next = (level > LIMIT) ? HIGH : LOW;\n      default: next = LOW;\n    endcase\n  end\n  assign high = state == HIGH && ~|level;\n\n  property p_high; @(posedge clk) high |-> ##1 state == LOW; endproperty\n  assert property (p_high) else $error(\"bad %0d\\n\", level);\nendmodule\n\nclass Gauge extends uvm_object;\n  rand int level;\n  constraint c { level inside {[0:10]}; }\n  function new(string name = \"north\"); super.new(name); endfunction\n  virtual task run(); #10ns; $display(\"x\"); endtask\nendclass"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "verilog"
+     ],
+     []
+    ],
+    "// A tide counter\n`timescale 1ns / 1ps\n`define LIMIT 8'h1F\n\nmodule tide #(parameter WIDTH = 8) (\n    input  wire             clk,\n    input  wire             rst,\n    input  wire [WIDTH-1:0] level,\n    output reg              high\n);\n    reg [WIDTH-1:0] count;\n    wire carry;\n    integer i;\n    localparam IDLE = 2'b00;\n\n    /* The register */\n    always @(posedge clk or posedge rst) begin\n        if (rst) begin\n            count <= {WIDTH{1'b0}};\n            high  <= 1'b0;\n        end else begin\n            count <= count + 4'd1;\n            high  <= (level > `LIMIT) ? 1'b1 : 1'b0;\n        end\n    end\n\n    assign carry = &count | ~level[0];\n    and u1 (x, carry, high);\n\n    initial begin\n        for (i = 0; i < 10; i = i + 1)\n            #5 $display(\"Level: %d\\n\", i);\n        case (count)\n            8'o17: $finish;\n            default: ;\n        endcase\n        force x = 1.5e3;\n    end\n    function [7:0] twice(input [7:0] x); twice = x << 1; endfunction\nendmodule"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vhdl"
+     ],
+     []
+    ],
+    "-- A tide counter\nlibrary ieee;\nuse ieee.std_logic_1164.all;\nuse ieee.numeric_std.all;\n\nentity tide is\n  generic (WIDTH : natural := 8);\n  port (\n    clk   : in  std_logic;\n    level : in  unsigned(WIDTH - 1 downto 0);\n    high  : out std_logic\n  );\nend entity tide;\n\narchitecture rtl of tide is\n  type state_t is (LOW, HIGH_S);\n  signal state : state_t := LOW;\n  constant LIMIT : integer := 16#1F#;\n  signal bits : std_logic_vector(7 downto 0) := x\"FF\";\nbegin\n  /* The register */\n  count : process (clk) is\n    variable n : integer range 0 to 10 := 0;\n  begin\n    if rising_edge(clk) then\n      n := n + 1;\n      case state is\n        when LOW => state <= HIGH_S after 1.5 ns;\n        when others => null;\n      end case;\n    elsif falling_edge(clk) and not (n /= 3) then\n      report \"low\" severity warning;\n    end if;\n    for i in bits'range loop\n      bits(i) <= '0';\n    end loop;\n  end process count;\n\n  high <= '1' when level > LIMIT else '0';\n  u1 : entity work.gauge generic map (N => 2) port map (a => clk, b => open);\n  g : if WIDTH = 8 generate end generate g;\nend architecture rtl;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "yacc"
+     ],
+     []
+    ],
+    "%{\n/* Parser of the tide file */\n#include <stdio.h>\nint yylex(void);\nvoid yyerror(const char *s);\n%}\n\n%union { double level; char *name; }\n%token <level> LEVEL\n%token <name> NAME\n%token KEYWORD\n%left '+' '-'\n%right UMINUS\n%type <level> expr\n%start file\n\n%%\n\nfile:   /* empty */\n    |   file line\n    ;\n\nline:   NAME expr '\\n'      { printf(\"%s: %.2f\\n\", $1, $2); }\n    |   error '\\n'          { yyerrok; }\n    ;\n\nexpr:   LEVEL\n    |   expr '+' expr       { $$ = $1 + $3; }\n    |   '-' expr %prec UMINUS { $$ = -$2; }\n    |   '(' expr ')'        { $$ = $2; }\n    ;\n\n%%\n\nint main(void)\n{\n    // run\n    return yyparse();\n}\nvoid yyerror(const char *s) { fprintf(stderr, \"%s\\n\", s); }"
+   ]
+  }
+ ]
+}

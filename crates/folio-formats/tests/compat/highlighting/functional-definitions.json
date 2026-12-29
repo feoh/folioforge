@@ -1,0 +1,140 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "agda"
+     ],
+     []
+    ],
+    "{-# OPTIONS --without-K #-}\nmodule Harbour.Queue where\n\nopen import Data.Nat using (ℕ; zero; suc; _+_)\nopen import Relation.Binary.PropositionalEquality as Eq\n\n-- | A queue with its length in the type\ndata Queue (A : Set) : ℕ → Set where\n  empty : Queue A zero\n  _∷_   : ∀ {n} → A → Queue A n → Queue A (suc n)\n\ninfixr 5 _∷_\n\n{- Joining two queues\n   adds their lengths. -}\n_++_ : {A : Set} {m n : ℕ} → Queue A m → Queue A n → Queue A (m + n)\nempty    ++ ys = ys\n(x ∷ xs) ++ ys = x ∷ (xs ++ ys)\n\nrecord Boat : Set₁ where\n  constructor boat\n  field\n    name  : String\n    draft : Float\n\npostulate tide : ℕ\n\nfirst : ∀ {A n} → Queue A (suc n) → A\nfirst (x ∷ _) with x\n... | y = y\n\ntest : first (3 ∷ 4 ∷ empty) ≡ 3\ntest = refl\n\nlam = λ x → let y = \"text\\n\" in 'c'"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ats"
+     ],
+     []
+    ],
+    "(* A queue of boats *)\n#include \"share/atspre_staload.hats\"\nstaload UN = \"prelude/SATS/unsafe.sats\"\n\ndatatype boat =\n  | Ferry of (string, int)\n  | Trawler of string\n\n// The length of a list\nfun {a:t@ype}\nlength {n:nat} .<n>. (xs: list (a, n)): int (n) =\n  case+ xs of\n  | list_nil () => 0\n  | list_cons (_, xs1) => 1 + length<a> (xs1)\n\ndataprop FACT (int, int) =\n  | FACTbas (0, 1)\n  | {n:nat}{r:int} FACTind (n+1, (n+1)*r) of FACT (n, r)\n\ntypedef point = @{ x = double, y = double }\n\nimplement main0 () = let\n  val b = Ferry (\"Anna\", 12)\n  var i: int = 0x1F\n  val () = println! (\"Boats: \", 3.5)\n  val c = '\\n'\nin\n  if i > 10 then print \"many\\n\" else ()\nend // end of [main0]"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "curry"
+     ],
+     []
+    ],
+    "--- Berths and boats\nmodule Harbour (Boat(..), free, assign) where\n\nimport Data.List (nub, sort)\nimport qualified Test.Prop as P\n\ninfixr 5 +++\n\n-- | A boat has a name and a draft\ndata Boat = Ferry String Float\n          | Trawler { name :: String }\n  deriving (Eq, Show)\n\ntype Berth = (Int, Bool)\n\n{- Concatenation as a\n   logic program -}\n(+++) :: [a] -> [a] -> [a]\n[]     +++ ys = ys\n(x:xs) +++ ys = x : (xs +++ ys)\n\nlast :: Data a => [a] -> a\nlast xs | ys ++ [y] =:= xs = y\n  where ys, y free\n\ncoin :: Int\ncoin = 0\ncoin = 1\n\nassign :: Boat -> Berth\nassign b = case b of\n  Ferry _ d | d > 3.5   -> (1, True)\n            | otherwise -> (2, False)\n  Trawler n -> if n == \"Anna\\n\" then (0x1F, 'c' == 'd') else failed\n\nmain :: IO ()\nmain = do\n  let xs = [x * 2 | x <- [1 .. 10], odd x]\n  putStrLn (show xs) >> P.ok"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "elm"
+     ],
+     []
+    ],
+    "module Main exposing (Model, Msg(..), main)\n\n{-| Shows the tide. -}\n\nimport Browser\nimport Html exposing (Html, button, div, text)\nimport Html.Events as Events\n\n\ntype alias Model =\n    { level : Float, name : String }\n\n\ntype Msg\n    = Raise\n    | Lower Int\n\n\n\n-- UPDATE\n\n\nupdate : Msg -> Model -> Model\nupdate msg model =\n    case msg of\n        Raise ->\n            { model | level = model.level + 1.5 }\n\n        Lower n ->\n            if n > 0x1F && not False then\n                { model | level = model.level - toFloat n }\n\n            else\n                model\n\n\nview : Model -> Html Msg\nview { level, name } =\n    let\n        label =\n            \"Level \\\"\" ++ String.fromFloat level ++ \"\\\"\\n\"\n    in\n    div [] [ button [ Events.onClick Raise ] [ text \"+\" ], text (label |> String.trim) ]\n\n\nmain : Program () Model Msg\nmain =\n    Browser.sandbox { init = Model 1.5 \"north\", update = update, view = view }\nchar = 'c'\nport notify : String -> Cmd msg"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gleam"
+     ],
+     []
+    ],
+    "import gleam/io\nimport gleam/int.{to_string}\nimport gleam/list as l\n\n/// A tide gauge\npub type Gauge {\n  Gauge(name: String, level: Float)\n  Broken\n}\n\nconst limit: Int = 0x1F\n\n// Shows the level\npub fn label(gauge: Gauge) -> String {\n  case gauge {\n    Gauge(name: n, level: x) if x >. 2.0 -> n <> \": high\\n\"\n    Gauge(name, ..) -> name <> \": low\"\n    Broken -> \"broken\"\n  }\n}\n\n@external(erlang, \"harbour\", \"read\")\nfn read(path: String) -> Result(Float, Nil)\n\npub fn main() {\n  let gauges = [Gauge(\"north\", 1.5), Broken]\n  gauges\n  |> l.map(label)\n  |> l.each(io.println)\n  let assert Ok(n) = int.parse(\"12\")\n  use level <- result.try(read(\"tide.txt\"))\n  let _ = #(1_000, True, <<1:size(8)>>)\n  todo as \"finish\"\n  panic\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "idris"
+     ],
+     []
+    ],
+    "||| Queues with their length\nmodule Harbour.Queue\n\nimport Data.Vect\nimport public Data.String as S\n\n%default total\n\ninfixr 5 +++\n\n||| A queue\ndata Queue : Nat -> Type -> Type where\n  Empty : Queue Z a\n  (::)  : a -> Queue n a -> Queue (S n) a\n\n{- Joining adds\n   the lengths -}\n(+++) : Queue n a -> Queue m a -> Queue (n + m) a\nEmpty     +++ ys = ys\n(x :: xs) +++ ys = x :: (xs +++ ys)\n\nrecord Boat where\n  constructor MkBoat\n  name : String\n  draft : Double\n\ninterface Show a => Named a where\n  label : a -> String\n  label x = \"<\" ++ show x ++ \">\\n\"\n\n-- The first element\nfirst : {auto ok : LTE 1 n} -> Queue n a -> Maybe a\nfirst Empty = Nothing\nfirst (x :: _) = if True && 0x1F > 3 then Just x else Nothing\n\nplusZ : (n : Nat) -> n + 0 = n\nplusZ Z = Refl\nplusZ (S k) = rewrite plusZ k in ?hole\n\nmain : IO ()\nmain = do\n  let xs = [x * 2 | x <- [1..10]]\n  putStrLn $ show xs ++ singleton 'c'\n  case first Empty of\n    Nothing => pure ()\n    Just y => printLn 1.5"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "purescript"
+     ],
+     []
+    ],
+    "module Harbour.Tide\n  ( Gauge(..)\n  , label\n  ) where\n\nimport Prelude hiding (div)\nimport Data.Maybe (Maybe(..), fromMaybe)\nimport Effect.Console as Console\n\n-- | A tide gauge\nnewtype Gauge = Gauge\n  { name :: String\n  , level :: Number\n  }\n\ndata Quality = Good | Poor Int\n\nderive instance eqQuality :: Eq Quality\n\nclass Named a where\n  name :: forall b. a -> b -> String\n\ninstance namedGauge :: Named Gauge where\n  name (Gauge g) _ = g.name\n\n{- Names a level -}\nlabel :: Number -> String\nlabel x\n  | x > 2.0 = \"high\\n\"\n  | otherwise = case x of\n      0.0 -> \"zero\"\n      _ -> \"low\" <> show 0x1F\n\nforeign import read :: String -> Effect Number\n\ninfixr 5 append as +++\n\nmain :: Effect Unit\nmain = do\n  let g = Gauge { name: \"north\", level: 1.5e-1 }\n  Console.log $ if true && not false then name g 'c' else \"\"\"raw\"\"\"\n  xs <- pure (map (\\x -> x * 2) [1, 2])\n  pure unit"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "pure"
+     ],
+     []
+    ],
+    "// Statistics of the tide\nusing system, math;\nnamespace harbour;\n\n/* The mean\n   of a list */\nmean xs = foldl (+) 0 xs / #xs if ~null xs;\n        = 0.0 otherwise;\n\nlabel x::double = case x of\n  y = \"high\\n\" if y > 2.0;\n  0 = \"zero\";\n  _ = \"low\";\nend;\n\ninfixl 1000 +++;\nxs +++ ys = xs + ys;\n\nlet levels = [1.5, 2e3, 0x1F, 3L];\nextern double sin(double);\n\ntwice f = \\x -> f (f x);\nsquares = [x^2 | x = 1..10; x mod 2 == 0 && true];\nfact n = if n > 0 then n * fact (n-1) else 1;\nconst limit = 10;\nputs (str (mean levels)) $$ () when y = 1; end;\nm = {1,2;3,4};\ntype boat (ferry n) = intp n;\nnonfix nil;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "racket"
+     ],
+     []
+    ],
+    "#lang racket/base\n;; Statistics of the tide\n(require racket/list\n         (only-in racket/math pi)\n         \"tide.rkt\")\n(provide mean (struct-out gauge))\n\n#| A block\n   comment |#\n(struct gauge (name [level #:mutable]) #:transparent)\n\n(define limit 1.5e2)\n(define/contract (mean xs)\n  (-> (listof number?) number?)\n  (if (null? xs)\n      0\n      (/ (apply + xs) (length xs))))\n\n(define (label x)\n  (cond\n    [(> x 2) 'high]\n    [(zero? x) \"zero\\n\"]\n    [else #\\l]))\n\n(define-syntax-rule (twice body ...)\n  (begin body ... body ...))\n\n(let loop ([i 0])\n  (when (and (< i 10) #t)\n    (printf \"~a: ~s\\n\" i (label i))\n    (loop (add1 i))))\n\n(for/list ([x (in-range 10)] #:when (even? x))\n  (* x x #x1F 1/2))\n(match (list 1 2)\n  [(list a _) `(quoted ,a ,@(list 1))]\n  [_ (void)])\n#;(ignored datum)\n(λ (x) (set-gauge-level! x #rx\"^n.*$\"))\n(module+ test (check-equal? 1 1))"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sml"
+     ],
+     []
+    ],
+    "(* Statistics of the tide *)\nsignature GAUGE =\nsig\n  type gauge\n  val make : string * real -> gauge\n  exception Broken of string\nend\n\nstructure Gauge :> GAUGE =\nstruct\n  datatype gauge = Gauge of {name : string, level : real} | None\n  exception Broken of string\n  fun make (n, l) = Gauge {name = n, level = l}\nend\n\ninfixr 5 +++\nfun [] +++ ys = ys\n  | (x :: xs) +++ ys = x :: (xs +++ ys)\n\nfun mean xs = foldl op+ 0.0 xs / real (length xs)\n\nval rec label = fn x =>\n  if x > 2.0 andalso not false then \"high\\n\"\n  else if x < ~1.5e~3 orelse true then \"low\"\n  else raise Fail \"bad\"\n\nlocal\n  val limit = 0x1F\nin\n  val big = List.filter (fn x => x > limit) [1, 2, 3]\nend\n\nval c = #\"c\"\nval () =\n  let\n    val r = ref 0\n    val {name, ...} = {name = \"a\", n = 1}\n  in\n    while !r < 10 do r := !r + 1;\n    print (Int.toString (!r) ^ \"\\n\")\n  end handle Fail m => print m | _ => ()\nfunctor F (S : GAUGE) = struct open S end"
+   ]
+  }
+ ]
+}

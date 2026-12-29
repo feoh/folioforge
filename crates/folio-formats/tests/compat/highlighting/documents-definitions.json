@@ -1,0 +1,270 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "abc"
+     ],
+     []
+    ],
+    "%abc-2.1\n% Two tunes for the ferry evening\nX:1\nT:The Harbour Reel\nT:also known as \"Low Tide\"\nC:Trad., arr. by A. Lund\nR:reel\nM:4/4\nL:1/8\nQ:1/4=112\nK:Dmaj\n|: \"D\"A2FA DAFA | \"G\"B2GB \"A7\"e2cA | \"D\"d2fd Adfd |\nw: Slow-ly the boats come in with the tide*\n\"A7\"gfec \"D\"d2d2 :|\n[1 \"Em\"e2 (3efg \"A\"a2 ^ge | f>d A<F D4 :|\n[2 z2 .B.c !trill!d3 e | {/g}f4- f4 |]\n%%text Played twice, then the jig.\n\nX:2\nT:Pilot's Jig\nM:6/8\nL:1/8\nK:Gmin\nV:1 clef=treble name=\"Fiddle\"\nG2B d2g | [GBd]3 _e2c | =f^fg abc' | G,3 z3 |]"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "asciidoc"
+     ],
+     []
+    ],
+    "= Harbour Handbook\nAnna Lund <anna@example.org>\nv1.2, 2025-03-01\n:toc: left\n:icons: font\n\n.A block title\n[quote, Harbour master]\n____\nBoats *first*, _always_ and `never` late.\n____\n\n== Berths\n\nNOTE: The north pier is closed. See <<tides>> or https://example.org[the site].\n\n* First item\n** Nested with #marked# text\n. Numbered\nterm:: Its description\n\n[source,ruby]\n----\nputs \"tide\"\n----\n\n// a comment\n[[tides]]\n=== Tides {counter:n}\n\n|===\n|Berth |Depth\n\n|N1 |3.5 m\n|===\n\nimage::pier.png[Pier,300]\nkbd:[Ctrl+T] and ^super^ and ~sub~ +\ninclude::more.adoc[]\n'''\n====\nAn example with footnote:[Checked daily.]\n===="
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bibtex"
+     ],
+     []
+    ],
+    "% Sources on tides\n@string{jhs = \"Journal of Harbour Studies\"}\n@preamble{\"\\newcommand{\\pier}{Pier}\"}\n@comment{Not an entry}\n\n@article{lund2024,\n  author  = {Lund, Anna and Berg, Bo},\n  title   = \"The {North} pier at low tide\",\n  journal = jhs,\n  year    = 2024,\n  volume  = {12},\n  number  = \"3\",\n  pages   = {10--19},\n  month   = mar # \"~1\",\n  doi     = {10.1000/182},\n}\n\n@Book{dahl_1999,\n  title     = {Harbours \\& tides: {\\'e}t{\\'e}},\n  author    = {Dahl, Cy},\n  publisher = {Pier Press},\n  url       = {https://example.org/tide_1},\n}\n\n@misc{x, note = {See $x^2$ and \\emph{more}}}\n@inproceedings(paren, title = {Paren}, crossref = {lund2024})\nstray text"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "context"
+     ],
+     []
+    ],
+    "% interface=en\n\\setuppapersize[A4][A4]\n\\setupbodyfont[palatino,11pt]\n\\definecolor[harbour][r=.1,g=.3,b=.6]\n\\setuphead[section][style=\\bfb,color=harbour]\n\n\\starttext\n\\startchapter[title={Tides},reference=ch:tides]\n\nWater rises \\emph{twice} a day. See \\in{figure}[fig:pier].\n\n\\placefigure[here][fig:pier]{The pier}\n  {\\externalfigure[pier.pdf][width=.5\\textwidth]}\n\n\\startformula\n  h(t) = \\frac{a}{2} \\cos(\\omega t) + $x^2$\n\\stopformula\n\n\\startitemize[n,packed]\n\\item First berth\n\\item Second berth % a comment\n\\stopitemize\n\n\\starttyping\nraw \\text here\n\\stoptyping\n\n\\bTABLE \\bTR \\bTD N1 \\eTD \\eTR \\eTABLE\n\nPrice: 5\\% of \\type{\\foo} --- $\\alpha + \\beta = 3$.\n\\stopchapter\n\\stoptext"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "email"
+     ],
+     []
+    ],
+    "Return-Path: <anna@example.org>\nReceived: from mail.example.org (mail.example.org [192.0.2.10])\n\tby mx.example.net with ESMTPS id 4XyZ\n\tfor <bo@example.net>; Sat, 01 Mar 2025 06:12:03 +0100 (CET)\nFrom: Anna Lund <anna@example.org>\nTo: \"Bo Berg\" <bo@example.net>\nCc: harbour@example.org\nSubject: Berth N1 =?UTF-8?Q?p=C3=A5_l=C3=B8rdag?=\nDate: Sat, 01 Mar 2025 06:12:00 +0100\nMessage-ID: <20250301.1234@example.org>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=\"utf-8\"\nContent-Transfer-Encoding: quoted-printable\nX-Mailer: Tide 1.4\n\nHello Bo,\n\n> Is the berth free?\n>> It was yesterday.\n\nYes, see https://example.org/berths.\n\n-- \nAnna Lund\nHarbour office"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lilypond"
+     ],
+     []
+    ],
+    "\\version \"2.24.0\"\n% The harbour song\n\\header {\n  title = \"Harbour Song\"\n  composer = \\markup { \\italic \"A. Lund\" }\n}\n\n%{ The melody\n   in D %}\nmelody = \\relative c'' {\n  \\key d \\major\n  \\time 4/4\n  \\tempo \"Andante\" 4 = 80\n  d4\\p( fis8 a) d2-> |\n  \\repeat volta 2 { cis4. b8 a4\\< g\\! | fis1\\fermata }\n  <d fis a>4 r2 s4 \\bar \"|.\"\n  \\tuplet 3/2 { d8 e fis } g16[ a b c] ~ c4\n}\n\nwords = \\lyricmode {\n  Slow -- ly the boats __ come in\n}\n\n\\score {\n  <<\n    \\new Staff \\with { instrumentName = #\"Voice\" } { \\clef treble \\melody }\n    \\addlyrics { \\words }\n    \\new Staff { \\clef bass d,1 }\n  >>\n  \\layout { indent = 1.5\\cm }\n  \\midi { }\n}\n#(set-global-staff-size 18)\n#(define (double x) (* 2 x)) ; scheme"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "literatecurry"
+     ],
+     []
+    ],
+    "This module lists the berths of the harbour.\n\n> module Berths where\n>\n> import Data.List\n>\n> data Berth = Berth Int String\n>\n> free :: Berth -> Bool\n> free (Berth n _) = n > 3 && True -- a comment\n\nThe coin is a free choice.\n\n> coin = 0\n> coin = 1\n>\n> last xs | ys ++ [y] =:= xs = y where ys, y free\n> name = \"north\\n\"\n\nThe end."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "literatehaskell"
+     ],
+     []
+    ],
+    "\\documentclass{article}\n\\begin{document}\n\\section{Tides}\nThe levels of the tide are numbers.\n\n> module Tide where\n>\n> import qualified Data.Map as M\n>\n> -- | The mean\n> mean :: [Double] -> Double\n> mean xs = sum xs / fromIntegral (length xs)\n\nAnother way is \\emph{Latex style}:\n\n\\begin{code}\nlabel :: Double -> String\nlabel x\n  | x > 2.0   = \"high\\n\"\n  | otherwise = 'l' : \"ow\"\n{- a comment -}\n\\end{code}\n\n> main = print (mean [1.5, 0x1F])\n\n\\end{document}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mandoc"
+     ],
+     []
+    ],
+    ".\\\" Manual page of the tide tool\n.TH TIDE 1 \"March 2025\" \"1.4\" \"Harbour tools\"\n.SH NAME\ntide \\- show the level of the tide\n.SH SYNOPSIS\n.B tide\n[\\fB\\-v\\fR] [\\fB\\-s\\fR \\fIstation\\fR] \\fIfile\\fR ...\n.SH DESCRIPTION\n.PP\nThe tool reads each \\fIfile\\fP and prints the level.\n.TP\n.BR \\-v \", \" \\-\\-verbose\nPrint more.\n.TP\n.BI \\-s \" station\"\nOnly this station (\\(bqnorth\\(cq).\n.SH EXAMPLES\n.nf\n$ tide \\-s north levels.csv\n.fi\n.if n .sp\n.ie t \\(em\n.el \\-\\-\n.de XX\n.IP \"\\\\$1\" 4\n..\n.SH \"SEE ALSO\"\n.BR date (1),\n.UR https://example.org\nsite\n.UE\n.so man1/other.1"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "---\ntitle: \"Harbour\"\ndraft: true\n---\n\n# Harbour Handbook {#top}\n\nBoats *always* come **first**, ~~never~~ and `late`. See [the site](https://example.org \"Site\") or <https://example.org>.\n\nSetext heading\n--------------\n\n1. One\n2. Two\n   - nested with ***both***\n   - [x] done\n   - [ ] open\n\n> A quote with _emphasis_\n> and more.\n\n```python\ndef level(x):\n    return x > 1.5  # high\n```\n\n~~~ json\n{\"level\": 1.5}\n~~~\n\n    indented code\n\n| Berth | Depth |\n|:------|------:|\n| N1    | 3.5   |\n\n![Pier](pier.png){width=50%} and a note[^1] with $x^2$.\n\n[^1]: Checked daily.\n[ref]: https://example.org/ref 'Ref'\n\n<div class=\"note\">Some <b>HTML</b> &amp; more</div>\n<!-- comment -->\n\n* * *\nLine break  \nescaped \\* star"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "noweb"
+     ],
+     []
+    ],
+    "\\documentclass{article}\n\\usepackage{noweb}\n\\begin{document}\n\\section{The tide}\nThe program reads [[level]] and prints it.\n\n<<tide.c>>=\n#include <stdio.h>\n<<functions>>\n\nint main(void)\n{\n    double level = 1.5; /* the level */\n    <<print the level>>\n    return 0;\n}\n@ %def main\n\nPrinting is easy.\n\n<<print the level>>=\nprintf(\"Level: %.2f\\n\", level);\n@\n<<functions>>=\nstatic int twice(int x) { return x << 1; }\n@\n\\end{document}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "orgmode"
+     ],
+     []
+    ],
+    "#+TITLE: Harbour Handbook\n#+AUTHOR: Anna Lund\n#+OPTIONS: toc:nil\n\n* TODO [#A] Berths                                      :pier:work:\n  SCHEDULED: <2025-03-01 Sat> DEADLINE: [2025-04-01]\n  :PROPERTIES:\n  :ID:       n1\n  :END:\n\nBoats *always* come /first/, _never_ =late= or ~code~ and +gone+.\nSee [[https://example.org][the site]] or https://example.org.\n\n** DONE Tides [50%] [1/2]\n- [X] Read\n- [ ] Print\n  + nested :: a term\n1. First\n2) Second\n\n| Berth | Depth |\n|-------+-------|\n| N1    |   3.5 |\n#+TBLFM: $2=$1*2\n\n#+BEGIN_SRC python :results output\ndef level(x):\n    return x > 1.5  # high\n#+END_SRC\n\n#+begin_quote\nQuoted\n#+end_quote\n: fixed width\n# a comment\nA note[fn:1] with \\alpha and $x^2$.\n\n[fn:1] Checked daily.\n-----\n#+CAPTION: Pier\n[[./pier.png]]"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "quarto"
+     ],
+     []
+    ],
+    "---\ntitle: \"Tides\"\nformat:\n  html:\n    toc: true\n---\n\n# Levels {#sec-levels}\n\nThe *mean* is `r mean(x)` and **high**, see @fig-tide.\n\n```{python}\n#| label: fig-tide\n#| echo: false\nimport numpy as np\nx = np.array([1.5, 2])  # levels\nprint(\"mean\", x.mean())\n```\n\n::: {.callout-note}\nCheck [the site](https://example.org).\n:::\n\n```{bash}\necho \"$HOME\" | wc -l\n```\n\n- one\n- two $x^2$\n\n{{< include more.qmd >}}\n\n![Pier](pier.png){fig-alt=\"Pier\"}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rdoc"
+     ],
+     []
+    ],
+    "\\name{mean_level}\n\\alias{mean_level}\n\\title{Mean level of the tide}\n\\description{\n  Computes the \\emph{mean} of the levels, see \\code{\\link{mean}}.\n}\n\\arguments{\n  \\item{x}{a numeric vector.}\n  \\item{na.rm}{a logical, \\code{TRUE} to drop missing levels.}\n}\n\\value{A number. \\eqn{x^2}{x squared}}\n% a comment\n\\seealso{\\url{https://example.org}}\n\\keyword{univar}\n#ifdef windows\n\\section{Windows}{Not tested, 50\\% done.}\n#endif\n\\author{Anna Lund \\email{anna@example.org}}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rmarkdown"
+     ],
+     []
+    ],
+    "---\ntitle: \"Tides\"\noutput: html_document\n---\n\n# Levels\n\nThe *mean* is `1.5` and **high**.\n\n```{python, echo=FALSE}\nx = [1.5, 2]  # levels\nprint(\"mean\", sum(x) / len(x))\n```\n\n> A quote\n\n```{bash}\necho \"$HOME\"\n```\n\n1. one\n2. two with $x^2$\n\n[Site](https://example.org)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "roff"
+     ],
+     []
+    ],
+    ".\\\" The harbour notice\n.TL\nHarbour Notice\n.AU\nAnna Lund\n.LP\nThe \\fBnorth\\fP pier is \\fIclosed\\fP until \\n(dy.\n.ds SITE https://example.org\n.nr PS 12\n.IP \\(bu 2\nBerth N1: 3.5\\|m\n.ft CW\n.sp 2\n.if \\n(PS>10 .ps -2\n.ie '\\*(SITE'' .tm none\n.el \\{\\\n.  br\n.  ll 6i\n.\\}\n.de XX \\\" a macro\n.nh\n\\\\$1 \\\\n(.$\n..\n.XX \"an argument\" two\n\\s+2Large\\s0 text \\h'1i' and \\v'-.5m'up\n.TS\nl l.\na\tb\n.TE\n.EQ\nx sup 2\n.EN\n.\\}\n\\# comment\n.so more.ms"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rtf"
+     ],
+     []
+    ],
+    "{\\rtf1\\ansi\\deff0\n{\\fonttbl{\\f0\\froman Times New Roman;}{\\f1 Courier;}}\n{\\colortbl;\\red0\\green0\\blue255;}\n{\\*\\generator Harbour 1.4;}\n{\\info{\\title Notice}{\\author Anna Lund}}\n\\paperw11906\\margl1440\n\\pard\\sb200\\sa100 The {\\b north} pier is {\\i closed}.\\par\n\\pard\\li720 \\bullet\\tab Berth N1: 3.5 m\\line\nSpecial: \\'e6 \\u8212? \\~ \\{ braces \\} \\\\ \\par\n{\\cf1\\ul blue}\n\\trowd\\cellx3000 a\\cell\\row\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "texinfo"
+     ],
+     []
+    ],
+    "\\input texinfo\n@c The harbour manual\n@setfilename harbour.info\n@settitle Harbour Handbook\n@documentencoding UTF-8\n\n@titlepage\n@title Harbour Handbook\n@author Anna Lund\n@end titlepage\n\n@contents\n@node Top\n@top Harbour\n\n@menu\n* Berths::      Where boats moor.\n@end menu\n\n@node Berths\n@chapter Berths\n@cindex berth\n\nBoats @emph{always} come @strong{first}, see @ref{Top}.\nUse @code{tide --level} or @kbd{C-c}.\n\n@table @option\n@item -v\nPrint more.\n@end table\n\n@example\n$ tide -s north @{x@}\n@end example\n\n@ifhtml\n@html\n<b>x</b>\n@end html\n@end ifhtml\n@ignore\nhidden\n@end ignore\n@bye"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "textile"
+     ],
+     []
+    ],
+    "h1. Harbour Handbook\n\nh2(#tides). Tides\n\np(note){color:red}. Boats *always* come _first_, -never- +new+ @code@ and ??cited??.\n\n\"The site\":https://example.org and !pier.png(Pier)!\n\n* First\n** Nested\n# One\n# Two\n\nbq. A quote\n\n|_. Berth |_. Depth |\n| N1 | 3.5 |\n\nbc. puts \"tide\"\n\nfn1. Checked daily.\n\nA note[1] with ^sup^ and ~sub~, %{color:blue}span%.\n\n<b>HTML</b> &amp; more\nnotextile. raw *text*\npre. text"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typst"
+     ],
+     []
+    ],
+    "// The harbour notice\n#import \"template.typ\": conf, note\n#set page(paper: \"a4\", margin: 2.5cm)\n#show heading: it => text(blue)[#it.body]\n#let depth = 3.5\n#let label(x, unit: \"m\") = {\n  if x > 2 and not false { [high] } else { \"low\\n\" }\n}\n\n= Harbour Notice <top>\n\nThe *north* pier is _closed_. See @top or https://example.org.\n\n/* A block\n   comment */\n- One\n- Two with `code` and $x^2 + sum_(i=1)^n i$\n+ First\n/ Berth: where a boat moors\n\n#figure(\n  table(columns: (1fr, auto), [Berth], [Depth], [N1], [#depth m]),\n  caption: [Berths],\n)\n\n#for (i, x) in (1, 2, 3).enumerate() [\n  #i: #label(x, unit: \"cm\") \\\n]\n\n```python\nprint(\"tide\")\n```\n$ integral_0^1 f(x) dif x = alpha/2 $\n#include \"more.typ\"\n#let f = (x) => x * 2\nEscaped \\# and ~ space -- dash\n#context counter(page).get().at(0)"
+   ]
+  }
+ ]
+}

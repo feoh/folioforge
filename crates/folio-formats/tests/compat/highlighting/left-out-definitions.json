@@ -1,0 +1,101 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    "Title\n=====\n\nSome *emphasis* and ``code``.\n\n.. note:: Careful.\n\n* An item_"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ada"
+     ],
+     []
+    ],
+    "with Ada.Text_IO; use Ada.Text_IO;\n-- Says hello.\nprocedure Hello is\n   N : Integer := 3;\nbegin\n   Put_Line (\"Hello\" & Integer'Image (N));\nend Hello;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "opencl"
+     ],
+     []
+    ],
+    "__kernel void scale(__global float *a) {\n  int i = get_global_id(0); // one\n  a[i] *= 2.0f;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "context"
+     ],
+     []
+    ],
+    "\\startluacode\ncontext(\"Hello %s\", 3)\n\\stopluacode"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rdoc"
+     ],
+     []
+    ],
+    "\\usage{\nmean_level(x, na.rm = FALSE, ...)\n}\n\\examples{\nx <- c(1.5, NA, 2)\nmean_level(x, na.rm = TRUE) # 1.75\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rmarkdown"
+     ],
+     []
+    ],
+    "The *mean* is `r mean(x)`.\n\n```{r, echo=FALSE}\nx <- c(1.5, 2) # levels\n```"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "orgmode"
+     ],
+     []
+    ],
+    "#+BEGIN_SRC c -n -r\nint main() { return 0; } /* x */\n#+END_SRC"
+   ]
+  }
+ ]
+}

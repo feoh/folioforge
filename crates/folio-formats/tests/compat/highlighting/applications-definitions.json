@@ -1,0 +1,244 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "actionscript"
+     ],
+     []
+    ],
+    "package harbour {\n    import flash.display.MovieClip;\n    import flash.events.Event;\n\n    /**\n     * Shows the level of the tide.\n     */\n    public class TideGauge extends MovieClip implements IGauge {\n        private var level:Number = 1.25;\n        private static const MAX_LEVEL:int = 0xFF;\n        public var names:Array = [\"low\", 'high', null];\n\n        public function TideGauge() {\n            super();\n            addEventListener(Event.ENTER_FRAME, onFrame);\n        }\n\n        // Called for each frame\n        private function onFrame(event:Event):void {\n            if (level >= MAX_LEVEL && !isNaN(level)) {\n                level -= 0.5e-1;\n            } else {\n                for (var i:int = 0; i < names.length; i++) {\n                    trace(\"Level \\\"\" + names[i] + \"\\\"\\n\", Math.round(level));\n                }\n            }\n            _root.gotoAndPlay(2);\n        }\n\n        public function get height():Number { return this._height; }\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "boo"
+     ],
+     []
+    ],
+    "\"\"\"Module for the tide\"\"\"\nnamespace Harbour\n\nimport System\nfrom System.IO import File\n\n# A gauge\nclass Gauge(IDisposable):\n    [property(Level)]\n    _level as double = 1.5\n\n    static final Limit = 10L\n\n    def constructor([required] name as string):\n        self.name = name\n\n    /* Reads the values\n       from a file */\n    def Read(path as string) as List:\n        values = []\n        for line in File.ReadAllLines(path):\n            continue if line =~ /^#.*$/\n            values.Add(double.Parse(line)) unless line == \"\"\n        return values\n\n    virtual def Dispose():\n        pass\n\ntry:\n    g = Gauge(\"north\")\n    print \"Level: ${g.Level} m\", 'raw', 0x1F\n    g.Read(\"tide.txt\")\nexcept e as Exception:\n    print e.Message\nensure:\n    g = null if g is not null and true\ncallable Handler(x as int) as void"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cobol"
+     ],
+     []
+    ],
+    "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. TIDE-REPORT.\n       AUTHOR. A LUND.\n      * Reads the levels and prints a report\n       ENVIRONMENT DIVISION.\n       INPUT-OUTPUT SECTION.\n       FILE-CONTROL.\n           SELECT LEVELS ASSIGN TO \"LEVELS.DAT\"\n               ORGANIZATION IS LINE SEQUENTIAL.\n       DATA DIVISION.\n       FILE SECTION.\n       FD  LEVELS.\n       01  LEVEL-REC.\n           05  STATION         PIC X(8).\n           05  LEVEL-VAL       PIC S9(3)V99.\n       WORKING-STORAGE SECTION.\n       77  WS-EOF              PIC A VALUE 'N'.\n       01  WS-COUNT            PIC 9(4) COMP VALUE ZERO.\n       PROCEDURE DIVISION.\n       MAIN-PARA.\n           OPEN INPUT LEVELS\n           PERFORM UNTIL WS-EOF = 'Y'\n               READ LEVELS\n                   AT END MOVE 'Y' TO WS-EOF\n                   NOT AT END ADD 1 TO WS-COUNT\n               END-READ\n           END-PERFORM\n           IF WS-COUNT > 10 THEN\n               DISPLAY \"MANY: \" WS-COUNT\n           ELSE\n               COMPUTE WS-COUNT = WS-COUNT * 2 + 1\n           END-IF.\n           CLOSE LEVELS.\n           STOP RUN."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "coffee"
+     ],
+     []
+    ],
+    "# Tide gauge client\nfs = require 'fs'\n{EventEmitter} = require 'events'\n\n###\nA gauge emits an event\nfor each reading.\n###\nclass Gauge extends EventEmitter\n  @count: 0\n  limit: 1.5e2\n\n  constructor: (@name, options = {}) ->\n    super()\n    @level = options.level ? 0\n    Gauge.count++\n\n  read: (path) =>\n    text = fs.readFileSync path, 'utf8'\n    for line, i in text.split /\\r?\\n/g when line isnt ''\n      value = parseFloat line\n      @emit 'reading', value unless isNaN value\n    return\n\n  label: -> \"#{@name}: #{if @level > 2 then 'high' else \"low\"}\"\n\ngauge = new Gauge 'north', level: 0x1F\ngauge.on 'reading', (v) -> console.log \"Level #{v.toFixed 2}\\n\"\nhtml = \"\"\"\n  <p>#{gauge.label()}</p>\n\"\"\"\nsquares = (x * x for x in [1..10] by 2)\njs = `alert('raw')`\ntry\n  throw new Error('x') if not gauge or gauge.level is undefined\ncatch e then console.error e"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "crystal"
+     ],
+     []
+    ],
+    "require \"http/server\"\n\n# A tide gauge\n@[Deprecated(\"Use `Buoy`\")]\nclass Gauge(T)\n  include Comparable(Gauge)\n  LIMIT = 1_000_i64\n  getter name : String\n  property level : Float64 = 1.5\n  @@count = 0\n\n  def initialize(@name, *values : T, **options)\n    @@count += 1\n  end\n\n  def <=>(other : self) : Int32\n    level <=> other.level\n  end\n\n  def label\n    case level\n    when 0..2 then :low\n    when .nil? then nil\n    else           :high\n    end\n  end\n\n  macro define(name)\n    def {{name.id}}; {{name.stringify}}; end\n  end\nend\n\ngauge = Gauge(Int32).new(\"north\", 1, 2)\nputs \"Level: #{gauge.level.round(2)}\\n\" if gauge.name =~ /^n\\w+/i\n%w(low high).each_with_index { |word, i| p word, i }\nspawn do\n  begin\n    raise ArgumentError.new('x'.to_s)\n  rescue ex : Exception\n    STDERR.puts ex.message\n  ensure\n    exit 0x1F unless true && !false\n  end\nend"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "d"
+     ],
+     []
+    ],
+    "module harbour.tide;\n\nimport std.stdio : writeln, writefln;\nimport std.algorithm;\n\n/**\n * A tide gauge.\n * Params: level = in metres\n */\nclass Gauge : Object\n{\n    private double level = 1.5e-3;\n    enum Quality : ubyte { good = 0x1F, poor = 0b1010, missing }\n    immutable string name;\n\n    this(string name) pure @safe nothrow { this.name = name; }\n\n    @property bool isHigh() const { return level > 2.0f && !false; }\n\n    unittest\n    {\n        assert(new Gauge(\"n\").name == \"n\");\n    }\n}\n\n/+ nested /+ comment +/ +/\nT largest(T)(in T[] values...) if (is(T : double))\n{\n    auto best = values[0];\n    foreach (i, ref v; values[1 .. $])\n        best = v > best ? v : best;\n    return best;\n}\n\nvoid main(string[] args)\n{\n    auto g = new Gauge(`raw\\n`);\n    version (Windows) pragma(msg, \"win\");\n    else debug writeln(\"Level: \", largest(1, 2_000L), '\\n', r\"c:\\x\", q\"(delim)\", null);\n    scope (exit) destroy(g); // tidy up\n    mixin(\"int x = 3;\");\n    asm { mov EAX, 1; }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "eiffel"
+     ],
+     []
+    ],
+    "note\n\tdescription: \"A tide gauge\"\n\tauthor: \"Anna Lund\"\n\nclass\n\tGAUGE\n\ninherit\n\tCOMPARABLE\n\t\tredefine is_less end\n\ncreate\n\tmake, make_empty\n\nfeature {NONE} -- Initialization\n\n\tmake (a_name: STRING; a_level: REAL)\n\t\t\t-- Set up a gauge.\n\t\trequire\n\t\t\tname_given: a_name /= Void and then not a_name.is_empty\n\t\tdo\n\t\t\tname := a_name\n\t\t\tlevel := a_level * 1.5e-1\n\t\tensure\n\t\t\tname_set: name = a_name\n\t\tend\n\nfeature -- Access\n\n\tname: STRING\n\tlevel: REAL\n\tLimit: INTEGER = 0x1F\n\n\tis_less alias \"<\" (other: like Current): BOOLEAN\n\t\tlocal\n\t\t\ti: INTEGER\n\t\tdo\n\t\t\tfrom i := 1 until i > 10 loop\n\t\t\t\tif i \\\\ 2 = 0 then io.put_string (\"even%N\") else print ('c') end\n\t\t\t\ti := i + 1\n\t\t\tend\n\t\t\tResult := level < other.level\n\t\trescue\n\t\t\tretry\n\t\tend\n\ninvariant\n\tpositive: level >= 0.0\nend"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "gdscript"
+     ],
+     []
+    ],
+    "extends Node2D\nclass_name TideGauge\n\n# Emitted for each reading\nsignal reading(level)\n\nenum Quality { GOOD, POOR = 5 }\nconst LIMIT := 1.5e2\n\nexport(float, 0, 10) var level = 1.25\n@onready var label: Label = $Panel/Label\nvar names = [\"north\", 'south', \"\"\"many\nlines\"\"\"]\n\nfunc _ready() -> void:\n\trandomize()\n\tset_process(true)\n\tlabel.text = \"Level: %0.2f\\n\" % level\n\nfunc _process(delta: float) -> void:\n\tif level >= LIMIT and not is_queued_for_deletion():\n\t\tlevel -= 0x1F * delta\n\telif names.size() == 0:\n\t\treturn\n\telse:\n\t\tfor i in range(names.size()):\n\t\t\tprint(names[i], \" \", Vector2(1, 0.5))\n\tmatch level:\n\t\t0.0: pass\n\t\t_: emit_signal(\"reading\", level)\n\twhile true:\n\t\tbreak\n\tyield(get_tree().create_timer(1.0), \"timeout\")\n\nstatic func largest(a: int, b: int) -> int:\n\treturn max(a, b) if a != null else self.b"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "haxe"
+     ],
+     []
+    ],
+    "package harbour;\n\nimport haxe.ds.StringMap;\nusing StringTools;\n\n/**\n * A tide gauge.\n * @param name the name\n */\n@:expose\nclass Gauge<T:Float> extends Base implements IGauge {\n    public static inline var LIMIT:Int = 0x1F;\n    public var level(default, null):Float = 1.5e-1;\n    var names:Array<String> = [\"north\", 'south ${1 + 2}\\n'];\n\n    public function new(name:String, ?opts:Dynamic) {\n        super();\n        this.name = name;\n    }\n\n    // Reads the levels\n    override function read(path:String):Void {\n        #if sys\n        for (line in sys.io.File.getContent(path).split(\"\\n\")) {\n            if (~/^#.*$/i.match(line) || line == null) continue;\n            level = Std.parseFloat(line);\n        }\n        #else\n        throw \"no files\";\n        #end\n        switch (level) {\n            case 0: trace(\"low\");\n            case x if (x > 2): return;\n            default:\n        }\n        var f = (x) -> x * 2;\n        try { cast(f, Int); } catch (e:Dynamic) untyped __js__(\"1\");\n    }\n}\nenum Quality { Good; Poor(n:Int); }\ntypedef Point = { x:Int, y:Int }\nabstract Meters(Float) from Float {}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "modula2"
+     ],
+     []
+    ],
+    "MODULE Tide;\n\n(* Reads the levels *)\nFROM InOut IMPORT WriteString, WriteLn, WriteInt;\nIMPORT Storage;\n\nCONST\n  Limit = 10;\n  Mask = 01FH;\n  Name = \"north\";\n\nTYPE\n  Quality = (good, poor, missing);\n  Level = RECORD\n    value : REAL;\n    q : Quality;\n    next : POINTER TO Level\n  END;\n\nVAR\n  levels : ARRAY [0..Limit] OF REAL;\n  i : CARDINAL;\n  high : BOOLEAN;\n\nPROCEDURE Mean(VAR x : ARRAY OF REAL) : REAL;\nVAR s : REAL;\nBEGIN\n  s := 0.0;\n  FOR i := 0 TO HIGH(x) BY 2 DO\n    s := s + x[i] * 1.5E-3\n  END;\n  RETURN s / FLOAT(HIGH(x) + 1)\nEND Mean;\n\nBEGIN\n  i := 0;\n  WHILE i <= Limit DO INC(i) END;\n  IF (i > 3) AND NOT high THEN\n    WriteString('high')\n  ELSIF i = 0 THEN WriteLn\n  ELSE HALT\n  END;\n  REPEAT DEC(i) UNTIL i = 0;\n  CASE i OF 0 : EXIT | 1 : (* nothing *) END\nEND Tide."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "modula3"
+     ],
+     []
+    ],
+    "MODULE Tide EXPORTS Main;\n\n(* Reads the levels *)\nIMPORT IO, Fmt;\nFROM Text IMPORT Length;\n\nCONST Limit = 10;\nTYPE\n  Gauge = OBJECT\n    level: REAL := 1.5;\n    name: TEXT;\n  METHODS\n    raise(by: REAL) := Raise;\n  END;\n  Quality = {Good, Poor};\n\nEXCEPTION Failed(TEXT);\nVAR g := NEW(Gauge, name := \"north\\n\");\n    n: [0..16_1F] := 3;\n\nPROCEDURE Raise(self: Gauge; by: REAL) RAISES {Failed} =\n  BEGIN\n    IF by < 0.0E0 AND NOT FALSE THEN RAISE Failed(\"low\"); END;\n    self.level := self.level + by;\n  END Raise;\n\nBEGIN\n  FOR i := 1 TO Limit DO\n    WITH x = FLOAT(i) DO\n      g.raise(x);\n    END;\n  END;\n  TRY\n    IO.Put(\"Level: \" & Fmt.Real(g.level) & \"\\n\");\n  EXCEPT\n  | Failed(e) => IO.Put(e);\n  ELSE\n  END;\n  TYPECASE g OF NULL => | Gauge (h) => EVAL h; END;\nEND Tide."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nim"
+     ],
+     []
+    ],
+    "## Tide tables\nimport std/[strutils, tables]\nfrom os import paramStr\n\n# A gauge\ntype\n  Quality* = enum good, poor\n  Gauge* = ref object of RootObj\n    name*: string\n    level: float\n\nconst Limit = 1.5e2'f32\n\n#[ A block\n   comment ]#\nproc newGauge*(name: string; level = 0.0): Gauge {.inline.} =\n  ## Makes a gauge.\n  result = Gauge(name: name, level: level)\n\niterator pairs(g: Gauge): (int, char) =\n  for i, c in g.name:\n    yield (i, c)\n\ntemplate twice(body: untyped) =\n  body\n  body\n\nwhen isMainModule:\n  var g = newGauge(\"north\\n\")\n  let raw = r\"C:\\tide\"\n  if g.level > 0x1F and not g.isNil:\n    echo \"high \", $g.level\n  elif g.name[0] == 'n':\n    discard\n  else:\n    raise newException(ValueError, \"bad\")\n  try:\n    for x in 1..10:\n      if x mod 2 == 0: continue\n      echo &\"{x:>5}\"\n  except IOError as e:\n    quit(e.msg, 1)\n  finally:\n    twice: echo \"\"\"many\nlines\"\"\""
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivecpp"
+     ],
+     []
+    ],
+    "#import <Foundation/Foundation.h>\n#include <vector>\n\n// A tide gauge\n@interface Gauge : NSObject <NSCopying> {\n    std::vector<double> levels_;\n}\n@property (nonatomic, copy) NSString *name;\n- (instancetype)initWithName:(NSString *)name;\n+ (int)count;\n@end\n\n@implementation Gauge\n@synthesize name = _name;\n\n- (instancetype)initWithName:(NSString *)name {\n    if ((self = [super init])) {\n        _name = [name copy];\n        levels_.push_back(1.5e-1);\n    }\n    return self;\n}\n\n/* The largest */\n- (double)largest {\n    double best = 0.0;\n    for (const auto &level : levels_) {\n        best = std::max(best, level);\n    }\n    return best;\n}\n+ (int)count { return 0x1F; }\n@end\n\ntemplate <typename T> T twice(T x) { return x * 2; }\n\nint main() {\n    @autoreleasepool {\n        Gauge *g = [[Gauge alloc] initWithName:@\"north\\n\"];\n        NSLog(@\"%@: %f\", g.name, [g largest]);\n        if (g != nil && YES) delete new int(nullptr == NULL);\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "odin"
+     ],
+     []
+    ],
+    "package harbour\n\nimport \"core:fmt\"\nimport str \"core:strings\"\n\n// A tide gauge\nGauge :: struct {\n\tname:  string,\n\tlevel: f64 `json:\"level\"`,\n\tusing base: Base,\n}\n\nQuality :: enum u8 { Good, Poor = 5 }\nLIMIT :: 0x1F\n\n/* Raises\n   the level */\nraise :: proc(g: ^Gauge, by: f64 = 1.5) -> (ok: bool, err: Error) {\n\tif g == nil || by < 0 do return false, nil\n\tg.level += by\n\treturn true, nil\n}\n\n@(private)\ncounter: int = ---\n\nmain :: proc() {\n\tg := Gauge{name = \"north\\n\"}\n\tdefer delete(g.name)\n\tlevels := [dynamic]f64{1.0, 2e3}\n\tfor level, i in levels {\n\t\tif i %% 2 == 0 { continue }\n\t\tfmt.println(\"Level:\", level, 'c', `raw`)\n\t}\n\tswitch g.level {\n\tcase 0..=2: fmt.println(\"low\")\n\tcase:\n\t}\n\twhen ODIN_OS == .Windows { foreign import lib \"x.lib\" }\n\traise(&g, by = 2) or_return\n\tx := cast(int)g.level | transmute(int)1.5\n\t#partial switch v in x { }\n\t#no_bounds_check { }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "pascal"
+     ],
+     []
+    ],
+    "program Tide;\n\n{ Reads the levels }\nuses\n  SysUtils, Classes;\n\nconst\n  Limit = 10;\n  Mask = $1F;\n\ntype\n  TQuality = (qGood, qPoor);\n  TGauge = class(TObject)\n  private\n    FLevel: Double;\n  public\n    constructor Create(const AName: string);\n    procedure Raise_(By: Double); virtual;\n    property Level: Double read FLevel write FLevel;\n  end;\n\nvar\n  Levels: array[0..Limit] of Real;\n  I: Integer;\n\nconstructor TGauge.Create(const AName: string);\nbegin\n  inherited Create;\n  FLevel := 1.5e-1;\nend;\n\n(* The mean *)\nfunction Mean(const X: array of Real): Real;\nvar\n  S: Real;\nbegin\n  S := 0;\n  for I := Low(X) to High(X) do\n    S := S + X[I];\n  Result := S / Length(X);\nend;\n\nbegin\n  repeat Inc(I); until I >= Limit;\n  if (I > 3) and not Odd(I) then\n    WriteLn('High: ', Mean(Levels):0:2, #13#10)\n  else\n    WriteLn('It''s low');\n  case I of 1: Exit; else ; end;\n  while False do Break; // never\n  try finally end;\n  {$IFDEF DEBUG} Halt(1); {$ENDIF}\nend."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "pike"
+     ],
+     []
+    ],
+    "#!/usr/bin/env pike\n// Reads the levels\n#pike 8.0\n#include \"tide.h\"\nimport Stdio;\ninherit Base;\n\nconstant LIMIT = 1.5e2;\n\n/* A gauge\n   on the pier */\nclass Gauge {\n  private float level = 0.5;\n  string name;\n  mapping(string:int) counts = ([ \"low\": 0, \"high\": 0x1F ]);\n\n  void create(string _name) {\n    name = _name;\n  }\n\n  int(0..1) is_high() { return level > 2.0 && !zero_type(level); }\n}\n\nint main(int argc, array(string) argv) {\n  Gauge g = Gauge(\"north\\n\");\n  array levels = ({ 1, 2, 3 });\n  foreach (levels; int i; int v) {\n    if (v % 2) continue;\n    else write(\"Level %d: %O\\n\", i, v);\n  }\n  switch (argc) {\n    case 1: break;\n    default: werror(\"bad\" + 'c');\n  }\n  mixed err = catch { throw(\"x\"); };\n  multiset s = (< \"a\" >);\n  function f = lambda (int x) { return x * 2; };\n  do { argc--; } while (argc > 0);\n  return g->is_high() ? 0 : 1;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "purebasic"
+     ],
+     []
+    ],
+    "; Shows the tide\nEnableExplicit\n#Limit = 10\n#Name$ = \"north\"\nIncludeFile \"tide.pbi\"\n\nStructure Gauge\n  name.s\n  level.d\nEndStructure\n\nGlobal NewList gauges.Gauge()\nDefine i.i, text$ = \"Level: \" + Chr(10)\n\nProcedure.d Mean(Array x.d(1))\n  Protected s.d, i\n  For i = 0 To ArraySize(x())\n    s + x(i)\n  Next i\n  ProcedureReturn s / 1.5\nEndProcedure\n\nIf OpenConsole()\n  AddElement(gauges())\n  gauges()\\level = $1F\n  ForEach gauges()\n    If gauges()\\level > 2 And Not #False\n      PrintN(text$ + StrD(gauges()\\level, 2))\n    ElseIf i = 0\n      Continue\n    Else\n      Break\n    EndIf\n  Next\n  Select i\n    Case 1\n      Debug \"one\"\n    Default\n  EndSelect\n  Repeat : i + 1 : Until i >= #Limit\n  While i : i - 1 : Wend\n  Input()\nEndIf\n!mov eax, 1\nEnd"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "raku"
+     ],
+     []
+    ],
+    "#!/usr/bin/env raku\nuse v6.d;\nuse Test;\n\n# A tide gauge\nclass Gauge does Named {\n    has Str $.name is required;\n    has Num $!level = 1.5e-1;\n    my Int constant LIMIT = 0x1F;\n\n    method raise(Num:D $by where * > 0, :$quiet = False --> Nil) {\n        $!level += $by;\n        say \"Level: $!level, {$by * 2}\\n\" unless $quiet;\n    }\n    submethod BUILD(:$!name) { }\n}\n\n#`( an embedded\ncomment )\nmulti sub label($x where * > 2) { 'high' }\nmulti sub label($) { q{low} }\n\nmy @levels = 1.2, 0.8, <a b c>;\nmy %berths = n1 => 3.5, :n2(2.0);\nfor @levels.kv -> $i, $level {\n    next if $level ~~ /^ \\d+ '.' (\\w*) $/;\n    print label($level) ~ \"\\n\";\n}\ngiven %berths<n1> {\n    when 3 .. 4 { say \"deep\" }\n    default     { die X::AdHoc.new }\n}\nmy $sum = [+] @levels[0..1];\nmy regex number { <[0..9]>+ }\nawait start { sleep 1 };\nsay $sum.fmt('%.2f') if so $sum && not Nil;\n=begin pod\n=head1 NAME\nTide\n=end pod"
+   ]
+  }
+ ]
+}

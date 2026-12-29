@@ -1,0 +1,75 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "prolog"
+     ],
+     []
+    ],
+    "% Boats and berths\n:- module(harbour, [free/1, assign/2]).\n:- use_module(library(lists)).\n:- dynamic taken/1.\n\n/* The berths\n   of the pier */\nberth(n1, 3.5).\nberth(n2, 2.0).\nberth('South 1', 0x1F).\n\nfree(Berth) :-\n    berth(Berth, _),\n    \\+ taken(Berth), !.\n\nassign(boat(Name, Draft), Berth) :-\n    findall(B-D, (berth(B, D), D > Draft), Pairs),\n    keysort(Pairs, [Berth-_|_]),\n    format(\"~w goes to ~a~n\", [Name, Berth]),\n    assertz(taken(Berth)).\n\nsum([], 0).\nsum([X|Xs], S) :- sum(Xs, S0), S is S0 + X * 2.\n\nlabel(L, high) :- L >= 2, !.\nlabel(L, Text) :- ( L =:= 0 -> Text = \"zero\\n\" ; Text = low ).\n\ngreeting --> [hello], name.\nname --> [N], { atom(N) }.\n\n?- free(X), write(X), nl, fail ; true.\nchar(0'a)."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sparql"
+     ],
+     []
+    ],
+    "# Berths deeper than three metres\nPREFIX hb: <https://example.org/harbour#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nBASE <https://example.org/>\n\nSELECT DISTINCT ?berth ?name (COUNT(?boat) AS ?boats)\nFROM <https://example.org/berths>\nWHERE {\n  ?berth a hb:Berth ;\n         hb:name ?name ;\n         hb:depth ?depth .\n  OPTIONAL { ?boat hb:mooredAt ?berth . }\n  FILTER (?depth > 3.0 && regex(?name, \"^north\", \"i\"))\n  FILTER NOT EXISTS { ?berth hb:closed true }\n  BIND (CONCAT(STR(?name), \" pier\") AS ?label)\n  { ?x hb:a/hb:b* \"x\"@en } UNION { ?x ^hb:c \"1\"^^xsd:int }\n  VALUES ?kind { hb:ferry 'trawler' }\n  _:b hb:p [ hb:q 1.5e3 ] .\n}\nGROUP BY ?berth ?name\nHAVING (COUNT(?boat) >= 1)\nORDER BY DESC(?boats) ?name\nLIMIT 10 OFFSET 5"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sqlmysql"
+     ],
+     []
+    ],
+    "-- Berths of the harbour\n# another comment\nCREATE TABLE IF NOT EXISTS `berths` (\n  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,\n  name VARCHAR(40) DEFAULT 'none',\n  depth DECIMAL(5,2),\n  kind ENUM('north','south'),\n  created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (id),\n  INDEX idx_name (name)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\nINSERT INTO berths (name, depth) VALUES ('N1', 3.5), (\"N\\\"2\", NULL);\n\n/* The deep ones */\nSELECT b.name, COUNT(*) AS n, IFNULL(MAX(b.depth), 0)\nFROM berths b\nLEFT JOIN boats USING (id)\nWHERE b.depth > 1.5e0 AND b.name LIKE 'N%' OR NOT b.id IN (1, 2)\nGROUP BY b.name HAVING n >= 1\nORDER BY n DESC LIMIT 10;\n\nSET @total := (SELECT SUM(depth) FROM berths);\nUPDATE berths SET depth = depth + 0x1F WHERE id = 3;\nDELIMITER //\nCREATE PROCEDURE tide() BEGIN\n  DECLARE i INT DEFAULT 0;\n  WHILE i < 5 DO SET i = i + 1; END WHILE;\nEND //\nSHOW TABLES;\nALTER TABLE berths ADD COLUMN note TEXT;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sqlpostgresql"
+     ],
+     []
+    ],
+    "-- Berths of the harbour\nCREATE TABLE harbour.berths (\n    id      bigserial PRIMARY KEY,\n    name    text NOT NULL CHECK (name <> ''),\n    depth   numeric(5, 2) DEFAULT 3.5,\n    tags    text[],\n    data    jsonb,\n    created timestamptz DEFAULT now()\n);\n\n/* The deep ones\n   /* nested */ */\nWITH deep AS (\n    SELECT id, name, row_number() OVER (PARTITION BY name ORDER BY depth DESC) AS r\n    FROM harbour.berths\n    WHERE depth::float > 1.5e0 AND data->>'kind' = E'north\\n'\n)\nSELECT \"name\", coalesce(max(r), 0) FROM deep\nWHERE name ILIKE 'N%' OR name ~* '^s\\d+$'\nGROUP BY 1 LIMIT 10;\n\nINSERT INTO harbour.berths (name) VALUES ('It''s'), ($$raw$$)\nON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name RETURNING id;\n\nCREATE OR REPLACE FUNCTION raise_level(by integer) RETURNS integer AS $body$\nDECLARE\n    total integer := 0;\nBEGIN\n    IF by IS NULL THEN\n        RAISE NOTICE 'none %', by;\n    END IF;\n    RETURN total + $1;\nEND;\n$body$ LANGUAGE plpgsql IMMUTABLE;\nSELECT ST_Distance(a.geom, b.geom), B'101', X'1F', array_agg(x) FROM a, b;\n\\d harbour.berths"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "tlaplus"
+     ],
+     []
+    ],
+    "---------------------------- MODULE Harbour ----------------------------\nEXTENDS Naturals, Sequences, TLC\nCONSTANTS Boats, Limit\nVARIABLES moored, queue\n\n(* The state of\n   the harbour *)\nvars == <<moored, queue>>\n\nTypeOK ==\n  /\\ moored \\subseteq Boats\n  /\\ queue \\in Seq(Boats)\n\nInit ==\n  /\\ moored = {}\n  /\\ queue = <<>>\n\n\\* A boat arrives\nArrive(b) ==\n  /\\ b \\notin moored\n  /\\ Cardinality(moored) < Limit\n  /\\ moored' = moored \\cup {b}\n  /\\ UNCHANGED queue\n\nLeave == \\E b \\in moored : moored' = moored \\ {b} /\\ queue' = Append(queue, b)\n\nNext == (\\E b \\in Boats : Arrive(b)) \\/ Leave\n\nf[n \\in Nat] == IF n = 0 THEN 1 ELSE n * f[n - 1]\ng == [x \\in 1..10 |-> x % 2] \nh == LET y == \"text\" IN CASE y = \"a\" -> TRUE [] OTHER -> FALSE\n\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Next)\nTHEOREM Spec => []TypeOK\n========================================================================="
+   ]
+  }
+ ]
+}

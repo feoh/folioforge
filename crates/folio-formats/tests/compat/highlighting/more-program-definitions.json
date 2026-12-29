@@ -1,0 +1,517 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "coffee"
+     ],
+     []
+    ],
+    "express = require 'express'\napp = express()\napp.get '/tide/:id', (req, res, next) ->\n  {id} = req.params\n  return res.status(404).end() unless id in ['n1', 'n2']\n  db.find id, (err, row) ->\n    return next err if err?\n    res.json {id, level: row?.level or 0}\nclass Boat extends Vehicle then constructor: (@name) -> super @name\n[first, rest..., last] = [1, 2, 3, 4]\nsum = (xs...) -> xs.reduce (a, b) -> a + b\nre = /// ^ (\\d+) # digits\n  \\s* $ ///i\nconsole.log \"#{sum 1, 2}\", 'x', \"\"\"a\n  b\"\"\"\ni++ while i < 10\ndo -> delete obj.key; typeof x is 'number'"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "coffee"
+     ],
+     []
+    ],
+    "fill = (container, liquid = \"coffee\") -> \"Filling the #{container} with #{liquid}...\"\neat = (food for food in ['toast', 'cheese'] when food isnt 'cheese')\nages = (\"#{k} is #{v}\" for own k, v of {max: 10, ida: 9})\ngrade = switch\n  when score < 60 then 'F'\n  when score < 70 then 'D'\n  else 'A'\nloop\n  break if x >= 5 and not y\n  x += 1\na = b ? c; a?.b?() ; a ||= {}; a ?= 1\nhi = `function() { return 1; }`\nf = (x) => await g x; gen = -> yield 1\n### block ### ; n = 0b11 + 1e3 - .5\nimport {a as b} from './m'\nexport default class extends X\n@prop::method = null"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "coffee"
+     ],
+     []
+    ],
+    "$ ->\n  $('.berth').on 'click', (e) ->\n    e.preventDefault()\n    $this = $ this\n    $this.toggleClass 'open'\n    $.ajax\n      url: \"/berths/#{$this.data 'id'}\"\n      type: 'POST'\n      success: (data, status) -> alert data unless status is 'error'\n    true\n  try nothing() catch error then \"Error: #{error}\" finally cleanup()\n  until done then step()\n  x = if a then b else c\n  s = 'it\\'s' + \"\\t\\u0041\"\n  r = [0...5]; p = a / b / c\n  # FIXME: check\n  yes and on or off\n  return undefined"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "d"
+     ],
+     []
+    ],
+    "import std.range, std.array : array;\nstruct Vec(T, size_t N) if (N > 0) {\n  T[N] v;\n  auto opBinary(string op : \"+\")(Vec o) const { mixin(\"return Vec(v[] \" ~ op ~ \" o.v[]);\"); }\n  static assert(is(T == float) || __traits(isIntegral, T), \"bad\");\n}\nshared static this() { }\nint[string] ages = [\"a\" : 1];\nvoid f(ref int x, out char c, lazy string s = \"d\") @nogc nothrow {\n  switch (x) { case 1: .. case 5: goto default; default: break; }\n  final switch (q) with (Quality) { case good: }\n  auto r = iota(0, 10).map!(a => a ^^ 2).filter!\"a % 2 == 0\".array;\n  synchronized { x = cast(int) 3.14L; }\n  try throw new Exception(__FILE__); catch (Exception e) {} finally {}\n}\nalias Fn = int delegate(int) pure; enum E = 0xFFuL;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "d"
+     ],
+     []
+    ],
+    "#!/usr/bin/env rdmd\nmodule app;\n@safe unittest { int[] a = [1, 2]; a ~= 3; assert(a[$ - 1] == 3 && a !is null); }\nextern (C) int printf(const char* fmt, ...);\ntemplate Tup(T...) { alias Tup = T; }\ninterface I { void m(); } abstract class A : I { protected override string toString() { return `x`; } }\nunion U { ubyte b; dchar d = '\\u0041'; }\nvoid main() {\n  foreach_reverse (i; 0 .. 3) { writefln(\"%s %d\", i, 1_000); if (i) continue; }\n  do { } while (false);\n  int x = 1 ? 2 : 3, y = x++ >>> 1; y <<= 2;\n  string s = q{ int z; }, t = x\"0A FF\";\n  version (linux) { } else static if (E > 1) { }\n  debug (3) { } /// Doc\n  outer: for (;;) { break outer; }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "d"
+     ],
+     []
+    ],
+    "/** Doc comment\n * $(B bold) `code`\n * ---\n * auto x = 1;\n * ---\n * Returns: nothing\n */\ndeprecated(\"no\") class C(T) : B!T, I { this(T t) { super(t); } ~this() {} invariant { } }\nT max(T)(T a, T b) in { assert(a); } out (r) { } do { return a > b ? a : b; }\nimport core.thread; pragma(inline, true);\nimmutable double e = 1.5e-3f, h = 0x1.8p3; __gshared int g;\nauto dg = (int x) => x + 1, fn = function int(int y) { return y; };\nvoid g(int[] a...) { scope (failure) return; with (a) { } a[] = 0; delete p; }\ntypeof(return) k() { return typeid(int).init; } /+ x +/\nwchar w = 'x'; string r = r\"\\d+\", u = \"é\\n\\x41\\&amp;\"c;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dosbat"
+     ],
+     []
+    ],
+    "@ECHO OFF\nCLS\nCOLOR 0A\nSET \"name=World\" & SET /P \"name=Your name? \"\nIF /I \"%name%\" EQU \"admin\" (GOTO :admin) ELSE ECHO Hello, %name:~0,3%!\nFOR /L %%G IN (1,1,5) DO (\n  ECHO Line %%G >> \"%TEMP%\\out.txt\"\n  TIMEOUT /T 1 /NOBREAK > NUL\n)\nIF DEFINED ProgramFiles(x86) ECHO 64-bit\nIF %ERRORLEVEL% NEQ 0 EXIT /B %ERRORLEVEL%\nSTART \"\" notepad.exe \"%TEMP%\\out.txt\"\nDEL /F /Q \"%TEMP%\\out.txt\" 2>NUL\nGOTO:EOF\n:admin\nECHO ^<admin^> 100%% & PAUSE"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dosbat"
+     ],
+     []
+    ],
+    "@echo off\npushd %~dp0\nset PATH=%PATH%;%CD%\\bin\nif exist build ( rmdir /s /q build )\nmkdir build && cd build\ncmake -G \"Ninja\" -DCMAKE_BUILD_TYPE=Release .. || goto :error\nfor /r %%i in (*.dll) do xcopy /y \"%%i\" ..\\dist\\\nfor /f \"usebackq delims=\" %%v in (`git describe --tags`) do set VER=%%v\necho version %VER%\nif not \"%VER%\"==\"\" ren harbour.exe harbour-%VER%.exe\npopd\nexit /b 0\n:error\necho Failed with error #%errorlevel%.\nrem done\nexit /b %errorlevel%"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dosbat"
+     ],
+     []
+    ],
+    "setlocal\nset /a \"x=(5+3)*2, y=x%%7\"\nset str=hello world\necho %str:world=there% %str:~-5% !str!\nif %x% GEQ 10 if %x% LSS 20 echo between\nreg add \"HKCU\\Software\\Harbour\" /v Level /t REG_SZ /d 1.5 /f\nnet stop Spooler\ntype file.txt | findstr /i /c:\"tide\" | sort /r > sorted.txt\nchoice /c YN /m \"Continue\"\nif errorlevel 2 goto end\ncall other.bat arg1 \"arg 2\"\nshift\necho.%1\nattrib +h secret.txt\n:end\nendlocal"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fortranfree"
+     ],
+     []
+    ],
+    "program heat\n  use mpi_f08\n  implicit none\n  integer, parameter :: dp = selected_real_kind(15, 307)\n  real(dp), allocatable :: u(:,:), v(:,:)\n  integer :: i, j, ierr\n  namelist /opts/ i, j\n  allocate(u(0:100, 0:100), source=0.0_dp)\n  !$omp parallel do private(i) reduction(+:s)\n  do concurrent (j = 1:99, i = 1:99)\n    v(i,j) = 0.25_dp * (u(i-1,j) + u(i+1,j) + u(i,j-1) + u(i,j+1))\n  end do\n  where (v > 1) v = 1\n  forall (i=1:9) u(i,i) = 1.d0\n  call MPI_Finalize(ierr); if (ierr .ne. 0) error stop \"mpi\"\n  deallocate(u)\ncontains\n  recursive function fact(n) result(r)\n    integer, value :: n; integer :: r\n    r = merge(1, n * fact(n - 1), n <= 1)\n  end function\nend program"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fortranfree"
+     ],
+     []
+    ],
+    "abstract interface\n  pure function f(x) result(y)\n    import :: wp\n    real(wp), intent(in) :: x\n    real(wp) :: y\n  end function f\nend interface\ntype, abstract, extends(base) :: shape\n  procedure(f), pointer, nopass :: p => null()\ncontains\n  procedure(area), deferred :: area\n  generic :: write(formatted) => put\n  final :: clean\nend type\ncharacter(*), parameter :: s = 'it''s' // \"x\"\ncomplex :: z = (1.0, -2.0)\nassociate (a => b%c)\n  if (.not. associated(a)) return\nend associate\nblock; integer :: k; end block\n100 format (i5, 'x', e12.4)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fortranfree"
+     ],
+     []
+    ],
+    "subroutine solve(a, b, n) bind(c, name=\"solve\")\n  use iso_c_binding\n  integer(c_int), value :: n\n  real(c_double), dimension(n, *) :: a\n  real(c_double), contiguous, target :: b(:)\n  do 10 i = 1, n\n    if (a(i,i) == 0.0) then; print *, \"singular at\", i; exit; endif\n10 continue\n  do while (n >= 1); n = n - 1; enddo\n  inquire(file=\"x\", exist=ok); read(5,*,end=99) x\n  select type (p => q); class is (shape); type is (real); end select\n99 write (6, fmt=\"(a)\", advance='no') trim(adjustl(s))\n  x = matmul(transpose(a), b) ** 2 / abs(-3)\nend subroutine solve"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "glsl"
+     ],
+     []
+    ],
+    "#version 450\nlayout(local_size_x = 8, local_size_y = 8) in;\nlayout(rgba8, binding = 0) uniform writeonly image2D img;\nlayout(push_constant) uniform Push { float t; uint n; } pc;\nconst float PI = 3.14159265;\nvoid main() {\n  ivec2 p = ivec2(gl_GlobalInvocationID.xy);\n  vec3 c = vec3(0);\n  #pragma unroll\n  for (uint i = 0u; i < pc.n; i++) c += 0.5 + 0.5 * cos(pc.t + float(i) * PI);\n  imageStore(img, p, vec4(c, 1));\n  barrier();\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "glsl"
+     ],
+     []
+    ],
+    "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec2 vUv; uniform float uTime; attribute vec3 normal;\nfloat noise(in vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nvoid main(void) {\n  vec2 uv = vUv * 2.0 - 1.0;\n  float d = length(uv), a = atan(uv.y, uv.x);\n  if (d < 1. || any(lessThan(uv, vec2(0.)))) { gl_FragColor = vec4(vec3(noise(uv)), 1.0); return; }\n  do { d *= .5; } while (d > 1e-2);\n  gl_FragColor = texture2D(tex, uv) * smoothstep(0.0, 1.0, d);\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "glsl"
+     ],
+     []
+    ],
+    "#version 330\nin VS_OUT { vec3 pos; flat int id; } gs_in[];\nlayout(triangles) in; layout(triangle_strip, max_vertices = 3) out;\nstruct Light { vec3 dir; float k[4]; };\nuniform Light lights[2]; uniform isampler2D ids;\nmat3 rot(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0, -s, c, 0, 0, 0, 1); }\nvoid main() {\n  for (int i = 0; i < gl_in.length(); ++i) {\n    switch (i) { case 0: break; default: continue; }\n    gl_Position = gl_in[i].gl_Position; EmitVertex();\n  }\n  EndPrimitive(); /* done */\n  bool b = true ^^ false; int m = 0xFF & ~7 | 1 << 3;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nim"
+     ],
+     []
+    ],
+    "import asyncdispatch, httpclient, json\ntype\n  Shape = object\n    case kind: ShapeKind\n    of skCircle: r: float\n    else: w, h: int\n  Callback = proc (x: int): bool {.closure, gcsafe.}\nproc fetch(url: string): Future[string] {.async.} =\n  let client = newAsyncHttpClient()\n  defer: client.close()\n  return await client.getContent(url)\nfunc `+`(a, b: Shape): Shape = discard\nmacro dump(n: varargs[untyped]): untyped = result = newStmtList()\nconst xs = @[1'u8, 0b1010, 0o17, 1_000]\nlet s = collect(for x in xs: (if x > 1: x))\nvar t: array[0..3, char] = ['a', '\\n', '\\x41', 'z']\nassert \"abc\"[^1] == 'c', $xs.len & \" bad\"\n{.push checks: off.}\nstatic: echo CompileTime"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nim"
+     ],
+     []
+    ],
+    "## Doc *comment*\nwhen defined(windows): {.passL: \"-lws2\".}\nelif not defined(js): discard\nconverter toInt(x: float): int = int(x)\nmethod speak(a: Animal) {.base.} = raise newException(CatchableError, \"x\")\niterator countup2(a, b: int): int =\n  var i = a\n  while i <= b: (yield i; inc i, 2)\nblock outer:\n  for i in 0 ..< 10:\n    if i == 5 or i notin {1, 3..7}: break outer\necho \"a\" & $1.5e3 & r\"\\raw\" & \"\"\"tri \"q\" \"\"\"\nlet p = cast[ptr int](addr x); p[] = nil.isNil.ord\ntemplate `?=`(a, b): bool = (let a {.inject.} = b; a > 0)\nimport ../lib/[a, b] except c\nexport strutils.split"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nim"
+     ],
+     []
+    ],
+    "type Tree[T] = ref object\n  le, ri: Tree[T]\n  data: T\nproc add*[T](root: var Tree[T], n: Tree[T]) =\n  if root == nil: root = n\n  else:\n    var it = root\n    while it != nil:\n      let c = cmp(it.data, n.data)\n      if c < 0:\n        if it.le.isNil: it.le = n; return\n        it = it.le\n      else: it = it.ri\nsuite \"tree\":\n  test \"adds\": check(1 + 1 == 2); expect(IOError): discard\n#[ nested #[ comment ]# ]#\nlet f = (proc (x: int): int = x shl 2 and 0xFF)\necho f 3, fmt\"{f(1)=}\", sequtils.toSeq(1..3).mapIt(it * 2)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "pascal"
+     ],
+     []
+    ],
+    "unit Gauge;\ninterface\nuses Classes, Generics.Collections;\ntype\n  PNode = ^TNode;\n  TNode = record Value: Integer; Next: PNode; end;\n  IGauge = interface ['{00000000-0000-0000-C000-000000000046}'] function Level: Double; end;\n  EBad = class(Exception);\nimplementation\n{$R *.dfm}\nfunction Fib(N: Integer): Int64;\nbegin\n  if N < 2 then Exit(N);\n  Result := Fib(N - 1) + Fib(N - 2);\nend;\nprocedure P; var N: PNode; begin New(N); N^.Value := $FF shl 2; Dispose(N); end;\ninitialization\nfinalization\nend."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "pascal"
+     ],
+     []
+    ],
+    "program Demo;\nlabel 1;\nconst Pi2 = 6.28; Msg = 'It''s'#13;\nvar S: set of 'a'..'z'; F: Text; A: array of String; P: Pointer = nil;\nbegin\n  Assign(F, 'x.txt'); Reset(F);\n  while not Eof(F) do begin ReadLn(F, A[0]); if A[0] = '' then Continue; end;\n  for I := 10 downto 1 do Write(I : 3, ' ');\n  with Rec do X := X div 2 mod 3;\n  try raise EBad.Create('x'); except on E: EBad do WriteLn(E.Message); end;\n  if ('a' in S) xor (P <> nil) then goto 1;\n  1: Halt;\n  (* old { nested } *)\n  asm mov eax, 1 end;\nend."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "pascal"
+     ],
+     []
+    ],
+    "library L;\nexports Add name 'add';\nfunction Add(A, B: Integer): Integer; cdecl; external 'math.dll';\ntype\n  TList<T> = class\n  strict private F: array of T;\n  protected procedure Grow; virtual; abstract;\n  published property Count: Integer read FCount default 0;\n    class function New: TList<T>; static;\n    destructor Destroy; override;\n  end;\n  TEnum = (one = 1, two); TProc = reference to procedure(X: Integer);\nthreadvar V: Cardinal;\nresourcestring Hello = 'Hello';\noperator + (A, B: TVec): TVec; inline; begin Result.X := A.X + B.X; end;\n// FIXME\nbegin end."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "prolog"
+     ],
+     []
+    ],
+    ":- initialization(main).\n:- set_prolog_flag(double_quotes, codes).\nmain :- forall(member(X, [1,2,3]), (Y is X ** 2, writeln(Y))), halt(0).\nhanoi(0, _, _, _) :- !.\nhanoi(N, A, B, C) :- N1 is N - 1, hanoi(N1, A, C, B), format('~w -> ~w~n', [A, B]), hanoi(N1, C, B, A).\nqsort([], []).\nqsort([H|T], S) :- partition([X]>>(X @=< H), T, L, G), qsort(L, LS), qsort(G, GS), append(LS, [H|GS], S).\n% unify\neq(X, X). neq(X, Y) :- X \\== Y, X \\= Y.\nexpr(Z) --> term(X), \"+\", expr(Y), { Z is X + Y }.\nexpr(X) --> term(X).\n/* end */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "prolog"
+     ],
+     []
+    ],
+    ":- use_module(library(clpfd)).\nqueens(N, Qs) :- length(Qs, N), Qs ins 1..N, safe(Qs), labeling([ff], Qs).\nsafe([]). safe([Q|Qs]) :- no_attack(Q, Qs, 1), safe(Qs).\nno_attack(_, [], _).\nno_attack(Q, [Q1|Qs], D) :- Q #\\= Q1, abs(Q - Q1) #\\= D, D1 #= D + 1, no_attack(Q, Qs, D1).\n:- op(700, xfx, ===>).\nrule(a ===> b).\np :- catch(q, error(type_error(T, V), _), (print_message(error, format(\"~w ~w\", [T, V])), fail)).\ns(X) :- atom_codes(X, [0'a, 0x41, 0'\\n]), string_concat(\"a\", \"b\", _), nb_setval(k, 1.0e10)."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "prolog"
+     ],
+     []
+    ],
+    "parent(tom, bob). parent(bob, 'Ann').\nancestor(X, Y) :- parent(X, Y).\nancestor(X, Y) :- parent(X, Z), ancestor(Z, Y).\ncount(N) :- aggregate_all(count, parent(_, _), N).\ntest :- once(ancestor(tom, W)), \\+ W = tom, ( W == bob -> true ; W \\= x, ! ).\nt2 :- X = point{x: 1, y: 2}, get_dict(x, X, V), assertion(V =:= 1).\nloop(I) :- I >= 10, !. loop(I) :- write(I), tab(1), I1 is I mod 3 + I // 2, loop(I1).\n:- dynamic(fact/2), discontiguous(fact/2).\n?- listing(parent)."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sqlpostgresql"
+     ],
+     []
+    ],
+    "BEGIN;\nALTER TABLE boats ADD COLUMN IF NOT EXISTS meta jsonb NOT NULL DEFAULT '{}'::jsonb;\nCREATE UNIQUE INDEX CONCURRENTLY idx ON boats USING gin (meta jsonb_path_ops) WHERE active IS TRUE;\nSELECT b.*, lag(level, 1) OVER w FROM tide t JOIN LATERAL (SELECT 1) x ON true\nWINDOW w AS (PARTITION BY station ORDER BY ts ROWS BETWEEN 1 PRECEDING AND CURRENT ROW);\nSELECT to_char(now(), 'YYYY-MM-DD'), extract(epoch FROM interval '1 day'), generate_series(1, 10);\nUPDATE boats SET tags = array_append(tags, 'x') WHERE meta @> '{\"a\": 1}' AND id = ANY($1);\nCOPY boats FROM STDIN WITH (FORMAT csv, HEADER);\nGRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO harbour;\nCREATE TRIGGER t BEFORE INSERT ON boats FOR EACH ROW EXECUTE FUNCTION f();\nCOMMIT; VACUUM ANALYZE boats;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sqlpostgresql"
+     ],
+     []
+    ],
+    "DO $$\nDECLARE r record; n int := 0;\nBEGIN\n  FOR r IN SELECT * FROM boats ORDER BY id LOOP\n    n := n + 1;\n    IF n % 2 = 0 THEN CONTINUE; ELSIF n > 100 THEN EXIT; END IF;\n    PERFORM pg_notify('ch', r.name || ' x');\n  END LOOP;\nEXCEPTION WHEN unique_violation THEN RAISE EXCEPTION 'dup: %', SQLERRM USING ERRCODE = '23505';\nEND $$;\nCREATE TYPE mood AS ENUM ('ok', 'bad'); CREATE DOMAIN pos AS int CHECK (VALUE > 0);\nCREATE MATERIALIZED VIEW v AS SELECT date_trunc('hour', ts) h, percentile_cont(0.5) WITHIN GROUP (ORDER BY level) FROM tide GROUP BY 1;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sqlpostgresql"
+     ],
+     []
+    ],
+    "WITH RECURSIVE t(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM t WHERE n < 100) SELECT sum(n) FROM t;\nSELECT CASE WHEN a IS DISTINCT FROM b THEN 1.5e-3 ELSE NULL END, U&'\\0061', \"Weird \"\"Col\"\"\", x[1:2], a #>> '{b,c}';\nDELETE FROM boats USING owners o WHERE o.id = boats.owner_id RETURNING *;\nEXPLAIN (ANALYZE, BUFFERS) SELECT 1 FETCH FIRST 5 ROWS ONLY;\nSET search_path TO harbour, public; SHOW work_mem;\nINSERT INTO t DEFAULT VALUES; TRUNCATE a, b RESTART IDENTITY CASCADE;\nCREATE EXTENSION IF NOT EXISTS postgis; SELECT ST_AsText(ST_Buffer(geom, 10)) FROM g;\nSELECT 'a' 'b', $tag$ it's $tag$, :var, @ -5, 5!, |/ 25; -- end"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "tcl"
+     ],
+     []
+    ],
+    "#!/usr/bin/wish\npackage require Tk\nwm title . \"Tide\"\nlabel .l -textvariable level -font {Helvetica 24 bold}\npack .l -side left -padx 10\nbind . <Key-q> { exit }\nproc tick {} { global level; set level [expr {rand() * 10}]; after 1000 tick }\ntick\noo::class create Gauge {\n  variable name\n  constructor {n} { set name $n }\n  method show {args} { puts \"$name: [join $args \", \"]\"; my variable x; return -code ok }\n}\nset g [Gauge new \"north\"]; $g show 1 2\ndict set d a 1; dict for {k v} $d { puts \"$k=$v\" }\nputs [format \"%05.2f\" 3.14159] ;# trailing"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "tcl"
+     ],
+     []
+    ],
+    "set fd [open /etc/passwd r]\nwhile {[gets $fd line] != -1} {\n    if {[regexp {^([^:]+):.*:(\\d+):} $line -> user uid] && $uid >= 1000} { lappend users $user }\n}\nclose $fd\nputs [lsort -unique $users]\ntry { error \"bad\" } on error {msg opts} { puts stderr $msg } finally { unset -nocomplain x }\nnamespace eval a { namespace export b; proc b {{x 1} args} { upvar 1 y z; uplevel { incr i } } }\nset str \"a\\tb\\u0041 \\$x \\[cmd\\] ${a::b}(c)\"\nswitch $x a - b { puts ab } default { break }\neval exec ls {*}$argv\narray names env PATH*\nstring map {a b} $s; string is integer -strict $n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "tcl"
+     ],
+     []
+    ],
+    "# expect script\npackage require Expect\nset timeout 30\nspawn ssh user@example.org\nexpect {\n    \"assword:\" { send \"$env(PW)\\r\"; exp_continue }\n    timeout { puts \"timed out\"; exit 1 }\n    -re {\\$ $} { send -- \"ls -l\\r\" }\n}\ninteract\nfor {set i 0} {$i<5} {incr i 2} { set m($i,0) [expr {$i % 2 ? \"odd\" : 0x0F}] }\nforeach {a b} {1 2 3 4} c {x y} { append out $a$b$c }\nproc fact n { expr { $n < 2 ? 1 : $n * [fact [expr {$n - 1}]] } }\nreturn \"done\""
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "verilog"
+     ],
+     []
+    ],
+    "module fifo #(parameter DEPTH = 16, WIDTH = 8)\n (input clk, rst_n, wr, rd, input [WIDTH-1:0] din, output reg [WIDTH-1:0] dout, output full, empty);\n  reg [WIDTH-1:0] mem [0:DEPTH-1];\n  reg [$clog2(DEPTH):0] cnt;\n  assign full = (cnt == DEPTH), empty = !cnt;\n  always @(posedge clk, negedge rst_n)\n    if (~rst_n) cnt <= 'd0;\n    else begin : body\n      casex ({wr && !full, rd && !empty})\n        2'b1x: cnt <= cnt + 1'b1;\n        2'b01: cnt <= cnt - 1;\n      endcase\n    end\n  generate genvar g; for (g = 0; g < 4; g = g + 1) begin : gen buf b (x[g], y[g]); end endgenerate\n  `ifdef SIM\n  initial $dumpfile(\"fifo.vcd\");\n  `endif\nendmodule"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "verilog"
+     ],
+     []
+    ],
+    "`include \"defs.v\"\nmodule tb;\n  reg clk = 0; wire [3:0] q;\n  always #5 clk = ~clk;\n  dut #(.N(4)) u_dut (.clk(clk), .q(q));\n  task check; input [3:0] e; begin if (q !== e) $error(\"got %h\", q); end endtask\n  initial begin\n    $monitor(\"%t q=%b\", $time, q);\n    @(posedge clk); repeat (10) @(negedge clk);\n    fork #1 check(4'hF); #2 check(4'bz01x); join\n    wait (q == 3) disable tb;\n    $finish(0);\n  end\nendmodule // tb\nprimitive mux(o, a, b, s); output o; input a, b, s;\n table 0 ? 1 : 0; endtable\nendprimitive"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "verilog"
+     ],
+     []
+    ],
+    "(* keep = \"true\" *) module alu(a, b, op, y);\ninput signed [31:0] a, b; input [2:0] op; output [31:0] y; reg [31:0] y;\nalways @* case (op)\n  3'd0: y = a + b;\n  3'd1: y = a >>> b[4:0];\n  3'h2: y = {a[15:0], {16{b[31]}}};\n  default: y = 32'hdead_beef;\nendcase\nspecify (a => y) = (1.5, 2); endspecify\nsupply0 gnd; tri1 t; defparam u.W = 5;\nreal r; time t0; event e;\ninitial begin -> e; r = 1.2e-3; while (1) #1; forever #2; deassign y; release y; end\nendmodule"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vhdl"
+     ],
+     []
+    ],
+    "library ieee; use ieee.std_logic_1164.all;\npackage util is\n  function max(a, b : integer) return integer;\n  type ram_t is array (natural range <>) of std_logic_vector(7 downto 0);\n  component fifo generic (DEPTH : positive := 16); port (clk : in std_logic); end component;\nend package;\npackage body util is\n  function max(a, b : integer) return integer is\n  begin\n    if a > b then return a; else return b; end if;\n  end function;\nend package body;\nconfiguration cfg of tb is for sim end for; end cfg;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vhdl"
+     ],
+     []
+    ],
+    "entity tb is end;\narchitecture sim of tb is\n  signal clk : std_logic := '0';\n  signal d : std_logic_vector(3 downto 0) := (others => '0');\n  alias top : std_logic is d(3);\n  file f : text open read_mode is \"in.txt\";\nbegin\n  clk <= not clk after 5 ns;\n  stim : process\n    variable l : line;\n  begin\n    wait until rising_edge(clk);\n    d <= \"1010\"; wait for 10 ns; d <= X\"F\";\n    assert d = b\"1010\" report \"mismatch \" & integer'image(3) severity failure;\n    while not endfile(f) loop readline(f, l); next when l'length = 0; exit; end loop;\n    wait;\n  end process;\nend;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "vhdl"
+     ],
+     []
+    ],
+    "-- Finite state machine\narchitecture fsm of ctrl is\n  type state is (idle, run, stop);\n  signal s, s_next : state;\n  attribute keep : string; attribute keep of s : signal is \"true\";\nbegin\n  process (all) begin\n    s_next <= s;\n    case s is\n      when idle => if go = '1' then s_next <= run; end if;\n      when run | stop => s_next <= idle;\n    end case;\n  end process;\n  with sel select y <= a when \"00\", b when \"01\", (others => 'Z') when others;\n  gen : for i in 0 to 3 generate\n    u : lib.buf port map (i => x(i), o => open);\n  end generate;\n  z <= a and b nand c xor (d sll 2) mod 3;\nend architecture;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "zsh"
+     ],
+     []
+    ],
+    "# ~/.zshrc\nHISTFILE=~/.histfile\nHISTSIZE=10000 SAVEHIST=$HISTSIZE\nbindkey -e\nzstyle ':completion:*' menu select matcher-list 'm:{a-z}={A-Z}'\nexport EDITOR=${EDITOR:-vim} LESS='-R -F'\npath+=(~/bin $HOME/.cargo/bin(N))\nfpath=(${ZDOTDIR:-$HOME}/functions \"${fpath[@]}\")\nPROMPT='%F{blue}%~%f %(?.%F{green}.%F{red})%#%f '\nRPROMPT='$(git_branch)'\ngit_branch() { git symbolic-ref --short HEAD 2>/dev/null }\nalias -g G='| grep -i'\nalias -s md=glow\n[[ -f ~/.fzf.zsh ]] && source ~/.fzf.zsh\neval \"$(starship init zsh)\"\nif type brew &>/dev/null; then FPATH=$(brew --prefix)/share/zsh/site-functions:$FPATH; fi\nunsetopt beep; disable r"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "zsh"
+     ],
+     []
+    ],
+    "#!/bin/zsh -f\nzmodload zsh/datetime\nzparseopts -D -E -A opts v=verbose -output:=out\nfor ((i = 1; i <= $#argv; i++)); do\n  print -r -- \"${argv[i]}: ${#argv[i]}\"\ndone\narr=(one two three); print ${arr[-1]} ${arr[2,-1]} ${(j:,:)arr} ${(s:/:)PWD}\nstr=\"a b c\"; echo ${str// /_} ${str#a } ${str%%c*} ${=str} ${(q)str}\ncase \"$OSTYPE\" in (linux*) echo linux ;; (darwin*|freebsd*) echo bsd ;& (*) ;; esac\nuntil ping -c1 host > /dev/null 2>&1; do sleep 0.5; done\n{ echo a; echo b } always { echo done }\nselect x in *.txt; do rm -i \"$x\"; break; done\ntrap 'echo bye; exit 130' INT TERM\necho $'it\\'s' \"say \\\"$str\\\"\" 'single' $((16#ff + 2**3)) <<< \"here $str\"\ncoproc cat; print -p hi\nls *(.om[1]) **/*.zsh~*test* ^foo <1-10> 2>| err.log"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "zsh"
+     ],
+     []
+    ],
+    "autoload -U colors && colors\nfunction precmd {\n  local exit_code=$?\n  (( exit_code )) && psvar[1]=\"err $exit_code\" || psvar[1]=''\n}\ntypeset -gA map; map[key]=value; map+=(k2 v2)\nfor k v in ${(kv)map}; do printf '%s=%s\\n' \"$k\" \"$v\"; done\nlocal re='^([0-9]+)\\.([0-9]+)$'\nif [[ \"$1\" =~ $re && -n \"$match[1]\" || ! -e /tmp/x ]] { echo $match[2] }\nforeach f (a b c) echo $f; end\ncat <<-'END'\n\tliteral $x\n\tEND\ndiff =(sort a) =(sort b) || return 1\nprint -l ${${(f)\"$(<file)\"}:#\\#*}\n: ${VAR:=default} ${VAR:+alt} ${VAR:?msg}\nnocorrect noglob command rm -rf -- ./tmp\nexec 3>&1 {fd}>out.txt\ntime (sleep 1 & wait $!)"
+   ]
+  }
+ ]
+}
