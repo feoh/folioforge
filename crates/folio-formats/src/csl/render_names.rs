@@ -31,6 +31,8 @@ pub(super) struct Identity {
     pub(super) id: usize,
     /// The same for all names with the same short form.
     pub(super) short: usize,
+    /// The same for all names that only differ in the given name.
+    pub(super) without_given: usize,
     pub(super) given: Option<String>,
     pub(super) initials: String,
     /// Bytes in all parts of the name.
@@ -42,6 +44,7 @@ pub(super) struct Identity {
 pub(super) struct Identities {
     known: HashMap<String, Rc<Identity>>,
     short: HashMap<String, usize>,
+    without_given: HashMap<String, usize>,
 }
 
 impl Identities {
@@ -64,9 +67,14 @@ impl Identities {
             return Rc::clone(known);
         }
         let count = self.short.len();
+        let others = self.without_given.len();
+        let mut without_given = name.clone();
+        without_given.given = None;
+        let without_given = name_key(&without_given);
         let identity = Rc::new(Identity {
             id: self.known.len(),
             short: *self.short.entry(short_key(name)).or_insert(count),
+            without_given: *self.without_given.entry(without_given).or_insert(others),
             given: name.given.clone(),
             initials: initials(text(&name.given), ".", hyphen, true),
             text: key.len(),

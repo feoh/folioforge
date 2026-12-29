@@ -137,6 +137,11 @@ impl Disambiguator<'_, '_> {
         let by_cite = options.add_given_name && options.given_name_rule == GivenNameRule::ByCite;
         if options.add_names || by_cite {
             for mut group in self.ambiguous(&seen)? {
+                if options.add_names {
+                    self.compared = Compared::Names;
+                    self.count_distinct_names(&group)?;
+                    self.compared = Compared::Text;
+                }
                 if by_cite {
                     self.whole_lists = true;
                     group = self.add_given_names(group, Extent::FirstSplit)?;
@@ -183,14 +188,14 @@ impl Disambiguator<'_, '_> {
         });
         let mut groups = groups.collect::<Vec<_>>();
         groups.retain(|group| group.len() > 1);
-        let ids = |group: &[usize]| {
-            let ids = group
-                .iter()
-                .map(|entry| &self.processor.entries[*entry].item.id);
-            ids.cloned().collect::<Vec<_>>()
-        };
-        groups.sort_by_cached_key(|group| ids(group));
+        groups.sort_by_cached_key(|group| self.ids(group));
         Ok(groups)
+    }
+
+    fn ids(&self, entries: &[usize]) -> Vec<String> {
+        let ids = entries.iter();
+        ids.map(|entry| self.processor.entries[*entry].item.id.clone())
+            .collect()
     }
 
     fn state(&self, entry: usize) -> &Disambiguation {
@@ -249,9 +254,17 @@ impl Disambiguator<'_, '_> {
         Ok(rendering)
     }
 
-    /// Groups of uses that look the same but cite different references.
+    /// Groups of uses that look the same but cite different references. The
+    /// sorted ids decide the order, and the text among equals.
     fn ambiguous(&mut self, uses: &[Use]) -> Result<Vec<Vec<Use>>, String> {
-        Ok(only_ambiguous(self.classes(uses)?))
+        let mut groups = only_ambiguous(self.classes(uses)?);
+        groups.sort_by_cached_key(|group| {
+            let mut ids = self.ids(&group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>());
+            ids.sort_unstable();
+            ids.dedup();
+            ids
+        });
+        Ok(groups)
     }
 
     /// Groups of uses that look the same, without those that show nothing.
@@ -297,6 +310,56 @@ impl Disambiguator<'_, '_> {
             self.restore(progress.states);
             group = progress.left;
             shown += 1;
+        }
+        Ok(())
+    }
+
+    /// Where the names already differ, although the citations look the same,
+    /// remember how many names it takes. The bibliography shows as many.
+    fn count_distinct_names(&mut self, group: &[Use]) -> Result<(), String> {
+        let adds_given_names = self.processor.style.citation_options.add_given_name;
+        let mut lists = Vec::with_capacity(group.len());
+        for used in group {
+            let people = &self.rendering(*used)?.people;
+            let people = people.iter().map(|person| {
+                if adds_given_names {
+                    person.id
+                } else {
+                    person.without_given
+                }
+            });
+            let people = people.collect::<Vec<_>>();
+            lists.push((used.0, people));
+        }
+        // The lists that start with the same names, looking at one more at a
+        // time.
+        let mut classes = vec![(0, lists)];
+        while let Some((shown, class)) = classes.pop() {
+            let budget = self.processor.budget;
+            if !budget.spend_each(class.len(), NAME_UNITS) {
+                budget.check()?;
+            }
+            let mut split: BTreeMap<usize, Vec<_>> = BTreeMap::new();
+            let count = class.len();
+            for (entry, people) in class {
+                if let Some(next) = people.get(shown).copied() {
+                    split.entry(next).or_default().push((entry, people));
+                }
+            }
+            let differs = split
+                .values()
+                .next()
+                .is_some_and(|class| class.len() < count);
+            for class in split.into_values() {
+                if differs {
+                    for (entry, _) in &class {
+                        self.change(*entry).shown_names = Some(shown + 1);
+                    }
+                }
+                if class.iter().any(|(entry, _)| *entry != class[0].0) {
+                    classes.push((shown + 1, class));
+                }
+            }
         }
         Ok(())
     }
@@ -481,8 +544,9 @@ impl Disambiguator<'_, '_> {
                 };
                 budget.spend(LEVEL_UNITS);
                 budget.check()?;
+                // Given names that an earlier group added settle this one too.
                 let known = self.state(entry).given_at.as_ref();
-                if known.and_then(|known| known.get(&place)) != Some(&level) {
+                if self.whole_lists || known.and_then(|known| known.get(&place)) != Some(&level) {
                     levels.push(Added {
                         entry,
                         place,
@@ -577,7 +641,7 @@ impl<'p> Namesakes<'p> {
     /// How much of a given name separates a person from the others.
     fn level(&self, person: &Identity, full: bool) -> Option<GivenLevel> {
         let shared = self.by_short.get(&person.short)?;
-        if !shared.several || person.given.is_none() {
+        if !shared.several {
             return None;
         }
         let owner = shared.initials.get(person.initials.as_str());
@@ -602,7 +666,6 @@ impl<'p> Namesakes<'p> {
 
 fn only_ambiguous(mut classes: Vec<Vec<Use>>) -> Vec<Vec<Use>> {
     classes.retain(|class| class.iter().any(|(entry, _)| *entry != class[0].0));
-    classes.sort_by_key(|class| class[0].0);
     classes
 }
 

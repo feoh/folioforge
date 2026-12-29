@@ -92,15 +92,16 @@ fn process_within(
         }
     });
     collected.groups.extend(later);
-    let mut groups = positioned(
+    let cited = &collected.groups[..count];
+    let groups = positioned(cited, false, &by_id, &words, style.is_note, order);
+    let compared = positioned(
         &collected.groups,
-        count,
+        true,
         &by_id,
         &words,
         style.is_note,
         order,
     );
-    let later = groups.split_off(count);
     for (group, items) in collected.groups.iter().zip(&groups) {
         for entry in items
             .iter()
@@ -112,7 +113,7 @@ fn process_within(
     // Citations that leave out the author do not count.
     let shows_author = |item: &&CitationItem| item.mode != CitationMode::SuppressAuthor;
     // Year suffixes follow the order in which citations show their items.
-    let shown = groups.iter().chain(&later).flat_map(|group| {
+    let shown = compared.iter().flat_map(|group| {
         let places = group.iter().map(|item| {
             let ends = !item.suffix.is_empty();
             (item.entry, ends || !item.prefix.is_empty(), ends)
@@ -489,11 +490,11 @@ fn written_ids(value: &MetaValue, ids: &mut Vec<String>) {
 const NEAR_NOTES: i64 = 5;
 
 /// Resolve every citation to its reference, locator and position. Positions
-/// follow the order that the style sorts the items of a citation in. Only so
-/// many groups are in the document; those after them ignore locators.
+/// follow the order that the style sorts the items of a citation in. Locators
+/// do not count where citations are only compared.
 fn positioned(
     groups: &[Group],
-    count: usize,
+    ignores_locators: bool,
     by_id: &HashMap<String, usize>,
     words: &[(String, &'static str)],
     is_note: bool,
@@ -536,7 +537,7 @@ fn positioned(
             let (found, suffix) = split[place].clone();
             let position = match (&previous, last_note.contains_key(&citation.id)) {
                 (_, false) => Position::First,
-                (Some((id, _)), true) if *id == citation.id && index >= count => Position::Ibid,
+                (Some((id, _)), true) if *id == citation.id && ignores_locators => Position::Ibid,
                 (Some((id, before)), true) if *id == citation.id => match (before, &found) {
                     (None, None) => Position::Ibid,
                     (None, Some(_)) => Position::IbidWithLocator,

@@ -1922,5 +1922,81 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-bibliography-shows-names-that-differ",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/bibliography-shows-names-that-differ.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/bibliography-shows-names-that-differ.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=bibliography-shows-names-that-differ.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-bibliography-shows-names-that-differ"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-with-uncited-namesake",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-with-uncited-namesake.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-with-uncited-namesake.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-with-uncited-namesake.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-with-uncited-namesake"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-settle-later-citations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-settle-later-citations.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-settle-later-citations.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-settle-later-citations.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-settle-later-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-group-with-earliest-equal-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/group-with-earliest-equal-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/group-with-earliest-equal-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=group-with-earliest-equal-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-group-with-earliest-equal-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

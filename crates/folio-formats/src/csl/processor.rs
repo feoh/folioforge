@@ -1194,7 +1194,11 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
     for piece in pieces {
-        let found = piece.groups.iter().find_map(|key| known.get(key).copied());
+        let found = piece
+            .groups
+            .iter()
+            .filter_map(|key| known.get(key).copied());
+        let found = found.min();
         // An author on its own does not join citations before it.
         let found = found.filter(|_| !piece.is_name());
         if let Some(group) = found {
