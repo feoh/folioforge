@@ -520,7 +520,8 @@ fn metadata_that_the_template_does_not_read_is_not_judged() {
         ("header-includes", raw(), true),
         ("include-before", raw(), true),
         ("geometry", MetaValue::String("margin=1in".into()), false),
-        ("lang", MetaValue::String("fr".into()), false),
+        ("lang", MetaValue::String("ru".into()), false),
+        ("lang", MetaValue::String("fr".into()), true),
         ("documentclass", MetaValue::String("ltxdoc".into()), true),
     ] {
         let scratch = Scratch::new();
@@ -701,11 +702,11 @@ fn settings_go_with_formulas_unless_they_change_their_meaning() {
             options.template.metadata = vec![(field.into(), value.clone())];
         }
         let mut document = Document::empty();
-        let mut french = Attr::empty();
-        french.key_values.push(("lang".into(), "fr".into()));
+        let mut russian = Attr::empty();
+        russian.key_values.push(("lang".into(), "ru".into()));
         document
             .blocks
-            .push(Block::Para(vec![Inline::Span(french, vec![formula()])]));
+            .push(Block::Para(vec![Inline::Span(russian, vec![formula()])]));
         document.metadata.insert(field.into(), value);
         // The Babel options are printed only with a language.
         document.metadata.insert("lang".into(), text("en"));
@@ -719,6 +720,52 @@ fn settings_go_with_formulas_unless_they_change_their_meaning() {
                 assert!(error.contains(problem), "{error}");
                 assert!(!scratch.0.join("args.log").exists(), "{field}");
                 assert!(output.main.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_language_that_may_change_formulas_is_refused_wherever_it_is_named() {
+    for place in [
+        "span", "heading", "title", "variable", "language", "metadata",
+    ] {
+        for has_formula in [true, false] {
+            let scratch = Scratch::new();
+            let executable = fake_engine(&scratch, "pdflatex", "success");
+            let mut options = FormatOptions {
+                pdf_engine: Some(executable.to_string_lossy().into_owned()),
+                ..FormatOptions::default()
+            };
+            let mut document = Document::empty();
+            let mut attr = Attr::empty();
+            attr.key_values.push(("lang".into(), "fr".into()));
+            let span = Inline::Span(attr.clone(), vec![Inline::Str("mot".into())]);
+            let french = MetaValue::String("fr".into());
+            match place {
+                "span" => document.blocks.push(Block::Para(vec![span])),
+                "heading" => document.blocks.push(Block::Header(1, attr, vec![])),
+                "title" => {
+                    let title = MetaValue::Inlines(vec![span]);
+                    document.metadata.insert("title".into(), title);
+                }
+                "variable" => options.template.variables.insert("lang", "fr"),
+                "language" => options.template.language = Some("fr".into()),
+                _ => {
+                    document.metadata.insert("lang".into(), french.clone());
+                    options.template.metadata = vec![("lang".into(), french)];
+                }
+            }
+            if has_formula {
+                let formula = Inline::Math(MathType::InlineMath, "x".into());
+                document.blocks.push(Block::Para(vec![formula]));
+            }
+            let mut context = empty_conversion_context();
+            let mut output = BufferedOutput::default();
+            let result = PdfWriter.write(&document, &options, &mut context, &mut output);
+            assert_eq!(result.is_err(), has_formula, "{place}: {result:?}");
+            if let Err(error) = result {
+                assert!(error.to_string().contains("language \"fr\""), "{error}");
             }
         }
     }

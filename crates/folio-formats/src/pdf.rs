@@ -418,6 +418,22 @@ fn check_engine_source(
         is_safe
     });
     check_raw_and_math(&document, route)?;
+    if has_tex_math {
+        let template = &options.template;
+        // The writer reads these also without the field of the document.
+        let from_metadata = template
+            .metadata
+            .iter()
+            .filter(|(name, _)| LANGUAGE_FIELDS.contains(&name.as_str()))
+            .flat_map(|(_, value)| tex_math::words(value));
+        let languages = LANGUAGE_FIELDS
+            .iter()
+            .flat_map(|name| template.variables.texts(name))
+            .map(|language| language.render(None))
+            .chain(template.language.clone())
+            .chain(from_metadata);
+        check_languages(languages.chain(attribute_languages(&document)))?;
+    }
     let Some(error) = problem else {
         return Ok(());
     };
@@ -447,6 +463,12 @@ fn check_field(
     let mut field = Document::empty();
     field.metadata.insert(name.to_owned(), value.clone());
     check_raw_and_math(&field, route)?;
+    if has_tex_math {
+        check_languages(attribute_languages(&field).into_iter())?;
+        if LANGUAGE_FIELDS.contains(&name) {
+            check_languages(tex_math::words(value).into_iter())?;
+        }
+    }
     let is_trusted = options
         .template
         .metadata
@@ -461,6 +483,38 @@ fn check_field(
         ));
     }
     Ok(())
+}
+
+/// Settings of the template that hold languages.
+const LANGUAGE_FIELDS: &[&str] = &["lang", "babel-lang", "babel-otherlangs"];
+
+/// The languages that parts of the document name.
+fn attribute_languages(document: &Document) -> Vec<String> {
+    let mut languages = Vec::new();
+    walk::document(&mut document.clone(), &mut |part| {
+        let (Part::Inline(Inline::Span(attr, _)) | Part::BlockAttributes(attr)) = part else {
+            return;
+        };
+        languages.extend(
+            attr.key_values
+                .iter()
+                .filter(|(name, _)| name == "lang")
+                .map(|(_, language)| language.clone()),
+        );
+    });
+    languages
+}
+
+fn check_languages(mut languages: impl Iterator<Item = String>) -> Result<(), FormatError> {
+    match languages.find(|language| !tex_math::is_safe_language(language)) {
+        None => Ok(()),
+        Some(language) => Err(FormatError::new(
+            "pdf",
+            format!(
+                "math is unsupported with the language {language:?}, whose babel definition could change what a formula means"
+            ),
+        )),
+    }
 }
 
 fn has_math(document: &Document, route: EngineRoute) -> bool {

@@ -8,6 +8,7 @@
 //! the packages that the default LaTeX template loads. The executable,
 //! command-line options, templates and includes remain trusted.
 
+use crate::latex::{escape::babel_name, variables::is_loaded_on_demand};
 use folio_core::model::{Inline, MathType, MetaValue};
 
 const MAX_GROUP_DEPTH: u8 = 32;
@@ -548,11 +549,15 @@ const COMMANDS: &[(&str, u8, u32)] = &[
     ("hat", 1, 1),
     ("hphantom", 1, 4),
     ("mathbb", 1, 1),
+    ("mathbin", 1, 1),
     ("mathbf", 1, 1),
     ("mathcal", 1, 1),
     ("mathfrak", 1, 1),
     ("mathit", 1, 1),
     ("mathnormal", 1, 1),
+    ("mathop", 1, 1),
+    ("mathord", 1, 1),
+    ("mathrel", 1, 1),
     ("mathring", 1, 1),
     ("mathrm", 1, 1),
     ("mathsf", 1, 1),
@@ -580,8 +585,8 @@ const COMMANDS: &[(&str, u8, u32)] = &[
     ("underset", 2, 3),
     ("vec", 1, 1),
     ("vphantom", 1, 4),
-    ("widehat", 1, 1),
-    ("widetilde", 1, 1),
+    ("widehat", 1, 4),
+    ("widetilde", 1, 4),
     ("xcancel", 1, 4),
     ("xleftarrow", 1, 3),
     ("xrightarrow", 1, 3),
@@ -628,6 +633,7 @@ const DISPLAY_ENVIRONMENTS: &[&str] = &[
     "align*",
     "alignat",
     "alignat*",
+    "displaymath",
     "eqnarray",
     "eqnarray*",
     "equation",
@@ -669,6 +675,56 @@ const DOCUMENT_CLASSES: &[&str] = &[
     "scrreprt",
     "tufte-book",
     "tufte-handout",
+];
+/// Options of classes. `babel` reads them too and would load a language that
+/// is among them.
+const CLASS_OPTIONS: &[&str] = &[
+    "draft",
+    "final",
+    "fleqn",
+    "landscape",
+    "leqno",
+    "notitlepage",
+    "onecolumn",
+    "oneside",
+    "openany",
+    "openbib",
+    "openright",
+    "portrait",
+    "titlepage",
+    "twocolumn",
+    "twoside",
+];
+/// Settings of the KOMA classes.
+const CLASS_KEYS: &[&str] = &[
+    "BCOR",
+    "DIV",
+    "bibliography",
+    "captions",
+    "chapterprefix",
+    "fontsize",
+    "footnotes",
+    "headings",
+    "headsepline",
+    "listof",
+    "numbers",
+    "open",
+    "paper",
+    "parskip",
+    "titlepage",
+    "toc",
+    "twocolumn",
+    "twoside",
+];
+/// The definitions of these in `babel` declare no shorthands and change no
+/// character.
+const ENGLISH: &[&str] = &[
+    "american",
+    "australian",
+    "british",
+    "canadian",
+    "english",
+    "newzealand",
 ];
 const FONT_PACKAGES: &[&str] = &[
     "arev",
@@ -723,13 +779,42 @@ pub(super) fn is_safe_setting(name: &str, value: &MetaValue) -> bool {
         // Babel can make punctuation active. The template turns that off.
         "shorthands" => matches!(value, MetaValue::Bool(false)),
         "babeloptions" => every_word(value, &|option| option.starts_with("provide")),
-        // Babel reads these too.
-        "classoption" => every_word(value, &|option| {
-            !["active", "config", "shorthands"]
-                .iter()
-                .any(|name| option.to_ascii_lowercase().contains(name))
+        "classoption" => every_word(value, &|option| match option.split_once('=') {
+            Some((key, _)) => CLASS_KEYS.contains(&key),
+            None => {
+                CLASS_OPTIONS.contains(&option)
+                    || option.ends_with("paper")
+                    || option
+                        .strip_suffix("pt")
+                        .is_some_and(|size| size.parse::<f32>().is_ok())
+            }
         }),
         _ => true,
+    }
+}
+
+/// Whether formulas keep their meaning in a language, which is a tag or a name
+/// of `babel`. Many definitions of languages come with shorthands or change
+/// characters and operators in formulas. The English ones do not, and neither
+/// do the data files that `babel` loads for others. The one for Hebrew loads
+/// more code.
+pub(super) fn is_safe_language(language: &str) -> bool {
+    let name = babel_name(language).unwrap_or(language);
+    ENGLISH.contains(&name) || is_loaded_on_demand(name) && name != "hebrew"
+}
+
+/// The words of a setting, or nothing that is a word if it holds more than
+/// text.
+pub(super) fn words(value: &MetaValue) -> Vec<String> {
+    let words = std::cell::RefCell::new(Vec::new());
+    let is_text = every_word(value, &|word| {
+        words.borrow_mut().push(word.to_owned());
+        true
+    });
+    if is_text {
+        words.into_inner()
+    } else {
+        vec![String::new()]
     }
 }
 
@@ -851,6 +936,20 @@ fn is_plain_character(ch: char) -> bool {
 /// script may stand in it.
 fn is_text_character(ch: char) -> bool {
     ch.is_alphanumeric() || " +-=*/(),.<>[]|:;!?'`\"@“”‘’–—…".contains(ch)
+}
+
+/// A number with a unit, such as `-1.5ex`.
+fn is_distance(text: &str) -> bool {
+    let number = ["cm", "em", "ex", "in", "mm", "pt"]
+        .iter()
+        .find_map(|unit| text.strip_suffix(unit));
+    number.is_some_and(|number| {
+        let digits = number.strip_prefix('-').unwrap_or(number);
+        digits.len() <= 8
+            && digits.starts_with(|ch: char| ch.is_ascii_digit())
+            && digits.matches('.').count() <= 1
+            && digits.bytes().all(|ch| ch.is_ascii_digit() || ch == b'.')
+    })
 }
 
 /// Letters of a label go through the auxiliary file of the engine.
@@ -978,6 +1077,8 @@ impl<'a> Formula<'a> {
                         return Ok(end);
                     }
                 }
+                // A space without a line break.
+                '~' => self.output.push('~'),
                 _ if is_plain_character(ch) => self.output.push(ch),
                 _ => return Err(format!("the character {ch:?}")),
             }
@@ -1105,8 +1206,8 @@ impl<'a> Formula<'a> {
                 }
                 "sqrt" => {
                     self.output.push_str("\\sqrt");
-                    self.option(name, depth)?;
-                    self.argument("\\sqrt", depth)?;
+                    let repetitions = if self.option(name, depth)? { 4 } else { 1 };
+                    self.repeated(repetitions, |formula| formula.argument("\\sqrt", depth))?;
                 }
                 "substack" => self.substack(depth)?,
                 "hline" => {
@@ -1152,10 +1253,11 @@ impl<'a> Formula<'a> {
 
     /// The index of a root or what stands under an arrow, if there is any. It
     /// is written in braces, so that no bracket in it can end it.
-    fn option(&mut self, command: &str, depth: u8) -> Result<(), String> {
+    /// Says whether there was one.
+    fn option(&mut self, command: &str, depth: u8) -> Result<bool, String> {
         self.copy_spaces()?;
         if !self.take("[") {
-            return Ok(());
+            return Ok(false);
         }
         let not_simple = || format!("\\{command} with an optional argument that is not simple");
         let end = self.rest.find(']').ok_or_else(not_simple)?;
@@ -1172,7 +1274,7 @@ impl<'a> Formula<'a> {
         }
         self.output.push_str("}]");
         self.rest = &rest[1..];
-        Ok(())
+        Ok(true)
     }
 
     fn negation(&mut self) -> Result<(), String> {
@@ -1298,7 +1400,7 @@ impl<'a> Formula<'a> {
                         .ok_or_else(|| format!("\\{name} in the text of \\{command}"))?;
                     self.push_command(name)?;
                 }
-                _ if is_text_character(ch) => self.output.push(ch),
+                _ if ch == '~' || is_text_character(ch) => self.output.push(ch),
                 _ => return Err(format!("the character {ch:?} in the text of \\{command}")),
             }
         }
@@ -1350,6 +1452,9 @@ impl<'a> Formula<'a> {
         self.output.push_str("\\begin{");
         self.output.push_str(name);
         self.output.push('}');
+        if matches!(name, "aligned" | "alignedat" | "array" | "gathered") {
+            self.vertical_position()?;
+        }
         match name {
             "array" => self.array_columns()?,
             "alignat" | "alignat*" | "alignedat" => self.column_count(name)?,
@@ -1359,13 +1464,25 @@ impl<'a> Formula<'a> {
         let is_measured = matches!(name, "aligned" | "alignedat" | "gathered" | "split")
             || listed(DISPLAY_ENVIRONMENTS, name).is_some();
         let repetitions = if is_measured { 2 } else { 1 };
-        self.repeated(repetitions, |formula| formula.rows(name == "array", depth))?;
+        self.repeated(repetitions, |formula| formula.rows(name, depth))?;
         if self.environment_name(names)? != name {
             return Err(format!("\\begin{{{name}}} with another \\end"));
         }
         self.output.push_str("\\end{");
         self.output.push_str(name);
         self.output.push('}');
+        Ok(())
+    }
+
+    /// Which row of an environment stands on the line of the text.
+    fn vertical_position(&mut self) -> Result<(), String> {
+        self.skip_spaces()?;
+        for position in ["[t]", "[b]", "[c]"] {
+            if self.take(position) {
+                self.output.push_str(position);
+                break;
+            }
+        }
         Ok(())
     }
 
@@ -1396,10 +1513,7 @@ impl<'a> Formula<'a> {
         self.output.push_str("\\substack{");
         loop {
             match self.contents(depth + 1)? {
-                End::Row => {
-                    self.output.push_str("\\\\ ");
-                    self.row_start(false)?;
-                }
+                End::Row => self.row_end("substack")?,
                 End::Brace => break,
                 end => return Err(end.unexpected()),
             }
@@ -1429,28 +1543,47 @@ impl<'a> Formula<'a> {
         Ok(())
     }
 
-    fn rows(&mut self, is_array: bool, depth: u8) -> Result<(), String> {
-        self.row_start(is_array)?;
+    fn rows(&mut self, environment: &str, depth: u8) -> Result<(), String> {
+        self.row_start(environment)?;
         loop {
             match self.contents(depth + 1)? {
                 End::Cell => {
                     self.output.push_str("& ");
                     self.skip_spaces()?;
                 }
-                End::Row => {
-                    self.output.push_str("\\\\ ");
-                    self.row_start(is_array)?;
-                }
+                End::Row => self.row_end(environment)?,
                 End::Environment => return Ok(()),
                 end => return Err(end.unexpected()),
             }
         }
     }
 
+    /// What follows the `\\` after a row: perhaps a star, which forbids a page
+    /// break, and a distance.
+    fn row_end(&mut self, environment: &str) -> Result<(), String> {
+        self.output.push_str("\\\\");
+        if self.take("*") {
+            self.output.push('*');
+        }
+        if let Some((distance, rest)) = self
+            .rest
+            .strip_prefix('[')
+            .and_then(|rest| rest.split_once(']'))
+            && is_distance(distance)
+        {
+            self.output.push('[');
+            self.output.push_str(distance);
+            self.output.push(']');
+            self.rest = rest;
+        }
+        self.output.push(' ');
+        self.row_start(environment)
+    }
+
     /// `\\` and `\begin` would take a bracket or a star for an argument.
-    fn row_start(&mut self, is_array: bool) -> Result<(), String> {
+    fn row_start(&mut self, environment: &str) -> Result<(), String> {
         self.skip_spaces()?;
-        while is_array
+        while environment == "array"
             && let Some(rest) = self.rest.strip_prefix("\\hline")
             && !rest.starts_with(|ch: char| ch.is_ascii_alphabetic())
         {
@@ -1514,6 +1647,11 @@ mod tests {
                 r"\begin{alignedat}{2}a\end{alignedat}",
             ),
             (r"\sum_{\substack{a\\b}}", r"\sum_{\substack{a\\ b}}"),
+            (
+                r"\begin{array} [t]{c}a\\[-1.5ex]b\\*c\\*[2pt] d\end{array}",
+                r"\begin{array}[t]{c}a\\[-1.5ex] b\\* c\\*[2pt] d\end{array}",
+            ),
+            (r"a~b \text{c~d}", r"a~b \text{c~d}"),
             (r"\text{if $x>0$ or $$}", r"\text{if $x>0$ or ${}$}"),
         ] {
             assert_eq!(inline(source).as_deref(), Ok(expected), "{source:?}");
@@ -1550,15 +1688,31 @@ mod tests {
                 r"\begin{matrix} with another \end",
             ),
             (
-                r"\begin{matrix}a \\[2pt] b\end{matrix}",
+                r"\begin{matrix}a \\[\input{x}] b\end{matrix}",
                 "[ or * at the start of a row",
             ),
             (
-                r"\begin{matrix}a \\* b\end{matrix}",
+                r"\begin{matrix}a \\[2pt\input] b\end{matrix}",
                 "[ or * at the start of a row",
             ),
             (
-                r"\begin{aligned}[t]a\end{aligned}",
+                r"\begin{matrix}a \\*[0,1] b\end{matrix}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{matrix}a \\ [0,1] b\end{matrix}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{matrix}a \\ * b\end{matrix}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{aligned}[x]a\end{aligned}",
+                "[ or * at the start of a row",
+            ),
+            (
+                r"\begin{matrix}[t]a\end{matrix}",
                 "[ or * at the start of a row",
             ),
             (
@@ -1578,7 +1732,7 @@ mod tests {
                 "a number of columns",
             ),
             (r"\substack{a & b}", "& outside"),
-            (r"\substack{a \\[1pt] b}", "[ or * at the start of a row"),
+            (r"\substack{a \\[1] b}", "[ or * at the start of a row"),
             (r"x \tag{1}", r"\tag that is not directly"),
             (r"x \label{a}", r"\label that is not directly"),
             (r"\frac{1}", r"\frac without an argument"),
@@ -1603,7 +1757,6 @@ mod tests {
             ("x $ y", "the character '$'"),
             ("x % note", "the character '%'"),
             ("x # y", "the character '#'"),
-            ("x ~ y", "the character '~'"),
             ("x\n\ny", "a blank line"),
             ("café", "the character 'é'"),
             ("x\\", "a backslash at the end"),
@@ -1681,7 +1834,9 @@ mod tests {
             ("babeloptions", value("activegrave"), false),
             ("shorthands", MetaValue::Bool(true), false),
             ("shorthands", MetaValue::Bool(false), true),
-            ("lang", value("fr"), true),
+            ("classoption", value("a5paper DIV=12"), true),
+            ("classoption", value("french"), false),
+            ("classoption", value("main=french"), false),
             ("geometry", value("margin=1in"), true),
             (
                 "classoption",
@@ -1706,6 +1861,19 @@ mod tests {
     }
 
     #[test]
+    fn only_languages_that_leave_formulas_alone_go_with_them() {
+        for language in ["en", "en-GB", "en_US", "ru", "zh-Hans", "ar", "british"] {
+            assert!(is_safe_language(language), "{language}");
+        }
+        for language in [
+            "fr", "de-AT", "es", "tr", "he", "french", "ngerman", "xx", "",
+        ] {
+            assert!(!is_safe_language(language), "{language}");
+        }
+        assert_eq!(words(&MetaValue::Map(Default::default())), [""]);
+    }
+
+    #[test]
     fn depth_size_and_repeated_typesetting_are_bounded() {
         let nested = |open: &str, close: &str, depth| {
             inline(&format!("{}x{}", open.repeat(depth), close.repeat(depth)))
@@ -1724,6 +1892,9 @@ mod tests {
         for (open, close) in [
             (r"\boldsymbol{", "}"),
             (r"\overset{y}{", "}"),
+            (r"\widehat{", "}"),
+            (r"\sqrt[3]{", "}"),
+            (r"\text{$", "$}"),
             (r"\begin{aligned}", r"\end{aligned}"),
         ] {
             assert!(nested(open, close, 4).is_ok(), "{open}");
@@ -1817,7 +1988,14 @@ mod tests {
                             !environments.is_empty() || !substacks.is_empty(),
                             "{output:?}"
                         );
-                        assert!(!rest.trim_start().starts_with(['[', '*']), "{output:?}");
+                        rest = rest.strip_prefix('*').unwrap_or(rest);
+                        if let Some(option) = rest.strip_prefix('[') {
+                            let (distance, after) = option.split_once(']').unwrap();
+                            assert!(is_distance(distance), "{output:?}");
+                            rest = after;
+                        } else {
+                            assert!(!rest.trim_start().starts_with(['[', '*']), "{output:?}");
+                        }
                     }
                 }
                 '{' => braces += 1,
@@ -1850,7 +2028,7 @@ mod tests {
                 ),
                 '&' => assert!(!environments.is_empty(), "{output:?}"),
                 _ => assert!(
-                    !"%#~\n\r\t".contains(ch) && !ch.is_control(),
+                    !"%#\n\r\t".contains(ch) && !ch.is_control(),
                     "{ch:?} in {output:?}"
                 ),
             }
@@ -2055,6 +2233,9 @@ mod tests {
             "\\label{a}",
             "\\label{",
             "\\hline",
+            "\\\\[2pt]",
+            "\\\\*",
+            "[t]",
             "\\notag",
             "\\substack{",
             "\\begin{align}",
