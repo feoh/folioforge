@@ -137,6 +137,8 @@ pub(super) struct Parser<'m> {
     next_chunk_id: usize,
     meta: BTreeMap<String, MetaValue>,
     macros: &'m Macros,
+    /// How many blanks a tab stands for where a list item goes on.
+    tab_stop: usize,
     depth: usize,
     /// `list` and `quote` results by (chunk, position). Both are pure
     /// functions of that key, and the reference evaluates them once as the
@@ -147,7 +149,7 @@ pub(super) struct Parser<'m> {
 }
 
 impl<'m> Parser<'m> {
-    pub(super) fn new(text: &str, macros: &'m Macros) -> Self {
+    pub(super) fn new(text: &str, macros: &'m Macros, tab_stop: usize) -> Self {
         Self {
             input: text.chars().collect(),
             pos: 0,
@@ -156,6 +158,7 @@ impl<'m> Parser<'m> {
             next_chunk_id: 1,
             meta: BTreeMap::new(),
             macros,
+            tab_stop,
             depth: 0,
             list_memo: HashMap::new(),
             quote_memo: HashMap::new(),
@@ -800,28 +803,24 @@ impl<'m> Parser<'m> {
         })
     }
 
-    /// `indentWith`: `count` blanks, where a tab may stand for four once the
-    /// indent reaches the tab stop.
-    fn indent_with(&mut self, count: usize) -> Res<()> {
-        const TAB_STOP: usize = 4;
-        if count < TAB_STOP {
-            for _ in 0..count {
-                self.space()?;
-            }
-            return Ok(());
-        }
-        alt!(self;
-            self.attempt(|p| {
-                for _ in 0..count {
-                    p.space()?;
+    /// `indentWith`: `count` blanks, where a tab may stand for as many as the
+    /// tab stop once that many are left.
+    fn indent_with(&mut self, mut count: usize) -> Res<()> {
+        self.attempt(|p| {
+            loop {
+                let spaces = p.attempt(|p| {
+                    for _ in 0..count {
+                        p.space()?;
+                    }
+                    Ok(())
+                });
+                if spaces.is_ok() || count < p.tab_stop {
+                    return spaces;
                 }
-                Ok(())
-            }),
-            self.attempt(|p| {
                 p.char('\t')?;
-                p.indent_with(count - TAB_STOP)
-            }),
-        )
+                count -= p.tab_stop;
+            }
+        })
     }
 
     fn table(&mut self) -> Res<Blocks> {
@@ -1401,7 +1400,7 @@ mod tests {
 
     fn blocks(text: &str) -> Blocks {
         let macros = macros();
-        let mut parser = Parser::new(text, &macros);
+        let mut parser = Parser::new(text, &macros, 4);
         parser.document(false).unwrap().1
     }
 

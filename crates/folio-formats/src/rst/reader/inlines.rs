@@ -474,7 +474,7 @@ impl Parser<'_, '_> {
         let mut index = start;
         while index + 1 < self.c.len() {
             if self.c[index] == '`' && self.c[index + 1] == '`' {
-                let raw: String = self.c[start..index].iter().collect();
+                let raw = self.source_text(start, index);
                 self.pos = index + 2;
                 let joined = raw.split('\n').collect::<Vec<_>>().join(" ");
                 let joined = if raw.ends_with('\n') {
@@ -1085,8 +1085,9 @@ impl Parser<'_, '_> {
                     }
                 }
                 Some(ch) => {
-                    contents.push(ch);
-                    self.pos += 1;
+                    let tab = self.indenting_tab();
+                    contents.push(if tab.is_some() { '\t' } else { ch });
+                    self.pos += tab.unwrap_or(1);
                 }
             }
         }

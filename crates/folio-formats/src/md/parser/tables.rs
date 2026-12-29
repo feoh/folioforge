@@ -101,7 +101,8 @@ fn dashed_line(line: &str, tab_stop: usize) -> Option<Vec<Dashes>> {
         if length == 0 || columns.len() == MAX_COLUMNS {
             return None;
         }
-        let gap = scan::spaces(&line[at + length..]);
+        let after = &line[at + length..];
+        let gap = after.len() - after.trim_start_matches([' ', '\t']).len();
         columns.push(Dashes {
             start: at,
             length,
@@ -112,20 +113,30 @@ fn dashed_line(line: &str, tab_stop: usize) -> Option<Vec<Dashes>> {
     Some(columns)
 }
 
-/// Cut a line at the columns' starting offsets, counted in characters.
+/// Cut a line at the columns' starting offsets, counted in characters. As in
+/// Pandoc, a tab has no width.
 fn split_line(line: &str, columns: &[Dashes]) -> Vec<String> {
-    let characters: Vec<char> = line.chars().collect();
-    columns
-        .iter()
-        .enumerate()
-        .map(|(index, column)| {
-            let start = column.start.min(characters.len());
-            let end = columns
+    let mut cells = vec![String::new(); columns.len()];
+    let mut width = 0;
+    let mut index = 0;
+    for ch in line.chars() {
+        if ch != '\t' {
+            while columns
                 .get(index + 1)
-                .map_or(characters.len(), |next| next.start.min(characters.len()));
-            characters[start..end].iter().collect()
-        })
-        .collect()
+                .is_some_and(|next| next.start <= width)
+            {
+                index += 1;
+            }
+            width += 1;
+        }
+        if columns
+            .get(index)
+            .is_some_and(|column| column.start < width.max(1))
+        {
+            cells[index].push(ch);
+        }
+    }
+    cells
 }
 
 /// Relative widths of dashed columns against the reader's text width.

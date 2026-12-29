@@ -258,10 +258,18 @@ struct BlockParser {
 }
 
 fn skip_spaces(line: &[char], mut pos: usize) -> usize {
-    while pos < line.len() && line[pos] == ' ' {
+    while pos < line.len() && matches!(line[pos], ' ' | '\t') {
         pos += 1;
     }
     pos
+}
+
+/// The column of `pos`, counted from 0 and with tabs.
+fn column_of(line: &[char], pos: usize) -> usize {
+    line[..pos.min(line.len())]
+        .iter()
+        .fold(1, |column, &ch| inlines::next_column(column, ch)) as usize
+        - 1
 }
 
 fn is_blank(line: &[char], pos: usize) -> bool {
@@ -554,7 +562,7 @@ fn table_cells(line: &[char], pos: usize) -> Option<Vec<CellText>> {
             }
             '|' => {
                 let content = cell.trim_start_matches(is_space);
-                let mut text = content.trim_end_matches(is_space).to_owned();
+                let mut text = content.trim_end_matches(' ').to_owned();
                 if text.ends_with('\\') && content.len() > text.len() {
                     text.push(' ');
                 }
@@ -676,11 +684,11 @@ impl BlockParser {
                 Kind::ListItem { column, .. } => {
                     let start = skip_spaces(line, pos);
                     is_blank(line, pos)
-                        || start > *column
+                        || column_of(line, start) > *column
                         || lazy && list_marker(line, start).is_none()
                 }
                 Kind::Footnote { column, .. } => {
-                    is_blank(line, pos) || skip_spaces(line, pos) > *column
+                    is_blank(line, pos) || column_of(line, skip_spaces(line, pos)) > *column
                 }
                 // Only a lazy paragraph line continues a caption.
                 Kind::Caption => false,
@@ -695,10 +703,10 @@ impl BlockParser {
                 Kind::Reference { .. } => {
                     // The space after a block quote marker counts.
                     let indent = pos - usize::from(pos > 0 && line[pos - 1] == ' ');
-                    !is_blank(line, pos) && line.get(indent) == Some(&' ')
+                    !is_blank(line, pos) && matches!(line.get(indent), Some(' ' | '\t'))
                 }
                 Kind::Attributes { column, failed, .. } => {
-                    !failed && skip_spaces(line, pos) > *column
+                    !failed && column_of(line, skip_spaces(line, pos)) > *column
                 }
             };
             if !ok {
@@ -831,7 +839,12 @@ impl BlockParser {
                         self.mark_blank(last_quote, depth);
                     } else {
                         let mut content = start;
-                        while content < line.len() && content < column && line[content] == ' ' {
+                        let mut at = column_of(line, start);
+                        while content < line.len()
+                            && matches!(line[content], ' ' | '\t')
+                            && at < column
+                        {
+                            at = inlines::next_column(at as u32 + 1, line[content]) as usize - 1;
                             content += 1;
                         }
                         if let Kind::Code { text, .. } = &mut self.stack[depth].kind {
@@ -1115,7 +1128,7 @@ impl BlockParser {
                 self.push_open(
                     Kind::Code {
                         fence,
-                        column: pos,
+                        column: column_of(line, pos),
                         info,
                         text: String::new(),
                     },
@@ -1139,7 +1152,7 @@ impl BlockParser {
                 return index + 1;
             }
             if let Some((marker, content)) = marker {
-                self.open_item(marker, pos, start);
+                self.open_item(marker, column_of(line, pos), start);
                 pos = content;
                 if is_blank(line, pos) {
                     return index + 1;
@@ -1162,7 +1175,7 @@ impl BlockParser {
                     self.push_open(
                         Kind::Footnote {
                             label: note.to_owned(),
-                            column: pos,
+                            column: column_of(line, pos),
                         },
                         start,
                     );
@@ -1334,7 +1347,7 @@ impl BlockParser {
         }
         self.stack.push(Open::new(
             Kind::Attributes {
-                column: pos,
+                column: column_of(line, pos),
                 lines: vec![content_of(line, index, pos)],
                 // Pandoc still reads an indented line after `{=` and the like.
                 failed: scan == attr::Scan::Failed
