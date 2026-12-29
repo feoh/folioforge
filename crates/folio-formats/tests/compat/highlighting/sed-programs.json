@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sed"
+     ],
+     []
+    ],
+    "#!/bin/sed -f\n# Tidies a list of harbors.\n1d\n/^#/d\ns/[ \\t]*$//\ns/harbor/port/gI\ns|/usr/local|/opt|\n/^start/,/^end/ {\n    s/\\(low\\) \\(high\\)/\\2 \\1/\n    p\n}\n$!N\ny/abc/xyz/\n/oban/{\n    a\\\n    A new line\n    b done\n}\n:done"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sed"
+     ],
+     []
+    ],
+    "2,5p\n/x/!s/a/b/2\ns/a&b/[&]/w out.txt\n10q\n/a\\/b/i\\\n  before\nh;H;g;G;x\nn\nt again\n: again\n$d\nr file.txt\ns/\\./,/p;d\n/start/="
+   ]
+  }
+ ]
+}

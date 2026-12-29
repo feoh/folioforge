@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fsharp"
+     ],
+     []
+    ],
+    "module Harbor.Tides\n\nopen System\nopen System.Collections.Generic\n\n/// One reading of the gauge.\ntype Reading =\n    { At: DateTime\n      Height: float\n      Note: string option }\n\ntype Level =\n    | Low\n    | High of float\n\nexception GaugeFull of string\n\nlet limit = 100\n\n// Keeps only the newest readings.\ntype Gauge(name: string) =\n    let readings = List<Reading>()\n    let mutable count = 0\n    member this.Name = name\n    member this.Add(height: float, ?force: bool) =\n        if readings.Count >= limit && not (defaultArg force false) then\n            raise (GaugeFull(sprintf \"%s is full: %d\\n\" name readings.Count))\n        else\n            readings.Add({ At = DateTime.Now; Height = height; Note = None })\n            count <- count + 1\n\nlet rec highest (items: float list) =\n    match items with\n    | [] -> 0.0\n    | head :: tail when head > 1.5e3 -> head\n    | _ :: tail -> highest tail\n\n[<EntryPoint>]\nlet main argv =\n    let heights = [ for x in 1 .. 10 -> float x * 2.5 ]\n    heights |> List.map (fun h -> h ** 2.0) |> Seq.iter (printfn \"%f\")\n    0"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fsharp"
+     ],
+     []
+    ],
+    "namespace Tides\n\n#light\n[<Struct>]\ntype Point = { X: int; Y: int }\n\ntype IStore =\n    abstract member Load: string -> Async<int>\n    inherit IDisposable\n\n(* A block\n   comment. *)\nmodule Parse =\n    let text = @\"C:\\data\"\n    let big = \"\"\"raw \"text\" here\"\"\"\n    let mark = 'x'\n    let flags = 0x1F ||| 3uy\n    let inline add a b = a + b\n    let tryParse (s: string) =\n        try\n            Some(Int32.Parse s)\n        with\n        | :? FormatException as e -> printfn \"bad %s\" e.Message; None\n        | _ -> failwith \"other\"\n\n    let load path =\n        async {\n            use! file = open path\n            let! data = file.ReadAsync()\n            do! Async.Sleep 100\n            return data\n        }\n\n    let loop () =\n        let mutable i = 0\n        while i < 10 do\n            i <- i + 1\n        for j = 0 to 3 do\n            printf \"%d\" j\n        let t = (1, \"a\", true, null)\n        let arr = [| 1; 2; 3 |]\n        arr.[0] <- 5\n        fst (1, 2) |> ignore"
+   ]
+  }
+ ]
+}
