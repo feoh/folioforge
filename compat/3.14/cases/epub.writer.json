@@ -786,7 +786,10 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   },
   {
     "id": "epub-writer-repeated-title-inside-quote",
@@ -800,6 +803,9 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]

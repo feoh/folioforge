@@ -844,10 +844,7 @@ fn code_fence(attr: &Attr) -> (Doc, &'static str) {
     if attr.classes.is_empty() {
         return (Doc::default(), "....");
     }
-    let numbered = attr
-        .classes
-        .iter()
-        .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+    let numbered = attr.classes.iter().any(|class| class == "numberLines");
     let mut names = vec![if numbered {
         "source%linesnum".to_owned()
     } else {
@@ -856,7 +853,7 @@ fn code_fence(attr: &Attr) -> (Doc, &'static str) {
     names.extend(
         attr.classes
             .iter()
-            .filter(|class| !matches!(class.as_str(), "numberLines" | "number-lines"))
+            .filter(|class| *class != "numberLines")
             .cloned(),
     );
     (cat![format!("[{}]", names.join(",")), cr()], "----")

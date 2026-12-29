@@ -136,6 +136,8 @@ struct Piece {
     accented: bool,
     /// Wants a space before a large operator or a bar too.
     limited: bool,
+    /// Wants no space after it, except before operators.
+    closed: bool,
 }
 
 impl Piece {
@@ -147,6 +149,7 @@ impl Piece {
             operator: false,
             accented: false,
             limited: false,
+            closed: false,
         }
     }
 
@@ -158,6 +161,7 @@ impl Piece {
             operator: false,
             accented: false,
             limited: false,
+            closed: false,
         }
     }
 }
@@ -177,6 +181,7 @@ fn symbol(text: &str) -> Piece {
                 apart: *apart,
                 // Primes and these two constants take no space after them.
                 word: !matches!(*name, "'" | "''" | "infinity" | "emptyset"),
+                accented: matches!(*name, "neg" | "forall" | "exists"),
                 ..Piece::tight("")
             },
         )
@@ -225,6 +230,7 @@ impl StarMath {
         let mut operator = false;
         let mut accented = false;
         let mut limited = false;
+        let mut closed = false;
         let mut push = |piece: Piece| {
             if piece.text.is_empty() || piece.text == " " && operator {
                 return;
@@ -237,7 +243,7 @@ impl StarMath {
                             || limited && matches!(first, '∏' | '⋃' | '⋂' | '|')
                             || accented && matches!(first, '(' | '[')
                     });
-            let apart = piece.apart && (piece.operator || !out.ends_with('('));
+            let apart = piece.apart && (piece.operator || !(closed || out.ends_with(['(', '.'])));
             if !out.is_empty() && !out.ends_with(' ') && (apart || continues) {
                 out.push(' ');
             }
@@ -249,6 +255,7 @@ impl StarMath {
             word = piece.word;
             accented = piece.accented;
             limited = piece.limited;
+            closed = piece.closed;
             operator = piece.operator || piece.text.ends_with([',', ';']);
         };
         let last = sequence.len().saturating_sub(1);
@@ -540,7 +547,9 @@ impl StarMath {
             _ => children.to_vec(),
         };
         let text = self.sequence(&content);
-        let text = if text.chars().count() == 1 {
+        let is_letter = style == Style::Normal
+            && matches!(content.as_slice(), [Expr::Identifier(name)] if name.chars().count() == 1);
+        let text = if is_letter || text.chars().count() == 1 {
             text
         } else {
             format!("{{{text}}}")
@@ -748,6 +757,15 @@ impl StarMath {
             )),
             Expr::Scaled(_, inner) => match inner.as_ref() {
                 Expr::Symbol(_, text) if text == "|" => Piece::tight("mline"),
+                Expr::Symbol(Class::Open | Class::Close, text)
+                    if !symbol(text).text.ends_with(char::is_alphabetic) =>
+                {
+                    Piece {
+                        word: false,
+                        closed: true,
+                        ..symbol(text)
+                    }
+                }
                 inner => self.piece(inner),
             },
             Expr::Array(array) => self.array(array),

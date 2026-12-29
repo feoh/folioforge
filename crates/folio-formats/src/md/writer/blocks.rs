@@ -1308,7 +1308,15 @@ impl Renderer<'_> {
             if code.is_empty() {
                 return Doc::default();
             }
-            return cat![nest(4, text(&sanitize_terminal_text(code))), blankline()];
+            let code = sanitize_terminal_text(code);
+            let lines = code.trim_end_matches('\n');
+            let line_ends = code.len() - lines.len();
+            if lines.is_empty() || line_ends < 3 {
+                return cat![nest(4, text(&code)), blankline()];
+            }
+            // The last two go with the end of a container; the others are text.
+            let kept = Node::Lines("\n".repeat(line_ends - 1));
+            return cat![nest(4, text(lines)), kept, blankline()];
         }
         if self.indents_code(attr) {
             // A blank line before the block absorbs its leading empty lines.

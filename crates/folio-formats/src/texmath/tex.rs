@@ -1096,7 +1096,11 @@ impl Parser {
 
     fn delimited(&mut self) -> Parsed<Expr> {
         let open = self.fence()?;
-        let content = self.sequence(End::Right)?;
+        let mut content = self.sequence(End::Right)?;
+        // Braces around all of the content group nothing more than the fence.
+        while let [Expr::Group(inner)] = content.as_mut_slice() {
+            content = std::mem::take(inner);
+        }
         // Without `\right` the group is closed by nothing.
         let close = if self.eat_command("right") {
             self.fence()?

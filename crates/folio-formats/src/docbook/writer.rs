@@ -356,7 +356,8 @@ impl DocBook<'_> {
             attributes.push(attribute("role", roles.join(" ")));
         }
         attributes.extend(
-            attr.key_values
+            section
+                .key_values
                 .iter()
                 .filter(|(name, _)| section_attribute(name, self.version))
                 .cloned(),
@@ -775,7 +776,8 @@ fn section_attribute(name: &str, version: DocBookVersion) -> bool {
         ),
         DocBookVersion::V5 => matches!(
             name,
-            "label"
+            "dir"
+                | "label"
                 | "status"
                 | "annotations"
                 | "remap"

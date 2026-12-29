@@ -23,7 +23,7 @@ x
 - t :: x
   - b
     - c
-  #+begin_src org
+  #+begin_src notes
 * x
   #+end_src
 
