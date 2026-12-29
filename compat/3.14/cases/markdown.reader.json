@@ -1564,5 +1564,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "markdown-reader-dollar-math-around-braces", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/dollar-math-around-braces.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/dollar-math-around-braces.dollar-math-around-braces.expected.json", "compare_as": "json", "feature_ids": ["dollar-math-around-braces"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "markdown-reader-tex-argument-across-blank-line", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/tex-argument-across-blank-line.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/tex-argument-across-blank-line.tex-argument-across-blank-line.expected.json", "compare_as": "json", "feature_ids": ["tex-argument-across-blank-line"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "In Pandoc the braces of a TeX command in a paragraph can hold blank lines: `a \\foo{b`, a blank line and `c} d` are one paragraph with one raw command. Folioforge ends the group at the blank line and reads two paragraphs of text; no text is lost. Leaving out that limit in `group` of md/parser/tex.rs gives Pandoc's result except in headings, but each open brace then searches the rest of the document (2 minutes for 30000 of them). The matching braces have to be found once per text first."}
 ]

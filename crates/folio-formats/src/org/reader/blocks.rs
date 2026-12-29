@@ -49,6 +49,9 @@ pub(super) fn read_document(
         lists: 0,
         starts_item: false,
         follows_list: false,
+        last_line: address(lines.last()),
+        text_depth: 0,
+        note_places: HashSet::new(),
         shielded: HashSet::new(),
         lost_indentation: HashMap::new(),
         unclosed: HashSet::new(),
@@ -74,6 +77,11 @@ pub(super) fn read_document(
     Ok(document)
 }
 
+/// Where a line is in the text, which tells it from others that are alike.
+pub(super) fn address(line: Option<&&str>) -> usize {
+    line.map_or(0, |line| line.as_ptr() as usize)
+}
+
 /// Keywords that describe the element after them.
 #[derive(Default)]
 struct Affiliated {
@@ -96,7 +104,7 @@ pub(super) struct State<'c> {
     show_todo: bool,
     show_tags: bool,
     affiliated: Affiliated,
-    depth: usize,
+    pub(super) depth: usize,
     links: HashMap<String, String>,
     macros: HashMap<String, String>,
     pub(super) steps: cell::Cell<usize>,
@@ -109,6 +117,12 @@ pub(super) struct State<'c> {
     starts_item: bool,
     /// The next element comes right after a list.
     follows_list: bool,
+    /// The address of the last line of the text.
+    pub(super) last_line: usize,
+    /// The depth around the text, which an included file adds to.
+    pub(super) text_depth: usize,
+    /// The addresses of the empty lines that stand for notes.
+    note_places: HashSet<usize>,
     /// The addresses of lines that delimited blocks contain.
     shielded: HashSet<usize>,
     /// By the address of a line, see [`State::lost_indentation`].
@@ -329,7 +343,7 @@ impl State<'_> {
     }
 
     /// Take the note definitions out of the text.
-    fn split_notes<'a>(&self, lines: &[&'a str]) -> (Vec<&'a str>, NoteSource<'a>) {
+    fn split_notes<'a>(&mut self, lines: &[&'a str]) -> (Vec<&'a str>, NoteSource<'a>) {
         let mut body = Vec::new();
         let mut notes: NoteSource<'a> = Vec::new();
         let mut at = 0;
@@ -363,7 +377,8 @@ impl State<'_> {
                 contents.push(line);
                 at += 1;
             }
-            body.push("");
+            body.push(&first[..0]);
+            self.note_places.insert(address(body.last()));
             notes.push((label.to_owned(), contents));
         }
         (body, notes)
@@ -1304,9 +1319,14 @@ impl State<'_> {
                 && is_hidden(body[kept - 1])
                 && matches!(contents.last(), Some(Block::Para(_)));
             loose |= ends_with_setting && more;
-            // Text right before the next item is not a paragraph.
-            if trailing == 0
-                && more
+            // Text right before the next item is not a paragraph, nor is that of
+            // a definition right before anything else. A heading is not among
+            // these lines, and a note is an empty one.
+            let is_followed = end < lines.len()
+                || self.depth == self.text_depth + 1 && address(lines.last()) != self.last_line;
+            let is_before_note = self.note_places.contains(&address(lines.get(at + kept)));
+            if (trailing == 0 && (more || definitions && is_followed)
+                || definitions && is_before_note)
                 && !ends_with_setting
                 && let Some(last) = contents.last_mut()
             {

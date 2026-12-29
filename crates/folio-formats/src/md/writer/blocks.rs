@@ -939,6 +939,15 @@ impl Renderer<'_> {
                 {
                     self.paragraph(inlines)?
                 }
+                // Its line end makes a last line of spaces a blank line.
+                (Block::RawBlock(format, raw), Some(next))
+                    if self.variant == Variant::CommonMark
+                        && is_html(format)
+                        && !raw.ends_with('\n')
+                        && !matches!(next, Block::RawBlock(..) | Block::Plain(_)) =>
+                {
+                    self.raw_block(format, &format!("{raw}\n"))
+                }
                 // Blank lines at the start of code merge with the gap before it.
                 (Block::CodeBlock(attr, code), _)
                     if !out.is_empty() && self.variant == Variant::Plain =>
