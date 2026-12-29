@@ -48,9 +48,16 @@ impl Writer for DocBookWriter {
         &self,
         mut document: Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if uses_mathml(options) {
+            crate::math::warn_about_tex(&document, context, |source, kind| {
+                crate::texmath::tex_to_mathml(source, kind).map(|_| ())
+            });
+        } else {
+            crate::math::warn_about_tex_in_text(&document, context);
+        }
         let mut writer = DocBook {
             doc: XmlDoc::new(options),
             version: self.0,

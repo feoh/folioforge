@@ -433,10 +433,7 @@ impl<'a> Roff<'a> {
         if tokens.is_none()
             && !self.is_man()
             && self.options.syntax_highlighting != SyntaxHighlighting::None
-            && attr
-                .classes
-                .iter()
-                .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"))
+            && crate::highlight::numbers_lines(&self.options.syntax_definition, &attr.classes, text)
         {
             self.features.highlighting |= !text.is_empty();
             tokens = Some(vec![crate::highlight::Token {

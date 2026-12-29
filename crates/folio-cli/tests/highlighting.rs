@@ -105,7 +105,7 @@ fn hostile_definitions_end_with_an_error_or_a_bounded_result() {
             ),
             true,
         ),
-        (definition("", "<RegExpr String=\"(\"/>"), false),
+        (definition("", "<RegExpr String=\"(\"/>"), true),
         (definition("", "<Nonesuch/>"), false),
         (
             definition(&entities, "<StringDetect String=\"&e11;\"/>"),

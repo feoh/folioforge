@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "graphql"
+     ],
+     []
+    ],
+    "# The harbor API.\n\"\"\"\nOne reading of the gauge.\n\"\"\"\ntype Reading implements Node @key(fields: \"id\") {\n  id: ID!\n  height: Float!\n  at: String\n  notes(first: Int = 10, order: Order = NEWEST): [String!]!\n}\n\nenum Order {\n  NEWEST\n  OLDEST\n}\n\ninterface Node {\n  id: ID!\n}\n\nunion Result = Reading | Harbor\n\ninput ReadingInput {\n  height: Float! = 1.5\n  force: Boolean = false\n}\n\nscalar DateTime\n\ndirective @key(fields: String!) on OBJECT | INTERFACE\n\ntype Query {\n  \"All readings.\"\n  readings(port: String!): [Reading]\n}\n\nextend type Query {\n  count: Int\n}\n\nschema {\n  query: Query\n  mutation: Mutation\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "graphql"
+     ],
+     []
+    ],
+    "query Tides($port: String!, $limit: Int = 5) {\n  readings(port: $port, first: $limit, filter: { min: 2.5, kinds: [HIGH, LOW] }) {\n    ...ReadingFields\n    harbor @include(if: $withHarbor) {\n      name\n    }\n    ... on Reading {\n      height\n    }\n  }\n}\n\nfragment ReadingFields on Reading {\n  id\n  at: timestamp\n}\n\nmutation {\n  addReading(input: { height: 3, note: \"low\\n\", force: true, extra: null }) {\n    id\n  }\n}\n\nsubscription OnTide { tide { id } }"
+   ]
+  }
+ ]
+}

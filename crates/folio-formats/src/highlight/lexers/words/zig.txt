@@ -1,0 +1,11 @@
+@This @Type @TypeOf @Vector @addWithOverflow @addrSpaceCast @alignCast @alignOf @as @atomicLoad
+@atomicRmw @atomicStore @bitCast @bitReverse @bitSizeOf @boolToInt @breakpoint @byteSwap @cDefine
+@cImport @cInclude @cUndef @call @ceil @clz @cmpxchgStrong @cmpxchgWeak @compileError @compileLog
+@cos @ctz @divExact @divFloor @divTrunc @embedFile @enumToInt @errSetCast @errorName
+@errorReturnTrace @exp @exp2 @export @extern @fabs @fence @field @fieldParentPtr @floatCast
+@floatToInt @floor @frameAddress @hasDecl @hasField @import @intCast @intToEnum @intToFloat
+@intToPtr @log @log10 @log2 @max @memcpy @memset @min @mod @mulAdd @mulWithOverflow @offsetOf
+@panic @popCount @prefetch @ptrCast @ptrToInt @reduce @rem @returnAddress @round @select
+@setAlignStack @setCold @setEvalBranchQuota @setFloatMode @setRuntimeSafety @shlExact
+@shlWithOverflow @shrExact @shuffle @sin @sizeOf @splat @sqrt @src @subWithOverflow @tagName @tan
+@trunc @truncate @typeInfo @typeName @unionInit @wasmMemorySize

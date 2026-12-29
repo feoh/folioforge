@@ -282,7 +282,8 @@ impl<'a> Renderer<'a> {
                 continue;
             }
             if item.block().is_some_and(is_pause) {
-                if open.pop_if(|last| matches!(last, Open::Pause)).is_some() {
+                if matches!(open.last(), Some(Open::Pause)) {
+                    open.pop();
                     close_pause(out);
                 }
                 // A pause before another one or before nothing has no part.
