@@ -697,6 +697,11 @@ impl ConversionContext {
                     continue;
                 }
             };
+            // Opening a named pipe would wait for a writer.
+            if !canonical.is_file() {
+                last_error = Some("resource is not a regular file".to_owned());
+                continue;
+            }
             if !is_granted
                 && !self
                     .allowed_roots
@@ -704,11 +709,6 @@ impl ConversionContext {
                     .any(|root| canonical.starts_with(root))
             {
                 denied = true;
-                continue;
-            }
-            // Opening a named pipe would wait for a writer.
-            if !canonical.is_file() {
-                last_error = Some("resource is not a regular file".to_owned());
                 continue;
             }
             if let Some(asset) = self.cache.get(&canonical) {
